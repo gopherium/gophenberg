@@ -30,6 +30,9 @@ function storedAs(kind: string, settings: Record<string, unknown> = {}, many = f
 test('reduces a label to the key it declares', () => {
 	expect(slugifyKey('Sold On')).toBe('sold-on')
 	expect(slugifyKey('  Colour!  ')).toBe('colour')
+	expect(slugifyKey('Cafés')).toBe('cafes')
+	expect(slugifyKey('Café Ærø Straße')).toBe('cafe-aero-strasse')
+	expect(slugifyKey('Łódź Œuvre')).toBe('lodz-oeuvre')
 })
 
 test('names a stored field by the picker entry it was made from', () => {
