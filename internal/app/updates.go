@@ -143,8 +143,10 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 	return u.admin.start(ctx, asked)
 }
 
-// Overview returns what the admin shows: what the checks stored, this binary, its server, install and the next check.
+// Overview returns what the admin shows: what the checks stored, this binary, its server, install, whether an update
+// runs and the next check.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
+	updating := u.admin.updating()
 	result, resultErr := u.Result(ctx)
 	installOverview, installErr := updater.ReadOverview(u.install)
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
@@ -158,7 +160,7 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
 		Overview: withoutReachedFailure(installOverview, runningVersion),
 		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
-		NextCheck: nextCheck,
+		Updating: updating, NextCheck: nextCheck,
 	}, nil
 }
 
