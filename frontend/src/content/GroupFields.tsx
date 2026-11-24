@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Badge, Collapsible, Icon, Stack, Text, VisuallyHidden, downIcon, listIcon } from '@gophenberg/frontend-sdk'
+import { Badge, Collapsible, Icon, Stack, Text, VisuallyHidden, chevronDown, list } from '@gophenberg/frontend-sdk'
 import { ErrorNotice, ListEmpty, RowControls, SectionTitle, useToaster } from '@gopherium/godmin'
 import { formatList } from '@gopherium/gottext'
 import { __, _x, sprintf } from '@wordpress/i18n'
@@ -269,7 +269,7 @@ function useFocusKept(region: RefObject<HTMLDivElement | null>, fields: ContentF
 function NoFields() {
 	return (
 		<ListEmpty
-			icon={listIcon}
+			icon={list}
 			title={__('No fields yet', 'gophenberg')}
 			description={__('Add a field to store more about the items this group shows on.', 'gophenberg')}
 		/>
@@ -430,7 +430,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 						onRefused={props.onRefused}
 					>
 						<Collapsible.Trigger ref={toggle} className="godmin-table__toggle">
-							<Icon icon={downIcon} className="godmin-table__toggle-icon" />
+							<Icon icon={chevronDown} className="godmin-table__toggle-icon" />
 							{field.label}
 						</Collapsible.Trigger>
 					</LabelCell>
