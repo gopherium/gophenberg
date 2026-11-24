@@ -34,12 +34,11 @@ type misread struct {
 	key     string
 }
 
-// reader reads one plugin's resolved settings, logging each misread once.
+// reader reads one plugin's current settings from its set, logging each misread once.
 type reader struct {
 	sdk.HostOnly
-	set    *Set
-	id     string
-	values settings.Values
+	set *Set
+	id  string
 }
 
 // coreOf returns each core setting on the list, read once from getenv and trimmed.
@@ -91,15 +90,15 @@ func (r *reader) Core(name string) string {
 	return value
 }
 
-// lookup returns the value of key when the reader read takes its type, else the zero value with the misread logged.
-func (r *reader) lookup(key, read string) settings.Value {
-	value, declared := r.values[key]
-	if !declared {
+// lookup returns the value of key when readType takes its type, else the zero value with the misread logged.
+func (r *reader) lookup(key, readType string) settings.Value {
+	value, isDeclared := (*r.set.values.Load())[r.id][key]
+	if !isDeclared {
 		r.warn(undeclared, key, "key", key)
 		return settings.Value{}
 	}
-	if readerOf(value.Type) != read {
-		r.warn(otherType, key, "key", key, "type", value.Type, "read", read)
+	if readerOf(value.Type) != readType {
+		r.warn(otherType, key, "key", key, "type", value.Type, "read", readType)
 		return settings.Value{}
 	}
 	return value
@@ -107,7 +106,8 @@ func (r *reader) lookup(key, read string) settings.Value {
 
 // warn logs message with the plugin's id and attrs at error level the first time the plugin misreads key that way.
 func (r *reader) warn(message, key string, attrs ...any) {
-	if _, logged := r.set.logged.LoadOrStore(misread{plugin: r.id, message: message, key: key}, true); logged {
+	misreadKey := misread{plugin: r.id, message: message, key: key}
+	if _, isLogged := r.set.loggedMessages.LoadOrStore(misreadKey, true); isLogged {
 		return
 	}
 	r.set.logger.Error(message, append([]any{"plugin", r.id}, attrs...)...)
