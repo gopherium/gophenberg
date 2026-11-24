@@ -3,7 +3,7 @@
 import { AdminRoot } from '@gopherium/godmin'
 import { type ReactNode, useState } from 'react'
 
-import { useLoadedListSettings } from './settings/useListSettings'
+import { useWriteTimeout } from './settings/useListSettings'
 
 /** The name of the meta element the server writes the dialog write limit into. */
 const dialogWriteLimitName = 'gophenberg-dialog-write-timeout'
@@ -27,6 +27,6 @@ function dialogWriteLimit(): number | null {
  */
 export function AdminHost({ children }: { children: ReactNode }) {
 	const [fromPage] = useState<number | null>(dialogWriteLimit)
-	const fromSettings = useLoadedListSettings().data?.dialog_write_timeout_milliseconds
-	return <AdminRoot writeTimeout={fromPage ?? fromSettings ?? Infinity}>{children}</AdminRoot>
+	const fromSettings = useWriteTimeout()
+	return <AdminRoot writeTimeout={fromPage ?? fromSettings}>{children}</AdminRoot>
 }
