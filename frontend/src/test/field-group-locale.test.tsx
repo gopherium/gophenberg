@@ -228,41 +228,50 @@ test.each(READERS)('names the sub fields of a container and the edits its delete
 	expect(await screen.findByRole('alertdialog')).toHaveTextContent(texts.lostToo)
 })
 
-/** The texts heading the open part of a container: the two titles shown, the region name, and its add button. */
-interface ContainerHeadingTexts {
-	visibleTitles: string[]
-	regionName: string
-	add: { text: string; name: string }
-}
-
-/**
- * Checks the two titles of an open container, the region the first one names, and the button adding to it.
- * @param part - The row holding the container's open part.
- * @param expectedTexts - The texts the part shows and the names a screen reader hears.
- */
-function expectContainerHeadings(part: HTMLElement, expectedTexts: ContainerHeadingTexts) {
-	const titles = within(part).getAllByRole('heading')
-
-	expect(titles).toHaveLength(2)
-	expect(within(titles[0]).getByText(expectedTexts.visibleTitles[0])).toHaveAttribute('aria-hidden', 'true')
-	expect(titles[0]).toHaveAccessibleName(expectedTexts.regionName)
-	expect(within(titles[1]).getByText(expectedTexts.visibleTitles[1])).toHaveAttribute('aria-hidden', 'true')
-	expect(titles[1]).toHaveAccessibleName(expectedTexts.add.name)
-	expect(within(part).getByRole('region', { name: expectedTexts.regionName })).toBeInTheDocument()
-	expect(within(part).getByRole('button', { name: expectedTexts.add.name })).toHaveTextContent(expectedTexts.add.text)
-}
-
-test.each(READERS)('heads the sub fields of an open container and the form adding one in $locale', async (texts) => {
-	listing([{ ...DETAILS, fields: [SUBTITLE, AUTHOR] }, EXTRAS])
-	const fields = await fieldsIn(texts.locale, DETAILS, texts.fields)
-	const container = await openIn(fields, AUTHOR.label)
-
-	expectContainerHeadings(container, {
+/** A section and a flexible content field, each with the texts heading its open part in every shipped locale. */
+const CONTAINER_HEADING_CASES = READERS.flatMap((texts) => [
+	{
+		locale: texts.locale,
+		fieldsRegionName: texts.fields,
+		containerKind: 'section',
+		childrenName: 'sub fields',
+		containerField: AUTHOR,
 		visibleTitles: texts.subFields,
 		regionName: texts.inside,
-		add: texts.addField,
-	})
-})
+		addButton: texts.addField,
+	},
+	{
+		locale: texts.locale,
+		fieldsRegionName: texts.fields,
+		containerKind: 'flexible content field',
+		childrenName: 'layouts',
+		containerField: { ...FEATURES, fields: [HERO] },
+		visibleTitles: texts.layouts,
+		regionName: texts.layoutsOf,
+		addButton: texts.addLayout,
+	},
+])
+
+test.each(CONTAINER_HEADING_CASES)(
+	'heads the $childrenName of an open $containerKind and the form adding one in $locale',
+	async (headingCase) => {
+		listing([{ ...DETAILS, fields: [SUBTITLE, headingCase.containerField] }, EXTRAS])
+		const fields = await fieldsIn(headingCase.locale, DETAILS, headingCase.fieldsRegionName)
+		const container = await openIn(fields, headingCase.containerField.label)
+
+		const titles = within(container).getAllByRole('heading')
+
+		expect(titles).toHaveLength(2)
+		expect(within(titles[0]).getByText(headingCase.visibleTitles[0])).toHaveAttribute('aria-hidden', 'true')
+		expect(titles[0]).toHaveAccessibleName(headingCase.regionName)
+		expect(within(titles[1]).getByText(headingCase.visibleTitles[1])).toHaveAttribute('aria-hidden', 'true')
+		expect(titles[1]).toHaveAccessibleName(headingCase.addButton.name)
+		expect(within(container).getByRole('region', { name: headingCase.regionName })).toBeInTheDocument()
+		expect(within(container).getByRole('button', { name: headingCase.addButton.name })).toHaveTextContent(
+			headingCase.addButton.text,
+		)
+	},
+)
 
 test.each(READERS)('says an open container holds no sub fields yet in $locale', async (texts) => {
 	listing([{ ...DETAILS, fields: [{ ...AUTHOR, fields: [] }] }, EXTRAS])
@@ -270,18 +279,6 @@ test.each(READERS)('says an open container holds no sub fields yet in $locale', 
 	const container = await openIn(fields, AUTHOR.label)
 
 	expect(within(container).getByText(texts.noSubFields)).toBeInTheDocument()
-})
-
-test.each(READERS)('heads the layouts of an open flexible content field and its add form in $locale', async (texts) => {
-	listing([{ ...DETAILS, fields: [{ ...FEATURES, fields: [HERO] }] }, EXTRAS])
-	const fields = await fieldsIn(texts.locale, DETAILS, texts.fields)
-	const flexible = await openIn(fields, FEATURES.label)
-
-	expectContainerHeadings(flexible, {
-		visibleTitles: texts.layouts,
-		regionName: texts.layoutsOf,
-		add: texts.addLayout,
-	})
 })
 
 test.each(READERS)('says a flexible content field holds no layouts yet in $locale', async (texts) => {
