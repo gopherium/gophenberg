@@ -17,9 +17,9 @@ in. The one exception is `localhost`, which browsers trust.
 :::
 
 :::note[PostgreSQL, not SQLite]
-This page runs the site on PostgreSQL. Gophenberg can check and
-migrate a SQLite file, but it cannot serve a site from one yet, see
-[a SQLite database](/self-hosting/configuration/#a-sqlite-database).
+This page runs the site on PostgreSQL. To keep the data in one SQLite
+file instead, see
+[choosing a database](/self-hosting/choosing-a-database/).
 :::
 
 ## 1. The compose file
