@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -95,7 +96,34 @@ func recordsAt(t *testing.T, databaseURL string) map[string]pluginkit.PluginReco
 
 // run serves the site over the plugins as the serve command of this binary does, until ctx ends or serving fails.
 func run(ctx context.Context, getenv func(string) string, stderr io.Writer, plugins registrations) error {
-	return serveSite(ctx, getenv, stderr, binary{plugins: plugins, stamp: version.Stamp()})
+	return serveOnRunHandle(ctx, getenv, stderr, binary{plugins: plugins, stamp: version.Stamp()})
+}
+
+// runHandle holds the SQLite handle a test's serve opened through handleOpener, closed once serve returns.
+type runHandle struct {
+	getenv func(string) string
+	db     *sql.DB
+}
+
+// open opens the SQLite handle the settings name through handleOpener at each ask, keeping the last to close.
+func (h *runHandle) open(ctx context.Context) (*sql.DB, error) {
+	db, err := handleOpener(h.getenv)(ctx, settingsEnv(h.getenv).Value("DATABASE_URL"))
+	h.db = db
+	return db, err
+}
+
+// close closes the handle open opened, nothing when serve never asked for one.
+func (h *runHandle) close() error {
+	if h.db == nil {
+		return nil
+	}
+	return h.db.Close()
+}
+
+// serveOnRunHandle serves the site of thisBinary over the handle it opens when asked, closing it once serving ends.
+func serveOnRunHandle(ctx context.Context, getenv func(string) string, stderr io.Writer, thisBinary binary) error {
+	handle := &runHandle{getenv: getenv}
+	return errors.Join(serveSite(ctx, getenv, stderr, thisBinary, handle.open), handle.close())
 }
 
 // serveUntilListening serves the site over the plugins until it listens, answering how the serve ended.
@@ -174,16 +202,16 @@ func itemsIndex(t *testing.T, id string) []byte {
 	})
 }
 
-// serveIndexedUntilListening serves the site over the plugins and their index until it listens, logging to logged.
+// serveIndexedUntilListening serves the site over the plugins and their index until it listens, logging to logOutput.
 func serveIndexedUntilListening(
-	t *testing.T, env map[string]string, compiled binary, logged *strings.Builder,
+	t *testing.T, env map[string]string, thisBinary binary, logOutput *strings.Builder,
 ) error {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	env["GOPHENBERG_ADDR"] = "localhost:0"
-	compiled.stamp = version.Stamp()
-	return serveSite(ctx, testkit.Getenv(env), listenRecorder{cancel: cancel, logged: logged}, compiled)
+	thisBinary.stamp = version.Stamp()
+	return serveOnRunHandle(ctx, testkit.Getenv(env), listenRecorder{cancel: cancel, logged: logOutput}, thisBinary)
 }
 
 func TestRunHandsEachPluginTheSettingsItsManifestDeclares(t *testing.T) {

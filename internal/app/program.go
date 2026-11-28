@@ -36,13 +36,15 @@ func ProgramWithIndex(
 	return commandLine(getenv, binary{plugins: plugins, index: index, stamp: version.Stamp()}, &exitCodes{})
 }
 
-// commandLine returns the command line of the binary given, keeping in exits the code a run asks for.
-func commandLine(getenv func(string) string, compiled binary, exits *exitCodes) gonsole.Program {
+// commandLine returns the command line of thisBinary, keeping in exits the code a run asks for.
+func commandLine(getenv func(string) string, thisBinary binary, exits *exitCodes) gonsole.Program {
 	roles := goncierge.New()
 	accountCommands := accountConfig(roles, getenv)
-	composed := &sitePool{}
-	installs := append(updateCommands(getenv, exits, compiled.stamp), serverCommands(installer.RealMachine())...)
-	installs = append(installs, databaseBackupCommand(), databaseOwnerCommand(getenv))
+	siteHolder := &sitePool{}
+	installCommands := append(
+		updateCommands(getenv, exits, thisBinary.stamp), serverCommands(installer.RealMachine())...,
+	)
+	installCommands = append(installCommands, databaseBackupCommand(), databaseOwnerCommand(getenv))
 	return gonsole.Program{
 		Name:       "gophenberg",
 		Title:      "Gophenberg",
@@ -51,12 +53,12 @@ func commandLine(getenv func(string) string, compiled binary, exits *exitCodes) 
 		Env:        settingsEnv(getenv),
 		Database:   "DATABASE_URL",
 		Open:       handleOpener(getenv),
-		Serve:      postgresOnly(getenv, "serve", exits.keep(serve(compiled))),
+		Serve:      exits.keep(serve(thisBinary)),
 		Validate:   validate(accountCommands),
 		Migrations: migrations(getenv),
-		Seed:       composed.seed,
-		Commands:   coreCommands(accountCommands, installs...),
-		Plugins:    loadPlugins(compiled, roles, composed),
+		Seed:       siteHolder.seed,
+		Commands:   coreCommands(accountCommands, installCommands...),
+		Plugins:    loadPlugins(thisBinary, roles, siteHolder),
 		Authorize:  accounts.Authorize(accountCommands),
 		Record:     accounts.Record(accountCommands),
 	}
@@ -67,10 +69,10 @@ func coreCommands(cfg accounts.Config, last ...gonsole.Command) []gonsole.Comman
 	return append(append(accounts.Commands(cfg), accounts.Records(cfg), aboutCommand()), last...)
 }
 
-// serve returns the command that serves the site of the binary given.
-func serve(compiled binary) func(context.Context, gonsole.Call) error {
+// serve returns the command that serves the site of thisBinary on the run's one handle.
+func serve(thisBinary binary) func(context.Context, gonsole.Call) error {
 	return func(ctx context.Context, call gonsole.Call) error {
-		return serveSite(ctx, call.Env.Getenv, call.Stderr, compiled)
+		return serveSite(ctx, call.Env.Getenv, call.Stderr, thisBinary, call.DB)
 	}
 }
 

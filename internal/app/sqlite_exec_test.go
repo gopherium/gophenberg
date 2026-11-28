@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -40,6 +42,8 @@ const (
 	openPoll = time.Millisecond
 	// endGrace is how long a run whose open files cannot be read has to show it ended before the test stops.
 	endGrace = time.Second
+	// answerPollInterval is how often the test asks again whether the site a run serves answers.
+	answerPollInterval = 50 * time.Millisecond
 )
 
 // binaryRun is one run of the built binary that started and that the test has not waited for yet.
@@ -197,21 +201,20 @@ func cronJobCount(t *testing.T, db *sql.DB) int {
 	return count
 }
 
-func TestSQLiteBinaryMigratesChecksAndNamesWhatItCannotRun(t *testing.T) {
+func TestSQLiteBinaryMigratesAndChecks(t *testing.T) {
 	t.Parallel()
 
-	binary, env := testkit.CoverBinary(t, "GOPHENBERG_", "gophenberg")
+	binaryPath, env := testkit.CoverBinary(t, "GOPHENBERG_", "gophenberg")
 	path := emptySQLiteFile(t)
-	env = append(env, "GOPHENBERG_DATABASE_URL="+sqlitePrefix+path, "GOPHENBERG_ADDR=localhost:0")
+	env = append(env, "GOPHENBERG_DATABASE_URL="+sqlitePrefix+path)
 
-	migrated := runBinary(t, binary, env, nil, "migrate")
-	checked := runBinary(t, binary, env, nil, "check")
-	served := runBinary(t, binary, env, nil, "serve")
-	listed := runBinary(t, binary, env, nil, "account:list")
+	migrateResult := runBinary(t, binaryPath, env, nil, "migrate")
+	checkResult := runBinary(t, binaryPath, env, nil, "check")
+	listResult := runBinary(t, binaryPath, env, nil, "account:list")
 
-	if migrated.Code != gonsole.ExitDone || migrated.Stdout != migratedLines {
+	if migrateResult.Code != gonsole.ExitDone || migrateResult.Stdout != migratedLines {
 		t.Errorf("gophenberg migrate = %d, stdout %q, stderr %q, want 0 and %q",
-			migrated.Code, migrated.Stdout, migrated.Stderr, migratedLines)
+			migrateResult.Code, migrateResult.Stdout, migrateResult.Stderr, migratedLines)
 	}
 	db := openSQLiteFile(t, path)
 	for _, table := range []string{
@@ -221,21 +224,52 @@ func TestSQLiteBinaryMigratesChecksAndNamesWhatItCannotRun(t *testing.T) {
 			t.Errorf("the file holds no %s table after gophenberg migrate, want every owner's schema", table)
 		}
 	}
-	if want := "settings, plugins and command names are valid\n"; checked.Code != gonsole.ExitDone ||
-		checked.Stdout != want {
+	if want := "settings, plugins and command names are valid\n"; checkResult.Code != gonsole.ExitDone ||
+		checkResult.Stdout != want {
 		t.Errorf("gophenberg check = %d, stdout %q, stderr %q, want 0 and %q",
-			checked.Code, checked.Stdout, checked.Stderr, want)
+			checkResult.Code, checkResult.Stdout, checkResult.Stderr, want)
 	}
-	if want := "serve: " + errPostgresOnly.Error(); served.Code != gonsole.ExitFailed ||
-		!strings.Contains(served.Stderr, want) {
-		t.Errorf("gophenberg serve = %d with stderr %q, want 1 and %q", served.Code, served.Stderr, want)
-	}
-	if jobs := cronJobCount(t, db); jobs != 0 {
-		t.Errorf("core_cron_jobs holds %d rows after gophenberg serve, want none since no cron job ran", jobs)
-	}
-	if listed.Code != gonsole.ExitDone || listed.Stdout != "" {
+	if listResult.Code != gonsole.ExitDone || listResult.Stdout != "" {
 		t.Errorf("gophenberg account:list = %d, stdout %q, stderr %q, want 0 and no account listed",
-			listed.Code, listed.Stdout, listed.Stderr)
+			listResult.Code, listResult.Stdout, listResult.Stderr)
+	}
+}
+
+// awaitBinaryAnswer waits until the run's site at base answers, failing t with the run's result if it ends first.
+func awaitBinaryAnswer(t *testing.T, run binaryRun, base string) {
+	t.Helper()
+	deadline := time.Now().Add(binaryRunLimit)
+	for !run.hasEnded() {
+		if _, err := read(http.Get(base + "/api/version")); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("gophenberg serve never answered at %s within %v", base, binaryRunLimit)
+		}
+		time.Sleep(answerPollInterval)
+	}
+	got := run.wait(t)
+	t.Fatalf("gophenberg serve = %d, stdout %q, stderr %q before it answered, want it serving",
+		got.Code, got.Stdout, got.Stderr)
+}
+
+func TestSQLiteBinaryServesUntilTerminated(t *testing.T) {
+	t.Parallel()
+
+	binaryPath, env := testkit.CoverBinary(t, "GOPHENBERG_", "gophenberg")
+	address := testkit.FreeAddr(t)
+	env = append(env, "GOPHENBERG_DATABASE_URL="+sqlitePrefix+emptySQLiteFile(t), "GOPHENBERG_ADDR="+address,
+		"GOPHENBERG_CRON_ON_VISITS=false", "GOPHENBERG_CRON_SECRET="+cronSecret, "GOPHENBERG_UPDATE_CHECKS=false")
+	run := startBinary(t, binaryPath, env, nil, "serve")
+	awaitBinaryAnswer(t, run, "http://"+address)
+
+	if err := run.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("signalling: %v", err)
+	}
+
+	if got := run.wait(t); got.Code != gonsole.ExitDone {
+		t.Errorf("gophenberg serve after SIGTERM = %d, stdout %q, stderr %q, want a clean stop",
+			got.Code, got.Stdout, got.Stderr)
 	}
 }
 

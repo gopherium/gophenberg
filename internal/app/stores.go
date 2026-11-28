@@ -55,6 +55,7 @@ type userStore interface {
 // site is what compose builds over one PostgreSQL handle, one SQLite handle or, while describing, no database.
 type site struct {
 	pgHandle    *dbkitpg.Handle
+	sqliteDB    *sql.DB
 	users       userStore
 	content     content.Store
 	types       content.TypeStore
@@ -128,15 +129,16 @@ func postgresStores(cfg composeConfig) (site, error) {
 
 // sqliteStores builds every store over the SQLite handle and the registry over its type store.
 func sqliteStores(cfg composeConfig) site {
-	store := sqlite.NewMediaStore(cfg.handle)
-	types := sqlite.NewTypeStore(cfg.handle)
+	mediaStore := sqlite.NewMediaStore(cfg.handle)
+	typeStore := sqlite.NewTypeStore(cfg.handle)
 	return site{
+		sqliteDB:  cfg.handle,
 		users:     authkitsqlite.NewUserStore(cfg.handle),
 		content:   sqlite.NewContentStore(cfg.handle),
-		types:     types,
-		registry:  registryFrom(cfg.fieldDepth, types),
-		saved:     store.Saved,
-		library:   libraryOf(store, cfg.mediaDir),
+		types:     typeStore,
+		registry:  registryFrom(cfg.fieldDepth, typeStore),
+		saved:     mediaStore.Saved,
+		library:   libraryOf(mediaStore, cfg.mediaDir),
 		settings:  sqlite.NewSettingStore(cfg.handle),
 		readers:   sqlite.NewUserSettingStore(cfg.handle),
 		release:   func() {},

@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -43,11 +44,14 @@ type binary struct {
 	stamp   string
 }
 
-// serveSite starts the site of the binary given and serves it until ctx ends, serving fails or an update switched.
-func serveSite(ctx context.Context, getenv func(string) string, stderr io.Writer, compiled binary) error {
+// serveSite serves thisBinary's site until ctx ends, serving fails or an update switched, on SQLite via openHandle.
+func serveSite(
+	ctx context.Context, getenv func(string) string, stderr io.Writer, thisBinary binary,
+	openHandle func(context.Context) (*sql.DB, error),
+) error {
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 
-	index, err := indexOf(compiled.index)
+	index, err := indexOf(thisBinary.index)
 	if err != nil {
 		return err
 	}
@@ -56,48 +60,54 @@ func serveSite(ctx context.Context, getenv func(string) string, stderr io.Writer
 		return err
 	}
 	logMailRelay(logger, settings.mail)
-
-	composed := composeOf(settings, getenv)
-	composed.settings, composed.logger = index.settings, logger
-	built, err := openSite(composed)
+	handle, err := sqliteHandle(ctx, settings.databaseURL, openHandle)
 	if err != nil {
 		return err
 	}
-	defer built.close()
-	b := boot{
-		settings: settings, guard: guard, built: built, logger: logger, stamp: compiled.stamp, listed: index.hooks,
-		manifests: index.manifests,
+
+	siteConfig := composeOf(settings, getenv)
+	siteConfig.settings, siteConfig.logger, siteConfig.handle = index.settings, logger, handle
+	siteStores, err := openSite(siteConfig)
+	if err != nil {
+		return err
 	}
-	serving, restart := context.WithCancelCause(ctx)
+	defer siteStores.close()
+	siteBoot := boot{
+		settings: settings, guard: guard, built: siteStores, logger: logger, stamp: thisBinary.stamp,
+		listed: index.hooks, manifests: index.manifests, env: settingsEnv(getenv),
+	}
+	serveCtx, restart := context.WithCancelCause(ctx)
 	defer restart(nil)
-	b.admin = b.updatesFromAdmin(serving, restart, settingsEnv(getenv))
-	if err := b.reachDatabase(ctx); err != nil {
-		return b.stopped(ctx, err)
+	siteBoot.admin = siteBoot.updatesFromAdmin(serveCtx, restart, siteBoot.env)
+	if err := siteBoot.reachDatabase(ctx); err != nil {
+		return siteBoot.stopped(ctx, err)
 	}
 
-	more := slices.Concat(updateJobs(settings.updates, b.updates()), backupJobs(settings.backups, composed.handle, logger))
-	jobs := cronOf(settings.cron, built, logger, more...)
+	updateAndBackupJobs := slices.Concat(
+		updateJobs(settings.updates, siteBoot.updates()), backupJobs(settings.backups, siteConfig.handle, logger),
+	)
+	jobs := cronOf(settings.cron, siteStores, logger, updateAndBackupJobs...)
 
-	plugins, err := b.startPlugins(ctx, compiled.plugins)
-	b.host = plugins.host
+	plugins, err := siteBoot.startPlugins(ctx, thisBinary.plugins)
+	siteBoot.host = plugins.host
 	if err != nil {
-		return errors.Join(b.stopped(ctx, err), b.stopPlugins(ctx))
+		return errors.Join(siteBoot.stopped(ctx, err), siteBoot.stopPlugins(ctx))
 	}
 
-	themes, stopTheme, err := startTheme(ctx, settings, built.settings, logger)
+	themes, stopTheme, err := startTheme(ctx, settings, siteStores.settings, logger)
 	if err != nil {
-		return errors.Join(err, b.stopPlugins(ctx))
+		return errors.Join(err, siteBoot.stopPlugins(ctx))
 	}
 	defer stopTheme()
 
-	cfg := b.serverConfig(plugins)
+	cfg := siteBoot.serverConfig(plugins)
 	cfg.Theme, cfg.Themes = themes.Holder(), themes
 	cfg.Cron, cfg.CronSecret, cfg.CronOnVisits = jobs.runs, settings.cron.secret, settings.cron.onVisits
-	b.lendMedia(ctx, &cfg)
+	siteBoot.lendMedia(ctx, &cfg)
 
 	srv := jobs.serverOf(settings, server.NewServer(cfg))
-	return b.admin.ended(guard.Serve(serving, srv, themes.CheckChoice, func(ctx context.Context) error {
-		stop := jobs.stop(b.host, settings.serving.StopGrace)
+	return siteBoot.admin.ended(guard.Serve(serveCtx, srv, themes.CheckChoice, func(ctx context.Context) error {
+		stop := jobs.stop(siteBoot.host, settings.serving.StopGrace)
 		return gonsole.ServeListening(ctx, srv, settings.serving, settings.listening, stop, logger)
 	}))
 }
@@ -120,9 +130,10 @@ func started(getenv func(string) string, logger *slog.Logger) (runConfig, *updat
 	return settings, guard, err
 }
 
-// boot is one start of the site: its settings, guard, stores, plugins, logger, stamp, admin updates, hooks, manifests.
+// boot is one start: its settings and reader, guard, stores, plugins, logger, stamp, admin updates, hooks, manifests.
 type boot struct {
 	settings  runConfig
+	env       gonsole.Env
 	guard     *updater.Guard
 	built     site
 	host      *pluginkit.Host
@@ -140,21 +151,28 @@ func (b boot) updates() siteUpdates {
 	return updates
 }
 
-// updatesFromAdmin returns what runs the updates administrators start on serving, ending it once one switched.
+// updatesFromAdmin returns what runs the updates administrators start on serveCtx, with no update job on SQLite.
 func (b boot) updatesFromAdmin(
-	serving context.Context, restart context.CancelCauseFunc, env gonsole.Env,
+	serveCtx context.Context, restart context.CancelCauseFunc, env gonsole.Env,
 ) *adminUpdates {
-	return &adminUpdates{
-		job: updater.Job{
+	admin := &adminUpdates{
+		byHandReason: byHandReason(b.settings.databaseURL), env: env, serving: serveCtx, restart: restart,
+		logger: b.logger,
+	}
+	if b.built.pgHandle != nil {
+		admin.job = updater.Job{
 			Settings: b.settings.install, Check: b.settings.updates.config(0), Store: b.built.settings,
 			DB: b.built.pgHandle.DB, DatabaseURL: b.settings.databaseURL, Stamp: b.stamp,
-		},
-		env: env, serving: serving, restart: restart, logger: b.logger,
+		}
 	}
+	return admin
 }
 
-// reachDatabase waits for the database, marks it reached for the boot guard, then checks the role and migrates it.
+// reachDatabase migrates a SQLite file, else waits for the database, marks it reached, checks the role and migrates it.
 func (b boot) reachDatabase(ctx context.Context) error {
+	if b.built.sqliteDB != nil {
+		return b.reachSQLite(ctx)
+	}
 	if err := b.settings.databaseWait.await(ctx, b.built.pgHandle.Pool.Ping, b.logger); err != nil {
 		return err
 	}
