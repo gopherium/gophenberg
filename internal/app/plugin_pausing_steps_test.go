@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"github.com/cucumber/godog"
-	"github.com/gopherium/framework/gonsole/testkit"
 	"github.com/gopherium/framework/pluginkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -259,20 +257,8 @@ func (p *pausingScenario) holdRecord(ctx context.Context, record pluginkit.Plugi
 
 // serve serves the site in the background over the compiled plugins until it answers.
 func (p *pausingScenario) serve() error {
-	address := testkit.FreeAddr(p.t)
-	p.env["GOPHENBERG_ADDR"] = address
-	serving, cancel := context.WithCancel(p.t.Context())
-	site := &servedSite{
-		base: "http://" + address, client: &http.Client{Timeout: siteStartLimit}, cancel: cancel,
-		done: make(chan int, 1), stderr: &keptWatch{cancel: func() {}},
-	}
-	exits := &exitCodes{}
-	program := commandLine(testkit.Getenv(p.env), p.built(), exits)
-	go func() {
-		site.done <- exits.of(program.Run(serving, []string{"serve"}, strings.NewReader(""), io.Discard, site.stderr))
-	}()
-	p.served = site
-	return awaitAnswer(site)
+	p.served = serveInBackground(p.t, p.env, p.built())
+	return awaitAnswer(p.served)
 }
 
 // awaitAnswer waits within the start limit until site answers a request, failing when its run ends first.

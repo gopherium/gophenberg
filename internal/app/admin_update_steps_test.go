@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -73,23 +74,32 @@ func (s *operatorScenario) serveSigned() error {
 	if err := s.holdAccount("administrator", adminEmail); err != nil {
 		return err
 	}
-	address := testkit.FreeAddr(s.t)
-	s.env["GOPHENBERG_ADDR"] = address
 	s.env["GOPHENBERG_CRON_ON_VISITS"], s.env["GOPHENBERG_CRON_SECRET"] = "false", cronSecret
-	serving, cancel := context.WithCancel(s.t.Context())
-	site := &servedSite{
-		base: "http://" + address, cancel: cancel, done: make(chan int, 1), stderr: &keptWatch{cancel: cancel},
-	}
-	exits := &exitCodes{}
-	program := commandLine(testkit.Getenv(s.env), s.built(), exits)
-	go func() {
-		site.done <- exits.of(program.Run(serving, []string{"serve"}, strings.NewReader(""), io.Discard, site.stderr))
-	}()
+	site := serveInBackground(s.t, s.env, s.built())
 	s.served = site
-	awaitServer(s.t, site.base)
+	if err := awaitAnswer(site); err != nil {
+		return err
+	}
 	client, err := signedIn(site.base)
 	site.client = client
 	return err
+}
+
+// serveInBackground runs serve of thisBinary under env on a free address until the site is stopped, keeping its stderr.
+func serveInBackground(t *testing.T, env map[string]string, thisBinary binary) *servedSite {
+	address := testkit.FreeAddr(t)
+	env["GOPHENBERG_ADDR"] = address
+	serveCtx, cancel := context.WithCancel(t.Context())
+	site := &servedSite{
+		base: "http://" + address, client: &http.Client{Timeout: siteStartLimit}, cancel: cancel,
+		done: make(chan int, 1), stderr: &keptWatch{cancel: cancel},
+	}
+	exits := &exitCodes{}
+	program := commandLine(testkit.Getenv(env), thisBinary, exits)
+	go func() {
+		site.done <- exits.of(program.Run(serveCtx, []string{"serve"}, strings.NewReader(""), io.Discard, site.stderr))
+	}()
+	return site
 }
 
 // signedIn returns a client of the site at base holding the session of the administrator.
@@ -154,15 +164,27 @@ func (s *operatorScenario) stopServing() error {
 
 // leaveSite stops the site a scenario still serves and lets go of the update lock it holds, once the scenario ends.
 func (s *operatorScenario) leaveSite(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+	var stopErr error
 	if s.served != nil {
-		s.served.cancel()
-		<-s.served.done
+		stopErr = stopWithin(s.served, siteStartLimit)
 		s.served = nil
 	}
 	if s.release != nil {
 		s.release()
 	}
-	return ctx, nil
+	return ctx, stopErr
+}
+
+// stopWithin stops site and waits up to limit for its run to end, failing when the run still serves after it.
+func stopWithin(site *servedSite, limit time.Duration) error {
+	site.cancel()
+	select {
+	case <-site.done:
+		return nil
+	case <-time.After(limit):
+		return fmt.Errorf("the site still served %v after it was stopped, with stderr %q, want its run ended",
+			limit, site.stderr.String())
+	}
 }
 
 // readUpdates asks the site the scenario serves what it answers about its updates, keeping it in s.updates.

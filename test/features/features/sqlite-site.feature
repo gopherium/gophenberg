@@ -1,0 +1,50 @@
+Feature: A site serves from a SQLite file
+  A small site can keep its whole database in one SQLite file instead
+  of a PostgreSQL server. serve starts the site on that file. It
+  migrates the file, backs it up first when a new version migrates it,
+  and serves the admin and the public site. A command such as
+  account:create-admin can run beside the site on the same file. The
+  scheduled backup runs as a cron job of the site. A SQLite site
+  updates by hand, so the admin says so and starts no update.
+
+  Background:
+    Given the settings point at an empty SQLite file
+    And the settings turn the checks for a newer version off
+    And the site runs its cron jobs only through the cron address
+
+  Scenario: The site serves from a new SQLite file
+    When the site serves
+    Then the file records this binary as the version that last migrated it
+    And the backups folder holds no backup
+
+  Scenario: An administrator created beside the running site signs in
+    Given the site serves
+    When the operator creates the administrator "admin@example.com" with a password on standard input
+    Then the command succeeds
+    And "admin@example.com" signs in to the site with that password
+
+  Scenario: The site backs up a file an older version migrated before it migrates it
+    Given the operator ran "migrate"
+    And the file records Gophenberg "0.0.1" as the version that last migrated it
+    When the site serves
+    Then the backups folder holds 1 update backup
+    And the file records this binary as the version that last migrated it
+
+  Scenario: The site stops on a file a newer Gophenberg migrated
+    Given a Gophenberg migrated the database and left the minimum version "99.0.0"
+    When the site is started
+    Then the site stops with code 1
+    And the error says "this database needs Gophenberg 99.0.0 or newer"
+    And the backups folder holds no backup
+
+  Scenario: The host's cron takes the scheduled backup through the cron address
+    Given the site serves
+    When the host's cron calls the cron address with the cron secret
+    Then the cron address answers that no job failed
+    And the backups folder holds 1 scheduled backup
+
+  Scenario: A SQLite site says it updates by hand and starts no update
+    When an administrator starts the update to "9.9.9" from the admin
+    Then the start is rejected with the reason "sqlite_site"
+    And a second start is rejected with the reason "sqlite_site"
+    And the Updates overview names the reason "sqlite_site"
