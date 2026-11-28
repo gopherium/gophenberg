@@ -46,6 +46,7 @@ export default defineConfig({
 				{
 					label: 'Self-hosting',
 					items: [
+						{ slug: 'self-hosting/choosing-a-database' },
 						{ slug: 'self-hosting/server-install' },
 						{ slug: 'self-hosting/install' },
 						{ slug: 'self-hosting/configuration' },
