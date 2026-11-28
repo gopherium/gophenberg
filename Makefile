@@ -249,8 +249,18 @@ mutate: db-up
 		--config ../.gremlins.yaml --timeout-coefficient $(MUTATE_SDK_TIMEOUT_COEFFICIENT) -o $(MUTATE_SDK_REPORT) \
 		$(MUTATE_SDK_FLAGS) .
 
+export E2E_ENGINE ?= postgres
+export E2E_SQLITE_DIR ?= $(CURDIR)/.e2e-sqlite
 E2E_DB ?= gophenberg_e2e
+ifeq ($(E2E_ENGINE),sqlite)
+E2E_DATABASE_URL = sqlite:$(E2E_SQLITE_DIR)/site.db
+E2E_DB_UP =
+else ifeq ($(E2E_ENGINE),postgres)
 E2E_DATABASE_URL ?= postgres://postgres:gophenberg@localhost:5435/$(E2E_DB)?sslmode=disable
+E2E_DB_UP = db-up
+else
+$(error E2E_ENGINE must be postgres or sqlite, got $(E2E_ENGINE))
+endif
 E2E_EMAIL ?= e2e@example.com
 E2E_NAME ?= Grace Hopper
 E2E_PROOF_EMAIL ?= proof@example.com
@@ -304,7 +314,7 @@ e2e-media:
 	rm -rf $(E2E_MEDIA_DIR)
 	mkdir -p $(E2E_MEDIA_DIR)
 
-e2e-serve: db-up e2e-theme e2e-media
+e2e-serve: $(E2E_DB_UP) e2e-theme e2e-media
 	GOPHENBERG_DATABASE_URL="$(E2E_DATABASE_URL)" \
 		GOPHENBERG_SUPERUSER_POLICY=warn \
 		GOPHENBERG_THEMES_DIR="$(E2E_THEMES_DIR)" \
@@ -321,7 +331,7 @@ e2e-serve: db-up e2e-theme e2e-media
 		GOPHENBERG_MAIL_TEMPLATE_DIR= \
 		./gophenberg serve
 
-e2e-serve-mail: db-up
+e2e-serve-mail: $(E2E_DB_UP)
 	test -x ./gophenberg || { echo "./gophenberg is missing, run make e2e-build first" >&2; exit 1; }
 	GOPHENBERG_DATABASE_URL="$(E2E_DATABASE_URL)" \
 		GOPHENBERG_ADDR="$(E2E_MAIL_ADDR)" \
@@ -338,12 +348,18 @@ e2e-serve-mail: db-up
 		GOPHENBERG_UPDATE_CHECKS=false \
 		./gophenberg serve
 
-e2e-db-reset: db-up
+e2e-db-reset: $(E2E_DB_UP)
+ifeq ($(E2E_ENGINE),sqlite)
+	rm -rf "$(E2E_SQLITE_DIR)"
+	mkdir -p "$(E2E_SQLITE_DIR)"
+	touch "$(E2E_SQLITE_DIR)/site.db"
+else
 	docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 \
 		-c "DROP DATABASE IF EXISTS $(E2E_DB) WITH (FORCE)" \
 		-c "CREATE DATABASE $(E2E_DB)"
+endif
 
-e2e-seed: db-up e2e-build
+e2e-seed: $(E2E_DB_UP) e2e-build
 	printf '%s\n' "$(E2E_PASSWORD)" | \
 		GOPHENBERG_DATABASE_URL="$(E2E_DATABASE_URL)" ./gophenberg account:create-admin \
 		-email "$(E2E_EMAIL)" -name "$(E2E_NAME)" -role admin
