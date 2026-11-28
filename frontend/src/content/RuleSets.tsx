@@ -299,13 +299,13 @@ function RuleRow(props: SpotProps & { rule: Rule; at: number; spot: number }) {
 	}
 
 	/**
-	 * Stores the rule under the source it moved to, starting its condition and value anewRule.
+	 * Stores the rule under the source picked, starting its condition and value afresh.
 	 * @param source - The source picked.
 	 */
-	function moved(source: string) {
-		const started = blankRule(props.sources.filter((offered) => offered.value === source))
-		if (started !== null) {
-			props.onDraft(withRule(props.draft, where, started))
+	function changeSource(source: string) {
+		const ruleForSource = blankRule(props.sources.filter((offered) => offered.value === source))
+		if (ruleForSource !== null) {
+			props.onDraft(withRule(props.draft, where, ruleForSource))
 		}
 	}
 
@@ -325,7 +325,7 @@ function RuleRow(props: SpotProps & { rule: Rule; at: number; spot: number }) {
 							items={sources}
 							value={chosen(sources, rule.source)}
 							readOnly={props.readOnly}
-							onValueChange={(item) => moved(chosenOf(item, sources, chosen(sources, rule.source)).value)}
+							onValueChange={(item) => changeSource(chosenOf(item, sources, chosen(sources, rule.source)).value)}
 						/>
 						<SelectControl
 							label={__('Condition', 'gophenberg')}
