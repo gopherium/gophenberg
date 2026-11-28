@@ -762,19 +762,56 @@ account carries it. Leave `session` out and the test asks the server
 for the account at `/api/auth/session`, so serve that address with
 `http` and `server` from the same entry.
 
-A plugin keeps its styles in a stylesheet in its own `frontend`
-folder, as `plugins/hello/frontend/hello.css`. The screens that need
-it import it, and the plugin's entry does not, so the stylesheet's
-first load waits until one of those screens opens, and it stays
-loaded once the screen closes, since Vite keeps the CSS an import
-brought in. Name every class after the plugin, as `hello-screen`, so
-that it cannot collide with the admin's own classes or another
-plugin's. A plugin never edits the admin's own stylesheet,
-`frontend/src/index.css`.
+Your plugin keeps its styles in one stylesheet at the root of its
+`frontend` folder, such as `plugins/hello/frontend/hello.css`. Never
+edit the admin's own stylesheets under `frontend/src` for your plugin.
 
-`pnpm run lint:css` in `frontend/` reads `src/**/*.css` and
-`../plugins/*/frontend/*.css`, so a plugin's stylesheet gets the same
-design-system rules as the admin's.
+Import the stylesheet from each screen that draws its classes:
+
+```tsx
+import './hello.css'
+
+export function HelloScreen() {
+	return <p className="gophenberg-hello-greeting">Hello</p>
+}
+```
+
+Load that screen with `lazyRouteComponent`, as the admin loads its own
+screens:
+
+```ts
+import { createRoute, lazyRouteComponent } from '@tanstack/react-router'
+import type { AnyRoute } from '@tanstack/react-router'
+
+export const plugin = {
+	id: 'hello',
+	routes: (parent: AnyRoute) => [
+		createRoute({
+			getParentRoute: () => parent,
+			path: '/hello',
+			component: lazyRouteComponent(() => import('./HelloScreen'), 'HelloScreen'),
+		}),
+	],
+	nav: [{ label: 'Hello', to: '/hello' }],
+}
+```
+
+The stylesheet then loads with the screen's code. Never import it from
+the file that exports `plugin`, and never import the screen there with
+a plain `import`. The admin loads that file before it draws anything,
+so the stylesheet would load on every visit.
+
+Start every class with `gophenberg-` and your plugin's id, such as
+`gophenberg-hello-greeting`. A stylesheet stays loaded for the rest of
+the visit once a screen brought it in, so a class name two plugins
+share would take the rules of both. When a rule has to reach a class
+of a shared component, start its selector with a class of your own,
+such as `.gophenberg-hello-list .dataviews-view-table`, so it reaches
+your screen alone.
+
+The `lint:css` script of `frontend/package.json` reads each stylesheet
+at the root of a plugin's `frontend` folder, with the same rules as
+the admin's own. A stylesheet in a folder below is not read.
 
 **To move** a plugin written for Gophenberg v0.19.0 or earlier:
 
