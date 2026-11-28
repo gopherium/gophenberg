@@ -2522,6 +2522,10 @@ msgid "This is a custom build of Gophenberg, so it updates by hand."
 msgstr "Il s'agit d'une version compilée sur mesure de Gophenberg, elle se met donc à jour à la main."
 
 #, fuzzy
+msgid "This site keeps its data in a SQLite file, so it updates by hand."
+msgstr "Ce site conserve ses données dans un fichier SQLite, il se met donc à jour à la main."
+
+#, fuzzy
 msgid "%(name)s would move to /%(word)s, which Gophenberg keeps for itself. Change its plural name and try again."
 msgstr "Le type %(name)s passerait à /%(word)s, que Gophenberg garde pour lui. Modifiez son nom au pluriel et réessayez."
 
