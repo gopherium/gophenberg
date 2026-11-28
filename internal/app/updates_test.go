@@ -401,6 +401,22 @@ func TestSiteUpdatesOverviewSaysWhyAnInstallCannotUpdateItself(t *testing.T) {
 	}
 }
 
+func TestTheOverviewOfASQLiteSiteNamesItUpdatesByHand(t *testing.T) {
+	t.Parallel()
+
+	settings := runConfig{databaseURL: sqlitePrefix + "/srv/site/site.db", install: installAt(t, t.TempDir())}
+	siteStores := site{settings: &heldSettings{values: map[string]string{}}, major: noMajor,
+		cronStore: crontest.NewMemoryStore()}
+	updates := siteUpdatesOf(settings, siteStores, officialStamp)
+
+	overview, err := updates.Overview(t.Context())
+
+	if err != nil || overview.CanUpdate || overview.CannotUpdate != updater.SQLiteSite {
+		t.Errorf("Overview() of a SQLite site with an install root and an official stamp = %+v, %v, want it "+
+			"unable to update itself, since %s", overview, err, updater.SQLiteSite)
+	}
+}
+
 func TestSiteUpdatesOverviewNamesTheNextCheckDueNowOrNoneWhileTheChecksAreOff(t *testing.T) {
 	t.Parallel()
 

@@ -17,28 +17,36 @@ import (
 
 // adminUpdates runs the updates administrators start from the admin, one at a time, on the context of the serve run.
 type adminUpdates struct {
-	job     updater.Job
-	env     gonsole.Env
-	serving context.Context
-	restart context.CancelCauseFunc
-	logger  *slog.Logger
-	mu      sync.Mutex
-	busy    bool
-	stopped bool
-	running sync.WaitGroup
+	job          updater.Job
+	byHandReason updater.Reason
+	env          gonsole.Env
+	serving      context.Context
+	restart      context.CancelCauseFunc
+	logger       *slog.Logger
+	mu           sync.Mutex
+	busy         bool
+	stopped      bool
+	running      sync.WaitGroup
 }
 
-// start runs the checks of the update asked for under ctx, then the rest of it on its own, refusing what they refuse.
-func (a *adminUpdates) start(ctx context.Context, asked server.UpdateStart) error {
+// sqliteSiteMessage is what the admin shows of a start on a site that keeps its data in a SQLite file.
+const sqliteSiteMessage = "this site keeps its data in a SQLite file, so it updates by hand, as " +
+	"https://docs.gophenberg.org/self-hosting/updates-and-backups/#updating-a-site-on-sqlite shows"
+
+// start rejects a site that updates by hand, else runs the checks of the update asked for, then the rest on its own.
+func (a *adminUpdates) start(ctx context.Context, request server.UpdateStart) error {
+	if a.byHandReason != "" {
+		return startRejection(a.byHandReason, sqliteSiteMessage)
+	}
 	if !a.take() {
 		return updater.ErrUpdateRuns
 	}
-	planned, err := a.plan(ctx, asked)
+	updatePlan, err := a.plan(ctx, request)
 	if err != nil {
 		a.free()
 		return err
 	}
-	go a.finish(planned)
+	go a.finish(updatePlan)
 	return nil
 }
 
@@ -63,24 +71,28 @@ func (a *adminUpdates) free() {
 }
 
 // plan returns the update asked for once every check that needs no download passed, marking what a check refused.
-func (a *adminUpdates) plan(ctx context.Context, asked server.UpdateStart) (*updater.Planned, error) {
+func (a *adminUpdates) plan(ctx context.Context, request server.UpdateStart) (*updater.Planned, error) {
 	job := a.job
-	job.To, job.Retry = asked.Version, asked.Retry
+	job.To, job.Retry = request.Version, request.Retry
 	job, err := withTheme(ctx, a.env, job)
 	if err != nil {
 		return nil, err
 	}
-	planned, err := job.Plan(ctx)
-	return planned, refusedStart(err)
+	updatePlan, err := job.Plan(ctx)
+	return updatePlan, startRejectionOf(err)
 }
 
-// refusedStart returns err marked as a start the checks refused, with their reason, or as it is when no check refused.
-func refusedStart(err error) error {
+// startRejectionOf returns err marked as a start the checks refused, with their reason, or as it is when none refused.
+func startRejectionOf(err error) error {
 	if !errors.Is(err, updater.ErrRefused) {
 		return err
 	}
-	return content.Refuse(server.ErrUpdateRefused, string(updater.ReasonOf(err)), err.Error(),
-		content.Details{"reason": err.Error()})
+	return startRejection(updater.ReasonOf(err), err.Error())
+}
+
+// startRejection returns the error that rejects a start for reason, with message saying why.
+func startRejection(reason updater.Reason, message string) error {
+	return content.Refuse(server.ErrUpdateRefused, string(reason), message, content.Details{"reason": message})
 }
 
 // finish runs the rest of the update planned on the serve run's context, ending the run once it switched builds.

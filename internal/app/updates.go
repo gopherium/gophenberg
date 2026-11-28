@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"database/sql"
@@ -43,13 +44,14 @@ type updateSettings struct {
 
 // siteUpdates runs the site's checks for a newer Gophenberg, answers what they stored and starts an update.
 type siteUpdates struct {
-	settings updateSettings
-	store    update.Settings
-	major    func(context.Context) (int, error)
-	install  updater.Settings
-	stamp    string
-	slots    cron.Store
-	admin    *adminUpdates
+	settings    updateSettings
+	store       update.Settings
+	major       func(context.Context) (int, error)
+	install     updater.Settings
+	stamp       string
+	databaseURL string
+	slots       cron.Store
+	admin       *adminUpdates
 }
 
 // updateSettingsFrom reads the update settings, refusing plain HTTP off loopback and roots beside the official site.
@@ -144,19 +146,28 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 // Overview returns what the admin shows: what the checks stored, this binary, its server, install and the next check.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
 	result, resultErr := u.Result(ctx)
-	install, installErr := updater.ReadOverview(u.install)
-	next, nextErr := u.nextCheck(ctx)
-	major, majorErr := u.major(ctx)
-	if err := errors.Join(resultErr, installErr, nextErr, majorErr); err != nil {
+	installOverview, installErr := updater.ReadOverview(u.install)
+	nextCheck, nextCheckErr := u.nextCheck(ctx)
+	postgresMajor, postgresMajorErr := u.major(ctx)
+	if err := errors.Join(resultErr, installErr, nextCheckErr, postgresMajorErr); err != nil {
 		return server.UpdatesOverview{}, err
 	}
-	reason := updater.CannotUpdate(u.install, u.stamp)
-	running := version.Version()
+	reason := cmp.Or(byHandReason(u.databaseURL), updater.CannotUpdate(u.install, u.stamp))
+	runningVersion := version.Version()
 	return server.UpdatesOverview{
-		Result:   withRunningPostgreSQL(withoutReachedOffer(result, running), major),
-		Overview: withoutReachedFailure(install, running),
-		Running:  running, RunningPostgreSQL: major, CanUpdate: reason == "", CannotUpdate: reason, NextCheck: next,
+		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
+		Overview: withoutReachedFailure(installOverview, runningVersion),
+		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
+		NextCheck: nextCheck,
 	}, nil
+}
+
+// byHandReason returns updater.SQLiteSite for a site whose database is a SQLite file at address, empty for any other.
+func byHandReason(address string) updater.Reason {
+	if onSQLite(address) {
+		return updater.SQLiteSite
+	}
+	return ""
 }
 
 // withRunningPostgreSQL returns result with its offer compared to major, the PostgreSQL server that runs now.
@@ -214,10 +225,10 @@ func (u siteUpdates) nextCheck(ctx context.Context) (*time.Time, error) {
 }
 
 // siteUpdatesOf returns the checks and the install of the site compose built, run by a binary of stamp.
-func siteUpdatesOf(settings runConfig, built site, stamp string) siteUpdates {
+func siteUpdatesOf(settings runConfig, siteStores site, stamp string) siteUpdates {
 	return siteUpdates{
-		settings: settings.updates, store: built.settings, major: built.major, install: settings.install,
-		stamp: stamp, slots: built.cronStore,
+		settings: settings.updates, store: siteStores.settings, major: siteStores.major, install: settings.install,
+		stamp: stamp, databaseURL: settings.databaseURL, slots: siteStores.cronStore,
 	}
 }
 

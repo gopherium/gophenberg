@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -16,8 +17,8 @@ import (
 	"github.com/gopherium/gophenberg/internal/updater"
 )
 
-// asked is the start of an update every runner test asks for.
-var asked = server.UpdateStart{Version: "99.0.0"}
+// startRequest is the start of an update every runner test asks for.
+var startRequest = server.UpdateStart{Version: "99.0.0"}
 
 // idleUpdates returns a runner of the updates administrators start that runs none yet, on a serve run of its own.
 func idleUpdates(t *testing.T) *adminUpdates {
@@ -38,7 +39,7 @@ func TestAdminUpdatesRefuseAStartOnceTheServeRunEnded(t *testing.T) {
 		t.Fatalf("ended() = %v, want nil with no restart asked", err)
 	}
 
-	err := updates.start(t.Context(), asked)
+	err := updates.start(t.Context(), startRequest)
 
 	if !errors.Is(err, updater.ErrUpdateRuns) {
 		t.Errorf("start() once the serve run ended = %v, want %v", err, updater.ErrUpdateRuns)
@@ -52,7 +53,7 @@ func TestAdminUpdatesReportASettingStoreTheyCannotReadAsItIs(t *testing.T) {
 	updates.job.Store = &unreadSettings{}
 
 	for range 2 {
-		err := updates.start(t.Context(), asked)
+		err := updates.start(t.Context(), startRequest)
 
 		if !errors.Is(err, errSettings) || errors.Is(err, server.ErrUpdateRefused) {
 			t.Errorf("start() over a store it cannot read = %v, want %v and no start the checks refused", err,
@@ -125,26 +126,67 @@ func TestAdminUpdatesEndTheServeRunWithTheRestartAnUpdateAsked(t *testing.T) {
 	}
 }
 
-func TestRefusedStartMarksWhatTheChecksRefusedAndLeavesTheRest(t *testing.T) {
+func TestStartRejectionOfMarksWhatTheChecksRefusedAndLeavesTheRest(t *testing.T) {
 	t.Parallel()
 
-	checked := errors.Join(errors.New("updater: the update to Gophenberg 99.0.0 waits for its first start"),
+	checkErr := errors.Join(errors.New("updater: the update to Gophenberg 99.0.0 waits for its first start"),
 		updater.ErrRefused)
-	runs := errors.Join(errors.New("take it"), updater.ErrUpdateRuns)
-	failed := errors.New("updater: read the database server: failed to connect to host=db.example.com user=site")
+	updateRunsErr := errors.Join(errors.New("take it"), updater.ErrUpdateRuns)
+	connectErr := errors.New("updater: read the database server: failed to connect to host=db.example.com user=site")
 
-	if err := refusedStart(checked); !errors.Is(err, server.ErrUpdateRefused) || err.Error() != checked.Error() {
-		t.Errorf("refusedStart(%v) = %v, want it marked as refused with the same reason", checked, err)
+	if err := startRejectionOf(checkErr); !errors.Is(err, server.ErrUpdateRefused) || err.Error() != checkErr.Error() {
+		t.Errorf("startRejectionOf(%v) = %v, want it marked as refused with the same reason", checkErr, err)
 	}
-	if held, _ := content.DetailsOf(refusedStart(checked)); held["reason"] != checked.Error() {
-		t.Errorf("refusedStart(%v) holds %v, want the reason the admin is shown", checked, held)
+	if details, _ := content.DetailsOf(startRejectionOf(checkErr)); details["reason"] != checkErr.Error() {
+		t.Errorf("startRejectionOf(%v) holds %v, want the reason the admin is shown", checkErr, details)
 	}
-	for _, unmarked := range []error{runs, failed} {
-		if err := refusedStart(unmarked); err != unmarked {
-			t.Errorf("refusedStart(%v) = %v, want it as it is", unmarked, err)
+	for _, otherErr := range []error{updateRunsErr, connectErr} {
+		if err := startRejectionOf(otherErr); err != otherErr {
+			t.Errorf("startRejectionOf(%v) = %v, want it as it is", otherErr, err)
 		}
 	}
-	if err := refusedStart(nil); err != nil {
-		t.Errorf("refusedStart(nil) = %v, want nil", err)
+	if err := startRejectionOf(nil); err != nil {
+		t.Errorf("startRejectionOf(nil) = %v, want nil", err)
+	}
+}
+
+func TestAStartOnASQLiteSiteAnswersItUpdatesByHand(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		updates := idleUpdates(t)
+		updates.byHandReason = byHandReason(sqlitePrefix + "/srv/site/site.db")
+
+		for range 2 {
+			err := updates.start(t.Context(), startRequest)
+
+			code, _ := content.CodeOf(err)
+			details, _ := content.DetailsOf(err)
+			if !errors.Is(err, server.ErrUpdateRefused) || code != string(updater.SQLiteSite) ||
+				details["reason"] != err.Error() || !strings.Contains(err.Error(), "#updating-a-site-on-sqlite") {
+				t.Errorf("start() on a SQLite site = %v, code %q, details %v, want it rejected as %s with the steps",
+					err, code, details, updater.SQLiteSite)
+			}
+		}
+		if updates.busy {
+			t.Error("start() on a SQLite site took the busy flag, want it left free")
+		}
+		assertEndWaitsForNoUpdate(t, updates)
+	})
+}
+
+// assertEndWaitsForNoUpdate fails t unless the end of the serve run of updates returns with no update to wait for.
+func assertEndWaitsForNoUpdate(t *testing.T, updates *adminUpdates) {
+	t.Helper()
+	endResult := make(chan error, 1)
+	go func() { endResult <- updates.ended(nil) }()
+	synctest.Wait()
+	select {
+	case err := <-endResult:
+		if err != nil {
+			t.Errorf("ended() = %v, want nil with no restart asked", err)
+		}
+	default:
+		t.Error("ended() waits for an update, want it to return at once")
 	}
 }
