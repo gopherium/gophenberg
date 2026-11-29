@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { ownValue } from './types'
+
 /** The operator matching a value exactly. */
 const OPERATOR_IS = '=='
 
@@ -241,7 +243,8 @@ export function multipleOf(field: ConditionField): boolean {
 function screenOf(fields: ConditionField[], scope: Record<string, unknown>): Record<string, unknown> {
 	const screen: Record<string, unknown> = { ...scope }
 	for (const field of fields) {
-		if (field.kind === 'boolean' && (screen[field.key] === undefined || screen[field.key] === null)) {
+		const held = ownValue(screen, field.key)
+		if (field.kind === 'boolean' && (held === undefined || held === null)) {
 			screen[field.key] = false
 		}
 	}
@@ -292,7 +295,7 @@ function dependencyOrder(fields: ConditionField[]): { ordered: ConditionField[];
  * @returns Whether the rule holds.
  */
 function ruleHolds(rule: ConditionRule, sources: Set<string>, screen: Record<string, unknown>): boolean {
-	return sources.has(rule.source) && compare(rule.operator, screen[rule.source], rule.value)
+	return sources.has(rule.source) && compare(rule.operator, ownValue(screen, rule.source), rule.value)
 }
 
 /**
