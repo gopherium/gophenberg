@@ -772,7 +772,7 @@ Import the stylesheet from each screen that draws its classes:
 import './hello.css'
 
 export function HelloScreen() {
-	return <p className="gophenberg-hello-greeting">Hello</p>
+	return <p className="gophenberg-plugin-hello-greeting">Hello</p>
 }
 ```
 
@@ -801,12 +801,14 @@ the file that exports `plugin`, and never import the screen there with
 a plain `import`. The admin loads that file before it draws anything,
 so the stylesheet would load on every visit.
 
-Start every class with `gophenberg-` and your plugin's id, such as
-`gophenberg-hello-greeting`. A stylesheet stays loaded for the rest of
-the visit once a screen brought it in, so a class name two plugins
-share would take the rules of both. When a rule has to reach a class
-of a shared component, start its selector with a class of your own,
-such as `.gophenberg-hello-list .dataviews-view-table`, so it reaches
+Start every class with `gophenberg-plugin-` and your plugin's id, such
+as `gophenberg-plugin-hello-greeting`. The admin's own classes start
+with `gophenberg-` too, and the word `plugin` keeps yours apart from
+them. A stylesheet stays loaded for the rest of the visit once a screen
+brought it in, so a class name two plugins share would take the rules
+of both. When a rule has to reach a class of a shared component, start
+its selector with a class of your own, such as
+`.gophenberg-plugin-hello-list .dataviews-view-table`, so it reaches
 your screen alone.
 
 The `lint:css` script of `frontend/package.json` reads each stylesheet
