@@ -12,7 +12,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import { AdminHost } from '../AdminHost'
 import { SiteFormatGate } from '../settings/SiteFormatGate'
-import { siteSettings } from './siteSettings'
+import { serveUnreadableSettings, siteSettings, writeLimitIntoPage } from './siteSettings'
 
 /** WordPress's words for a write the server never answered. */
 const NO_ANSWER = 'Could not get a valid response from the server.'
@@ -23,35 +23,9 @@ const SHORT_LIMIT = 20
 /** The longest time a browser timer holds. */
 const LONGEST_TIMER = 2 ** 31 - 1
 
-/** The name of the meta element the server writes the dialog write limit into. */
-const DIALOG_LIMIT_NAME = 'gophenberg-dialog-write-timeout'
-
 afterEach(() => {
 	vi.useRealTimers()
-	document.querySelectorAll(`meta[name="${DIALOG_LIMIT_NAME}"]`).forEach((meta) => meta.remove())
 })
-
-/**
- * Writes the dialog write limit into the page, as the server does when it serves the admin.
- * @param content - The limit, in whole milliseconds, or a value the page cannot use.
- */
-function writeDialogLimit(content: string) {
-	const meta = document.createElement('meta')
-	meta.name = DIALOG_LIMIT_NAME
-	meta.content = content
-	document.head.append(meta)
-}
-
-/**
- * Answers the site settings request as a busy database does.
- */
-function settingsUnread() {
-	server.use(
-		http.get('/api/settings', () =>
-			HttpResponse.json({ error: 'database busy', code: 'database_busy' }, { status: 503 }),
-		),
-	)
-}
 
 /**
  * Returns a write the server never answers.
@@ -103,7 +77,7 @@ async function confirmBehindTheGate() {
 }
 
 test('gives up on a dialog write once the limit written into the page runs out', async () => {
-	writeDialogLimit(String(SHORT_LIMIT))
+	writeLimitIntoPage(String(SHORT_LIMIT))
 
 	await confirmBehindTheGate()
 
@@ -112,7 +86,7 @@ test('gives up on a dialog write once the limit written into the page runs out',
 })
 
 test('stops a dialog write at the page limit before the settings have loaded', async () => {
-	writeDialogLimit(String(SHORT_LIMIT))
+	writeLimitIntoPage(String(SHORT_LIMIT))
 	renderHosted(<HangingConfirm />)
 
 	await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -121,8 +95,8 @@ test('stops a dialog write at the page limit before the settings have loaded', a
 })
 
 test('opens the screens and stops a dialog write at the page limit when the settings cannot be read', async () => {
-	writeDialogLimit(String(SHORT_LIMIT))
-	settingsUnread()
+	writeLimitIntoPage(String(SHORT_LIMIT))
+	serveUnreadableSettings()
 
 	await confirmBehindTheGate()
 
@@ -176,7 +150,7 @@ test.each(['0', 'soon'])(
 	'ignores a page limit of %j and waits on a dialog write while the settings are not loaded',
 	async (content) => {
 		vi.useFakeTimers({ shouldAdvanceTime: true })
-		writeDialogLimit(content)
+		writeLimitIntoPage(content)
 		renderHosted(<HangingConfirm />)
 
 		await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -198,7 +172,7 @@ test('waits on a dialog write as long as it takes while the page and the setting
 
 test('opens the screens with no dialog limit when the page and the settings carry none', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true })
-	settingsUnread()
+	serveUnreadableSettings()
 
 	await confirmBehindTheGate()
 	await vi.advanceTimersByTimeAsync(LONGEST_TIMER)
