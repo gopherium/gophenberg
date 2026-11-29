@@ -10,7 +10,7 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { atOrUnder, changedFieldParts, changedPaths } from './fieldDraft'
-import { notesRan, notesStarted, openedRan, withoutPaths } from './fieldNotes'
+import { notesAfterSave, notesStarted, openedRan, withoutPaths } from './fieldNotes'
 import { GroupDetails, SaveNotices, useGroupDetails } from './GroupDetails'
 import { GroupFields } from './GroupFields'
 import { useGroupSave } from './groupSave'
@@ -188,9 +188,9 @@ function useFieldEdits() {
 			setNotes((held) => ({ ...held, [path]: { stale: false, lost: moved.lost } }))
 		},
 		started: () => setNotes(notesStarted),
-		ran: (saved: string[], failures: FieldFailure[]) => {
-			setDrafts((held) => withoutPaths(held, (path) => saved.includes(path)))
-			setNotes((held) => notesRan(held, saved, failures, drafts))
+		ran: (savedPaths: string[], failures: FieldFailure[]) => {
+			setDrafts((currentDrafts) => withoutPaths(currentDrafts, (path) => savedPaths.includes(path)))
+			setNotes((currentNotes) => notesAfterSave(currentNotes, savedPaths, failures, drafts))
 			setOpened(openedRan(failures))
 		},
 	}

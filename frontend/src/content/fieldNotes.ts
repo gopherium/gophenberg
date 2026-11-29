@@ -2,6 +2,7 @@
 
 import { groupErrorMessage, RejectedWriteError, StaleWriteError } from './groups'
 import type { FieldDraft, FieldDrafts, FieldPart } from './fieldDraft'
+import { ownValue } from './types'
 import type { ContentField } from './types'
 
 /** The server's words on a rejected save of a field, the setting they name, and what its control held when sent. */
@@ -91,22 +92,22 @@ export function notesStarted(notes: FieldNotes): FieldNotes {
 /**
  * Returns the notes once a header Save ended: none for a field it saved, why for each field it could not.
  * @param notes - The notes held.
- * @param saved - The dotted paths of the fields the run saved.
+ * @param savedPaths - The dotted paths of the fields the run saved.
  * @param failures - The fields the run could not save and what each failed with.
- * @param drafts - The drafts the run sent.
+ * @param drafts - The drafts the page holds as the run ends.
  * @returns The notes to hold.
  */
-export function notesRan(
+export function notesAfterSave(
 	notes: FieldNotes,
-	saved: string[],
+	savedPaths: string[],
 	failures: FieldFailure[],
 	drafts: FieldDrafts,
 ): FieldNotes {
-	const kept = withoutPaths(notes, (path) => saved.includes(path))
+	const unsavedFieldNotes = withoutPaths(notes, (path) => savedPaths.includes(path))
 	for (const { path, error } of failures) {
-		kept[path] = failedNote(error, drafts[path], notes[path]?.lost ?? [])
+		unsavedFieldNotes[path] = failedNote(error, ownValue(drafts, path), notes[path]?.lost ?? [])
 	}
-	return kept
+	return unsavedFieldNotes
 }
 
 /**

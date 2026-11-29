@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest'
 
 import { atOrUnder, fieldDraftOf, settingPart } from '../content/fieldDraft'
-import { fieldAt, notesRan, notesStarted, openedRan, withoutPaths } from '../content/fieldNotes'
+import { fieldAt, notesAfterSave, notesStarted, openedRan, withoutPaths } from '../content/fieldNotes'
 import { groupsUnreached, RejectedWriteError, StaleWriteError } from '../content/groups'
 import type { ContentField } from '../content/types'
 
@@ -27,10 +27,12 @@ const TEAM: ContentField = { ...PHONE, key: 'team', label: 'Team', kind: 'repeat
 
 const BOUNDS_REJECTED = 'The setting default falls outside the others.'
 
+const FIELD_NOT_FOUND_MESSAGE = 'content: the field does not exist'
+
 test('names the setting a rejected save named and the text its box held as the save went', () => {
 	const rejected = new RejectedWriteError(BOUNDS_REJECTED, { code: 'setting_bounds', meta: { setting: 'default' } })
 
-	const notes = notesRan({}, [], [{ path: 'phone', error: rejected }], { phone: fieldDraftOf(PHONE) })
+	const notes = notesAfterSave({}, [], [{ path: 'phone', error: rejected }], { phone: fieldDraftOf(PHONE) })
 
 	expect(notes).toEqual({
 		phone: { stale: false, lost: [], rejected: { words: BOUNDS_REJECTED, setting: 'default', sent: '+34 600 000 000' } },
@@ -38,26 +40,36 @@ test('names the setting a rejected save named and the text its box held as the s
 })
 
 test('leaves the unreached words and no setting in the note of a save past the time limit', () => {
-	const notes = notesRan({}, [], [{ path: 'phone', error: new Error(groupsUnreached()) }], {})
+	const notes = notesAfterSave({}, [], [{ path: 'phone', error: new Error(groupsUnreached()) }], {})
 
 	expect(notes.phone.rejected).toEqual({ words: 'The field groups could not be reached.', setting: '', sent: '' })
+})
+
+test('leaves no sent text in the note of a field keyed constructor whose draft left before the save ended', () => {
+	const notFoundError = new RejectedWriteError(FIELD_NOT_FOUND_MESSAGE, { code: 'field_not_found' })
+
+	const notes = notesAfterSave({}, [], [{ path: 'constructor', error: notFoundError }], {})
+
+	expect(notes).toEqual({
+		constructor: { stale: false, lost: [], rejected: { words: FIELD_NOT_FOUND_MESSAGE, setting: '', sent: '' } },
+	})
 })
 
 test('marks a stale save and keeps the parts the field lost before it', () => {
 	const lost = [settingPart('default')]
 	const stale = new StaleWriteError('stale', { code: 'content_stale_update' })
 
-	const notes = notesRan({ phone: { stale: false, lost } }, [], [{ path: 'phone', error: stale }], {})
+	const notes = notesAfterSave({ phone: { stale: false, lost } }, [], [{ path: 'phone', error: stale }], {})
 
 	expect(notes).toEqual({ phone: { stale: true, lost } })
 })
 
 test('drops the note of a field the run saved and keeps the notes of the others', () => {
-	const kept = { stale: true, lost: [] }
+	const roleNote = { stale: true, lost: [] }
 
-	const notes = notesRan({ phone: { stale: false, lost: ['label'] }, 'team.role': kept }, ['phone'], [], {})
+	const notes = notesAfterSave({ phone: { stale: false, lost: ['label'] }, 'team.role': roleNote }, ['phone'], [], {})
 
-	expect(notes).toEqual({ 'team.role': kept })
+	expect(notes).toEqual({ 'team.role': roleNote })
 })
 
 test('clears what the last save said as a save starts, keeping the parts each field lost', () => {

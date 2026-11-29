@@ -76,6 +76,8 @@ const LINKED_FROM = {
 
 const CONSTRUCTOR_FIELD = { ...SUBTITLE, key: 'constructor', label: 'Constructor' }
 
+const FIELD_NOT_FOUND_MESSAGE = 'content: the field does not exist'
+
 const CONSTRUCTOR_LINKED_FROM_FIELD = {
 	...LINKED_FROM,
 	key: 'constructor',
@@ -685,6 +687,44 @@ test('opens a field keyed constructor and sends its new label from the header Sa
 			body: { label: 'Builder', required: false, settings: {}, updated_at: CONSTRUCTOR_FIELD.updated_at },
 		},
 	])
+})
+
+test('keeps the page once a field keyed constructor is deleted while the header Save still sends it', async () => {
+	const fieldSaveGate = gate()
+	const patchedPaths: string[] = []
+	let listedGroups: unknown[] = [{ ...DETAILS, fields: [CONSTRUCTOR_FIELD, READING_TIME] }, EXTRAS, PLUGIN_GROUP]
+	server.use(
+		http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })),
+		http.patch('/api/groups/3/fields/:path', async ({ params }) => {
+			patchedPaths.push(String(params.path))
+			await fieldSaveGate.held
+			return HttpResponse.json({ error: FIELD_NOT_FOUND_MESSAGE, code: 'field_not_found' }, { status: 404 })
+		}),
+		http.delete('/api/groups/3/fields/constructor', () => {
+			listedGroups = [{ ...DETAILS, fields: [READING_TIME] }, EXTRAS, PLUGIN_GROUP]
+			return new HttpResponse(null, { status: 204 })
+		}),
+	)
+	renderAt('/field-groups/3')
+	const main = await pageTitled('Article details')
+	const part = await openField(main, 'Constructor')
+	const constructorLabelBox = within(part).getByRole('textbox', { name: 'Label' })
+	await userEvent.clear(constructorLabelBox)
+	await userEvent.type(constructorLabelBox, 'Builder')
+	await userEvent.click(saveOf(main))
+	await waitFor(() => expect(patchedPaths).toEqual(['constructor']))
+
+	await userEvent.click(within(main).getByRole('button', { name: 'Delete Constructor' }))
+	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete the field' }))
+	expect(await findToast('Constructor deleted.')).toBeInTheDocument()
+	fieldSaveGate.release()
+
+	const notSavedToast = 'Could not save Constructor. That field is not on this content type any more. '
+		+ 'Reload the page to see the fields it has now.'
+	expect(await findToast(notSavedToast)).toBeInTheDocument()
+	expect(screen.queryByText('Something went wrong!')).not.toBeInTheDocument()
+	expect(await pageTitled('Article details')).toBeInTheDocument()
+	expect(await fieldRow(main, 'Reading time')).toBeInTheDocument()
 })
 
 test('sends the settings of a field exactly as read beside its new label from the header Save', async () => {
