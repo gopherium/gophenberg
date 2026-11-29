@@ -54,42 +54,44 @@ func handedKeeper(handed *sdk.Deps) registrations {
 	})
 }
 
-func TestComposeRegistersThePluginsWithoutMigrating(t *testing.T) {
+func TestOpenSiteWithPluginsRegistersEachPluginWithoutMigrating(t *testing.T) {
 	t.Parallel()
 
 	databaseURL := emptyDatabaseURL(t)
-	var handed sdk.Deps
+	var keeperDeps sdk.Deps
 
-	built, err := compose(composeConfig{databaseURL: databaseURL, fieldDepth: 4}, handedKeeper(&handed))
+	siteStores, err := openSiteWithPlugins(
+		siteConfig{databaseURL: databaseURL, fieldDepth: 4}, handedKeeper(&keeperDeps),
+	)
 
 	if err != nil {
-		t.Fatalf("compose() error = %v, want nil", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 	}
-	defer built.close()
-	if !slices.Contains(idsOf(built.registered), "keeper") {
-		t.Errorf("registered = %v, want the keeper plugin among them", idsOf(built.registered))
+	defer siteStores.close()
+	if !slices.Contains(idsOf(siteStores.registered), "keeper") {
+		t.Errorf("registered = %v, want the keeper plugin among them", idsOf(siteStores.registered))
 	}
-	if handed.DatabaseURL != databaseURL || handed.Content == nil {
-		t.Errorf("plugins were handed %q and %v, want the address and a content reader", handed.DatabaseURL,
-			handed.Content)
+	if keeperDeps.DatabaseURL != databaseURL || keeperDeps.Content == nil {
+		t.Errorf("plugins were handed %q and %v, want the address and a content reader", keeperDeps.DatabaseURL,
+			keeperDeps.Content)
 	}
-	if handed.Settings == nil {
+	if keeperDeps.Settings == nil {
 		t.Error("plugins were handed no settings reader, want one")
 	}
-	if handed.Accounts == nil {
+	if keeperDeps.Accounts == nil {
 		t.Error("plugins were handed no account reader, want one")
 	}
 	for _, schema := range []string{"auth", "core"} {
 		if schemaHeld(t, databaseURL, schema) {
-			t.Errorf("the %s schema exists after compose, want nothing migrated", schema)
+			t.Errorf("the %s schema exists after openSiteWithPlugins, want nothing migrated", schema)
 		}
 	}
 }
 
-func TestComposeReadsTheAvatarSettingsWithTheirDefaults(t *testing.T) {
+func TestOpenSiteWithPluginsReadsTheAvatarSettingsWithTheirDefaults(t *testing.T) {
 	t.Parallel()
 
-	for name, asked := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		env  map[string]string
 		want avatar.Options
 	}{
@@ -107,120 +109,124 @@ func TestComposeReadsTheAvatarSettingsWithTheirDefaults(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			built, err := compose(composeConfig{
-				databaseURL: unreachableDatabaseURL, fieldDepth: 4, getenv: testkit.Getenv(asked.env),
+			siteStores, err := openSiteWithPlugins(siteConfig{
+				databaseURL: unreachableDatabaseURL, fieldDepth: 4, getenv: testkit.Getenv(testCase.env),
 			}, noPlugins)
 			if err != nil {
-				t.Fatalf("compose() error = %v, want nil", err)
+				t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 			}
-			defer built.close()
+			defer siteStores.close()
 
-			if built.avatars != asked.want {
-				t.Errorf("avatars = %+v, want %+v", built.avatars, asked.want)
+			if siteStores.avatars != testCase.want {
+				t.Errorf("avatars = %+v, want %+v", siteStores.avatars, testCase.want)
 			}
 		})
 	}
 }
 
-func TestComposeRefusesEachBadAvatarSetting(t *testing.T) {
+func TestOpenSiteWithPluginsRejectsEachBadAvatarSetting(t *testing.T) {
 	t.Parallel()
 
-	for _, bad := range []struct{ name, value string }{
+	for _, badSetting := range []struct{ name, value string }{
 		{"GOPHENBERG_AVATARS", "photos"},
 		{"GOPHENBERG_AVATAR_DEFAULT", "smiley"},
 		{"GOPHENBERG_AVATAR_DEFAULT", "initials"},
 		{"GOPHENBERG_AVATAR_RATING", "NC17"},
 	} {
-		t.Run(bad.name+"="+bad.value, func(t *testing.T) {
+		t.Run(badSetting.name+"="+badSetting.value, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := compose(composeConfig{
+			_, err := openSiteWithPlugins(siteConfig{
 				databaseURL: unreachableDatabaseURL, fieldDepth: 4,
-				getenv: testkit.Getenv(map[string]string{bad.name: bad.value}),
+				getenv: testkit.Getenv(map[string]string{badSetting.name: badSetting.value}),
 			}, noPlugins)
 
-			if message := fmt.Sprint(err); !strings.Contains(message, bad.name) || !strings.Contains(message, bad.value) {
-				t.Errorf("compose() with %s=%q = %v, want an error naming the setting and its value",
-					bad.name, bad.value, err)
+			if message := fmt.Sprint(err); !strings.Contains(message, badSetting.name) ||
+				!strings.Contains(message, badSetting.value) {
+				t.Errorf("openSiteWithPlugins() with %s=%q = %v, want an error naming the setting and its value",
+					badSetting.name, badSetting.value, err)
 			}
 		})
 	}
 }
 
-func TestComposeInDescribeModeNeedsNoDatabaseSetting(t *testing.T) {
+func TestOpenSiteWithPluginsInDescribeModeNeedsNoDatabaseSetting(t *testing.T) {
 	t.Parallel()
 
-	var handed sdk.Deps
-	declared := map[string][]wire.Setting{"keeper": {{Key: "title", Type: settings.TypeText, Default: "Notes"}}}
+	var keeperDeps sdk.Deps
+	manifestSettings := map[string][]wire.Setting{"keeper": {{Key: "title", Type: settings.TypeText, Default: "Notes"}}}
 
-	built, err := compose(composeConfig{describe: true, fieldDepth: 4, settings: declared}, handedKeeper(&handed))
+	siteStores, err := openSiteWithPlugins(
+		siteConfig{describe: true, fieldDepth: 4, settings: manifestSettings}, handedKeeper(&keeperDeps),
+	)
 
 	if err != nil {
-		t.Fatalf("compose() error = %v, want the plugins registered without a database setting", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want the plugins registered without a database setting", err)
 	}
-	defer built.close()
-	if !slices.Contains(idsOf(built.registered), "keeper") {
-		t.Errorf("registered = %v, want the keeper plugin among them", idsOf(built.registered))
+	defer siteStores.close()
+	if !slices.Contains(idsOf(siteStores.registered), "keeper") {
+		t.Errorf("registered = %v, want the keeper plugin among them", idsOf(siteStores.registered))
 	}
-	if handed.Settings == nil {
+	if keeperDeps.Settings == nil {
 		t.Fatal("plugins were handed no settings reader, want one that is never nil")
 	}
-	if title, items := handed.Settings.Text("title"), handed.Settings.Count("items"); title != "Notes" || items != 0 {
+	title, items := keeperDeps.Settings.Text("title"), keeperDeps.Settings.Count("items")
+	if title != "Notes" || items != 0 {
 		t.Errorf("Settings reads title %q and items %d with no environment and no logger, want the default and 0",
 			title, items)
 	}
 }
 
-func TestComposeLendsEachPluginTheSettingsItsManifestDeclares(t *testing.T) {
+func TestOpenSiteWithPluginsLendsEachPluginTheSettingsItsManifestDeclares(t *testing.T) {
 	t.Parallel()
 
-	title := []wire.Setting{{Key: "title", Type: settings.TypeText, Default: "Untitled"}}
-	var handed, gallery sdk.Deps
-	plugins := slices.Concat(handing(&handed), listedAs("gallery", func(deps sdk.Deps) (sdk.Plugin, error) {
-		gallery = deps
+	titleSettings := []wire.Setting{{Key: "title", Type: settings.TypeText, Default: "Untitled"}}
+	var handedDeps, galleryDeps sdk.Deps
+	plugins := slices.Concat(handing(&handedDeps), listedAs("gallery", func(deps sdk.Deps) (sdk.Plugin, error) {
+		galleryDeps = deps
 		return idle("gallery"), nil
 	}))
-	cfg := composeConfig{
-		describe: true, fieldDepth: 4, settings: map[string][]wire.Setting{"handed": title, "gallery": title},
+	cfg := siteConfig{
+		describe: true, fieldDepth: 4, settings: map[string][]wire.Setting{"handed": titleSettings, "gallery": titleSettings},
 		getenv: testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_HANDED__TITLE": "Field Notes"}),
 	}
 
-	built, err := compose(cfg, plugins)
+	siteStores, err := openSiteWithPlugins(cfg, plugins)
 
 	if err != nil {
-		t.Fatalf("compose() error = %v, want both plugins registered", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want both plugins registered", err)
 	}
-	defer built.close()
-	if got := handed.Settings.Text("title"); got != "Field Notes" {
+	defer siteStores.close()
+	if got := handedDeps.Settings.Text("title"); got != "Field Notes" {
 		t.Errorf("the plugin handed reads title %q, want the Field Notes its variable holds", got)
 	}
-	if got := gallery.Settings.Text("title"); got != "Untitled" {
+	if got := galleryDeps.Settings.Text("title"); got != "Untitled" {
 		t.Errorf("the plugin gallery reads title %q, want its own default Untitled", got)
 	}
 }
 
-func TestComposeListsAPluginWhoseSettingsAreRejectedAsFailed(t *testing.T) {
+func TestOpenSiteWithPluginsListsAPluginWhoseSettingsAreRejectedAsFailed(t *testing.T) {
 	t.Parallel()
 
-	var handed sdk.Deps
-	cfg := composeConfig{
+	var keeperDeps sdk.Deps
+	cfg := siteConfig{
 		describe: true, fieldDepth: 4,
 		settings: map[string][]wire.Setting{"keeper": {{Key: "per_page", Type: settings.TypeCount, Default: "10"}}},
 		getenv:   testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_KEEPER__PER_PAGE": "banana"}),
 	}
 
-	built, err := compose(cfg, handedKeeper(&handed))
+	siteStores, err := openSiteWithPlugins(cfg, handedKeeper(&keeperDeps))
 
 	if err != nil {
-		t.Fatalf("compose() error = %v, want the other plugins registered", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want the other plugins registered", err)
 	}
-	defer built.close()
+	defer siteStores.close()
 	want := `pluginkit: keeper register: GOPHENBERG_PLUGIN_KEEPER__PER_PAGE: must be a whole number, got "banana"`
-	if fmt.Sprint(built.failed) != want {
-		t.Errorf("failed = %v, want %q", built.failed, want)
+	if fmt.Sprint(siteStores.failed) != want {
+		t.Errorf("failed = %v, want %q", siteStores.failed, want)
 	}
-	if ids := idsOf(built.registered); slices.Contains(ids, "keeper") || handed.Settings != nil {
-		t.Errorf("registered %v and handed %+v, want the keeper plugin never registered", ids, handed)
+	if ids := idsOf(siteStores.registered); slices.Contains(ids, "keeper") || keeperDeps.Settings != nil {
+		t.Errorf("registered %v and handed %+v, want the keeper plugin never registered", ids, keeperDeps)
 	}
 }
 
@@ -249,7 +255,7 @@ func TestCheckedSwapsTheRegisterOfARejectedPluginAlone(t *testing.T) {
 func TestPluginsAreLentNoDatabaseAddressOnSQLite(t *testing.T) {
 	t.Parallel()
 
-	deps := pluginDeps(composeConfig{databaseURL: sqliteAddress}, site{lane: &pluginLane{sqlite: true}}, nil)
+	deps := pluginDeps(siteConfig{databaseURL: sqliteAddress}, site{lane: &pluginLane{sqlite: true}}, nil)
 
 	if deps.DatabaseURL != "" {
 		t.Errorf("DatabaseURL = %q, want no address lent on a SQLite database", deps.DatabaseURL)
@@ -271,7 +277,7 @@ func TestReadyOpensNoPluginShareOnSQLite(t *testing.T) {
 	}
 }
 
-func TestServerConfigCarriesEveryComposedValue(t *testing.T) {
+func TestServerConfigCarriesEveryValueOfTheSiteAndTheSettings(t *testing.T) {
 	t.Parallel()
 
 	getenv := testkit.Getenv(map[string]string{
@@ -288,23 +294,23 @@ func TestServerConfigCarriesEveryComposedValue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadRunConfig() error = %v, want nil", err)
 	}
-	built, err := compose(composeOf(settings, getenv), noPlugins)
+	siteStores, err := openSiteWithPlugins(siteConfigOf(settings, getenv), noPlugins)
 	if err != nil {
-		t.Fatalf("compose() error = %v, want nil", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 	}
-	defer built.close()
+	defer siteStores.close()
 
-	cfg := configOver(settings, built)
+	cfg := configOver(settings, siteStores)
 
-	if cfg.Registry != built.registry || cfg.Users != built.users || cfg.Content != built.content ||
-		cfg.Types != built.types || cfg.Settings != built.settings || cfg.Readers != built.readers {
-		t.Error("serverConfig() serves other stores or another registry than the ones compose built")
+	if cfg.Registry != siteStores.registry || cfg.Users != siteStores.users || cfg.Content != siteStores.content ||
+		cfg.Types != siteStores.types || cfg.Settings != siteStores.settings || cfg.Readers != siteStores.readers {
+		t.Error("serverConfig() serves other stores or another registry than the ones openSiteWithPlugins built")
 	}
-	if cfg.Roles != built.roles {
-		t.Error("serverConfig() serves other roles than the ones compose declared")
+	if cfg.Roles != siteStores.roles {
+		t.Error("serverConfig() serves other roles than the ones openSiteWithPlugins declared")
 	}
-	if cfg.Avatars != built.avatars || cfg.Avatars.Mode != avatar.ModeOff {
-		t.Errorf("Avatars = %+v, want the %+v compose read from the settings", cfg.Avatars, built.avatars)
+	if cfg.Avatars != siteStores.avatars || cfg.Avatars.Mode != avatar.ModeOff {
+		t.Errorf("Avatars = %+v, want the %+v openSiteWithPlugins read from the settings", cfg.Avatars, siteStores.avatars)
 	}
 	if cfg.Cache != cachePolicyFrom(settings) || cfg.Cache.AssetMaxAge != 2*time.Hour {
 		t.Errorf("Cache = %+v, want the windows the settings name", cfg.Cache)

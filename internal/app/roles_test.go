@@ -162,113 +162,114 @@ func TestDeclareRolesRefusesACoreTableTheRegistryRefuses(t *testing.T) {
 	}
 }
 
-func TestComposeHoldsTheRolesThePluginsDeclare(t *testing.T) {
+func TestOpenSiteWithPluginsHoldsTheRolesThePluginsDeclare(t *testing.T) {
 	t.Parallel()
 
-	built, err := compose(composeConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4},
+	siteStores, err := openSiteWithPlugins(siteConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4},
 		listOf(declaringRole("notes", "archivist", "notes.manage")))
 	if err != nil {
-		t.Fatalf("compose() error = %v, want the plugin's role declared", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want the plugin's role declared", err)
 	}
-	t.Cleanup(built.close)
+	t.Cleanup(siteStores.close)
 
-	if !built.roles.Can("archivist", "notes.manage") || !built.roles.Can(role.Admin, string(role.ManageUsers)) {
-		t.Error("the composed registry lacks the plugin's role or the core's, want both")
+	if !siteStores.roles.Can("archivist", "notes.manage") || !siteStores.roles.Can(role.Admin, string(role.ManageUsers)) {
+		t.Error("the registry of the site openSiteWithPlugins opened lacks the plugin's role or the core's, want both")
 	}
 }
 
-func TestComposeKeepsTheRegistryItIsHanded(t *testing.T) {
+func TestOpenSiteWithPluginsKeepsTheRegistryItIsHanded(t *testing.T) {
 	t.Parallel()
 
-	handed := goncierge.New()
+	registry := goncierge.New()
 
-	built, err := compose(composeConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4, roles: handed},
+	siteStores, err := openSiteWithPlugins(siteConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4, roles: registry},
 		noPlugins)
 	if err != nil {
-		t.Fatalf("compose() error = %v, want the core's roles declared", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want the core's roles declared", err)
 	}
-	t.Cleanup(built.close)
+	t.Cleanup(siteStores.close)
 
-	if built.roles != handed || !handed.Known(role.Admin) {
-		t.Error("compose declared into another registry, want the one it was handed")
+	if siteStores.roles != registry || !registry.Known(role.Admin) {
+		t.Error("openSiteWithPlugins declared into another registry, want the one it was handed")
 	}
 }
 
-func TestComposeRefusesAPluginDeclarationTheRulesRefuse(t *testing.T) {
+func TestOpenSiteWithPluginsRejectsAPluginDeclarationTheRulesReject(t *testing.T) {
 	t.Parallel()
 
-	_, err := compose(composeConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4},
+	_, err := openSiteWithPlugins(siteConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4},
 		listOf(declaringRole("notes", "archivist", "manage_archive")))
 
 	if !errors.Is(err, goncierge.ErrOutsidePrefix) || !strings.Contains(err.Error(), "plugin notes") {
-		t.Errorf("compose() = %v, want the prefix error naming the plugin", err)
+		t.Errorf("openSiteWithPlugins() = %v, want the prefix error naming the plugin", err)
 	}
 }
 
-// composedWithDefaultRole returns the server settings composed over the plugins while the setting names named.
-func composedWithDefaultRole(t *testing.T, named string, plugins registrations) (server.Config, error) {
+// serverConfigWithDefaultRole returns the server settings for the plugins while the setting names defaultRole.
+func serverConfigWithDefaultRole(t *testing.T, defaultRole string, plugins registrations) (server.Config, error) {
 	t.Helper()
 	getenv := testkit.Getenv(map[string]string{
-		"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL, "GOPHENBERG_DEFAULT_ROLE": named,
+		"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL, "GOPHENBERG_DEFAULT_ROLE": defaultRole,
 	})
 	settings, err := loadRunConfig(getenv)
 	if err != nil {
 		t.Fatalf("loadRunConfig() error = %v, want nil", err)
 	}
-	built, err := compose(composeOf(settings, getenv), plugins)
+	siteStores, err := openSiteWithPlugins(siteConfigOf(settings, getenv), plugins)
 	if err != nil {
 		return server.Config{}, err
 	}
-	t.Cleanup(built.close)
-	return configOver(settings, built), nil
+	t.Cleanup(siteStores.close)
+	return configOver(settings, siteStores), nil
 }
 
-func TestComposeHandsTheServerTheDefaultRoleTheSettingNames(t *testing.T) {
+func TestOpenSiteWithPluginsHandsTheServerTheDefaultRoleTheSettingNames(t *testing.T) {
 	t.Parallel()
 
 	notes := listOf(declaringRole("notes", "archivist", "notes.manage"))
-	for name, asked := range map[string]struct {
-		named   string
-		plugins registrations
-		want    string
+	for name, testCase := range map[string]struct {
+		defaultRole string
+		plugins     registrations
+		want        string
 	}{
-		"nothing set":     {named: "", plugins: noPlugins, want: role.Member},
-		"a core role":     {named: role.Author, plugins: noPlugins, want: role.Author},
-		"a plugin's role": {named: "archivist", plugins: notes, want: "archivist"},
+		"nothing set":     {defaultRole: "", plugins: noPlugins, want: role.Member},
+		"a core role":     {defaultRole: role.Author, plugins: noPlugins, want: role.Author},
+		"a plugin's role": {defaultRole: "archivist", plugins: notes, want: "archivist"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			cfg, err := composedWithDefaultRole(t, asked.named, asked.plugins)
+			cfg, err := serverConfigWithDefaultRole(t, testCase.defaultRole, testCase.plugins)
 
-			if err != nil || cfg.DefaultRole != asked.want {
-				t.Errorf("compose() = %v with DefaultRole %q, want nil and %q", err, cfg.DefaultRole, asked.want)
+			if err != nil || cfg.DefaultRole != testCase.want {
+				t.Errorf("openSiteWithPlugins() = %v with DefaultRole %q, want nil and %q",
+					err, cfg.DefaultRole, testCase.want)
 			}
 		})
 	}
 }
 
-func TestComposeStopsTheBootOnADefaultRoleNobodyDeclares(t *testing.T) {
+func TestOpenSiteWithPluginsStopsTheBootOnADefaultRoleNobodyDeclares(t *testing.T) {
 	t.Parallel()
 
-	_, err := composedWithDefaultRole(t, "archivist", noPlugins)
+	_, err := serverConfigWithDefaultRole(t, "archivist", noPlugins)
 
 	message := fmt.Sprint(err)
 	if !strings.Contains(message, "GOPHENBERG_DEFAULT_ROLE") || !strings.Contains(message, `"archivist"`) {
-		t.Errorf("compose() = %v, want an error naming GOPHENBERG_DEFAULT_ROLE and the role it names", err)
+		t.Errorf("openSiteWithPlugins() = %v, want an error naming GOPHENBERG_DEFAULT_ROLE and the role it names", err)
 	}
 }
 
-func TestComposeKeepsARegistrationFailureBesideTheDeclarationItBroke(t *testing.T) {
+func TestOpenSiteWithPluginsKeepsARegistrationFailureBesideTheDeclarationItBroke(t *testing.T) {
 	t.Parallel()
 
-	failed := errors.New("a setting is missing")
-	plugins := append(listedAs("notes", func(sdk.Deps) (sdk.Plugin, error) { return nil, failed }),
+	registrationErr := errors.New("a setting is missing")
+	plugins := append(listedAs("notes", func(sdk.Deps) (sdk.Plugin, error) { return nil, registrationErr }),
 		listOf(declaringRole("notes-tags", role.Editor, "notes.manage"))...)
 
-	_, err := compose(composeConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4}, plugins)
+	_, err := openSiteWithPlugins(siteConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4}, plugins)
 
-	if !errors.Is(err, failed) || !errors.Is(err, goncierge.ErrOutsidePrefix) {
-		t.Errorf("compose() = %v, want the registration failure beside the prefix error", err)
+	if !errors.Is(err, registrationErr) || !errors.Is(err, goncierge.ErrOutsidePrefix) {
+		t.Errorf("openSiteWithPlugins() = %v, want the registration failure beside the prefix error", err)
 	}
 }

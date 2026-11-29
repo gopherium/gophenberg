@@ -31,28 +31,28 @@ const cronSecret = "a cron secret that holds more than thirty-two characters"
 // adminEmail is the address of the administrator who asks the site for its updates.
 const adminEmail = "admin@example.com"
 
-// siteAnswer is what the site answers about its updates, read by the names the admin reads it by.
-type siteAnswer struct {
-	Running      string          `json:"running"`
-	CanUpdate    bool            `json:"can_update"`
-	CannotUpdate string          `json:"cannot_update"`
-	Refused      []string        `json:"refused"`
-	Job          *answeredUpdate `json:"job"`
-	Backups      answeredBackups `json:"backups"`
-	NextCheck    *time.Time      `json:"next_check"`
+// updatesBody is what the site answers about its updates, read by the names the admin reads it by.
+type updatesBody struct {
+	Running      string      `json:"running"`
+	CanUpdate    bool        `json:"can_update"`
+	CannotUpdate string      `json:"cannot_update"`
+	Refused      []string    `json:"refused"`
+	Job          *updateBody `json:"job"`
+	Backups      backupsBody `json:"backups"`
+	NextCheck    *time.Time  `json:"next_check"`
 	body         string
 }
 
-// answeredUpdate is the last update the site names: its step, the versions it went from and to, and its failure.
-type answeredUpdate struct {
-	Step    string           `json:"step"`
-	From    string           `json:"from"`
-	To      string           `json:"to"`
-	Failure *answeredFailure `json:"failure"`
+// updateBody is the last update the site names: its step, the versions it went from and to, and its failure.
+type updateBody struct {
+	Step    string       `json:"step"`
+	From    string       `json:"from"`
+	To      string       `json:"to"`
+	Failure *failureBody `json:"failure"`
 }
 
-// answeredFailure is how an update failed: when, from and to which versions, at which step and why.
-type answeredFailure struct {
+// failureBody is how an update failed: when, from and to which versions, at which step and why.
+type failureBody struct {
 	At    time.Time `json:"at"`
 	From  string    `json:"from"`
 	To    string    `json:"to"`
@@ -67,8 +67,8 @@ type wantedFailure struct {
 	text string
 }
 
-// answeredBackups is how many backups the site keeps, how many it may keep and when the newest was taken.
-type answeredBackups struct {
+// backupsBody is how many backups the site keeps, how many it may keep and when the newest was taken.
+type backupsBody struct {
 	Kept   int        `json:"kept"`
 	Limit  int        `json:"limit"`
 	Newest *time.Time `json:"newest"`
@@ -203,36 +203,36 @@ func (s *operatorScenario) checkedAnHourAgo(ctx context.Context) error {
 
 // askForUpdates serves the site, signs an administrator in and keeps what the site answers about its updates.
 func (s *operatorScenario) askForUpdates() error {
-	if err := s.serveSigned(); err != nil {
+	if err := s.serveAndSignIn(); err != nil {
 		return err
 	}
 	return errors.Join(s.readUpdates(), s.stopServing())
 }
 
 // statusFailure returns the failure the document update:status -json answers names, nil for none.
-func (s *operatorScenario) statusFailure() (*answeredFailure, error) {
-	answered := s.answer("", "update:status", "-json")
+func (s *operatorScenario) statusFailure() (*failureBody, error) {
+	statusResult := s.answer("", "update:status", "-json")
 	var status struct {
 		Update struct {
-			Failure *answeredFailure `json:"failure"`
+			Failure *failureBody `json:"failure"`
 		} `json:"update"`
 	}
-	if err := json.Unmarshal([]byte(answered.Stdout), &status); err != nil {
-		return nil, fmt.Errorf("update:status -json answered %q and %q, no JSON document: %w", answered.Stdout,
-			answered.Stderr, err)
+	if err := json.Unmarshal([]byte(statusResult.Stdout), &status); err != nil {
+		return nil, fmt.Errorf("update:status -json answered %q and %q, no JSON document: %w", statusResult.Stdout,
+			statusResult.Stderr, err)
 	}
 	return status.Update.Failure, nil
 }
 
-// failedRecently fails unless failure names the update from this version that want names, within the last minute.
-func failedRecently(failure *answeredFailure, want wantedFailure) error {
+// matchesRecentFailure fails unless failure names the update from this version that want names, within the last minute.
+func matchesRecentFailure(failure *failureBody, want wantedFailure) error {
 	if failure == nil {
 		return fmt.Errorf("names no failure, want one at the step %s", want.step)
 	}
-	named := answeredFailure{From: version.Version(), To: want.to, Step: want.step}
-	if !sameUpdateAndStep(*failure, named) || !strings.Contains(failure.Error, want.text) {
+	wantFailureBody := failureBody{From: version.Version(), To: want.to, Step: want.step}
+	if !isSameUpdateAndStep(*failure, wantFailureBody) || !strings.Contains(failure.Error, want.text) {
 		return fmt.Errorf("names the failure %+v, want the update from %s to %s at the step %s saying %q", failure,
-			named.From, want.to, want.step, want.text)
+			wantFailureBody.From, want.to, want.step, want.text)
 	}
 	if age := time.Since(failure.At); age < 0 || age > siteStartLimit {
 		return fmt.Errorf("names a failure at %v, want one within the last minute", failure.At)
@@ -240,8 +240,8 @@ func failedRecently(failure *answeredFailure, want wantedFailure) error {
 	return nil
 }
 
-// sameUpdateAndStep reports whether a and b name the same versions and the same step, whatever their time and error.
-func sameUpdateAndStep(a, b answeredFailure) bool {
+// isSameUpdateAndStep reports whether a and b name the same versions and the same step, whatever their time and error.
+func isSameUpdateAndStep(a, b failureBody) bool {
 	a.At, a.Error, b.At, b.Error = time.Time{}, "", time.Time{}, ""
 	return a == b
 }
@@ -252,14 +252,14 @@ func (s *operatorScenario) statusNamesFailure(release, step, text string) error 
 	if err != nil {
 		return err
 	}
-	if err := failedRecently(failure, wantedFailure{to: release, step: step, text: text}); err != nil {
+	if err := matchesRecentFailure(failure, wantedFailure{to: release, step: step, text: text}); err != nil {
 		return fmt.Errorf("update:status -json %w", err)
 	}
-	printed := s.answer("", "update:status").Stdout
+	statusOutput := s.answer("", "update:status").Stdout
 	want := "last failure: from " + version.Version() + " to " + release + ", at the step " + step + " on " +
 		failure.At.UTC().Format(time.RFC3339) + ": "
-	if !strings.Contains(printed, want) || !strings.Contains(printed, text) {
-		return fmt.Errorf("update:status printed %q, want it to carry %q and %q", printed, want, text)
+	if !strings.Contains(statusOutput, want) || !strings.Contains(statusOutput, text) {
+		return fmt.Errorf("update:status printed %q, want it to carry %q and %q", statusOutput, want, text)
 	}
 	return nil
 }
@@ -335,8 +335,8 @@ func (s *operatorScenario) namesRefused(release string) error {
 
 // namesUpdate fails unless the site names the update from this version to release at step.
 func (s *operatorScenario) namesUpdate(release, step string) error {
-	want := answeredUpdate{Step: step, From: version.Version(), To: release}
-	return s.siteNames(func() error {
+	want := updateBody{Step: step, From: version.Version(), To: release}
+	return s.pollUpdatesUntil(func() error {
 		if s.updates.Job == nil || *s.updates.Job != want {
 			return fmt.Errorf("the site answered %s, want the job %+v", s.updates.body, want)
 		}
@@ -346,11 +346,12 @@ func (s *operatorScenario) namesUpdate(release, step string) error {
 
 // namesFailure fails unless the site names the update to release that failed last, at step and saying text.
 func (s *operatorScenario) namesFailure(release, step, text string) error {
-	return s.siteNames(func() error {
+	return s.pollUpdatesUntil(func() error {
 		if s.updates.Job == nil {
 			return fmt.Errorf("the site answered %s, want a job that failed", s.updates.body)
 		}
-		if err := failedRecently(s.updates.Job.Failure, wantedFailure{to: release, step: step, text: text}); err != nil {
+		want := wantedFailure{to: release, step: step, text: text}
+		if err := matchesRecentFailure(s.updates.Job.Failure, want); err != nil {
 			return fmt.Errorf("the site %w", err)
 		}
 		return nil

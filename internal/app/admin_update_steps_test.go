@@ -26,11 +26,11 @@ import (
 	"github.com/gopherium/gophenberg/internal/version"
 )
 
-// askPause is the pause between two asks of a scenario that waits for the site to name what it expects.
+// askPause is the pause between two asks to a site a test waits for.
 const askPause = 50 * time.Millisecond
 
-// servedSite is a site a scenario serves in the background, with a client signed in as the administrator.
-type servedSite struct {
+// backgroundSite is a site a scenario serves in the background, with a client signed in as the administrator.
+type backgroundSite struct {
 	base   string
 	client *http.Client
 	cancel context.CancelFunc
@@ -38,107 +38,115 @@ type servedSite struct {
 	stderr *keptWatch
 }
 
-// answered is what the site answered one request of a scenario: its status and its body.
-type answered struct {
+// siteResponse is the status and the body of the response the site gave one request of a scenario.
+type siteResponse struct {
 	status int
 	body   []byte
 }
 
-// answeredError is the code and the message of a request the site refused.
-type answeredError struct {
+// errorBody is the code and the message of a request the site rejected.
+type errorBody struct {
 	Code    string `json:"code"`
 	Message string `json:"error"`
 }
 
 // initializeAdminUpdates binds the steps of the scenarios where an administrator starts an update from the admin to s.
-func initializeAdminUpdates(sc *godog.ScenarioContext, s *operatorScenario) {
-	sc.After(s.leaveSite)
-	sc.Given(`^the database backup waits until the scenario lets it end$`, s.holdBackup)
-	sc.Given(`^update:apply holds the update lock$`, s.holdUpdateLock)
-	sc.Given(`^the Updates screen settings (?:are left out|are "([^"]*)" and "([^"]*)")$`, s.nameScreenSettings)
-	sc.When(`^an administrator (starts|retries) the update to "([^"]*)" from the admin$`, s.startFromAdmin)
-	sc.When(`^the database backup ends$`, s.endBackup)
-	sc.When(`^an administrator asks the site for its settings$`, s.askForSettings)
-	sc.Then(`^the site answers that the update started$`, s.answersStarted)
-	sc.Then(`^the site stops with code (\d+) and asks for a restart to start "([^"]*)"$`, s.stopsForRestart)
-	sc.Then(`^the update status says the update to "([^"]*)" waits for its first start$`, s.statusWaitsForStart)
-	sc.Then(`^a second start of the update to "([^"]*)" is refused with the code "([^"]*)"$`, s.refusesSecondStart)
-	sc.Then(`^the site refuses the start with the code "([^"]*)", saying "([^"]*)"$`, s.refusesStart)
-	sc.Then(`^the site keeps serving the build that runs$`, s.keepsServing)
-	sc.Then(`^the site tells the Updates screen to ask every (\d+) milliseconds and to wait (\d+) milliseconds `+
-		`for the restart$`, s.tellsScreen)
+func initializeAdminUpdates(scenarioContext *godog.ScenarioContext, s *operatorScenario) {
+	scenarioContext.After(s.leaveSite)
+	scenarioContext.Given(`^the database backup waits until the scenario lets it end$`, s.holdBackup)
+	scenarioContext.Given(`^update:apply holds the update lock$`, s.holdUpdateLock)
+	scenarioContext.Given(`^the Updates screen settings (?:are left out|are "([^"]*)" and "([^"]*)")$`,
+		s.nameScreenSettings)
+	scenarioContext.When(`^an administrator (starts|retries) the update to "([^"]*)" from the admin$`,
+		s.startFromAdmin)
+	scenarioContext.When(`^the database backup ends$`, s.endBackup)
+	scenarioContext.When(`^an administrator asks the site for its settings$`, s.askForSettings)
+	scenarioContext.Then(`^the site answers that the update started$`, s.acceptsStart)
+	scenarioContext.Then(`^the site stops with code (\d+) and asks for a restart to start "([^"]*)"$`,
+		s.stopsForRestart)
+	scenarioContext.Then(`^the update status says the update to "([^"]*)" waits for its first start$`,
+		s.statusWaitsForStart)
+	scenarioContext.Then(`^a second start of the update to "([^"]*)" is refused with the code "([^"]*)"$`,
+		s.rejectsSecondStart)
+	scenarioContext.Then(`^the site refuses the start with the code "([^"]*)", saying "([^"]*)"$`, s.rejectsStart)
+	scenarioContext.Then(`^the site keeps serving the build that runs$`, s.keepsServing)
+	scenarioContext.Then(`^the site tells the Updates screen to ask every (\d+) milliseconds and to wait (\d+) `+
+		`milliseconds for the restart$`, s.tellsUpdatesScreenTimings)
 }
 
-// serveSigned serves the site in the background, no visit running a cron job, and signs the administrator in.
-func (s *operatorScenario) serveSigned() error {
+// serveAndSignIn serves the site in the background, no visit running a cron job, and signs the administrator in.
+func (s *operatorScenario) serveAndSignIn() error {
 	if err := s.holdAccount("administrator", adminEmail); err != nil {
 		return err
 	}
 	s.env["GOPHENBERG_CRON_ON_VISITS"], s.env["GOPHENBERG_CRON_SECRET"] = "false", cronSecret
-	site := serveInBackground(s.t, s.env, s.built())
-	s.served = site
-	if err := awaitAnswer(site); err != nil {
+	runningSite := startBackgroundSite(s.t, s.env, s.built())
+	s.backgroundSite = runningSite
+	if err := awaitAnswer(runningSite); err != nil {
 		return err
 	}
-	client, err := signedIn(site.base)
-	site.client = client
+	client, err := adminClientOf(runningSite.base)
+	runningSite.client = client
 	return err
 }
 
-// serveInBackground runs serve of thisBinary under env on a free address until the site is stopped, keeping its stderr.
-func serveInBackground(t *testing.T, env map[string]string, thisBinary binary) *servedSite {
+// startBackgroundSite runs serve of thisBinary under env on a free address until it is stopped, keeping its stderr.
+func startBackgroundSite(t *testing.T, env map[string]string, thisBinary binary) *backgroundSite {
 	address := testkit.FreeAddr(t)
 	env["GOPHENBERG_ADDR"] = address
 	serveCtx, cancel := context.WithCancel(t.Context())
-	site := &servedSite{
+	runningSite := &backgroundSite{
 		base: "http://" + address, client: &http.Client{Timeout: siteStartLimit}, cancel: cancel,
 		done: make(chan int, 1), stderr: &keptWatch{cancel: cancel},
 	}
 	exits := &exitCodes{}
 	program := commandLine(testkit.Getenv(env), thisBinary, exits)
 	go func() {
-		site.done <- exits.of(program.Run(serveCtx, []string{"serve"}, strings.NewReader(""), io.Discard, site.stderr))
+		runningSite.done <- exits.of(program.Run(serveCtx, []string{"serve"}, strings.NewReader(""), io.Discard,
+			runningSite.stderr))
 	}()
-	return site
+	return runningSite
 }
 
-// signedIn returns a client of the site at base holding the session of the administrator.
-func signedIn(base string) (*http.Client, error) {
+// adminClientOf returns a client of the site at base holding the session of the administrator.
+func adminClientOf(base string) (*http.Client, error) {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, err
 	}
 	client := &http.Client{Jar: jar, Timeout: siteStartLimit}
-	login, _ := json.Marshal(map[string]string{"email": adminEmail, "password": typedPassword})
-	got, err := read(client.Post(base+"/api/auth/login", "application/json", bytes.NewReader(login)))
-	if err == nil && got.status != http.StatusOK {
-		err = fmt.Errorf("signing in answered %d and %s, want 200", got.status, got.body)
+	loginBody, _ := json.Marshal(map[string]string{"email": adminEmail, "password": typedPassword})
+	loginResponse, err := siteResponseOf(client.Post(
+		base+"/api/auth/login", "application/json", bytes.NewReader(loginBody),
+	))
+	if err == nil && loginResponse.status != http.StatusOK {
+		err = fmt.Errorf("signing in answered %d and %s, want 200", loginResponse.status, loginResponse.body)
 	}
 	return client, err
 }
 
-// read returns the status and the body of response, or err when the request got no answer.
-func read(response *http.Response, err error) (answered, error) {
+// siteResponseOf returns the status and the body of response, or err when the request got no answer.
+func siteResponseOf(response *http.Response, err error) (siteResponse, error) {
 	if err != nil {
-		return answered{}, err
+		return siteResponse{}, err
 	}
 	defer func() { _ = response.Body.Close() }()
 	body, err := io.ReadAll(response.Body)
-	return answered{status: response.StatusCode, body: body}, err
+	return siteResponse{status: response.StatusCode, body: body}, err
 }
 
 // get asks the site for path as the administrator.
-func (site *servedSite) get(path string) (answered, error) {
-	return read(site.client.Get(site.base + path))
+func (site *backgroundSite) get(path string) (siteResponse, error) {
+	return siteResponseOf(site.client.Get(site.base + path))
 }
 
 // post sends body to path as the administrator.
-func (site *servedSite) post(path, body string) (answered, error) {
-	return read(site.client.Post(site.base+path, "application/json", strings.NewReader(body)))
+func (site *backgroundSite) post(path, body string) (siteResponse, error) {
+	return siteResponseOf(site.client.Post(site.base+path, "application/json", strings.NewReader(body)))
 }
 
-// ended waits for the run of the site to end on its own within the start limit, then returns the code it answered.
-func (site *servedSite) ended() (int, error) {
+// exitCode waits for the run of the site to end on its own within the start limit, then returns the code it answered.
+func (site *backgroundSite) exitCode() (int, error) {
 	select {
 	case code := <-site.done:
 		return code, nil
@@ -150,14 +158,14 @@ func (site *servedSite) ended() (int, error) {
 
 // stopServing stops the site the scenario serves, failing unless its run ended cleanly.
 func (s *operatorScenario) stopServing() error {
-	site := s.served
-	if site == nil {
+	runningSite := s.backgroundSite
+	if runningSite == nil {
 		return errors.New("the scenario serves no site, want one serving")
 	}
-	s.served = nil
-	site.cancel()
-	if code := <-site.done; code != gonsole.ExitDone {
-		return fmt.Errorf("the site stopped with %d and stderr %q, want 0", code, site.stderr.String())
+	s.backgroundSite = nil
+	runningSite.cancel()
+	if code := <-runningSite.done; code != gonsole.ExitDone {
+		return fmt.Errorf("the site stopped with %d and stderr %q, want 0", code, runningSite.stderr.String())
 	}
 	return nil
 }
@@ -165,9 +173,9 @@ func (s *operatorScenario) stopServing() error {
 // leaveSite stops the site a scenario still serves and lets go of the update lock it holds, once the scenario ends.
 func (s *operatorScenario) leaveSite(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 	var stopErr error
-	if s.served != nil {
-		stopErr = stopWithin(s.served, siteStartLimit)
-		s.served = nil
+	if s.backgroundSite != nil {
+		stopErr = stopWithin(s.backgroundSite, siteStartLimit)
+		s.backgroundSite = nil
 	}
 	if s.release != nil {
 		s.release()
@@ -175,37 +183,37 @@ func (s *operatorScenario) leaveSite(ctx context.Context, _ *godog.Scenario, _ e
 	return ctx, stopErr
 }
 
-// stopWithin stops site and waits up to limit for its run to end, failing when the run still serves after it.
-func stopWithin(site *servedSite, limit time.Duration) error {
-	site.cancel()
+// stopWithin stops runningSite and waits up to limit for its run to end, failing when the run still serves after it.
+func stopWithin(runningSite *backgroundSite, limit time.Duration) error {
+	runningSite.cancel()
 	select {
-	case <-site.done:
+	case <-runningSite.done:
 		return nil
 	case <-time.After(limit):
 		return fmt.Errorf("the site still served %v after it was stopped, with stderr %q, want its run ended",
-			limit, site.stderr.String())
+			limit, runningSite.stderr.String())
 	}
 }
 
 // readUpdates asks the site the scenario serves what it answers about its updates, keeping it in s.updates.
 func (s *operatorScenario) readUpdates() error {
-	got, err := s.served.get("/api/updates")
+	response, err := s.backgroundSite.get("/api/updates")
 	if err != nil {
 		return err
 	}
-	if got.status != http.StatusOK {
-		return fmt.Errorf("GET /api/updates answered %d and %s, want 200", got.status, got.body)
+	if response.status != http.StatusOK {
+		return fmt.Errorf("GET /api/updates answered %d and %s, want 200", response.status, response.body)
 	}
-	s.updates = siteAnswer{body: string(got.body)}
-	if err := json.Unmarshal(got.body, &s.updates); err != nil {
-		return fmt.Errorf("the site answered %q, no JSON document: %w", got.body, err)
+	s.updates = updatesBody{body: string(response.body)}
+	if err := json.Unmarshal(response.body, &s.updates); err != nil {
+		return fmt.Errorf("the site answered %q, no JSON document: %w", response.body, err)
 	}
 	return nil
 }
 
-// siteNames runs check over what the site answered about its updates, asking again while it serves until check passes.
-func (s *operatorScenario) siteNames(check func() error) error {
-	if s.served == nil {
+// pollUpdatesUntil runs check over the updates the site answers, asking again while it serves until check passes.
+func (s *operatorScenario) pollUpdatesUntil(check func() error) error {
+	if s.backgroundSite == nil {
 		return check()
 	}
 	deadline := time.Now().Add(siteStartLimit)
@@ -251,41 +259,41 @@ func (s *operatorScenario) nameScreenSettings(progress, wait string) {
 }
 
 // startFromAdmin serves the site and asks it, as the administrator, to start the update to release, retrying it or not.
-func (s *operatorScenario) startFromAdmin(asked, release string) error {
-	if err := s.serveSigned(); err != nil {
+func (s *operatorScenario) startFromAdmin(action, release string) error {
+	if err := s.serveAndSignIn(); err != nil {
 		return err
 	}
-	return s.askStart(release, asked == "retries")
+	return s.askStart(release, action == "retries")
 }
 
-// askStart asks the site the scenario serves to start the update to release, keeping its answer in s.started.
-func (s *operatorScenario) askStart(release string, retry bool) error {
-	body, _ := json.Marshal(map[string]any{"version": release, "retry": retry})
-	started, err := s.served.post("/api/updates/apply", string(body))
-	s.started = started
+// askStart asks the site the scenario serves to start the update to release, keeping its answer in s.startResponse.
+func (s *operatorScenario) askStart(release string, isRetry bool) error {
+	body, _ := json.Marshal(map[string]any{"version": release, "retry": isRetry})
+	response, err := s.backgroundSite.post("/api/updates/apply", string(body))
+	s.startResponse = response
 	return err
 }
 
-// answersStarted fails unless the site answered 202 and the overview of its updates, naming this version running.
-func (s *operatorScenario) answersStarted() error {
-	var overview siteAnswer
-	err := json.Unmarshal(s.started.body, &overview)
-	if err != nil || s.started.status != http.StatusAccepted || overview.Running != version.Version() {
+// acceptsStart fails unless the site answered 202 and the overview of its updates, naming this version running.
+func (s *operatorScenario) acceptsStart() error {
+	var overview updatesBody
+	err := json.Unmarshal(s.startResponse.body, &overview)
+	if err != nil || s.startResponse.status != http.StatusAccepted || overview.Running != version.Version() {
 		return fmt.Errorf("the start answered %d and %s (%v), want 202 and the overview naming %s running",
-			s.started.status, s.started.body, err, version.Version())
+			s.startResponse.status, s.startResponse.body, err, version.Version())
 	}
 	return nil
 }
 
 // stopsForRestart waits for the site to stop on its own, failing unless it exits with code and asks to start release.
 func (s *operatorScenario) stopsForRestart(code int, release string) error {
-	site := s.served
-	if site == nil {
+	runningSite := s.backgroundSite
+	if runningSite == nil {
 		return errors.New("the scenario serves no site, want one serving")
 	}
-	ended, err := site.ended()
-	s.served = nil
-	s.result = testkit.Result{Code: ended, Stderr: site.stderr.String()}
+	exitCode, err := runningSite.exitCode()
+	s.backgroundSite = nil
+	s.result = testkit.Result{Code: exitCode, Stderr: runningSite.stderr.String()}
 	return errors.Join(err, s.exitsWith(code), s.asksForRestart(release))
 }
 
@@ -303,61 +311,64 @@ func (s *operatorScenario) statusWaitsForStart(release string) error {
 	return nil
 }
 
-// refusesSecondStart asks the site to start the update to release again, failing unless it refuses with 409 and code.
-func (s *operatorScenario) refusesSecondStart(release, code string) error {
+// rejectsSecondStart asks the site to start the update to release again, failing unless it rejects with 409 and code.
+func (s *operatorScenario) rejectsSecondStart(release, code string) error {
 	if err := s.askStart(release, false); err != nil {
 		return err
 	}
-	if s.started.status != http.StatusConflict {
-		return fmt.Errorf("the second start answered %d and %s, want 409", s.started.status, s.started.body)
+	if s.startResponse.status != http.StatusConflict {
+		return fmt.Errorf("the second start answered %d and %s, want 409", s.startResponse.status,
+			s.startResponse.body)
 	}
-	return s.refusesStart(code, "")
+	return s.rejectsStart(code, "")
 }
 
-// refusesStart fails unless the site refused the start with code and a message carrying text.
-func (s *operatorScenario) refusesStart(code, text string) error {
-	var refused answeredError
-	err := json.Unmarshal(s.started.body, &refused)
-	if err != nil || s.started.status < http.StatusBadRequest || refused.Code != code ||
-		!strings.Contains(refused.Message, text) {
-		return fmt.Errorf("the start answered %d and %s (%v), want it refused with %s saying %q", s.started.status,
-			s.started.body, err, code, text)
+// rejectsStart fails unless the site rejected the start with code and a message carrying text.
+func (s *operatorScenario) rejectsStart(code, text string) error {
+	var rejection errorBody
+	err := json.Unmarshal(s.startResponse.body, &rejection)
+	if err != nil || s.startResponse.status < http.StatusBadRequest || rejection.Code != code ||
+		!strings.Contains(rejection.Message, text) {
+		return fmt.Errorf("the start answered %d and %s (%v), want it rejected with %s saying %q",
+			s.startResponse.status, s.startResponse.body, err, code, text)
 	}
 	return nil
 }
 
 // keepsServing fails unless the site still serves this version, then stops it and fails unless it stopped cleanly.
 func (s *operatorScenario) keepsServing() error {
-	if s.served == nil {
+	if s.backgroundSite == nil {
 		return errors.New("the scenario serves no site, want one serving")
 	}
-	got, err := s.served.get("/api/version")
-	if err == nil && (got.status != http.StatusOK || !strings.Contains(string(got.body), version.Version())) {
-		err = fmt.Errorf("GET /api/version answered %d and %s, want 200 and %s", got.status, got.body, version.Version())
+	response, err := s.backgroundSite.get("/api/version")
+	if err == nil && (response.status != http.StatusOK || !strings.Contains(string(response.body), version.Version())) {
+		err = fmt.Errorf("GET /api/version answered %d and %s, want 200 and %s", response.status, response.body,
+			version.Version())
 	}
 	return errors.Join(err, s.stopServing())
 }
 
 // askForSettings serves the site, asks it as the administrator for its settings and keeps what it answers.
 func (s *operatorScenario) askForSettings() error {
-	if err := s.serveSigned(); err != nil {
+	if err := s.serveAndSignIn(); err != nil {
 		return err
 	}
-	told, err := s.served.get("/api/settings")
-	s.told = told
+	response, err := s.backgroundSite.get("/api/settings")
+	s.settingsResponse = response
 	return errors.Join(err, s.stopServing())
 }
 
-// tellsScreen fails unless the settings tell the Updates screen to ask every ask milliseconds and to wait wait.
-func (s *operatorScenario) tellsScreen(ask, wait int64) error {
-	var told struct {
-		Progress *int64 `json:"updates_progress_milliseconds"`
-		Wait     *int64 `json:"updates_restart_wait_milliseconds"`
+// tellsUpdatesScreenTimings fails unless the settings give the Updates screen both timings, in milliseconds.
+func (s *operatorScenario) tellsUpdatesScreenTimings(progressMilliseconds, restartWaitMilliseconds int64) error {
+	var screenTimings struct {
+		ProgressInterval *int64 `json:"updates_progress_milliseconds"`
+		RestartWait      *int64 `json:"updates_restart_wait_milliseconds"`
 	}
-	err := json.Unmarshal(s.told.body, &told)
-	if err != nil || told.Progress == nil || told.Wait == nil || *told.Progress != ask || *told.Wait != wait {
-		return fmt.Errorf("the settings answered %d and %s (%v), want %d and %d milliseconds", s.told.status,
-			s.told.body, err, ask, wait)
+	err := json.Unmarshal(s.settingsResponse.body, &screenTimings)
+	if err != nil || screenTimings.ProgressInterval == nil || screenTimings.RestartWait == nil ||
+		*screenTimings.ProgressInterval != progressMilliseconds || *screenTimings.RestartWait != restartWaitMilliseconds {
+		return fmt.Errorf("the settings answered %d and %s (%v), want %d and %d milliseconds",
+			s.settingsResponse.status, s.settingsResponse.body, err, progressMilliseconds, restartWaitMilliseconds)
 	}
 	return nil
 }

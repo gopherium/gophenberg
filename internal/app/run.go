@@ -60,21 +60,21 @@ func serveSite(
 		return err
 	}
 	logMailRelay(logger, settings.mail)
-	handle, err := sqliteHandle(ctx, settings.databaseURL, openHandle)
+	sqliteDB, err := sqliteHandle(ctx, settings.databaseURL, openHandle)
 	if err != nil {
 		return err
 	}
 
-	siteConfig := composeOf(settings, getenv)
-	siteConfig.settings, siteConfig.logger, siteConfig.handle = index.settings, logger, handle
-	siteStores, err := openSite(siteConfig)
+	siteCfg := siteConfigOf(settings, getenv)
+	siteCfg.settings, siteCfg.logger, siteCfg.handle = index.settings, logger, sqliteDB
+	siteStores, err := openSite(siteCfg)
 	if err != nil {
 		return err
 	}
 	defer siteStores.close()
 	siteBoot := boot{
-		settings: settings, guard: guard, built: siteStores, logger: logger, stamp: thisBinary.stamp,
-		listed: index.hooks, manifests: index.manifests, env: settingsEnv(getenv),
+		settings: settings, guard: guard, siteStores: siteStores, logger: logger, stamp: thisBinary.stamp,
+		manifestHooks: index.hooks, manifests: index.manifests, env: settingsEnv(getenv),
 	}
 	serveCtx, restart := context.WithCancelCause(ctx)
 	defer restart(nil)
@@ -84,12 +84,12 @@ func serveSite(
 	}
 
 	updateAndBackupJobs := slices.Concat(
-		updateJobs(settings.updates, siteBoot.updates()), backupJobs(settings.backups, siteConfig.handle, logger),
+		updateJobs(settings.updates, siteBoot.updates()), backupJobs(settings.backups, sqliteDB, logger),
 	)
 	jobs := cronOf(settings.cron, siteStores, logger, updateAndBackupJobs...)
 
-	plugins, err := siteBoot.startPlugins(ctx, thisBinary.plugins)
-	siteBoot.host = plugins.host
+	startOutcome, err := siteBoot.startPlugins(ctx, thisBinary.plugins)
+	siteBoot.host = startOutcome.host
 	if err != nil {
 		return errors.Join(siteBoot.stopped(ctx, err), siteBoot.stopPlugins(ctx))
 	}
@@ -100,15 +100,15 @@ func serveSite(
 	}
 	defer stopTheme()
 
-	cfg := siteBoot.serverConfig(plugins)
+	cfg := siteBoot.serverConfig(startOutcome)
 	cfg.Theme, cfg.Themes = themes.Holder(), themes
 	cfg.Cron, cfg.CronSecret, cfg.CronOnVisits = jobs.runs, settings.cron.secret, settings.cron.onVisits
-	siteBoot.lendMedia(ctx, &cfg)
+	siteBoot.setMedia(ctx, &cfg)
 
 	srv := jobs.serverOf(settings, server.NewServer(cfg))
-	return siteBoot.admin.ended(guard.Serve(serveCtx, srv, themes.CheckChoice, func(ctx context.Context) error {
-		stop := jobs.stop(siteBoot.host, settings.serving.StopGrace)
-		return gonsole.ServeListening(ctx, srv, settings.serving, settings.listening, stop, logger)
+	return siteBoot.admin.endServeRun(guard.Serve(serveCtx, srv, themes.CheckChoice, func(ctx context.Context) error {
+		stop := jobs.stop(siteBoot.host, settings.timeouts.StopGrace)
+		return gonsole.ServeListening(ctx, srv, settings.timeouts, settings.listening, stop, logger)
 	}))
 }
 
@@ -132,21 +132,21 @@ func started(getenv func(string) string, logger *slog.Logger) (runConfig, *updat
 
 // boot is one start: its settings and reader, guard, stores, plugins, logger, stamp, admin updates, hooks, manifests.
 type boot struct {
-	settings  runConfig
-	env       gonsole.Env
-	guard     *updater.Guard
-	built     site
-	host      *pluginkit.Host
-	logger    *slog.Logger
-	stamp     string
-	admin     *adminUpdates
-	listed    listedHooks
-	manifests []wire.Manifest
+	settings      runConfig
+	env           gonsole.Env
+	guard         *updater.Guard
+	siteStores    site
+	host          *pluginkit.Host
+	logger        *slog.Logger
+	stamp         string
+	admin         *adminUpdates
+	manifestHooks listedHooks
+	manifests     []wire.Manifest
 }
 
 // updates returns the checks for a newer Gophenberg, the install of the site and the updates administrators start.
 func (b boot) updates() siteUpdates {
-	updates := siteUpdatesOf(b.settings, b.built, b.stamp)
+	updates := siteUpdatesOf(b.settings, b.siteStores, b.stamp)
 	updates.admin = b.admin
 	return updates
 }
@@ -156,13 +156,13 @@ func (b boot) updatesFromAdmin(
 	serveCtx context.Context, restart context.CancelCauseFunc, env gonsole.Env,
 ) *adminUpdates {
 	admin := &adminUpdates{
-		byHandReason: byHandReason(b.settings.databaseURL), env: env, serving: serveCtx, restart: restart,
+		byHandReason: byHandReasonOf(b.settings.databaseURL), env: env, serveCtx: serveCtx, restart: restart,
 		logger: b.logger,
 	}
-	if b.built.pgHandle != nil {
+	if b.siteStores.pgHandle != nil {
 		admin.job = updater.Job{
-			Settings: b.settings.install, Check: b.settings.updates.config(0), Store: b.built.settings,
-			DB: b.built.pgHandle.DB, DatabaseURL: b.settings.databaseURL, Stamp: b.stamp,
+			Settings: b.settings.install, Check: b.settings.updates.config(0), Store: b.siteStores.settings,
+			DB: b.siteStores.pgHandle.DB, DatabaseURL: b.settings.databaseURL, Stamp: b.stamp,
 		}
 	}
 	return admin
@@ -170,16 +170,16 @@ func (b boot) updatesFromAdmin(
 
 // reachDatabase migrates a SQLite file, else waits for the database, marks it reached, checks the role and migrates it.
 func (b boot) reachDatabase(ctx context.Context) error {
-	if b.built.sqliteDB != nil {
+	if b.siteStores.sqliteDB != nil {
 		return b.reachSQLite(ctx)
 	}
-	if err := b.settings.databaseWait.await(ctx, b.built.pgHandle.Pool.Ping, b.logger); err != nil {
+	if err := b.settings.databaseWait.await(ctx, b.siteStores.pgHandle.Pool.Ping, b.logger); err != nil {
 		return err
 	}
 	if err := b.guard.ReachedDatabase(); err != nil {
 		return err
 	}
-	return prepareDatabase(ctx, b.settings, b.built, b.logger)
+	return prepareDatabase(ctx, b.settings, b.siteStores, b.logger)
 }
 
 // stopped returns nil and logs the stop when err is the end of ctx, and err otherwise.
@@ -193,49 +193,49 @@ func (b boot) stopped(ctx context.Context, err error) error {
 
 // stopPlugins stops the plugins of the start within their stop grace, whether or not ctx has ended.
 func (b boot) stopPlugins(ctx context.Context) error {
-	return stopPlugins(ctx, b.host, b.settings.serving.StopGrace)
+	return stopPlugins(ctx, b.host, b.settings.timeouts.StopGrace)
 }
 
-// lendMedia lends cfg the media library, its store and its files while the settings name a media folder.
-func (b boot) lendMedia(ctx context.Context, cfg *server.Config) {
+// setMedia sets on cfg the media library, its store and its files while the settings name a media folder.
+func (b boot) setMedia(ctx context.Context, cfg *server.Config) {
 	if b.settings.mediaDir == "" {
 		return
 	}
-	cfg.Media = recoveredLibrary(ctx, mediaConfigFrom(b.settings, b.built.settings), b.built.saved, b.logger)
-	cfg.MediaStore = b.built.library
+	cfg.Media = recoveredLibrary(ctx, mediaConfigFrom(b.settings, b.siteStores.settings), b.siteStores.saved, b.logger)
+	cfg.MediaStore = b.siteStores.library
 	cfg.MediaFiles = os.DirFS(b.settings.mediaDir)
 }
 
 // serverConfig returns the server settings over the stores, the started plugins' routes and their types, theme aside.
-func (b boot) serverConfig(plugins pluginStart) server.Config {
-	settings, built := b.settings, b.built
+func (b boot) serverConfig(startOutcome pluginStart) server.Config {
+	settings, siteStores := b.settings, b.siteStores
 	cfg := server.Config{
-		Users:             built.users,
-		Content:           built.content,
-		Types:             built.types,
-		Registry:          built.registry,
-		Plugins:           plugins.routes,
-		PluginPublicPaths: plugins.publicPaths,
-		PluginHead:        plugins.hooks,
-		InstalledPlugins:  installedPlugins{manifests: b.manifests, records: built.pluginRecords},
-		ContentChanges:    b.contentChanges(plugins.hooks),
+		Users:             siteStores.users,
+		Content:           siteStores.content,
+		Types:             siteStores.types,
+		Registry:          siteStores.registry,
+		Plugins:           startOutcome.routes,
+		PluginPublicPaths: startOutcome.publicPaths,
+		PluginHead:        startOutcome.hooks,
+		InstalledPlugins:  installedPlugins{manifests: b.manifests, records: siteStores.pluginRecords},
+		ContentChanges:    b.contentChanges(startOutcome.hooks),
 		Version:           version.Version(),
 		TrustedProxies:    settings.trustedProxies,
 		PublicURL:         settings.publicURL,
 		Logger:            b.logger,
 		SiteTitle:         settings.siteTitle,
-		Settings:          built.settings,
-		Readers:           built.readers,
+		Settings:          siteStores.settings,
+		Readers:           siteStores.readers,
 		Cache:             cachePolicyFrom(settings),
 		ThemeTimeout:      settings.themeProxyTimeout,
 
 		DefinitionsImportCap: settings.definitionsImportCap,
 		UploadTimeout:        settings.uploadTimeout,
-		Declarations:         plugins.walked,
+		Declarations:         startOutcome.walked,
 		Lists:                settings.lists,
-		Roles:                built.roles,
-		DefaultRole:          built.defaultRole,
-		Avatars:              built.avatars,
+		Roles:                siteStores.roles,
+		DefaultRole:          siteStores.defaultRole,
+		Avatars:              siteStores.avatars,
 		Updates:              b.updates(),
 		UpdatesCheckAge:      settings.updates.screenAge,
 		UpdatesScreen:        settings.updates.screen,
@@ -251,12 +251,12 @@ func (b boot) serverConfig(plugins pluginStart) server.Config {
 
 // contentChanges returns what tells the started plugins of hooks about each saved write that changes what visitors see.
 func (b boot) contentChanges(hooks *pluginhooks.Set) *contentchanges.Notifier {
-	built := b.built
+	siteStores := b.siteStores
 	return contentchanges.New(contentchanges.Settings{
 		Listeners: hooks,
-		Shaper:    contentbridge.NewShaper(built.content, built.registry, built.library, built.settings),
-		Types:     built.registry,
-		Items:     built.content,
+		Shaper:    contentbridge.NewShaper(siteStores.content, siteStores.registry, siteStores.library, siteStores.settings),
+		Types:     siteStores.registry,
+		Items:     siteStores.content,
 		Budget:    b.settings.pluginHookSaveBudget,
 		Logger:    b.logger,
 	})
@@ -302,7 +302,7 @@ type runConfig struct {
 	cacheContentStaleWhileRevalidate time.Duration
 	cacheAdminAssetMaxAge            time.Duration
 
-	serving gonsole.Timeouts
+	timeouts gonsole.Timeouts
 
 	lists server.ListSettings
 
@@ -323,8 +323,8 @@ type runConfig struct {
 	inviteSender authkit.InviteSender
 }
 
-// servingDefaults are the HTTP timeouts and shutdown graces a site runs under when its environment names none.
-var servingDefaults = gonsole.Timeouts{
+// timeoutDefaults are the HTTP timeouts and shutdown graces a site runs under when its environment names none.
+var timeoutDefaults = gonsole.Timeouts{
 	ReadHeader: 10 * time.Second, Read: 30 * time.Second, Idle: 120 * time.Second,
 	Grace: 10 * time.Second, CancelGrace: 5 * time.Second, StopGrace: 5 * time.Second,
 }
@@ -339,7 +339,7 @@ func settingsEnv(getenv func(string) string) gonsole.Env {
 
 // httpServerFrom returns the HTTP server for the handler at the address and under the timeouts the settings name.
 func httpServerFrom(settings runConfig, handler http.Handler) *http.Server {
-	return gonsole.NewServer(settings.listening.Address, handler, settings.serving)
+	return gonsole.NewServer(settings.listening.Address, handler, settings.timeouts)
 }
 
 // stopPlugins stops the plugin host within the grace, whether or not ctx has ended.
@@ -545,7 +545,7 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 	if settings.fieldDepth, err = fieldDepthFrom(getenv); err != nil {
 		return runConfig{}, err
 	}
-	if settings.serving, err = env.Timeouts(servingDefaults); err != nil {
+	if settings.timeouts, err = env.Timeouts(timeoutDefaults); err != nil {
 		return runConfig{}, err
 	}
 	if err := sectionsFrom(env, &settings); err != nil {

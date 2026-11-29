@@ -101,13 +101,13 @@ func keeping(k *keeper) registrations {
 	})
 }
 
-func TestLoadPluginsNamesWhatItCannotRead(t *testing.T) {
+func TestThePluginLoaderNamesWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		env      map[string]string
-		describe bool
-		want     string
+		env          map[string]string
+		isDescribing bool
+		wantInError  string
 	}{
 		"a stop grace that is not a duration": {
 			map[string]string{"GOPHENBERG_SHUTDOWN_STOP_GRACE": "soon"}, true, "GOPHENBERG_SHUTDOWN_STOP_GRACE",
@@ -121,31 +121,31 @@ func TestLoadPluginsNamesWhatItCannotRead(t *testing.T) {
 			"GOPHENBERG_DATABASE_URL: " + dbkit.ErrAddress.Error(),
 		},
 	}
-	for testName, tc := range tests {
+	for testName, testCase := range tests {
 		t.Run(testName, func(t *testing.T) {
 			t.Parallel()
 
-			call := gonsole.Call{Env: settingsEnv(testkit.Getenv(tc.env)), Describe: tc.describe}
+			call := gonsole.Call{Env: settingsEnv(testkit.Getenv(testCase.env)), Describe: testCase.isDescribing}
 
-			_, err := loadPlugins(binary{plugins: noPlugins}, goncierge.New(), &sitePool{})(t.Context(), call)
+			_, err := pluginLoaderOf(binary{plugins: noPlugins}, goncierge.New(), &siteStoresHolder{})(t.Context(), call)
 
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("loadPlugins() error = %v, want %s named", err, tc.want)
+			if err == nil || !strings.Contains(err.Error(), testCase.wantInError) {
+				t.Errorf("pluginLoaderOf() error = %v, want %s named", err, testCase.wantInError)
 			}
 		})
 	}
 }
 
-func TestLoadPluginsStopsOnAManifestIndexItCannotRead(t *testing.T) {
+func TestThePluginLoaderStopsOnAManifestIndexItCannotRead(t *testing.T) {
 	t.Parallel()
 
 	call := gonsole.Call{Env: settingsEnv(testkit.Getenv(nil)), Describe: true}
-	compiled := binary{plugins: keeping(&keeper{}), index: []byte(`{"id": "keeper"`)}
+	binaryWithUnreadableIndex := binary{plugins: keeping(&keeper{}), index: []byte(`{"id": "keeper"`)}
 
-	_, err := loadPlugins(compiled, goncierge.New(), &sitePool{})(t.Context(), call)
+	_, err := pluginLoaderOf(binaryWithUnreadableIndex, goncierge.New(), &siteStoresHolder{})(t.Context(), call)
 
 	if err == nil || !strings.Contains(err.Error(), "reading the plugin manifest index") {
-		t.Errorf("loadPlugins() error = %v, want the index named", err)
+		t.Errorf("pluginLoaderOf() error = %v, want the index named", err)
 	}
 }
 
@@ -202,7 +202,7 @@ func TestSeedYesAppliesAPluginSchemaAndStopsIt(t *testing.T) {
 	}
 }
 
-func TestAPluginCommandSeesTheComposedDeps(t *testing.T) {
+func TestAPluginCommandSeesTheDepsOfTheSite(t *testing.T) {
 	t.Parallel()
 
 	env := testkit.Getenv(map[string]string{"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL})
@@ -221,15 +221,17 @@ func TestReleaseEndsWithinTheStopGrace(t *testing.T) {
 	call := gonsole.Call{Env: settingsEnv(testkit.Getenv(map[string]string{
 		"GOPHENBERG_SHUTDOWN_STOP_GRACE": "100ms",
 	})), Describe: true}
-	loaded, err := loadPlugins(binary{plugins: keeping(k)}, goncierge.New(), &sitePool{})(t.Context(), call)
+	loadedPlugins, err := pluginLoaderOf(
+		binary{plugins: keeping(k)}, goncierge.New(), &siteStoresHolder{},
+	)(t.Context(), call)
 	if err != nil {
-		t.Fatalf("loadPlugins() error = %v, want nil", err)
+		t.Fatalf("pluginLoaderOf() error = %v, want nil", err)
 	}
-	started := time.Now()
+	releaseStart := time.Now()
 
-	err = loaded.Release(t.Context())
+	err = loadedPlugins.Release(t.Context())
 
-	if took := time.Since(started); err == nil || took > time.Second {
-		t.Errorf("Release() = %v after %v, want it to give up within the grace", err, took)
+	if releaseDuration := time.Since(releaseStart); err == nil || releaseDuration > time.Second {
+		t.Errorf("Release() = %v after %v, want it to give up within the grace", err, releaseDuration)
 	}
 }

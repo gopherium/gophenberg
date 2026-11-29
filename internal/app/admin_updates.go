@@ -17,16 +17,16 @@ import (
 
 // adminUpdates runs the updates administrators start from the admin, one at a time, on the context of the serve run.
 type adminUpdates struct {
-	job          updater.Job
-	byHandReason updater.Reason
-	env          gonsole.Env
-	serving      context.Context
-	restart      context.CancelCauseFunc
-	logger       *slog.Logger
-	mu           sync.Mutex
-	busy         bool
-	stopped      bool
-	running      sync.WaitGroup
+	job              updater.Job
+	byHandReason     updater.Reason
+	env              gonsole.Env
+	serveCtx         context.Context
+	restart          context.CancelCauseFunc
+	logger           *slog.Logger
+	mu               sync.Mutex
+	isUpdateRunning  bool
+	hasServeRunEnded bool
+	updatesUnderWay  sync.WaitGroup
 }
 
 // sqliteSiteMessage is what the admin shows of a start on a site that keeps its data in a SQLite file.
@@ -38,36 +38,36 @@ func (a *adminUpdates) start(ctx context.Context, request server.UpdateStart) er
 	if a.byHandReason != "" {
 		return startRejection(a.byHandReason, sqliteSiteMessage)
 	}
-	if !a.take() {
+	if !a.tryMarkUpdateRunning() {
 		return updater.ErrUpdateRuns
 	}
 	updatePlan, err := a.plan(ctx, request)
 	if err != nil {
-		a.free()
+		a.markUpdateDone()
 		return err
 	}
 	go a.finish(updatePlan)
 	return nil
 }
 
-// take marks an update under way, reporting false while one runs or once the serve run ended.
-func (a *adminUpdates) take() bool {
+// tryMarkUpdateRunning reports whether it marked an update under way, false while one runs or once the serve run ended.
+func (a *adminUpdates) tryMarkUpdateRunning() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.busy || a.stopped {
+	if a.isUpdateRunning || a.hasServeRunEnded {
 		return false
 	}
-	a.busy = true
-	a.running.Add(1)
+	a.isUpdateRunning = true
+	a.updatesUnderWay.Add(1)
 	return true
 }
 
-// free marks that no update runs, so the end of the serve run stops waiting for it.
-func (a *adminUpdates) free() {
+// markUpdateDone marks that no update runs, so the end of the serve run stops waiting for it.
+func (a *adminUpdates) markUpdateDone() {
 	a.mu.Lock()
-	a.busy = false
+	a.isUpdateRunning = false
 	a.mu.Unlock()
-	a.running.Done()
+	a.updatesUnderWay.Done()
 }
 
 // plan returns the update asked for once every check that needs no download passed, marking what a check refused.
@@ -82,7 +82,7 @@ func (a *adminUpdates) plan(ctx context.Context, request server.UpdateStart) (*u
 	return updatePlan, startRejectionOf(err)
 }
 
-// startRejectionOf returns err marked as a start the checks refused, with their reason, or as it is when none refused.
+// startRejectionOf returns err marked as a start the checks rejected, with the reason, or as it is when none rejected.
 func startRejectionOf(err error) error {
 	if !errors.Is(err, updater.ErrRefused) {
 		return err
@@ -95,10 +95,10 @@ func startRejection(reason updater.Reason, message string) error {
 	return content.Refuse(server.ErrUpdateRefused, string(reason), message, content.Details{"reason": message})
 }
 
-// finish runs the rest of the update planned on the serve run's context, ending the run once it switched builds.
-func (a *adminUpdates) finish(planned *updater.Planned) {
-	defer a.free()
-	a.settle(planned.Apply(a.serving))
+// finish runs the rest of updatePlan on the serve run's context, ending the run once it switched builds.
+func (a *adminUpdates) finish(updatePlan *updater.Planned) {
+	defer a.markUpdateDone()
+	a.settle(updatePlan.Apply(a.serveCtx))
 }
 
 // settle ends the serve run to start the new build once the switch stands, logging a failure before it otherwise.
@@ -117,15 +117,15 @@ func (a *adminUpdates) settle(state updater.State, err error) {
 	}
 }
 
-// ended waits for the update under way, then returns served with the restart an update that switched asks for.
-func (a *adminUpdates) ended(served error) error {
+// endServeRun waits for the update under way, then returns serveErr with the restart an update that switched asks for.
+func (a *adminUpdates) endServeRun(serveErr error) error {
 	a.mu.Lock()
-	a.stopped = true
+	a.hasServeRunEnded = true
 	a.mu.Unlock()
-	a.running.Wait()
-	var restart restartError
-	if errors.As(context.Cause(a.serving), &restart) {
-		return errors.Join(served, restart)
+	a.updatesUnderWay.Wait()
+	var restartErr restartError
+	if errors.As(context.Cause(a.serveCtx), &restartErr) {
+		return errors.Join(serveErr, restartErr)
 	}
-	return served
+	return serveErr
 }

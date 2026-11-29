@@ -250,21 +250,21 @@ func TestServerInstallReadsTheStopGracesServeWaitsThroughAsServeReadsThem(t *tes
 			"GOPHENBERG_THEME_STOP_GRACE": "11s",
 		},
 	} {
-		served := maps.Clone(values)
-		served["GOPHENBERG_DATABASE_URL"] = "postgres://gophenberg@example.com/gophenberg"
-		settings, err := loadRunConfig(testkit.Getenv(served))
+		serveEnv := maps.Clone(values)
+		serveEnv["GOPHENBERG_DATABASE_URL"] = "postgres://gophenberg@example.com/gophenberg"
+		settings, err := loadRunConfig(testkit.Getenv(serveEnv))
 		if err != nil {
 			t.Fatalf("loadRunConfig(%v) = %v, want the settings serve runs under", values, err)
 		}
 
-		got, err := installer.StopGraces(settingsEnv(testkit.Getenv(values)))
+		stopGraces, err := installer.StopGraces(settingsEnv(testkit.Getenv(values)))
 
 		want := []time.Duration{
-			settings.serving.Grace, settings.serving.CancelGrace, settings.cron.stopGrace, settings.serving.StopGrace,
+			settings.timeouts.Grace, settings.timeouts.CancelGrace, settings.cron.stopGrace, settings.timeouts.StopGrace,
 			settings.themeStopGrace,
 		}
-		if err != nil || !slices.Equal(got, want) {
-			t.Errorf("installer.StopGraces(%v) = %v, %v, want the graces serve stops within %v", values, got, err, want)
+		if err != nil || !slices.Equal(stopGraces, want) {
+			t.Errorf("installer.StopGraces(%v) = %v, %v, want the graces serve stops within %v", values, stopGraces, err, want)
 		}
 	}
 }

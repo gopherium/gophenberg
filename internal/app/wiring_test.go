@@ -16,8 +16,8 @@ import (
 	"github.com/gopherium/gophenberg/internal/server"
 )
 
-// timedConfig returns a run config carrying distinct timings the wiring must carry through.
-func timedConfig() runConfig {
+// distinctTimingsConfig returns a run config carrying distinct timings the wiring must carry through.
+func distinctTimingsConfig() runConfig {
 	return runConfig{
 		nodeBin:            "/usr/bin/node",
 		listening:          gonsole.Listening{Address: "localhost:9999"},
@@ -40,7 +40,7 @@ func timedConfig() runConfig {
 		cacheContentStaleWhileRevalidate: 10 * time.Minute,
 		cacheAdminAssetMaxAge:            720 * time.Hour,
 
-		serving: gonsole.Timeouts{
+		timeouts: gonsole.Timeouts{
 			ReadHeader: 4 * time.Second, Read: 40 * time.Second, Idle: 90 * time.Second,
 			Grace: 4 * time.Minute, CancelGrace: 15 * time.Second, StopGrace: 20 * time.Second,
 		},
@@ -66,64 +66,66 @@ func (quietInvites) SendInvite(context.Context, string, string, string) error { 
 func TestServerConfigCarriesTheInvitationSenderAndTheLinkLifetime(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 	settings.inviteSender, settings.inviteTTL = quietInvites{}, 48*time.Hour
 
-	held := configOver(settings, site{})
+	serverConfig := configOver(settings, site{})
 
-	if held.InviteSender != (quietInvites{}) || held.InviteTTL != 48*time.Hour {
-		t.Errorf("InviteSender = %v and InviteTTL = %v, want the sender and 48h", held.InviteSender, held.InviteTTL)
+	if serverConfig.InviteSender != (quietInvites{}) || serverConfig.InviteTTL != 48*time.Hour {
+		t.Errorf("InviteSender = %v and InviteTTL = %v, want the sender and 48h", serverConfig.InviteSender,
+			serverConfig.InviteTTL)
 	}
 }
 
 func TestServerConfigCarriesTheUpdatesScreenSettingsTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := configOver(settings, site{})
+	serverConfig := configOver(settings, site{})
 
-	if held.UpdatesScreen != settings.updates.screen || held.UpdatesCheckAge != settings.updates.screenAge {
-		t.Errorf("UpdatesScreen = %+v and UpdatesCheckAge = %v, want %+v and %v", held.UpdatesScreen,
-			held.UpdatesCheckAge, settings.updates.screen, settings.updates.screenAge)
+	if serverConfig.UpdatesScreen != settings.updates.screen ||
+		serverConfig.UpdatesCheckAge != settings.updates.screenAge {
+		t.Errorf("UpdatesScreen = %+v and UpdatesCheckAge = %v, want %+v and %v", serverConfig.UpdatesScreen,
+			serverConfig.UpdatesCheckAge, settings.updates.screen, settings.updates.screenAge)
 	}
 }
 
 func TestServerConfigCarriesTheListSettingsTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := configOver(settings, site{})
+	serverConfig := configOver(settings, site{})
 
-	if !reflect.DeepEqual(held.Lists, settings.lists) {
-		t.Errorf("Lists = %+v, want %+v", held.Lists, settings.lists)
+	if !reflect.DeepEqual(serverConfig.Lists, settings.lists) {
+		t.Errorf("Lists = %+v, want %+v", serverConfig.Lists, settings.lists)
 	}
 }
 
 func TestHTTPServerCarriesEveryTimeoutTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := httpServerFrom(settings, http.NotFoundHandler())
+	httpServer := httpServerFrom(settings, http.NotFoundHandler())
 
-	for name, asked := range map[string]struct {
-		stood time.Duration
+	for name, timeout := range map[string]struct {
+		value time.Duration
 		want  time.Duration
 	}{
-		"ReadHeaderTimeout": {held.ReadHeaderTimeout, settings.serving.ReadHeader},
-		"ReadTimeout":       {held.ReadTimeout, settings.serving.Read},
-		"IdleTimeout":       {held.IdleTimeout, settings.serving.Idle},
+		"ReadHeaderTimeout": {httpServer.ReadHeaderTimeout, settings.timeouts.ReadHeader},
+		"ReadTimeout":       {httpServer.ReadTimeout, settings.timeouts.Read},
+		"IdleTimeout":       {httpServer.IdleTimeout, settings.timeouts.Idle},
 	} {
-		if asked.stood != asked.want {
-			t.Errorf("%s = %v, want %v", name, asked.stood, asked.want)
+		if timeout.value != timeout.want {
+			t.Errorf("%s = %v, want %v", name, timeout.value, timeout.want)
 		}
 	}
-	if held.Addr != settings.listening.Address {
-		t.Errorf("Addr = %q, want %q", held.Addr, settings.listening.Address)
+	if httpServer.Addr != settings.listening.Address {
+		t.Errorf("Addr = %q, want %q", httpServer.Addr, settings.listening.Address)
 	}
-	if held.Handler == nil {
+	if httpServer.Handler == nil {
 		t.Error("Handler = nil, want the site's handler served")
 	}
 }
@@ -131,30 +133,30 @@ func TestHTTPServerCarriesEveryTimeoutTheEnvironmentNamed(t *testing.T) {
 func TestSupervisionCarriesEveryTimingTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := supervisionFrom(settings, testLogger(io.Discard))
+	supervisorConfig := supervisionFrom(settings, testLogger(io.Discard))
 
-	for name, asked := range map[string]struct {
-		stood time.Duration
+	for name, timing := range map[string]struct {
+		value time.Duration
 		want  time.Duration
 	}{
-		"ReadyTimeout": {held.ReadyTimeout, settings.themeReadyTimeout},
-		"Backoff":      {held.Backoff, settings.themeBackoff},
-		"MaxBackoff":   {held.MaxBackoff, settings.themeMaxBackoff},
-		"StopGrace":    {held.StopGrace, settings.themeStopGrace},
+		"ReadyTimeout": {supervisorConfig.ReadyTimeout, settings.themeReadyTimeout},
+		"Backoff":      {supervisorConfig.Backoff, settings.themeBackoff},
+		"MaxBackoff":   {supervisorConfig.MaxBackoff, settings.themeMaxBackoff},
+		"StopGrace":    {supervisorConfig.StopGrace, settings.themeStopGrace},
 	} {
-		if asked.stood != asked.want {
-			t.Errorf("%s = %v, want %v", name, asked.stood, asked.want)
+		if timing.value != timing.want {
+			t.Errorf("%s = %v, want %v", name, timing.value, timing.want)
 		}
 	}
-	if held.MaxAttempts != settings.themeStartAttempts {
-		t.Errorf("MaxAttempts = %d, want %d", held.MaxAttempts, settings.themeStartAttempts)
+	if supervisorConfig.MaxAttempts != settings.themeStartAttempts {
+		t.Errorf("MaxAttempts = %d, want %d", supervisorConfig.MaxAttempts, settings.themeStartAttempts)
 	}
-	if held.NodeBin != settings.nodeBin || held.APIAddr != settings.listening.Address {
-		t.Errorf("NodeBin = %q APIAddr = %q, want the run config's own", held.NodeBin, held.APIAddr)
+	if supervisorConfig.NodeBin != settings.nodeBin || supervisorConfig.APIAddr != settings.listening.Address {
+		t.Errorf("NodeBin = %q APIAddr = %q, want the run config's own", supervisorConfig.NodeBin, supervisorConfig.APIAddr)
 	}
-	if held.Logger == nil {
+	if supervisorConfig.Logger == nil {
 		t.Error("Logger = nil, want the run logger carried")
 	}
 }
@@ -162,51 +164,51 @@ func TestSupervisionCarriesEveryTimingTheEnvironmentNamed(t *testing.T) {
 func TestMediaConfigCarriesTheUploadCapTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := mediaConfigFrom(settings, nil)
+	mediaConfig := mediaConfigFrom(settings, nil)
 
-	if held.MaxSize != settings.mediaUploadCap {
-		t.Errorf("MaxSize = %d, want %d", held.MaxSize, settings.mediaUploadCap)
+	if mediaConfig.MaxSize != settings.mediaUploadCap {
+		t.Errorf("MaxSize = %d, want %d", mediaConfig.MaxSize, settings.mediaUploadCap)
 	}
-	if held.Dir != settings.mediaDir {
-		t.Errorf("Dir = %q, want %q", held.Dir, settings.mediaDir)
+	if mediaConfig.Dir != settings.mediaDir {
+		t.Errorf("Dir = %q, want %q", mediaConfig.Dir, settings.mediaDir)
 	}
 }
 
 func TestMediaConfigCarriesTheImageLimitTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := mediaConfigFrom(settings, nil)
+	mediaConfig := mediaConfigFrom(settings, nil)
 
-	if held.ConcurrentImages != settings.mediaConcurrentImages {
-		t.Errorf("ConcurrentImages = %d, want %d", held.ConcurrentImages, settings.mediaConcurrentImages)
+	if mediaConfig.ConcurrentImages != settings.mediaConcurrentImages {
+		t.Errorf("ConcurrentImages = %d, want %d", mediaConfig.ConcurrentImages, settings.mediaConcurrentImages)
 	}
 }
 
 func TestMediaConfigCarriesThePixelBudgetTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := mediaConfigFrom(settings, nil)
+	mediaConfig := mediaConfigFrom(settings, nil)
 
-	if held.MaxPixels != settings.mediaMaxPixels {
-		t.Errorf("MaxPixels = %d, want %d", held.MaxPixels, settings.mediaMaxPixels)
+	if mediaConfig.MaxPixels != settings.mediaMaxPixels {
+		t.Errorf("MaxPixels = %d, want %d", mediaConfig.MaxPixels, settings.mediaMaxPixels)
 	}
 }
 
 func TestRegistryFromCarriesTheFieldDepthTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := registryFrom(settings.fieldDepth, nil)
+	registry := registryFrom(settings.fieldDepth, nil)
 
-	if held.FieldDepth() != settings.fieldDepth {
-		t.Errorf("FieldDepth() = %d, want %d", held.FieldDepth(), settings.fieldDepth)
+	if registry.FieldDepth() != settings.fieldDepth {
+		t.Errorf("FieldDepth() = %d, want %d", registry.FieldDepth(), settings.fieldDepth)
 	}
 }
 
@@ -223,9 +225,9 @@ func TestMediaConfigCarriesTheSettingsTheLibraryReads(t *testing.T) {
 
 	store := standingSettings{}
 
-	held := mediaConfigFrom(timedConfig(), store)
+	mediaConfig := mediaConfigFrom(distinctTimingsConfig(), store)
 
-	if held.Settings != mediahost.Settings(store) {
-		t.Errorf("Settings = %v, want the store the library reads", held.Settings)
+	if mediaConfig.Settings != mediahost.Settings(store) {
+		t.Errorf("Settings = %v, want the store the library reads", mediaConfig.Settings)
 	}
 }

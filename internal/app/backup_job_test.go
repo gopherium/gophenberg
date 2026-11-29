@@ -200,11 +200,11 @@ func TestTheBackupJobRunsUnderItsOwnTimeLimit(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	db := openSQLiteFile(t, path)
-	var left time.Duration
-	take := func(ctx context.Context, _ *sql.DB, _ sqlite.BackupRequest) (sqlite.TakenBackup, error) {
+	sqliteDB := openSQLiteFile(t, path)
+	var timeToDeadline time.Duration
+	takeBackup := func(ctx context.Context, _ *sql.DB, _ sqlite.BackupRequest) (sqlite.TakenBackup, error) {
 		deadline, _ := ctx.Deadline()
-		left = time.Until(deadline)
+		timeToDeadline = time.Until(deadline)
 		return sqlite.TakenBackup{}, nil
 	}
 	settings, err := cronSettingsWith(nil)
@@ -213,14 +213,14 @@ func TestTheBackupJobRunsUnderItsOwnTimeLimit(t *testing.T) {
 	}
 	schedule := scheduleBeside(t, path, map[string]string{"GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT": "20m"})
 	logger := slog.New(slog.DiscardHandler)
-	jobs := cronOf(settings, sqliteStores(composeConfig{handle: db, fieldDepth: 4}), logger,
-		scheduledBackup{take: take, db: db, logger: logger}.jobs(schedule)...)
+	jobs := cronOf(settings, sqliteStores(siteConfig{handle: sqliteDB, fieldDepth: 4}), logger,
+		scheduledBackup{take: takeBackup, db: sqliteDB, logger: logger}.jobs(schedule)...)
 
 	if report, err := jobs.runs.RunNow(); err != nil || report.Ran != 2 {
 		t.Fatalf("RunNow() = %+v, %v, want the sweep and the backup run once", report, err)
 	}
-	if left <= 19*time.Minute || left > 20*time.Minute {
-		t.Errorf("the backup ran with %s left, want its own 20m past the runner's %s", left, settings.timeLimit)
+	if timeToDeadline <= 19*time.Minute || timeToDeadline > 20*time.Minute {
+		t.Errorf("the backup ran with %s left, want its own 20m past the runner's %s", timeToDeadline, settings.timeLimit)
 	}
 }
 

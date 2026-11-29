@@ -72,19 +72,19 @@ func TestServerConfigListsThePluginsTheManifestsNameInTheStateTheRecordsHold(t *
 	t.Parallel()
 
 	records := pluginstoretest.NewMemory(pluginkit.PluginRecord{ID: "notes", State: pluginkit.PluginInactive})
-	start := boot{
-		settings: timedConfig(), built: site{pluginRecords: records}, host: pluginkit.NewHost(),
+	siteBoot := boot{
+		settings: distinctTimingsConfig(), siteStores: site{pluginRecords: records}, host: pluginkit.NewHost(),
 		logger: testLogger(io.Discard), manifests: []wire.Manifest{{ID: "notes", Name: "Notes"}},
 	}
 
-	cfg := start.serverConfig(pluginStart{walked: definitions.Walked{}})
+	cfg := siteBoot.serverConfig(pluginStart{walked: definitions.Walked{}})
 
 	if cfg.InstalledPlugins == nil {
 		t.Fatal("InstalledPlugins = nil, want the plugins the manifests name")
 	}
-	listed, err := cfg.InstalledPlugins.Installed(t.Context())
+	pluginList, err := cfg.InstalledPlugins.Installed(t.Context())
 	want := []pluginkit.InstalledPlugin{{ID: "notes", Name: "Notes", State: pluginkit.PluginInactive}}
-	if err != nil || !reflect.DeepEqual(listed, want) {
-		t.Errorf("InstalledPlugins.Installed() = %+v (%v), want %+v", listed, err, want)
+	if err != nil || !reflect.DeepEqual(pluginList, want) {
+		t.Errorf("InstalledPlugins.Installed() = %+v (%v), want %+v", pluginList, err, want)
 	}
 }

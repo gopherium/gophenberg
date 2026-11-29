@@ -42,8 +42,6 @@ const (
 	openPoll = time.Millisecond
 	// endGrace is how long a run whose open files cannot be read has to show it ended before the test stops.
 	endGrace = time.Second
-	// answerPollInterval is how often the test asks again whether the site a run serves answers.
-	answerPollInterval = 50 * time.Millisecond
 )
 
 // binaryRun is one run of the built binary that started and that the test has not waited for yet.
@@ -201,7 +199,7 @@ func cronJobCount(t *testing.T, db *sql.DB) int {
 	return count
 }
 
-func TestSQLiteBinaryMigratesAndChecks(t *testing.T) {
+func TestSQLiteBinaryMigratesChecksAndListsAccounts(t *testing.T) {
 	t.Parallel()
 
 	binaryPath, env := testkit.CoverBinary(t, "GOPHENBERG_", "gophenberg")
@@ -240,17 +238,17 @@ func awaitBinaryAnswer(t *testing.T, run binaryRun, base string) {
 	t.Helper()
 	deadline := time.Now().Add(binaryRunLimit)
 	for !run.hasEnded() {
-		if _, err := read(http.Get(base + "/api/version")); err == nil {
+		if _, err := siteResponseOf(http.Get(base + "/api/version")); err == nil {
 			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("gophenberg serve never answered at %s within %v", base, binaryRunLimit)
 		}
-		time.Sleep(answerPollInterval)
+		time.Sleep(askPause)
 	}
-	got := run.wait(t)
+	result := run.wait(t)
 	t.Fatalf("gophenberg serve = %d, stdout %q, stderr %q before it answered, want it serving",
-		got.Code, got.Stdout, got.Stderr)
+		result.Code, result.Stdout, result.Stderr)
 }
 
 func TestSQLiteBinaryServesUntilTerminated(t *testing.T) {
@@ -267,9 +265,9 @@ func TestSQLiteBinaryServesUntilTerminated(t *testing.T) {
 		t.Fatalf("signalling: %v", err)
 	}
 
-	if got := run.wait(t); got.Code != gonsole.ExitDone {
+	if serveResult := run.wait(t); serveResult.Code != gonsole.ExitDone {
 		t.Errorf("gophenberg serve after SIGTERM = %d, stdout %q, stderr %q, want a clean stop",
-			got.Code, got.Stdout, got.Stderr)
+			serveResult.Code, serveResult.Stdout, serveResult.Stderr)
 	}
 }
 

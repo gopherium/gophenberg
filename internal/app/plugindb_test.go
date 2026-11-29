@@ -61,17 +61,17 @@ func capped(settings map[string]string, connections int) func(string) string {
 	return testkit.Getenv(held)
 }
 
-// lentSite composes a site over an empty database with a pool of 16, lending the plugins their share.
-func lentSite(t *testing.T, settings map[string]string, lenders ...*lender) site {
+// siteWithLenders returns a site opened over an empty database with a pool of 16, lending the plugins their share.
+func siteWithLenders(t *testing.T, settings map[string]string, lenders ...*lender) site {
 	t.Helper()
-	built, err := compose(composeConfig{
+	siteStores, err := openSiteWithPlugins(siteConfig{
 		databaseURL: emptyDatabaseURL(t), fieldDepth: 4, getenv: capped(settings, 16),
 	}, lending(lenders...))
 	if err != nil {
-		t.Fatalf("compose() error = %v, want the plugins lent their share", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want the plugins lent their share", err)
 	}
-	t.Cleanup(built.close)
-	return built
+	t.Cleanup(siteStores.close)
+	return siteStores
 }
 
 // heldRows opens count result sets on the share, each holding a slot until the test ends.
@@ -106,29 +106,29 @@ func TestAPluginReachesTheSiteDatabaseThroughItsShare(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	lentSite(t, nil, notes)
-	db := notes.deps.DB
+	siteWithLenders(t, nil, notes)
+	pluginDB := notes.deps.DB
 
-	_, createErr := db.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)")
-	_, insertErr := db.Exec(t.Context(), "INSERT INTO plugin_notes__notes (body) VALUES ($1)", "bread at six")
+	_, createErr := pluginDB.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)")
+	_, insertErr := pluginDB.Exec(t.Context(), "INSERT INTO plugin_notes__notes (body) VALUES ($1)", "bread at six")
 	var body string
-	readErr := db.QueryRow(t.Context(), "SELECT body FROM plugin_notes__notes").Scan(&body)
+	readErr := pluginDB.QueryRow(t.Context(), "SELECT body FROM plugin_notes__notes").Scan(&body)
 
 	if createErr != nil || insertErr != nil || readErr != nil || body != "bread at six" {
 		t.Errorf("create %v, insert %v, read %q with %v, want the plugin's own table written and read",
 			createErr, insertErr, body, readErr)
 	}
-	if db.Engine() != sdk.Postgres {
-		t.Errorf("Engine() = %q, want postgres", db.Engine())
+	if pluginDB.Engine() != sdk.Postgres {
+		t.Errorf("Engine() = %q, want postgres", pluginDB.Engine())
 	}
 }
 
-func TestAPluginShareRefusesUseWhileThePluginsRegister(t *testing.T) {
+func TestAPluginShareRejectsUseWhileThePluginsRegister(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
 
-	lentSite(t, nil, notes)
+	siteWithLenders(t, nil, notes)
 
 	if notes.registering == nil || !strings.Contains(notes.registering.Error(), "registered") {
 		t.Errorf("Exec() during Register = %v, want an error saying the share opens once every plugin registered",
@@ -209,20 +209,20 @@ func TestThePluginShareLeavesTheReserveToTheCore(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	built, err := compose(composeConfig{
+	siteStores, err := openSiteWithPlugins(siteConfig{
 		databaseURL: emptyDatabaseURL(t), fieldDepth: 4,
 		getenv: capped(map[string]string{"GOPHENBERG_PLUGIN_QUERY_TIMEOUT": "1m"}, 4),
 	}, lending(notes))
 	if err != nil {
-		t.Fatalf("compose() error = %v, want the plugins lent their share", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want the plugins lent their share", err)
 	}
-	t.Cleanup(built.close)
-	db := notes.deps.DB
+	t.Cleanup(siteStores.close)
+	pluginDB := notes.deps.DB
 
-	heldRows(t, db, 2)
-	_, pluginErr := db.Exec(probing(t), "SELECT 1")
+	heldRows(t, pluginDB, 2)
+	_, pluginErr := pluginDB.Exec(probing(t), "SELECT 1")
 	var one int
-	coreErr := built.pgHandle.Pool.QueryRow(serving(t), "SELECT 1").Scan(&one)
+	coreErr := siteStores.pgHandle.Pool.QueryRow(serving(t), "SELECT 1").Scan(&one)
 
 	if !errors.Is(pluginErr, dbkit.ErrShareFull) || coreErr != nil {
 		t.Errorf("a third plugin statement = %v and a core query = %v, want the share full at two and the core served",
@@ -230,10 +230,10 @@ func TestThePluginShareLeavesTheReserveToTheCore(t *testing.T) {
 	}
 }
 
-func TestComposeRefusesAReserveThatLeavesPluginsNoConnection(t *testing.T) {
+func TestOpenSiteWithPluginsRejectsAReserveThatLeavesPluginsNoConnection(t *testing.T) {
 	t.Parallel()
 
-	_, err := compose(composeConfig{
+	_, err := openSiteWithPlugins(siteConfig{
 		databaseURL: unreachableDatabaseURL, fieldDepth: 4,
 		getenv: capped(map[string]string{"GOPHENBERG_PLUGIN_DB_RESERVE": "3"}, 2),
 	}, lending(&lender{id: "notes"}))
@@ -241,7 +241,7 @@ func TestComposeRefusesAReserveThatLeavesPluginsNoConnection(t *testing.T) {
 	want := "GOPHENBERG_PLUGIN_DB_RESERVE=3 leaves plugins no connection in a pool of 2, " +
 		"raise GOPHENBERG_DATABASE_MAX_CONNS or lower the reserve"
 	if fmt.Sprint(err) != want {
-		t.Errorf("compose() over a pool of 2 with a reserve of 3 = %v, want %q", err, want)
+		t.Errorf("openSiteWithPlugins() over a pool of 2 with a reserve of 3 = %v, want %q", err, want)
 	}
 }
 
@@ -249,7 +249,7 @@ func TestAPluginQueryThatFailsAnswersNoRows(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	lentSite(t, nil, notes)
+	siteWithLenders(t, nil, notes)
 
 	rows, err := notes.deps.DB.Query(t.Context(), "SELEC 1")
 
@@ -262,11 +262,11 @@ func TestThePluginShareHoldsFourSlotsForAPluginByDefault(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	lentSite(t, nil, notes)
-	db := notes.deps.DB
+	siteWithLenders(t, nil, notes)
+	pluginDB := notes.deps.DB
 
-	heldRows(t, db, 4)
-	_, err := db.Exec(probing(t), "SELECT 1")
+	heldRows(t, pluginDB, 4)
+	_, err := pluginDB.Exec(probing(t), "SELECT 1")
 
 	if !errors.Is(err, dbkit.ErrShareFull) {
 		t.Errorf("a fifth statement = %v, want the share full after the four slots one plugin adds by default", err)
@@ -277,11 +277,11 @@ func TestThePluginShareHoldsTheSettingsSlotsForEachRegisteredPlugin(t *testing.T
 	t.Parallel()
 
 	notes, calendar := &lender{id: "notes"}, &lender{id: "calendar"}
-	lentSite(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes, calendar)
-	db := notes.deps.DB
+	siteWithLenders(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes, calendar)
+	pluginDB := notes.deps.DB
 
-	heldRows(t, db, 2)
-	_, err := db.Exec(probing(t), "SELECT 1")
+	heldRows(t, pluginDB, 2)
+	_, err := pluginDB.Exec(probing(t), "SELECT 1")
 
 	if !errors.Is(err, dbkit.ErrShareFull) {
 		t.Errorf("a third statement = %v, want the share full after one slot for each of two plugins", err)
@@ -292,11 +292,11 @@ func TestAPluginTransactionWaitsForAFreeSlot(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	lentSite(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes)
-	db := notes.deps.DB
+	siteWithLenders(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes)
+	pluginDB := notes.deps.DB
 
-	heldRows(t, db, 1)
-	tx, err := db.Begin(probing(t))
+	heldRows(t, pluginDB, 1)
+	tx, err := pluginDB.Begin(probing(t))
 
 	if !errors.Is(err, dbkit.ErrShareFull) || tx != nil {
 		t.Errorf("Begin() on a full share = %v, %v, want a nil Tx and the share full", tx, err)
@@ -307,21 +307,21 @@ func TestAPluginTransactionCommitsAndRollsBack(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	lentSite(t, nil, notes)
-	db := notes.deps.DB
-	if _, err := db.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)"); err != nil {
+	siteWithLenders(t, nil, notes)
+	pluginDB := notes.deps.DB
+	if _, err := pluginDB.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)"); err != nil {
 		t.Fatalf("creating the table: %v", err)
 	}
 
-	kept := writeIn(t, db, "kept", func(tx sdk.Tx) error { return tx.Commit() })
-	dropped := writeIn(t, db, "dropped", func(tx sdk.Tx) error { return tx.Rollback() })
+	commitErr := writeIn(t, pluginDB, "kept", func(tx sdk.Tx) error { return tx.Commit() })
+	rollbackErr := writeIn(t, pluginDB, "dropped", func(tx sdk.Tx) error { return tx.Rollback() })
 
 	var count int
-	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM plugin_notes__notes").Scan(&count); err != nil {
+	if err := pluginDB.QueryRow(t.Context(), "SELECT count(*) FROM plugin_notes__notes").Scan(&count); err != nil {
 		t.Fatalf("counting the notes: %v", err)
 	}
-	if kept != nil || dropped != nil || count != 1 {
-		t.Errorf("commit %v, rollback %v, %d notes left, want the committed note alone", kept, dropped, count)
+	if commitErr != nil || rollbackErr != nil || count != 1 {
+		t.Errorf("commit %v, rollback %v, %d notes left, want the committed note alone", commitErr, rollbackErr, count)
 	}
 }
 
@@ -354,7 +354,7 @@ func TestAPluginTransactionQueryThatFailsAnswersNoRows(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	lentSite(t, nil, notes)
+	siteWithLenders(t, nil, notes)
 	tx, err := notes.deps.DB.Begin(t.Context())
 	if err != nil {
 		t.Fatalf("Begin() error = %v, want a transaction", err)
@@ -372,7 +372,7 @@ func TestAPluginTransactionEndsAtTheTransactionTimeout(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	lentSite(t, map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "1s"}, notes)
+	siteWithLenders(t, map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "1s"}, notes)
 	if _, err := notes.deps.DB.Exec(t.Context(), "SELECT 1"); err != nil {
 		t.Fatalf("opening a first connection: %v", err)
 	}
@@ -389,7 +389,7 @@ func TestAPluginTransactionEndsAtTheTransactionTimeout(t *testing.T) {
 	}
 }
 
-func TestComposeRefusesAMalformedPluginDatabaseSetting(t *testing.T) {
+func TestOpenSiteWithPluginsRejectsAMalformedPluginDatabaseSetting(t *testing.T) {
 	t.Parallel()
 
 	for name, value := range map[string]string{
@@ -401,12 +401,12 @@ func TestComposeRefusesAMalformedPluginDatabaseSetting(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := compose(composeConfig{
+			_, err := openSiteWithPlugins(siteConfig{
 				databaseURL: unreachableDatabaseURL, fieldDepth: 4, getenv: testkit.Getenv(map[string]string{name: value}),
 			}, noPlugins)
 
 			if err == nil || !strings.Contains(err.Error(), name) {
-				t.Errorf("compose() with %s=%q = %v, want an error naming the setting", name, value, err)
+				t.Errorf("openSiteWithPlugins() with %s=%q = %v, want an error naming the setting", name, value, err)
 			}
 		})
 	}
@@ -416,12 +416,12 @@ func TestClosingTheSiteClosesThePluginShare(t *testing.T) {
 	t.Parallel()
 
 	notes := &lender{id: "notes"}
-	built, err := compose(composeConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4}, lending(notes))
+	siteStores, err := openSiteWithPlugins(siteConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4}, lending(notes))
 	if err != nil {
-		t.Fatalf("compose() error = %v, want nil", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 	}
 
-	built.close()
+	siteStores.close()
 	_, err = notes.deps.DB.Exec(t.Context(), "SELECT 1")
 
 	if err == nil {

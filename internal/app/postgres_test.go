@@ -20,10 +20,10 @@ import (
 // keywordValueAddress is a keyword and value PostgreSQL address at a port no test reaches.
 const keywordValueAddress = "host=localhost port=9 user=postgres dbname=postgres sslmode=disable connect_timeout=1"
 
-func TestComposeCapsThePostgreSQLPoolAtTheConnectionSetting(t *testing.T) {
+func TestOpenSiteWithPluginsCapsThePostgreSQLPoolAtTheConnectionSetting(t *testing.T) {
 	t.Parallel()
 
-	for name, asked := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		value string
 		want  int32
 	}{
@@ -35,38 +35,38 @@ func TestComposeCapsThePostgreSQLPoolAtTheConnectionSetting(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			built, err := compose(composeConfig{
+			siteStores, err := openSiteWithPlugins(siteConfig{
 				databaseURL: unreachableDatabaseURL, fieldDepth: 4, getenv: testkit.Getenv(map[string]string{
-					"GOPHENBERG_DATABASE_MAX_CONNS": asked.value, "GOPHENBERG_PLUGIN_DB_RESERVE": "1",
+					"GOPHENBERG_DATABASE_MAX_CONNS": testCase.value, "GOPHENBERG_PLUGIN_DB_RESERVE": "1",
 				}),
 			}, noPlugins)
 			if err != nil {
-				t.Fatalf("compose() error = %v, want nil", err)
+				t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 			}
-			defer built.close()
+			defer siteStores.close()
 
-			if got := built.pgHandle.Pool.Config().MaxConns; got != asked.want {
-				t.Errorf("the pool holds at most %d connections, want %d", got, asked.want)
+			if maxConns := siteStores.pgHandle.Pool.Config().MaxConns; maxConns != testCase.want {
+				t.Errorf("the pool holds at most %d connections, want %d", maxConns, testCase.want)
 			}
 		})
 	}
 }
 
-func TestComposeNamesTheConnectionCapItRefusesOnPostgreSQL(t *testing.T) {
+func TestOpenSiteWithPluginsNamesTheConnectionCapItRejectsOnPostgreSQL(t *testing.T) {
 	t.Parallel()
 
 	for _, value := range []string{"1", "2147483648", "many"} {
 		t.Run(value, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := compose(composeConfig{
+			_, err := openSiteWithPlugins(siteConfig{
 				databaseURL: unreachableDatabaseURL, fieldDepth: 4,
 				getenv: testkit.Getenv(map[string]string{"GOPHENBERG_DATABASE_MAX_CONNS": value}),
 			}, noPlugins)
 
 			if message := fmt.Sprint(err); !strings.HasPrefix(message, "GOPHENBERG_DATABASE_MAX_CONNS: ") ||
 				!strings.HasSuffix(message, `got "`+value+`"`) {
-				t.Errorf("compose() with GOPHENBERG_DATABASE_MAX_CONNS=%s = %v, want an error naming the setting "+
+				t.Errorf("openSiteWithPlugins() with GOPHENBERG_DATABASE_MAX_CONNS=%s = %v, want an error naming the setting "+
 					"and quoting its value", value, err)
 			}
 		})
@@ -114,17 +114,17 @@ func poolSettingError(keys string) string {
 	return "GOPHENBERG_DATABASE_URL: remove " + keys + " from the address, GOPHENBERG_DATABASE_MAX_CONNS sizes the pool"
 }
 
-func TestComposeNamesEveryPoolSettingInTheAddressAndTheSettingThatSizesThePool(t *testing.T) {
+func TestOpenSiteWithPluginsNamesEveryPoolSettingInTheAddressAndTheSettingThatSizesThePool(t *testing.T) {
 	t.Parallel()
 
-	for name, asked := range poolSettingAddresses() {
+	for name, testCase := range poolSettingAddresses() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := compose(composeConfig{databaseURL: asked.address, fieldDepth: 4}, noPlugins)
+			_, err := openSiteWithPlugins(siteConfig{databaseURL: testCase.address, fieldDepth: 4}, noPlugins)
 
-			if want := poolSettingError(asked.keys); fmt.Sprint(err) != want {
-				t.Errorf("compose() = %v, want %q", err, want)
+			if want := poolSettingError(testCase.keys); fmt.Sprint(err) != want {
+				t.Errorf("openSiteWithPlugins() = %v, want %q", err, want)
 			}
 		})
 	}
@@ -150,7 +150,7 @@ func TestCheckNamesEveryPoolSettingInTheAddress(t *testing.T) {
 	}
 }
 
-func TestComposeNamesTheDatabaseAddressForEachFormDbkitRefuses(t *testing.T) {
+func TestOpenSiteWithPluginsNamesTheDatabaseAddressForEachFormDbkitRejects(t *testing.T) {
 	t.Parallel()
 
 	for name, address := range map[string]string{
@@ -162,27 +162,27 @@ func TestComposeNamesTheDatabaseAddressForEachFormDbkitRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := compose(composeConfig{databaseURL: address, fieldDepth: 4}, noPlugins)
+			_, err := openSiteWithPlugins(siteConfig{databaseURL: address, fieldDepth: 4}, noPlugins)
 
 			if !errors.Is(err, dbkit.ErrAddress) || !strings.HasPrefix(err.Error(), "GOPHENBERG_DATABASE_URL: ") {
-				t.Errorf("compose() = %v, want the address refused under GOPHENBERG_DATABASE_URL", err)
+				t.Errorf("openSiteWithPlugins() = %v, want the address refused under GOPHENBERG_DATABASE_URL", err)
 			}
 		})
 	}
 }
 
-func TestComposeKeepsAKeywordAndValueAddressOnPostgreSQL(t *testing.T) {
+func TestOpenSiteWithPluginsKeepsAKeywordAndValueAddressOnPostgreSQL(t *testing.T) {
 	t.Parallel()
 
-	built, err := compose(composeConfig{databaseURL: keywordValueAddress, fieldDepth: 4}, noPlugins)
+	siteStores, err := openSiteWithPlugins(siteConfig{databaseURL: keywordValueAddress, fieldDepth: 4}, noPlugins)
 
 	if err != nil {
-		t.Fatalf("compose() over a keyword and value address = %v, want nil", err)
+		t.Fatalf("openSiteWithPlugins() over a keyword and value address = %v, want nil", err)
 	}
-	built.close()
+	siteStores.close()
 }
 
-func TestADescribingCallRegistersThePluginsOverAnAddressDbkitRefuses(t *testing.T) {
+func TestADescribingCallRegistersThePluginsOverAnAddressDbkitRejects(t *testing.T) {
 	t.Parallel()
 
 	for name, address := range map[string]string{
@@ -192,17 +192,19 @@ func TestADescribingCallRegistersThePluginsOverAnAddressDbkitRefuses(t *testing.
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			k := &keeper{}
+			keeperPlugin := &keeper{}
 			call := gonsole.Call{
 				Env: settingsEnv(testkit.Getenv(map[string]string{"GOPHENBERG_DATABASE_URL": address})), Describe: true,
 			}
 
-			loaded, err := loadPlugins(binary{plugins: keeping(k)}, goncierge.New(), &sitePool{})(t.Context(), call)
+			loadedPlugins, err := pluginLoaderOf(
+				binary{plugins: keeping(keeperPlugin)}, goncierge.New(), &siteStoresHolder{},
+			)(t.Context(), call)
 			if err != nil {
-				t.Fatalf("loadPlugins() while describing = %v, want the plugins registered", err)
+				t.Fatalf("pluginLoaderOf() while describing = %v, want the plugins registered", err)
 			}
-			t.Cleanup(func() { _ = loaded.Release(context.WithoutCancel(t.Context())) })
-			_, execErr := k.deps.DB.Exec(t.Context(), "SELECT 1")
+			t.Cleanup(func() { _ = loadedPlugins.Release(context.WithoutCancel(t.Context())) })
+			_, execErr := keeperPlugin.deps.DB.Exec(t.Context(), "SELECT 1")
 
 			if !errors.Is(execErr, errLaneUnopened) {
 				t.Errorf("Exec() while describing = %v, want %v with no pool opened", execErr, errLaneUnopened)

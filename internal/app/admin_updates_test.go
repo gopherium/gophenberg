@@ -23,20 +23,20 @@ var startRequest = server.UpdateStart{Version: "99.0.0"}
 // idleUpdates returns a runner of the updates administrators start that runs none yet, on a serve run of its own.
 func idleUpdates(t *testing.T) *adminUpdates {
 	t.Helper()
-	serving, restart := context.WithCancelCause(t.Context())
+	serveCtx, restart := context.WithCancelCause(t.Context())
 	t.Cleanup(func() { restart(nil) })
 	return &adminUpdates{
 		job: updater.Job{Store: &heldSettings{values: map[string]string{}}}, env: settingsEnv(testkit.Getenv(nil)),
-		serving: serving, restart: restart, logger: testLogger(io.Discard),
+		serveCtx: serveCtx, restart: restart, logger: testLogger(io.Discard),
 	}
 }
 
-func TestAdminUpdatesRefuseAStartOnceTheServeRunEnded(t *testing.T) {
+func TestAdminUpdatesRejectAStartOnceTheServeRunEnded(t *testing.T) {
 	t.Parallel()
 
 	updates := idleUpdates(t)
-	if err := updates.ended(nil); err != nil {
-		t.Fatalf("ended() = %v, want nil with no restart asked", err)
+	if err := updates.endServeRun(nil); err != nil {
+		t.Fatalf("endServeRun() = %v, want nil with no restart asked", err)
 	}
 
 	err := updates.start(t.Context(), startRequest)
@@ -67,21 +67,21 @@ func TestAdminUpdatesEndTheServeRunOnlyOnceTheUpdateUnderWayEnded(t *testing.T) 
 
 	synctest.Test(t, func(t *testing.T) {
 		updates := idleUpdates(t)
-		if !updates.take() {
-			t.Fatal("take() = false on a serve run with no update, want the update under way")
+		if !updates.tryMarkUpdateRunning() {
+			t.Fatal("tryMarkUpdateRunning() = false on a serve run with no update, want the update under way")
 		}
-		ended := make(chan error, 1)
-		go func() { ended <- updates.ended(nil) }()
+		endResult := make(chan error, 1)
+		go func() { endResult <- updates.endServeRun(nil) }()
 		synctest.Wait()
 
 		select {
-		case err := <-ended:
-			t.Fatalf("ended() = %v while an update was under way, want it to wait for the update", err)
+		case err := <-endResult:
+			t.Fatalf("endServeRun() = %v while an update was under way, want it to wait for the update", err)
 		default:
 		}
-		updates.free()
-		if err := <-ended; err != nil {
-			t.Errorf("ended() = %v once the update ended, want nil with no restart asked", err)
+		updates.markUpdateDone()
+		if err := <-endResult; err != nil {
+			t.Errorf("endServeRun() = %v once the update ended, want nil with no restart asked", err)
 		}
 	})
 }
@@ -89,24 +89,25 @@ func TestAdminUpdatesEndTheServeRunOnlyOnceTheUpdateUnderWayEnded(t *testing.T) 
 func TestAdminUpdatesRestartOnlyOnceTheSwitchStands(t *testing.T) {
 	t.Parallel()
 
-	stands := updater.SwitchedError{Release: "99.0.0", Err: errSettings}
-	for name, tc := range map[string]struct {
-		state   updater.State
-		err     error
-		restart string
+	switchErr := updater.SwitchedError{Release: "99.0.0", Err: errSettings}
+	for name, testCase := range map[string]struct {
+		state          updater.State
+		err            error
+		restartRelease string
 	}{
-		"a switch that ended":                       {state: updater.State{To: "99.0.0"}, restart: "99.0.0"},
-		"a switch that stands though a step failed": {err: stands, restart: "99.0.0"},
+		"a switch that ended":                       {state: updater.State{To: "99.0.0"}, restartRelease: "99.0.0"},
+		"a switch that stands though a step failed": {err: switchErr, restartRelease: "99.0.0"},
 		"a failure before the switch":               {err: errSettings},
 	} {
 		updates := idleUpdates(t)
 
-		updates.settle(tc.state, tc.err)
+		updates.settle(testCase.state, testCase.err)
 
 		var restart restartError
-		asked := errors.As(context.Cause(updates.serving), &restart)
-		if asked != (tc.restart != "") || restart.release != tc.restart {
-			t.Errorf("settle() after %s asked the restart %q (%t), want %q", name, restart.release, asked, tc.restart)
+		isRestartAsked := errors.As(context.Cause(updates.serveCtx), &restart)
+		if isRestartAsked != (testCase.restartRelease != "") || restart.release != testCase.restartRelease {
+			t.Errorf("settle() after %s asked the restart %q (%t), want %q", name, restart.release, isRestartAsked,
+				testCase.restartRelease)
 		}
 	}
 }
@@ -115,18 +116,18 @@ func TestAdminUpdatesEndTheServeRunWithTheRestartAnUpdateAsked(t *testing.T) {
 	t.Parallel()
 
 	updates := idleUpdates(t)
-	served := errors.New("the server stopped")
+	serveErr := errors.New("the server stopped")
 	updates.restart(restartError{release: "99.0.0"})
 
-	err := updates.ended(served)
+	err := updates.endServeRun(serveErr)
 
-	if !errors.Is(err, served) || !errors.As(err, &restartError{}) || exitCodeOf(err) != exitRestart {
-		t.Errorf("ended() after a restart was asked = %v, want %v beside the restart and exit %d", err, served,
-			exitRestart)
+	if !errors.Is(err, serveErr) || !errors.As(err, &restartError{}) || exitCodeOf(err) != exitRestart {
+		t.Errorf("endServeRun() after a restart was asked = %v, want %v beside the restart and exit %d", err,
+			serveErr, exitRestart)
 	}
 }
 
-func TestStartRejectionOfMarksWhatTheChecksRefusedAndLeavesTheRest(t *testing.T) {
+func TestStartRejectionOfMarksWhatTheChecksRejectedAndLeavesTheRest(t *testing.T) {
 	t.Parallel()
 
 	checkErr := errors.Join(errors.New("updater: the update to Gophenberg 99.0.0 waits for its first start"),
@@ -155,7 +156,7 @@ func TestAStartOnASQLiteSiteAnswersItUpdatesByHand(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		updates := idleUpdates(t)
-		updates.byHandReason = byHandReason(sqlitePrefix + "/srv/site/site.db")
+		updates.byHandReason = byHandReasonOf(sqlitePrefix + "/srv/site/site.db")
 
 		for range 2 {
 			err := updates.start(t.Context(), startRequest)
@@ -168,8 +169,8 @@ func TestAStartOnASQLiteSiteAnswersItUpdatesByHand(t *testing.T) {
 					err, code, details, updater.SQLiteSite)
 			}
 		}
-		if updates.busy {
-			t.Error("start() on a SQLite site took the busy flag, want it left free")
+		if updates.isUpdateRunning {
+			t.Error("start() on a SQLite site marked an update running, want none marked")
 		}
 		assertEndWaitsForNoUpdate(t, updates)
 	})
@@ -179,14 +180,14 @@ func TestAStartOnASQLiteSiteAnswersItUpdatesByHand(t *testing.T) {
 func assertEndWaitsForNoUpdate(t *testing.T, updates *adminUpdates) {
 	t.Helper()
 	endResult := make(chan error, 1)
-	go func() { endResult <- updates.ended(nil) }()
+	go func() { endResult <- updates.endServeRun(nil) }()
 	synctest.Wait()
 	select {
 	case err := <-endResult:
 		if err != nil {
-			t.Errorf("ended() = %v, want nil with no restart asked", err)
+			t.Errorf("endServeRun() = %v, want nil with no restart asked", err)
 		}
 	default:
-		t.Error("ended() waits for an update, want it to return at once")
+		t.Error("endServeRun() waits for an update, want it to return at once")
 	}
 }

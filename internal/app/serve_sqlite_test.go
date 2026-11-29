@@ -38,22 +38,22 @@ func seededSQLiteSettings(t *testing.T) map[string]string {
 	return settings
 }
 
-// serveThroughProgram runs serve of the program over plugins under settings until the site answers, stopped as t ends.
-func serveThroughProgram(t *testing.T, settings map[string]string, plugins registrations) *servedSite {
+// startSiteOverPlugins starts the site over plugins under settings, waits until it answers and stops it as t ends.
+func startSiteOverPlugins(t *testing.T, settings map[string]string, plugins registrations) *backgroundSite {
 	t.Helper()
-	site := serveInBackground(t, settings, binary{plugins: plugins, stamp: version.Stamp()})
-	t.Cleanup(func() { exitCodeAfterStop(site) })
-	if err := awaitAnswer(site); err != nil {
+	runningSite := startBackgroundSite(t, settings, binary{plugins: plugins, stamp: version.Stamp()})
+	t.Cleanup(func() { exitCodeAfterStop(runningSite) })
+	if err := awaitAnswer(runningSite); err != nil {
 		t.Fatal(err)
 	}
-	return site
+	return runningSite
 }
 
 // exitCodeAfterStop stops the site and returns the code its run exited with, keeping that code for a later stop.
-func exitCodeAfterStop(site *servedSite) int {
-	site.cancel()
-	code := <-site.done
-	site.done <- code
+func exitCodeAfterStop(runningSite *backgroundSite) int {
+	runningSite.cancel()
+	code := <-runningSite.done
+	runningSite.done <- code
 	return code
 }
 
@@ -71,7 +71,7 @@ func sqliteBootWithGuard(t *testing.T, path, root string) boot {
 	}
 	return boot{
 		settings: runConfig{databaseURL: sqlitePrefix + path, install: installSettings}, env: env, guard: guard,
-		built: site{sqliteDB: openSQLiteFile(t, path)}, logger: testLogger(io.Discard),
+		siteStores: site{sqliteDB: openSQLiteFile(t, path)}, logger: testLogger(io.Discard),
 	}
 }
 
@@ -93,7 +93,7 @@ func TestServeOnSQLiteStopsBeforeItMigratesWhenItCannotMarkTheDatabaseReached(t 
 	if err == nil || !strings.Contains(err.Error(), "updater: write the update state") {
 		t.Errorf("reachDatabase() = %v, want the mark it could not write", err)
 	}
-	if hasTable(t, sqliteBoot.built.sqliteDB, "core_goose_db_version") {
+	if hasTable(t, sqliteBoot.siteStores.sqliteDB, "core_goose_db_version") {
 		t.Error("the file holds the core schema after reachDatabase, want nothing migrated before the mark")
 	}
 }
@@ -103,26 +103,26 @@ func TestTheAdminOfASQLiteSiteUpdatesByHandWithNoUpdateJob(t *testing.T) {
 
 	path := emptySQLiteFile(t)
 	sqliteBoot := boot{
-		settings: runConfig{databaseURL: sqlitePrefix + path}, built: site{sqliteDB: openSQLiteFile(t, path)},
+		settings: runConfig{databaseURL: sqlitePrefix + path}, siteStores: site{sqliteDB: openSQLiteFile(t, path)},
 		logger: testLogger(io.Discard),
 	}
 
-	admin := sqliteBoot.updatesFromAdmin(t.Context(), func(error) {}, settingsEnv(testkit.Getenv(nil)))
+	updates := sqliteBoot.updatesFromAdmin(t.Context(), func(error) {}, settingsEnv(testkit.Getenv(nil)))
 
-	hasUpdateJob := !reflect.DeepEqual(admin.job, updater.Job{})
-	if admin.byHandReason != updater.SQLiteSite || hasUpdateJob {
+	hasUpdateJob := !reflect.DeepEqual(updates.job, updater.Job{})
+	if updates.byHandReason != updater.SQLiteSite || hasUpdateJob {
 		t.Errorf("updatesFromAdmin() on a SQLite site = by hand %q with an update job %t, want %s with none",
-			admin.byHandReason, hasUpdateJob, updater.SQLiteSite)
+			updates.byHandReason, hasUpdateJob, updater.SQLiteSite)
 	}
 }
 
 func TestServedPostsOnSQLiteAnswerAnAuthenticatedCaller(t *testing.T) {
 	t.Parallel()
 
-	site := serveThroughProgram(t, seededSQLiteSettings(t), noPlugins)
-	client := loggedInClient(t, site.base)
+	runningSite := startSiteOverPlugins(t, seededSQLiteSettings(t), noPlugins)
+	client := loggedInClient(t, runningSite.base)
 
-	assertOK(t, client, site.base+"/api/content?per_page=20&orderby=date&order=desc")
+	assertOK(t, client, runningSite.base+"/api/content?per_page=20&orderby=date&order=desc")
 }
 
 func TestServedPublicSiteOnSQLiteAnswersWithoutASession(t *testing.T) {
@@ -130,9 +130,9 @@ func TestServedPublicSiteOnSQLiteAnswersWithoutASession(t *testing.T) {
 
 	settings := seededSQLiteSettings(t)
 	settings["GOPHENBERG_SITE_TITLE"] = "Maria's Journal"
-	site := serveThroughProgram(t, settings, noPlugins)
+	runningSite := startSiteOverPlugins(t, settings, noPlugins)
 
-	body := getBody(t, site.base+"/")
+	body := getBody(t, runningSite.base+"/")
 
 	if !strings.Contains(body, "Maria&#39;s Journal") {
 		t.Errorf("body = %q, want the configured site title", body)

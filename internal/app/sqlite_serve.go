@@ -22,13 +22,13 @@ func sqliteHandle(
 
 // reachSQLite pings the SQLite handle, marks the database reached for the boot guard, then migrates the file.
 func (b boot) reachSQLite(ctx context.Context) error {
-	if err := b.built.sqliteDB.PingContext(ctx); err != nil {
+	if err := b.siteStores.sqliteDB.PingContext(ctx); err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
 	if err := b.guard.ReachedDatabase(); err != nil {
 		return err
 	}
-	return applyMigrations(ctx, b.settings.databaseURL, b.built.sqliteDB, sqliteMigrations(b.env))
+	return applyMigrations(ctx, b.settings.databaseURL, b.siteStores.sqliteDB, sqliteMigrations(b.env))
 }
 
 // applyMigrations applies each schema step on db in order, naming the step a failure stopped at.

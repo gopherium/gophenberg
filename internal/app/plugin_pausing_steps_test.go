@@ -66,48 +66,54 @@ type pausingPlugin struct {
 }
 
 // initializePluginPausing binds the steps of the scenarios where a start pauses a plugin that fails to s.
-func initializePluginPausing(sc *godog.ScenarioContext, s *operatorScenario) {
-	p := &pausingScenario{operatorScenario: s, plugins: map[string]*pausingPlugin{}, posts: map[string]heldPost{}}
-	sc.Given(`^the compiled plugins "([^"]*)" and "([^"]*)"$`, p.compile)
-	sc.Given(`^the Register of "([^"]*)" fails with "([^"]*)"$`, p.failRegister)
-	sc.Given(`^the Register of "([^"]*)" answers a plugin that calls itself "([^"]*)"$`, p.callItself)
-	sc.Given(`^the (Register|Migrate|Roles|DeclareTypes|Routes|PublicPaths|Start) of "([^"]*)" panics with "([^"]*)"$`,
-		p.panics)
-	sc.Given(`^the Routes of "([^"]*)" answers no handler$`, func(id string) { p.plugins[id].noHandler = true })
-	sc.Given(`^the migration of "([^"]*)" fails with "([^"]*)"$`, p.failMigration)
-	sc.Given(`^the Start of "([^"]*)" fails with "([^"]*)"$`, p.failStart)
-	sc.Given(`^the Start of "([^"]*)" takes "([^"]*)"$`, p.slowStart)
-	sc.Given(`^the content types of "([^"]*)" fail with "([^"]*)"$`, p.failTypes)
-	sc.Given(`^"([^"]*)" declares the role "([^"]*)" with the capability "([^"]*)"$`, p.declare)
-	sc.Given(`^"([^"]*)" declares the content type "([^"]*)"$`, p.declareType)
-	sc.Given(`^the site served once$`, p.servedOnce)
-	sc.Given(`^an administrator account exists$`, p.holdAdministrator)
-	sc.Given(`^the site is told to stop while "([^"]*)" starts$`, p.stopWhileStarting)
-	sc.Given(`^the plugin records already hold "([^"]*)" as paused with "([^"]*)"$`, p.holdPaused)
-	sc.Given(`^the plugin records already hold "([^"]*)" as (inactive|not installed)$`, p.holdIn)
-	sc.When(`^the site serves$`, p.serve)
-	sc.When(`^the administrator signs in$`, p.signIn)
-	sc.Then(`^the site holds the content type "([^"]*)" from "([^"]*)"$`, p.holdsType)
-	sc.Then(`^the drift report names no orphan from "([^"]*)"$`, p.noOrphanFrom)
-	sc.Then(`^the route of "([^"]*)" answers (\d+)$`, p.routeAnswers)
-	sc.Then(`^the plugin records hold "([^"]*)" as (active|inactive|not installed) with no error$`, p.holdsClean)
-	sc.Then(`^the plugin records hold "([^"]*)" as paused at the step "([^"]*)", its error saying "(.*)"$`,
-		p.holdsPaused)
-	sc.Then(`^the plugin records hold "([^"]*)" as paused at the step "([^"]*)", its whole error reading "(.*)"$`,
-		p.holdsPausedExactly)
-	sc.Then(`^the plugin records hold no record$`, p.holdsNone)
-	sc.Then(`^the plugin records hold no record of "([^"]*)"$`, p.holdsNoneOf)
-	sc.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)"$`, p.loggedPause)
-	sc.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)", its error reading "(.*)"$`,
-		p.loggedPauseReading)
-	sc.Then(`^the (Register|Start) of "([^"]*)" never ran$`, p.neverRan)
-	sc.Then(`^the site logged a warning that "([^"]*)" started slower than its budget$`, p.warnedSlow)
-	sc.Then(`^the site logged no slow start for "([^"]*)"$`, p.warnedNoSlow)
-	sc.Then(`^the error names the paused plugin "([^"]*)"$`, p.namesPaused)
-	p.bindRoutePanics(sc)
-	p.bindHooks(sc)
-	p.bindContentChanges(sc)
-	p.bindSettings(sc)
+func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operatorScenario) {
+	scenario := &pausingScenario{operatorScenario: s, plugins: map[string]*pausingPlugin{}, posts: map[string]heldPost{}}
+	scenarioContext.Given(`^the compiled plugins "([^"]*)" and "([^"]*)"$`, scenario.compile)
+	scenarioContext.Given(`^the Register of "([^"]*)" fails with "([^"]*)"$`, scenario.failRegister)
+	scenarioContext.Given(`^the Register of "([^"]*)" answers a plugin that calls itself "([^"]*)"$`, scenario.callItself)
+	scenarioContext.Given(
+		`^the (Register|Migrate|Roles|DeclareTypes|Routes|PublicPaths|Start) of "([^"]*)" panics with "([^"]*)"$`,
+		scenario.panics)
+	scenarioContext.Given(`^the Routes of "([^"]*)" answers no handler$`, func(id string) {
+		scenario.plugins[id].noHandler = true
+	})
+	scenarioContext.Given(`^the migration of "([^"]*)" fails with "([^"]*)"$`, scenario.failMigration)
+	scenarioContext.Given(`^the Start of "([^"]*)" fails with "([^"]*)"$`, scenario.failStart)
+	scenarioContext.Given(`^the Start of "([^"]*)" takes "([^"]*)"$`, scenario.slowStart)
+	scenarioContext.Given(`^the content types of "([^"]*)" fail with "([^"]*)"$`, scenario.failTypes)
+	scenarioContext.Given(`^"([^"]*)" declares the role "([^"]*)" with the capability "([^"]*)"$`, scenario.declare)
+	scenarioContext.Given(`^"([^"]*)" declares the content type "([^"]*)"$`, scenario.declareType)
+	scenarioContext.Given(`^the site served once$`, scenario.serveAndStop)
+	scenarioContext.Given(`^an administrator account exists$`, scenario.holdAdministrator)
+	scenarioContext.Given(`^the site is told to stop while "([^"]*)" starts$`, scenario.stopWhileStarting)
+	scenarioContext.Given(`^the plugin records already hold "([^"]*)" as paused with "([^"]*)"$`, scenario.holdPaused)
+	scenarioContext.Given(`^the plugin records already hold "([^"]*)" as (inactive|not installed)$`, scenario.holdIn)
+	scenarioContext.When(`^the site serves$`, scenario.serve)
+	scenarioContext.When(`^the administrator signs in$`, scenario.signIn)
+	scenarioContext.Then(`^the site holds the content type "([^"]*)" from "([^"]*)"$`, scenario.holdsType)
+	scenarioContext.Then(`^the drift report names no orphan from "([^"]*)"$`, scenario.noOrphanFrom)
+	scenarioContext.Then(`^the route of "([^"]*)" answers (\d+)$`, scenario.routeAnswers)
+	scenarioContext.Then(`^the plugin records hold "([^"]*)" as (active|inactive|not installed) with no error$`,
+		scenario.holdsClean)
+	scenarioContext.Then(`^the plugin records hold "([^"]*)" as paused at the step "([^"]*)", its error saying "(.*)"$`,
+		scenario.holdsPaused)
+	scenarioContext.Then(
+		`^the plugin records hold "([^"]*)" as paused at the step "([^"]*)", its whole error reading "(.*)"$`,
+		scenario.holdsPausedExactly)
+	scenarioContext.Then(`^the plugin records hold no record$`, scenario.holdsNone)
+	scenarioContext.Then(`^the plugin records hold no record of "([^"]*)"$`, scenario.holdsNoneOf)
+	scenarioContext.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)"$`, scenario.stderrHoldsPause)
+	scenarioContext.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)", its error reading "(.*)"$`,
+		scenario.stderrHoldsPauseWithError)
+	scenarioContext.Then(`^the (Register|Start) of "([^"]*)" never ran$`, scenario.neverRan)
+	scenarioContext.Then(`^the site logged a warning that "([^"]*)" started slower than its budget$`,
+		scenario.stderrHoldsSlowStart)
+	scenarioContext.Then(`^the site logged no slow start for "([^"]*)"$`, scenario.stderrLacksSlowStart)
+	scenarioContext.Then(`^the error names the paused plugin "([^"]*)"$`, scenario.namesPaused)
+	scenario.bindRoutePanics(scenarioContext)
+	scenario.bindHooks(scenarioContext)
+	scenario.bindContentChanges(scenarioContext)
+	scenario.bindSettings(scenarioContext)
 }
 
 // compile compiles the plugins first and second into the scenario's binary, in that order.
@@ -168,14 +174,14 @@ func (p *pausingScenario) declareType(id, key string) {
 	held.types = append(held.types, key)
 }
 
-// servedOnce serves the site until it answers, then stops it and waits for a clean end.
-func (p *pausingScenario) servedOnce() error {
+// serveAndStop serves the site until it answers, then stops it and waits for a clean end.
+func (p *pausingScenario) serveAndStop() error {
 	if err := p.serve(); err != nil {
 		return err
 	}
-	p.served.cancel()
-	if code := <-p.served.done; code != 0 {
-		return fmt.Errorf("the site stopped with %d and stderr %q, want a clean stop", code, p.served.stderr.String())
+	p.backgroundSite.cancel()
+	if code := <-p.backgroundSite.done; code != 0 {
+		return fmt.Errorf("the site stopped with %d and stderr %q, want a clean stop", code, p.backgroundSite.stderr.String())
 	}
 	return nil
 }
@@ -187,8 +193,8 @@ func (p *pausingScenario) holdAdministrator() error {
 
 // signIn signs the administrator in to the site the scenario serves.
 func (p *pausingScenario) signIn() error {
-	client, err := signedIn(p.served.base)
-	p.served.client = client
+	client, err := adminClientOf(p.backgroundSite.base)
+	p.backgroundSite.client = client
 	return err
 }
 
@@ -208,12 +214,12 @@ func (p *pausingScenario) holdsType(ctx context.Context, key, id string) error {
 
 // noOrphanFrom fails unless the drift report the administrator reads names no orphan from the plugin id.
 func (p *pausingScenario) noOrphanFrom(id string) error {
-	got, err := p.served.get("/api/definitions/drift")
-	if err != nil || got.status != http.StatusOK {
-		return fmt.Errorf("the drift report answered %d (%v), want 200", got.status, err)
+	response, err := p.backgroundSite.get("/api/definitions/drift")
+	if err != nil || response.status != http.StatusOK {
+		return fmt.Errorf("the drift report answered %d (%v), want 200", response.status, err)
 	}
 	var drift definitions.Drift
-	if err := json.Unmarshal(got.body, &drift); err != nil {
+	if err := json.Unmarshal(response.body, &drift); err != nil {
 		return err
 	}
 	for _, orphan := range drift.Orphans {
@@ -257,21 +263,21 @@ func (p *pausingScenario) holdRecord(ctx context.Context, record pluginkit.Plugi
 
 // serve serves the site in the background over the compiled plugins until it answers.
 func (p *pausingScenario) serve() error {
-	p.served = serveInBackground(p.t, p.env, p.built())
-	return awaitAnswer(p.served)
+	p.backgroundSite = startBackgroundSite(p.t, p.env, p.built())
+	return awaitAnswer(p.backgroundSite)
 }
 
-// awaitAnswer waits within the start limit until site answers a request, failing when its run ends first.
-func awaitAnswer(site *servedSite) error {
+// awaitAnswer waits within the start limit until runningSite answers a request, failing when its run ends first.
+func awaitAnswer(runningSite *backgroundSite) error {
 	deadline := time.Now().Add(siteStartLimit)
 	for time.Now().Before(deadline) {
 		select {
-		case code := <-site.done:
-			site.done <- code
-			return fmt.Errorf("the site stopped with %d and stderr %q before it answered", code, site.stderr.String())
-		case <-time.After(50 * time.Millisecond):
+		case code := <-runningSite.done:
+			runningSite.done <- code
+			return fmt.Errorf("the site stopped with %d and stderr %q before it answered", code, runningSite.stderr.String())
+		case <-time.After(askPause):
 		}
-		if _, err := read(site.client.Get(site.base + "/api/version")); err == nil {
+		if _, err := siteResponseOf(runningSite.client.Get(runningSite.base + "/api/version")); err == nil {
 			return nil
 		}
 	}
@@ -280,9 +286,10 @@ func awaitAnswer(site *servedSite) error {
 
 // routeAnswers fails unless the route of the plugin id answers status.
 func (p *pausingScenario) routeAnswers(id string, status int) error {
-	got, err := read(p.served.client.Get(p.served.base + "/api/plugins/" + id + pausingRoute))
-	if err != nil || got.status != status {
-		return fmt.Errorf("the route of %s answered %d (%v), want %d", id, got.status, err, status)
+	response, err := siteResponseOf(
+		p.backgroundSite.client.Get(p.backgroundSite.base + "/api/plugins/" + id + pausingRoute))
+	if err != nil || response.status != status {
+		return fmt.Errorf("the route of %s answered %d (%v), want %d", id, response.status, err, status)
 	}
 	return nil
 }
@@ -353,41 +360,41 @@ func (p *pausingScenario) records(ctx context.Context) (map[string]pluginkit.Plu
 	return postgres.NewPluginStore(pool).Records(ctx)
 }
 
-// logged returns what the site the scenario served or started wrote to its error stream.
-func (p *pausingScenario) logged() string {
-	if p.served != nil {
-		return p.served.stderr.String()
+// siteStderr returns what the site the scenario served or started wrote to its error stream.
+func (p *pausingScenario) siteStderr() string {
+	if p.backgroundSite != nil {
+		return p.backgroundSite.stderr.String()
 	}
 	return p.result.Stderr
 }
 
-// loggedPause fails unless the site logged the pause of the plugin id at step.
-func (p *pausingScenario) loggedPause(id, step string) error {
-	return p.loggedLine(fmt.Sprintf("msg=%q plugin=%s step=%s", pausedLine, id, step))
+// stderrHoldsPause fails unless the site logged the pause of the plugin id at step.
+func (p *pausingScenario) stderrHoldsPause(id, step string) error {
+	return p.stderrHolds(fmt.Sprintf("msg=%q plugin=%s step=%s", pausedLine, id, step))
 }
 
-// loggedPauseReading fails unless the site logged the pause of the plugin id at step with text as its whole error.
-func (p *pausingScenario) loggedPauseReading(id, step, text string) error {
-	return p.loggedLine(fmt.Sprintf("msg=%q plugin=%s step=%s error=%q", pausedLine, id, step, text))
+// stderrHoldsPauseWithError fails unless the site logged plugin id paused at step with errorText as its whole error.
+func (p *pausingScenario) stderrHoldsPauseWithError(id, step, errorText string) error {
+	return p.stderrHolds(fmt.Sprintf("msg=%q plugin=%s step=%s error=%q", pausedLine, id, step, errorText))
 }
 
-// warnedSlow fails unless the site warned that the plugin id started slower than its budget.
-func (p *pausingScenario) warnedSlow(id string) error {
-	return p.loggedLine(fmt.Sprintf("msg=%q plugin=%s", slowStartLine, id))
+// stderrHoldsSlowStart fails unless the site warned that the plugin id started slower than its budget.
+func (p *pausingScenario) stderrHoldsSlowStart(id string) error {
+	return p.stderrHolds(fmt.Sprintf("msg=%q plugin=%s", slowStartLine, id))
 }
 
-// warnedNoSlow fails when the site warned that the plugin id started slower than its budget.
-func (p *pausingScenario) warnedNoSlow(id string) error {
-	if line := fmt.Sprintf("msg=%q plugin=%s", slowStartLine, id); strings.Contains(p.logged(), line) {
+// stderrLacksSlowStart fails when the site warned that the plugin id started slower than its budget.
+func (p *pausingScenario) stderrLacksSlowStart(id string) error {
+	if line := fmt.Sprintf("msg=%q plugin=%s", slowStartLine, id); strings.Contains(p.siteStderr(), line) {
 		return fmt.Errorf("the site logged %q, want no slow start for %s", line, id)
 	}
 	return nil
 }
 
-// loggedLine fails unless the site's error stream carries line.
-func (p *pausingScenario) loggedLine(line string) error {
-	if logged := p.logged(); !strings.Contains(logged, line) {
-		return fmt.Errorf("the site logged %q, want %q among it", logged, line)
+// stderrHolds fails unless the site's error stream carries line.
+func (p *pausingScenario) stderrHolds(line string) error {
+	if stderr := p.siteStderr(); !strings.Contains(stderr, line) {
+		return fmt.Errorf("the site logged %q, want %q among it", stderr, line)
 	}
 	return nil
 }

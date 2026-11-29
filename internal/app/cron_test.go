@@ -345,28 +345,28 @@ func TestCronRunsOverTheStoreTheSiteHolds(t *testing.T) {
 func TestOpenStoresPicksThePostgresCronStore(t *testing.T) {
 	t.Parallel()
 
-	built, err := openStores(composeConfig{databaseURL: unreachableDatabaseURL})
+	siteStores, err := openStores(siteConfig{databaseURL: unreachableDatabaseURL})
 	if err != nil {
 		t.Fatalf("openStores() error = %v", err)
 	}
-	defer built.close()
+	defer siteStores.close()
 
-	if _, picked := built.cronStore.(*postgres.CronStore); !picked {
-		t.Errorf("openStores() holds the cron store %T, want the PostgreSQL one", built.cronStore)
+	if _, isPostgresStore := siteStores.cronStore.(*postgres.CronStore); !isPostgresStore {
+		t.Errorf("openStores() holds the cron store %T, want the PostgreSQL one", siteStores.cronStore)
 	}
 }
 
 func TestOpenStoresPicksTheSQLiteCronStore(t *testing.T) {
 	t.Parallel()
 
-	built, err := openStores(composeConfig{databaseURL: sqliteAddress})
+	siteStores, err := openStores(siteConfig{databaseURL: sqliteAddress})
 	if err != nil {
 		t.Fatalf("openStores() error = %v", err)
 	}
-	defer built.close()
+	defer siteStores.close()
 
-	if _, picked := built.cronStore.(*sqlite.CronStore); !picked {
-		t.Errorf("openStores() holds the cron store %T, want the SQLite one", built.cronStore)
+	if _, isSQLiteStore := siteStores.cronStore.(*sqlite.CronStore); !isSQLiteStore {
+		t.Errorf("openStores() holds the cron store %T, want the SQLite one", siteStores.cronStore)
 	}
 }
 
@@ -374,7 +374,7 @@ func TestTheServerCutsTheCronJobsWhenItBeginsToShutDown(t *testing.T) {
 	t.Parallel()
 
 	runs := server.NewCronRuns(quietJobs{}, time.Minute, time.Now)
-	settings := runConfig{listening: gonsole.Listening{Address: "localhost:0"}, serving: servingDefaults}
+	settings := runConfig{listening: gonsole.Listening{Address: "localhost:0"}, timeouts: timeoutDefaults}
 	srv := (siteCron{runs: runs, stopGrace: time.Second}).serverOf(settings, http.NotFoundHandler())
 
 	if err := srv.Shutdown(t.Context()); err != nil {
@@ -507,31 +507,31 @@ func TestTheSessionSweepRunsAsACronJobOnSQLite(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	built := sqliteStores(composeConfig{handle: openSQLiteFile(t, path), fieldDepth: 4})
-	storeExpiredSession(t, built.users)
+	siteStores := sqliteStores(siteConfig{handle: openSQLiteFile(t, path), fieldDepth: 4})
+	storeExpiredSession(t, siteStores.users)
 	settings, err := cronSettingsWith(nil)
 	if err != nil {
 		t.Fatalf("cronSettingsWith() error = %v", err)
 	}
-	jobs := cronOf(settings, built, slog.New(slog.DiscardHandler))
+	jobs := cronOf(settings, siteStores, slog.New(slog.DiscardHandler))
 
-	first, err := jobs.runs.RunNow()
-	second, againErr := jobs.runs.RunNow()
+	firstReport, err := jobs.runs.RunNow()
+	secondReport, secondErr := jobs.runs.RunNow()
 
-	if err != nil || first.Ran != 1 {
-		t.Fatalf("the first RunNow() = %+v, %v, want the sweep run once", first, err)
+	if err != nil || firstReport.Ran != 1 {
+		t.Fatalf("the first RunNow() = %+v, %v, want the sweep run once", firstReport, err)
 	}
-	if againErr != nil || second.Ran != 0 {
-		t.Errorf("the second RunNow() = %+v, %v, want nothing run while the sweep is not due", second, againErr)
+	if secondErr != nil || secondReport.Ran != 0 {
+		t.Errorf("the second RunNow() = %+v, %v, want nothing run while the sweep is not due", secondReport, secondErr)
 	}
-	other := openSQLiteFile(t, path)
-	if stored := cronJobCount(t, other); stored != 1 {
-		t.Errorf("a second handle on the file reads %d cron jobs, want the session sweep's one", stored)
+	secondHandle := openSQLiteFile(t, path)
+	if jobCount := cronJobCount(t, secondHandle); jobCount != 1 {
+		t.Errorf("a second handle on the file reads %d cron jobs, want the session sweep's one", jobCount)
 	}
-	var left int
-	if err := other.QueryRowContext(t.Context(), "SELECT count(*) FROM auth_sessions").Scan(&left); err != nil ||
-		left != 0 {
-		t.Errorf("%d sessions left after the sweep (%v), want the expired one gone", left, err)
+	var sessionCount int
+	if err := secondHandle.QueryRowContext(t.Context(), "SELECT count(*) FROM auth_sessions").
+		Scan(&sessionCount); err != nil || sessionCount != 0 {
+		t.Errorf("%d sessions left after the sweep (%v), want the expired one gone", sessionCount, err)
 	}
 }
 
@@ -545,27 +545,28 @@ func TestTheBackupJobRunsAsACronJobOnSQLite(t *testing.T) {
 		t.Fatalf("cronSettingsWith() error = %v", err)
 	}
 	logger := slog.New(slog.DiscardHandler)
-	jobs := cronOf(settings, sqliteStores(composeConfig{handle: db, fieldDepth: 4}), logger,
+	jobs := cronOf(settings, sqliteStores(siteConfig{handle: db, fieldDepth: 4}), logger,
 		backupJobs(scheduleBeside(t, path, nil), db, logger)...)
 
-	first, err := jobs.runs.RunNow()
-	second, againErr := jobs.runs.RunNow()
+	firstReport, err := jobs.runs.RunNow()
+	secondReport, secondErr := jobs.runs.RunNow()
 
-	if err != nil || first.Ran != 2 {
-		t.Fatalf("the first RunNow() = %+v, %v, want the sweep and the backup run once", first, err)
+	if err != nil || firstReport.Ran != 2 {
+		t.Fatalf("the first RunNow() = %+v, %v, want the sweep and the backup run once", firstReport, err)
 	}
-	if againErr != nil || second.Ran != 0 {
-		t.Errorf("the second RunNow() = %+v, %v, want nothing run while neither job is due", second, againErr)
+	if secondErr != nil || secondReport.Ran != 0 {
+		t.Errorf("the second RunNow() = %+v, %v, want nothing run while neither job is due", secondReport, secondErr)
 	}
 	backups := scheduledBackupsIn(t, backupsBeside(path))
 	if len(backups) != 1 {
 		t.Fatalf("%s holds the scheduled backups %+v, want one", backupsBeside(path), backups)
 	}
-	copied := copiedBackup(t, filepath.Join(backupsBeside(path), backups[0].Name()))
-	if held := lastMigratedBy(t, copied); held != thisBuild() {
-		t.Errorf("the scheduled backup records %+v as its last migration, want the file as %+v left it", held, thisBuild())
+	backupHandle := copiedBackup(t, filepath.Join(backupsBeside(path), backups[0].Name()))
+	if lastMigrationBuild := lastMigratedBy(t, backupHandle); lastMigrationBuild != thisBuild() {
+		t.Errorf("the scheduled backup records %+v as its last migration, want the file as %+v left it",
+			lastMigrationBuild, thisBuild())
 	}
-	if stored := cronJobCount(t, openSQLiteFile(t, path)); stored != 2 {
-		t.Errorf("a second handle on the file reads %d cron jobs, want the sweep's and the backup's", stored)
+	if jobCount := cronJobCount(t, openSQLiteFile(t, path)); jobCount != 2 {
+		t.Errorf("a second handle on the file reads %d cron jobs, want the sweep's and the backup's", jobCount)
 	}
 }

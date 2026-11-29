@@ -32,8 +32,8 @@ import (
 	"github.com/gopherium/gophenberg/sdk"
 )
 
-// composeConfig carries the values compose reads.
-type composeConfig struct {
+// siteConfig carries the values openSite reads.
+type siteConfig struct {
 	databaseURL string
 	handle      *sql.DB
 	describe    bool
@@ -52,7 +52,7 @@ type userStore interface {
 	authkit.TokenReaper
 }
 
-// site is what compose builds over one PostgreSQL handle, one SQLite handle or, while describing, no database.
+// site is what openSite builds over a PostgreSQL handle, a SQLite handle or, while describing, no database.
 type site struct {
 	pgHandle    *dbkitpg.Handle
 	sqliteDB    *sql.DB
@@ -82,15 +82,15 @@ type site struct {
 	pluginSettings *pluginsettings.Set
 }
 
-// composeOf returns the values compose reads out of the server settings.
-func composeOf(settings runConfig, getenv func(string) string) composeConfig {
-	return composeConfig{
+// siteConfigOf returns the values openSite reads out of the server settings.
+func siteConfigOf(settings runConfig, getenv func(string) string) siteConfig {
+	return siteConfig{
 		databaseURL: settings.databaseURL, fieldDepth: settings.fieldDepth, mediaDir: settings.mediaDir, getenv: getenv,
 	}
 }
 
 // openStores builds the stores and the registry of the engine the address picks, only the registry while describing.
-func openStores(cfg composeConfig) (site, error) {
+func openStores(cfg siteConfig) (site, error) {
 	switch {
 	case onSQLite(cfg.databaseURL):
 		return sqliteStores(cfg), nil
@@ -101,20 +101,20 @@ func openStores(cfg composeConfig) (site, error) {
 }
 
 // postgresStores opens the capped pool, builds every store over it and the registry, closing the pool on release.
-func postgresStores(cfg composeConfig) (site, error) {
+func postgresStores(cfg siteConfig) (site, error) {
 	handle, err := openPostgres(settingsEnv(cfg.getenv), cfg.databaseURL)
 	if err != nil {
 		return site{}, err
 	}
 	pool := handle.Pool
-	store := postgres.NewMediaStore(pool)
-	built := site{
+	mediaStore := postgres.NewMediaStore(pool)
+	siteStores := site{
 		pgHandle:  handle,
 		users:     authkitpg.NewUserStore(pool),
 		content:   postgres.NewContentStore(pool),
 		types:     postgres.NewTypeStore(pool),
-		saved:     store.Saved,
-		library:   libraryOf(store, cfg.mediaDir),
+		saved:     mediaStore.Saved,
+		library:   libraryOf(mediaStore, cfg.mediaDir),
 		settings:  postgres.NewSettingStore(pool),
 		readers:   postgres.NewUserSettingStore(pool),
 		release:   func() { _ = handle.Close() },
@@ -123,12 +123,12 @@ func postgresStores(cfg composeConfig) (site, error) {
 
 		pluginRecords: postgres.NewPluginStore(pool),
 	}
-	built.registry = registryFrom(cfg.fieldDepth, built.types)
-	return built, nil
+	siteStores.registry = registryFrom(cfg.fieldDepth, siteStores.types)
+	return siteStores, nil
 }
 
 // sqliteStores builds every store over the SQLite handle and the registry over its type store.
-func sqliteStores(cfg composeConfig) site {
+func sqliteStores(cfg siteConfig) site {
 	mediaStore := sqlite.NewMediaStore(cfg.handle)
 	typeStore := sqlite.NewTypeStore(cfg.handle)
 	return site{

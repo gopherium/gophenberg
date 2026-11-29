@@ -11,20 +11,20 @@ import (
 	"github.com/gopherium/framework/gonsole"
 )
 
-// loadPlugins returns the registration of the binary's plugins, declaring roles and keeping the stores in composed.
-func loadPlugins(
-	compiled binary, roles *goncierge.Registry, composed *sitePool,
+// pluginLoaderOf returns the loader of the binary's plugins, declaring roles and keeping the stores in siteHolder.
+func pluginLoaderOf(
+	thisBinary binary, roles *goncierge.Registry, siteHolder *siteStoresHolder,
 ) func(context.Context, gonsole.Call) (gonsole.Loaded, error) {
 	return func(ctx context.Context, call gonsole.Call) (gonsole.Loaded, error) {
-		grace, err := call.Env.Duration("SHUTDOWN_STOP_GRACE", servingDefaults.StopGrace)
+		shutdownStopGrace, err := call.Env.Duration("SHUTDOWN_STOP_GRACE", timeoutDefaults.StopGrace)
 		if err != nil {
 			return gonsole.Loaded{}, err
 		}
-		depth, err := fieldDepthFrom(call.Env.Getenv)
+		fieldDepth, err := fieldDepthFrom(call.Env.Getenv)
 		if err != nil {
 			return gonsole.Loaded{}, err
 		}
-		index, err := indexOf(compiled.index)
+		index, err := indexOf(thisBinary.index)
 		if err != nil {
 			return gonsole.Loaded{}, err
 		}
@@ -32,18 +32,20 @@ func loadPlugins(
 		if err != nil {
 			return gonsole.Loaded{}, err
 		}
-		cfg := composeConfig{
-			databaseURL: databaseURL, handle: handle, describe: call.Describe, fieldDepth: depth,
+		cfg := siteConfig{
+			databaseURL: databaseURL, handle: handle, describe: call.Describe, fieldDepth: fieldDepth,
 			mediaDir: mediaDirFrom(call.Env), getenv: call.Env.Getenv, roles: roles,
 			settings: index.settings, logger: slog.New(slog.NewTextHandler(call.Stderr, nil)),
 		}
-		built, err := compose(cfg, compiled.plugins)
+		siteStores, err := openSiteWithPlugins(cfg, thisBinary.plugins)
 		if err != nil {
 			return gonsole.Loaded{}, err
 		}
-		composed.stores = demoStoresOf(built)
-		host := hostOf(built.registered)
-		return gonsole.Hosted(offerings(built.registered), host, built.failed, grace, built.close), nil
+		siteHolder.stores = demoStoresOf(siteStores)
+		host := hostOf(siteStores.registered)
+		return gonsole.Hosted(
+			offerings(siteStores.registered), host, siteStores.failed, shutdownStopGrace, siteStores.close,
+		), nil
 	}
 }
 
