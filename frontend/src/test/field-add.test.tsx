@@ -21,7 +21,7 @@ import {
 	SUBTITLE,
 } from './groupFieldsFixtures'
 import { renderAt } from './render'
-import { siteSettings } from './siteSettings'
+import { serveUnreadableSettings, siteSettings, writeLimitIntoPage } from './siteSettings'
 import { findToast, waitBusy } from './typeFixtures'
 
 /** A time limit far shorter than any test. */
@@ -434,6 +434,20 @@ test("stops a field declared into the group past the site's time limit, keeping 
 	expect(await findToast('Could not add the field. The field groups could not be reached.')).toBeInTheDocument()
 	expect(within(main).getByRole('textbox', { name: 'Label' })).toHaveValue('Summary')
 	expect(within(main).getByRole('textbox', { name: 'Label' })).not.toHaveAttribute('readonly')
+})
+
+test('stops a field declared into the group at the page limit while the site settings cannot be read', async () => {
+	writeLimitIntoPage(String(SHORT_LIMIT))
+	serveUnreadableSettings()
+	server.use(http.post('/api/groups/3/fields', () => new Promise<never>(() => {})))
+	renderAt('/field-groups')
+	const main = await openFields()
+
+	await userEvent.type(within(main).getByRole('textbox', { name: 'Label' }), 'Summary')
+	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
+
+	expect(await findToast('Could not add the field. The field groups could not be reached.')).toBeInTheDocument()
+	expect(within(main).getByRole('textbox', { name: 'Label' })).toHaveValue('Summary')
 })
 
 test('keeps the label and the kind of a new field read only while it is declared', async () => {

@@ -24,7 +24,7 @@ import {
 	toggleOf,
 } from './groupFieldsFixtures'
 import { renderAt, renderRoutedAt } from './render'
-import { siteSettings } from './siteSettings'
+import { serveUnreadableSettings, siteSettings, writeLimitIntoPage } from './siteSettings'
 import { expectReadOnly, findToast, waitBusy } from './typeFixtures'
 
 const READ_STAMP = '2026-08-01T10:00:00Z'
@@ -383,6 +383,36 @@ test('stops a field save past the time limit the site serves, naming the field g
 	expect(saveOf(main)).toHaveClass(/__is-loading\b/)
 	expect(screen.queryByText(unreachedMessage, { selector: '.godmin-toast' })).toBeNull()
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
+	await tick(TIME_BEFORE_LIMIT)
+	expect(await findToast(unreachedMessage)).toBeInTheDocument()
+	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
+})
+
+test('stops a field save at the page limit while the site settings cannot be read', async () => {
+	vi.useFakeTimers({ shouldAdvanceTime: true })
+	onTestFinished(() => {
+		vi.useRealTimers()
+	})
+	writeLimitIntoPage(String(SERVED_TIME_LIMIT))
+	serveUnreadableSettings()
+	const requestArrived = gate()
+	server.use(
+		http.patch('/api/groups/3/fields/subtitle', () => {
+			requestArrived.release()
+			return new Promise<never>(() => {})
+		}),
+	)
+	renderAt('/field-groups')
+	const main = await openFields()
+	const part = await openField(main, 'Subtitle')
+	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line')
+	const unreachedMessage = 'Could not save Subtitle. The field groups could not be reached.'
+
+	await userEvent.click(saveOf(main))
+	await requestArrived.held
+
+	await tick(SERVED_TIME_LIMIT - TIME_BEFORE_LIMIT)
+	expect(saveOf(main)).toHaveClass(/__is-loading\b/)
 	await tick(TIME_BEFORE_LIMIT)
 	expect(await findToast(unreachedMessage)).toBeInTheDocument()
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
