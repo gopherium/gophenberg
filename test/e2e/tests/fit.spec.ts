@@ -562,6 +562,43 @@ test('ends every open field with Close field in a band under a line across the f
 	}
 })
 
+test('keeps the tab row of an open field inside its panel at 390, its last tab whole once the row scrolls to its end', async ({
+	page,
+}) => {
+	const group = await groupOfItsOwn(page)
+	const shade = await page.request.post(`/api/groups/${group}/fields`, {
+		data: {
+			key: 'shade',
+			label: 'Shade',
+			kind: 'text',
+			many: false,
+			required: false,
+			settings: { conditions: [[{ source: 'measure', operator: '==', value: 'Wide' }]] },
+		},
+	})
+	expect(shade.status()).toBe(201)
+	await page.setViewportSize(PHONE)
+	await page.goto(`/admin/field-groups/${group}`)
+	const fields = page.getByRole('main').getByRole('region', { name: 'Fields', exact: true })
+	const toggle = fields.getByRole('button', { name: 'Shade', exact: true })
+	await toggle.click()
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+	const tabList = fields.getByRole('tablist')
+	const conditionsTab = tabList.getByRole('tab', { name: /^Conditional logic/ })
+	await expect(conditionsTab).toBeAttached()
+
+	const listEdges = await edgesOf(tabList)
+	const panelEdges = await edgesOf(tabList.locator('xpath=..'))
+	expect(listEdges.right, 'the tab row ends inside the open panel at 390').toBeLessThanOrEqual(panelEdges.right)
+	await tabList.evaluate((list) => {
+		list.scrollLeft = list.scrollWidth
+	})
+	const tabEdges = await edgesOf(conditionsTab)
+	expect(tabEdges.right, 'Conditional logic and its rule dot show whole once the row scrolls').toBeLessThanOrEqual(
+		listEdges.right,
+	)
+})
+
 test('keeps every level of a field three deep inside a flexible field in the page at 390, nothing spilling', async ({
 	page,
 }) => {
