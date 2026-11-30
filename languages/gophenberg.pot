@@ -1751,6 +1751,9 @@ msgstr ""
 msgid "The database was busy with another change, so nothing was saved. Try again."
 msgstr ""
 
+msgid "The definitions could not be reached."
+msgstr ""
+
 msgid "The draft could not be created."
 msgstr ""
 
