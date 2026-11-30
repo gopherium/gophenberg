@@ -24,27 +24,42 @@ func makefileRepo(t *testing.T) string {
 	return root
 }
 
-func TestMakeE2EOnSQLiteNamesTheFileByAnAbsolutePath(t *testing.T) {
+func TestMakeE2EOnSQLiteResetsAndServesOneFileByItsAbsolutePath(t *testing.T) {
 	t.Parallel()
 
 	for name, testCase := range map[string]struct {
-		sqliteDirArgs []string
-		wantFolder    string
+		sqliteDirOf  func(root string) string
+		wantFolderOf func(root string) string
 	}{
-		"the default folder": {wantFolder: ".e2e-sqlite"},
-		"a relative folder":  {sqliteDirArgs: []string{"E2E_SQLITE_DIR=.e2e-custom"}, wantFolder: ".e2e-custom"},
+		"the default folder": {
+			sqliteDirOf:  func(string) string { return "" },
+			wantFolderOf: func(root string) string { return filepath.Join(root, ".e2e-sqlite") },
+		},
+		"a relative folder": {
+			sqliteDirOf:  func(string) string { return ".e2e-custom" },
+			wantFolderOf: func(root string) string { return filepath.Join(root, ".e2e-custom") },
+		},
+		"an absolute folder with a space": {
+			sqliteDirOf:  func(root string) string { return filepath.Join(root, "e2e data") },
+			wantFolderOf: func(root string) string { return filepath.Join(root, "e2e data") },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			root := makefileRepo(t)
-			args := append([]string{"-n", "e2e-serve-mail", "E2E_ENGINE=sqlite"}, testCase.sqliteDirArgs...)
+			args := []string{"-n", "e2e-db-reset", "e2e-serve-mail", "E2E_ENGINE=sqlite"}
+			if sqliteDir := testCase.sqliteDirOf(root); sqliteDir != "" {
+				args = append(args, "E2E_SQLITE_DIR="+sqliteDir)
+			}
 
 			out, err := makeIn(t, root, false, args...)
 
-			want := `GOPHENBERG_DATABASE_URL="sqlite:` + filepath.Join(root, testCase.wantFolder, "site.db") + `"`
-			if err != nil || !strings.Contains(out, want) {
-				t.Errorf("make %v = %v with output %q, want %s", args, err, out, want)
+			wantFile := filepath.Join(testCase.wantFolderOf(root), "site.db")
+			for _, want := range []string{`touch "` + wantFile + `"`, `GOPHENBERG_DATABASE_URL="sqlite:` + wantFile + `"`} {
+				if err != nil || !strings.Contains(out, want) {
+					t.Errorf("make %v = %v with output %q, want %s", args, err, out, want)
+				}
 			}
 		})
 	}

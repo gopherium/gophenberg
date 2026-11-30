@@ -251,9 +251,10 @@ mutate: db-up
 
 export E2E_ENGINE ?= postgres
 export E2E_SQLITE_DIR ?= $(CURDIR)/.e2e-sqlite
+E2E_SQLITE_ABSOLUTE_DIR = $(if $(filter /%,$(firstword $(E2E_SQLITE_DIR))),$(E2E_SQLITE_DIR),$(CURDIR)/$(E2E_SQLITE_DIR))
 E2E_DB ?= gophenberg_e2e
 ifeq ($(E2E_ENGINE),sqlite)
-E2E_DATABASE_URL = sqlite:$(abspath $(E2E_SQLITE_DIR))/site.db
+E2E_DATABASE_URL = sqlite:$(E2E_SQLITE_ABSOLUTE_DIR)/site.db
 E2E_DB_UP =
 else ifeq ($(E2E_ENGINE),postgres)
 E2E_DATABASE_URL ?= postgres://postgres:gophenberg@localhost:5435/$(E2E_DB)?sslmode=disable
@@ -350,9 +351,9 @@ e2e-serve-mail: $(E2E_DB_UP)
 
 e2e-db-reset: $(E2E_DB_UP)
 ifeq ($(E2E_ENGINE),sqlite)
-	rm -rf "$(E2E_SQLITE_DIR)"
-	mkdir -p "$(E2E_SQLITE_DIR)"
-	touch "$(E2E_SQLITE_DIR)/site.db"
+	rm -rf "$(E2E_SQLITE_ABSOLUTE_DIR)"
+	mkdir -p "$(E2E_SQLITE_ABSOLUTE_DIR)"
+	touch "$(E2E_SQLITE_ABSOLUTE_DIR)/site.db"
 else
 	docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 \
 		-c "DROP DATABASE IF EXISTS $(E2E_DB) WITH (FORCE)" \
