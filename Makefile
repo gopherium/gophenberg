@@ -253,7 +253,7 @@ export E2E_ENGINE ?= postgres
 export E2E_SQLITE_DIR ?= $(CURDIR)/.e2e-sqlite
 E2E_DB ?= gophenberg_e2e
 ifeq ($(E2E_ENGINE),sqlite)
-E2E_DATABASE_URL = sqlite:$(E2E_SQLITE_DIR)/site.db
+E2E_DATABASE_URL = sqlite:$(abspath $(E2E_SQLITE_DIR))/site.db
 E2E_DB_UP =
 else ifeq ($(E2E_ENGINE),postgres)
 E2E_DATABASE_URL ?= postgres://postgres:gophenberg@localhost:5435/$(E2E_DB)?sslmode=disable
