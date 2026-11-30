@@ -9,6 +9,8 @@ const PHONE = { width: 390, height: 844 }
 
 const DESKTOP = { width: 1280, height: 720 }
 
+const WIDE_SCREEN = { width: 1920, height: 1080 }
+
 const madeGroups: number[] = []
 
 const madeTypes: string[] = []
@@ -503,6 +505,32 @@ test('adds a Hero layout from the form of an open flexible field, then a Title f
 	await reloadedLayouts.getByRole('button', { name: 'Hero', exact: true }).click()
 	const reloadedHeroSubFields = reloadedFeatures.getByRole('region', { name: 'Sub fields of Hero' })
 	await expect(reloadedHeroSubFields.getByRole('button', { name: 'Title', exact: true })).toBeVisible()
+})
+
+test('holds the columns of the fields table still on a wide screen while a field shows its unsaved changes', async ({
+	page,
+}) => {
+	const group = await createIsolatedGroup(page, 'Atlas')
+	await textFieldIn(page, group, 'Phone')
+	await textFieldIn(page, group, 'Fax')
+	await page.setViewportSize(WIDE_SCREEN)
+	await page.goto(`/admin/field-groups/${group.id}`)
+	await expect(fieldRow(page, 'Fax')).toBeVisible()
+	const headerEdges = () =>
+		page
+			.getByRole('main')
+			.getByRole('region', { name: 'Fields' })
+			.locator('table')
+			.first()
+			.locator(':scope > thead th')
+			.evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().left)))
+	const edgesBefore = await headerEdges()
+
+	const detailRow = await openField(page, 'Phone')
+	await detailRow.getByRole('textbox', { name: 'Label' }).fill('Phone number for the front desk')
+	await expect(fieldRow(page, 'Phone').getByText('Unsaved changes', { exact: true })).toBeVisible()
+
+	expect(await headerEdges(), 'the column headers hold their place').toEqual(edgesBefore)
 })
 
 test('keeps an open field inside its region on a phone, its open part padded 16px', async ({ page }) => {
