@@ -64,3 +64,22 @@ func TestMakeE2EOnSQLiteResetsAndServesOneFileByItsAbsolutePath(t *testing.T) {
 		})
 	}
 }
+
+func TestMakeE2EOnSQLiteStopsOnAnEmptyFolder(t *testing.T) {
+	t.Parallel()
+
+	for name, sqliteDir := range map[string]string{"an empty folder": "", "a folder of spaces": "  "} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			args := []string{"-n", "e2e-db-reset", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR=" + sqliteDir}
+
+			out, err := makeIn(t, makefileRepo(t), false, args...)
+
+			if err == nil || !strings.Contains(out, "E2E_SQLITE_DIR") || strings.Contains(out, "rm -rf") {
+				t.Errorf("make %v = %v with output %q, want it stopped on E2E_SQLITE_DIR before any rm -rf", args, err,
+					out)
+			}
+		})
+	}
+}

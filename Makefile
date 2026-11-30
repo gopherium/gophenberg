@@ -254,6 +254,9 @@ export E2E_SQLITE_DIR ?= $(CURDIR)/.e2e-sqlite
 E2E_SQLITE_ABSOLUTE_DIR = $(if $(filter /%,$(firstword $(E2E_SQLITE_DIR))),$(E2E_SQLITE_DIR),$(CURDIR)/$(E2E_SQLITE_DIR))
 E2E_DB ?= gophenberg_e2e
 ifeq ($(E2E_ENGINE),sqlite)
+ifeq ($(strip $(E2E_SQLITE_DIR)),)
+$(error E2E_SQLITE_DIR must name a folder when E2E_ENGINE is sqlite)
+endif
 E2E_DATABASE_URL = sqlite:$(E2E_SQLITE_ABSOLUTE_DIR)/site.db
 E2E_DB_UP =
 else ifeq ($(E2E_ENGINE),postgres)
