@@ -6,12 +6,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 // sdkTargets are the make targets that run the sdk module's tests.
 var sdkTargets = []string{"test", "test-race", "cover"}
+
+// outerMakeExports are the variables the repository's Makefile exports to every recipe, its test runs among them.
+var outerMakeExports = []string{"E2E_ENGINE", "E2E_SQLITE_DIR"}
 
 // moduleRepo returns a directory holding the Makefile, a root module and an sdk module whose test passes or fails.
 func moduleRepo(t *testing.T, sdkPasses, workspace bool) string {
@@ -60,18 +64,26 @@ func moduleRepo(t *testing.T, sdkPasses, workspace bool) string {
 	return root
 }
 
-// makeIn runs make with the arguments in the directory, free of the outer make's flags, and returns what it printed.
-func makeIn(t *testing.T, dir string, workspace bool, args ...string) (string, error) {
+// makeIn runs make with args in dir, free of the outer make's flags and exports, and returns what it printed.
+func makeIn(t *testing.T, dir string, usesWorkspace bool, args ...string) (string, error) {
 	t.Helper()
 	gowork := "GOWORK=off"
-	if workspace {
+	if usesWorkspace {
 		gowork = "GOWORK="
 	}
 	command := exec.Command("make", args...)
 	command.Dir = dir
-	command.Env = append(isolated(), gowork, "GOFLAGS=", "MAKEFLAGS=", "MFLAGS=", "MAKELEVEL=")
-	out, err := command.CombinedOutput()
-	return string(out), err
+	command.Env = append(withoutOuterMakeExports(isolated()), gowork, "GOFLAGS=", "MAKEFLAGS=", "MFLAGS=", "MAKELEVEL=")
+	output, err := command.CombinedOutput()
+	return string(output), err
+}
+
+// withoutOuterMakeExports returns environment without the variables the repository's Makefile exports.
+func withoutOuterMakeExports(environment []string) []string {
+	return slices.DeleteFunc(environment, func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains(outerMakeExports, name)
+	})
 }
 
 // skipWithoutRace skips the test when the target is test-race and the race detector cannot build here.
