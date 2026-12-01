@@ -305,7 +305,7 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 	})
 
 	return (
-		<table className="godmin-table" style={{ tableLayout: 'fixed' }}>
+		<table className="godmin-table" style={{ tableLayout: 'fixed', overflowWrap: 'anywhere' }}>
 			<colgroup>
 				<col />
 				<col style={{ width: '25%' }} />
