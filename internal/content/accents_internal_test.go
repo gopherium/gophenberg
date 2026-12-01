@@ -3,6 +3,10 @@
 package content
 
 import (
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 	"unicode"
 
@@ -19,6 +23,38 @@ func TestLetterFoldsHoldEveryLatinLetterThatDoesNotDecompose(t *testing.T) {
 		if _, ok := letterFolds[r]; !ok {
 			t.Errorf("letterFolds has no plain spelling for %q (%U)", r, r)
 		}
+	}
+}
+
+// letterFoldRow is one letter the shared letter folds fixture spells in ASCII.
+type letterFoldRow struct {
+	Letter string `json:"letter"`
+	ASCII  string `json:"ascii"`
+}
+
+func TestLetterFoldsMatchTheSharedFixture(t *testing.T) {
+	t.Parallel()
+
+	fixtureJSON, err := os.ReadFile(filepath.Join("testdata", "letterfolds.json"))
+	if err != nil {
+		t.Fatalf("reading the fixture: %v", err)
+	}
+	var fixture struct {
+		Folds []letterFoldRow `json:"folds"`
+	}
+	if err := json.Unmarshal(fixtureJSON, &fixture); err != nil {
+		t.Fatalf("decoding the fixture: %v", err)
+	}
+	fixtureFolds := map[string]string{}
+	for _, row := range fixture.Folds {
+		fixtureFolds[row.Letter] = row.ASCII
+	}
+	tableFolds := map[string]string{}
+	for letter, ascii := range letterFolds {
+		tableFolds[string(letter)] = ascii
+	}
+	if !maps.Equal(tableFolds, fixtureFolds) {
+		t.Errorf("letterFolds = %v, want the fixture's %v", tableFolds, fixtureFolds)
 	}
 }
 
