@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { __ } from '@wordpress/i18n'
 import { z } from 'zod'
 
 import { errorText } from '../i18n/errors'
@@ -12,6 +13,20 @@ const definitionsPlanPath = '/api/definitions/plan'
 
 /** The path a definitions file is performed against the site at. */
 const definitionsApplyPath = '/api/definitions/apply'
+
+/**
+ * Sends a definitions write, localizing transport failures only.
+ * @param url - The definitions endpoint.
+ * @param init - The request options and body.
+ * @returns The server response, even when the server refused the request.
+ */
+async function sendDefinitions(url: string, init: RequestInit): Promise<Response> {
+	const response = await fetch(url, init).catch(() => null)
+	if (response === null) {
+		throw new Error(__('The definitions could not be reached.', 'gophenberg'))
+	}
+	return response
+}
 
 const changeSchema = z.object({
 	action: z.string(),
@@ -112,7 +127,7 @@ export async function readDrift(): Promise<Drift> {
  * @param stray - The definition to take over.
  */
 export async function adoptDefinition(stray: Stray): Promise<void> {
-	const response = await fetch(definitionsAdoptPath, {
+	const response = await sendDefinitions(definitionsAdoptPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ subject: stray.subject, key: stray.key }),
@@ -149,7 +164,7 @@ const outcomeSchema = z.object({
  */
 export async function applyDefinitions(file: string, confirm: Confirmed[]): Promise<ImportOutcome> {
 	const body = { ...(JSON.parse(file) as object), confirm }
-	const response = await fetch(definitionsApplyPath, {
+	const response = await sendDefinitions(definitionsApplyPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body),
@@ -180,7 +195,7 @@ function asImported(file: string): string {
  * @returns The plan the server answered.
  */
 export async function planDefinitions(file: string): Promise<DefinitionsPlan> {
-	const response = await fetch(definitionsPlanPath, {
+	const response = await sendDefinitions(definitionsPlanPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: asImported(file),
