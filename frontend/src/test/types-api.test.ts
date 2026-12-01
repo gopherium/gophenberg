@@ -34,6 +34,8 @@ test('reduces a label to the key it declares', () => {
 	expect(keyOfLabel('Cafés')).toBe('cafes')
 	expect(keyOfLabel('Café Ærø Straße')).toBe('cafe-aero-strasse')
 	expect(keyOfLabel('Łódź Œuvre')).toBe('lodz-oeuvre')
+	expect(keyOfLabel("Été d'été")).toBe('ete-dete')
+	expect(keyOfLabel('Été d’été')).toBe('ete-dete')
 	expect(keyOfLabel('Tea☕Time')).toBe('tea-time')
 })
 

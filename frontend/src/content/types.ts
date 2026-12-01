@@ -514,6 +514,7 @@ export function keyOfLabel(label: string): string {
 		.normalize('NFD')
 		.replace(/\p{Mn}/gu, '')
 		.replace(/\P{ASCII}/gu, (character) => LETTER_FOLDS[character] ?? character)
+		.replace(/['’]/gu, '')
 		.replace(/[^a-z0-9]+/g, '-')
 		.replace(/^-+|-+$/g, '')
 }
