@@ -17,42 +17,42 @@ import (
 	"github.com/gopherium/gophenberg/internal/seed"
 )
 
-func TestSeedStoresTheDemoDataOnTheSQLiteSiteTheRunComposed(t *testing.T) {
+func TestSeedStoresTheDemoDataOnTheSQLiteSiteOfTheRun(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	composed := composedSQLiteSite(t, path)
-	var first, again strings.Builder
+	siteHolder := sqliteSiteHolder(t, path)
+	var firstStdout, secondStdout strings.Builder
 
-	firstErr := composed.seed(t.Context(), seedCall(path, &first))
-	againErr := composed.seed(t.Context(), seedCall(path, &again))
+	firstErr := siteHolder.seed(t.Context(), seedCall(path, &firstStdout))
+	secondErr := siteHolder.seed(t.Context(), seedCall(path, &secondStdout))
 
-	if firstErr != nil || againErr != nil {
-		t.Fatalf("seed() = %v, then %v, want the demo data stored twice on the SQLite site", firstErr, againErr)
+	if firstErr != nil || secondErr != nil {
+		t.Fatalf("seed() = %v, then %v, want the demo data stored twice on the SQLite site", firstErr, secondErr)
 	}
-	if want := seedLines("created"); first.String() != want {
-		t.Errorf("the first seed printed %q, want %q", first.String(), want)
+	if want := seedLines("created"); firstStdout.String() != want {
+		t.Errorf("the first seed printed %q, want %q", firstStdout.String(), want)
 	}
-	if want := seedLines("kept"); again.String() != want {
-		t.Errorf("the second seed printed %q, want %q", again.String(), want)
+	if want := seedLines("kept"); secondStdout.String() != want {
+		t.Errorf("the second seed printed %q, want %q", secondStdout.String(), want)
 	}
-	read := sqliteStores(composeConfig{handle: openSQLiteFile(t, path), fieldDepth: content.DefaultFieldDepth})
-	wantDemoPosts(t, read.content)
-	wantDemoPages(t, read.content)
-	wantDemoTypes(t, read.types)
+	siteStores := sqliteStores(siteConfig{handle: openSQLiteFile(t, path), fieldDepth: content.DefaultFieldDepth})
+	wantDemoPosts(t, siteStores.content)
+	wantDemoPages(t, siteStores.content)
+	wantDemoTypes(t, siteStores.types)
 }
 
-// composedSQLiteSite returns what a run's plugin registration keeps for the seed over the migrated SQLite file at path.
-func composedSQLiteSite(t *testing.T, path string) *sitePool {
+// sqliteSiteHolder returns what a run's plugin loader keeps for the seed over the migrated SQLite file at path.
+func sqliteSiteHolder(t *testing.T, path string) *siteStoresHolder {
 	t.Helper()
-	composed := &sitePool{}
+	siteHolder := &siteStoresHolder{}
 	call := gonsole.Call{Env: settingsEnv(migratingSQLite(path))}.WithDB(openSQLiteFile(t, path))
-	loaded, err := loadPlugins(binary{plugins: noPlugins}, goncierge.New(), composed)(t.Context(), call)
+	loadedPlugins, err := pluginLoaderOf(binary{plugins: noPlugins}, goncierge.New(), siteHolder)(t.Context(), call)
 	if err != nil {
-		t.Fatalf("loadPlugins() error = %v, want the SQLite site composed", err)
+		t.Fatalf("pluginLoaderOf() error = %v, want the SQLite site opened", err)
 	}
-	t.Cleanup(func() { _ = loaded.Release(context.WithoutCancel(t.Context())) })
-	return composed
+	t.Cleanup(func() { _ = loadedPlugins.Release(context.WithoutCancel(t.Context())) })
+	return siteHolder
 }
 
 // seedCall returns the call of a seed over the SQLite file at path that prints to stdout.

@@ -17,76 +17,88 @@ import (
 
 // adminUpdates runs the updates administrators start from the admin, one at a time, on the context of the serve run.
 type adminUpdates struct {
-	job     updater.Job
-	env     gonsole.Env
-	serving context.Context
-	restart context.CancelCauseFunc
-	logger  *slog.Logger
-	mu      sync.Mutex
-	busy    bool
-	stopped bool
-	running sync.WaitGroup
+	job              updater.Job
+	byHandReason     updater.Reason
+	env              gonsole.Env
+	serveCtx         context.Context
+	restart          context.CancelCauseFunc
+	logger           *slog.Logger
+	mu               sync.Mutex
+	isUpdateRunning  bool
+	hasServeRunEnded bool
+	updatesUnderWay  sync.WaitGroup
 }
 
-// start runs the checks of the update asked for under ctx, then the rest of it on its own, refusing what they refuse.
-func (a *adminUpdates) start(ctx context.Context, asked server.UpdateStart) error {
-	if !a.take() {
+// sqliteSiteMessage is what the admin shows of a start on a site that keeps its data in a SQLite file.
+const sqliteSiteMessage = "this site keeps its data in a SQLite file, so it updates by hand, as " +
+	"https://docs.gophenberg.org/self-hosting/updates-and-backups/#updating-a-site-on-sqlite shows"
+
+// start rejects a site that updates by hand, else runs the checks of the update asked for, then the rest on its own.
+func (a *adminUpdates) start(ctx context.Context, request server.UpdateStart) error {
+	if a.byHandReason != "" {
+		return startRejection(a.byHandReason, sqliteSiteMessage)
+	}
+	if !a.tryMarkUpdateRunning() {
 		return updater.ErrUpdateRuns
 	}
-	planned, err := a.plan(ctx, asked)
+	updatePlan, err := a.plan(ctx, request)
 	if err != nil {
-		a.free()
+		a.markUpdateDone()
 		return err
 	}
-	go a.finish(planned)
+	go a.finish(updatePlan)
 	return nil
 }
 
-// take marks an update under way, reporting false while one runs or once the serve run ended.
-func (a *adminUpdates) take() bool {
+// tryMarkUpdateRunning reports whether it marked an update under way, false while one runs or once the serve run ended.
+func (a *adminUpdates) tryMarkUpdateRunning() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.busy || a.stopped {
+	if a.isUpdateRunning || a.hasServeRunEnded {
 		return false
 	}
-	a.busy = true
-	a.running.Add(1)
+	a.isUpdateRunning = true
+	a.updatesUnderWay.Add(1)
 	return true
 }
 
-// free marks that no update runs, so the end of the serve run stops waiting for it.
-func (a *adminUpdates) free() {
+// markUpdateDone marks that no update runs, so the end of the serve run stops waiting for it.
+func (a *adminUpdates) markUpdateDone() {
 	a.mu.Lock()
-	a.busy = false
+	a.isUpdateRunning = false
 	a.mu.Unlock()
-	a.running.Done()
+	a.updatesUnderWay.Done()
 }
 
 // plan returns the update asked for once every check that needs no download passed, marking what a check refused.
-func (a *adminUpdates) plan(ctx context.Context, asked server.UpdateStart) (*updater.Planned, error) {
+func (a *adminUpdates) plan(ctx context.Context, request server.UpdateStart) (*updater.Planned, error) {
 	job := a.job
-	job.To, job.Retry = asked.Version, asked.Retry
+	job.To, job.Retry = request.Version, request.Retry
 	job, err := withTheme(ctx, a.env, job)
 	if err != nil {
 		return nil, err
 	}
-	planned, err := job.Plan(ctx)
-	return planned, refusedStart(err)
+	updatePlan, err := job.Plan(ctx)
+	return updatePlan, startRejectionOf(err)
 }
 
-// refusedStart returns err marked as a start the checks refused, with their reason, or as it is when no check refused.
-func refusedStart(err error) error {
+// startRejectionOf returns err marked as a start the checks rejected, with the reason, or as it is when none rejected.
+func startRejectionOf(err error) error {
 	if !errors.Is(err, updater.ErrRefused) {
 		return err
 	}
-	return content.Refuse(server.ErrUpdateRefused, string(updater.ReasonOf(err)), err.Error(),
-		content.Details{"reason": err.Error()})
+	return startRejection(updater.ReasonOf(err), err.Error())
 }
 
-// finish runs the rest of the update planned on the serve run's context, ending the run once it switched builds.
-func (a *adminUpdates) finish(planned *updater.Planned) {
-	defer a.free()
-	a.settle(planned.Apply(a.serving))
+// startRejection returns the error that rejects a start for reason, with message saying why.
+func startRejection(reason updater.Reason, message string) error {
+	return content.Refuse(server.ErrUpdateRefused, string(reason), message, content.Details{"reason": message})
+}
+
+// finish runs the rest of updatePlan on the serve run's context, ending the run once it switched builds.
+func (a *adminUpdates) finish(updatePlan *updater.Planned) {
+	defer a.markUpdateDone()
+	a.settle(updatePlan.Apply(a.serveCtx))
 }
 
 // settle ends the serve run to start the new build once the switch stands, logging a failure before it otherwise.
@@ -105,15 +117,15 @@ func (a *adminUpdates) settle(state updater.State, err error) {
 	}
 }
 
-// ended waits for the update under way, then returns served with the restart an update that switched asks for.
-func (a *adminUpdates) ended(served error) error {
+// endServeRun waits for the update under way, then returns serveErr with the restart an update that switched asks for.
+func (a *adminUpdates) endServeRun(serveErr error) error {
 	a.mu.Lock()
-	a.stopped = true
+	a.hasServeRunEnded = true
 	a.mu.Unlock()
-	a.running.Wait()
-	var restart restartError
-	if errors.As(context.Cause(a.serving), &restart) {
-		return errors.Join(served, restart)
+	a.updatesUnderWay.Wait()
+	var restartErr restartError
+	if errors.As(context.Cause(a.serveCtx), &restartErr) {
+		return errors.Join(serveErr, restartErr)
 	}
-	return served
+	return serveErr
 }

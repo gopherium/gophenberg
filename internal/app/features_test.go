@@ -79,21 +79,21 @@ func sqliteOperators() operatorEngine {
 
 // operatorScenario is what one operator scenario keeps between its steps.
 type operatorScenario struct {
-	t       *testing.T
-	engine  operatorEngine
-	env     map[string]string
-	result  testkit.Result
-	plugins []sdk.Plugin
-	offered *commanding
-	notes   *noting
-	site    *updateSite
-	stamp   string
-	updates siteAnswer
-	served  *servedSite
-	started answered
-	told    answered
-	gate    string
-	release func()
+	t                *testing.T
+	engine           operatorEngine
+	env              map[string]string
+	result           testkit.Result
+	plugins          []sdk.Plugin
+	offered          *commanding
+	notes            *noting
+	site             *updateSite
+	stamp            string
+	updates          updatesBody
+	backgroundSite   *backgroundSite
+	startResponse    siteResponse
+	settingsResponse siteResponse
+	gate             string
+	release          func()
 
 	compiled registrations
 	index    []byte
@@ -149,6 +149,7 @@ func initializeOperatorCommands(t *testing.T, engine operatorEngine) func(*godog
 		initializeDatabaseOwner(sc, s)
 		initializePluginPausing(sc, s)
 		initializeSQLiteBackups(sc, s)
+		initializeSQLiteSite(sc, s)
 	}
 }
 

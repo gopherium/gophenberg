@@ -64,9 +64,9 @@ func bootOver(store pluginkit.PluginStore) boot {
 	return boot{
 		settings: runConfig{
 			pluginStartBudget: time.Second, pluginHookBudget: time.Second, pluginHookSaveBudget: time.Second,
-			pluginHookTimedFirings: 20, serving: servingDefaults,
+			pluginHookTimedFirings: 20, timeouts: timeoutDefaults,
 		},
-		built: site{
+		siteStores: site{
 			pluginRecords: store, roles: goncierge.New(), defaultRole: role.Member, lane: &pluginLane{sqlite: true},
 			accounts:       accountbridge.New(nil, accountbridge.Options{}),
 			pluginSettings: pluginsettings.New(nil, testkit.Getenv(nil), nil),
@@ -262,20 +262,22 @@ func TestStartPluginsStopsWhenTheHookSettingsAreRefused(t *testing.T) {
 func TestStartPluginsBuildsTheHooksOverTheStartedPluginsOnly(t *testing.T) {
 	t.Parallel()
 
-	start := bootOver(pluginstoretest.NewMemory())
-	start.listed = listedHooks{byPlugin: map[string][]string{
+	siteBoot := bootOver(pluginstoretest.NewMemory())
+	siteBoot.manifestHooks = listedHooks{byPlugin: map[string][]string{
 		"heads": {sdk.HeadTagsHook}, "fails": {sdk.HeadTagsHook},
 	}}
 
-	started, err := start.startPlugins(t.Context(), listOf(heads{idle: "heads"}, failingHeads{heads{idle: "fails"}}))
+	startOutcome, err := siteBoot.startPlugins(
+		t.Context(), listOf(heads{idle: "heads"}, failingHeads{heads{idle: "fails"}}),
+	)
 
 	if err != nil {
 		t.Fatalf("startPlugins() = %v, want the site to start", err)
 	}
-	got := started.hooks.HeadTags(t.Context(), sdk.PageMeta{})
-	want := []sdk.HeadTag{{Tag: "meta", Attrs: []sdk.Attr{{Key: "name", Value: "heads"}}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("HeadTags() = %+v, want the tags of the started plugin alone %+v", got, want)
+	headTags := startOutcome.hooks.HeadTags(t.Context(), sdk.PageMeta{})
+	wantHeadTags := []sdk.HeadTag{{Tag: "meta", Attrs: []sdk.Attr{{Key: "name", Value: "heads"}}}}
+	if !reflect.DeepEqual(headTags, wantHeadTags) {
+		t.Errorf("HeadTags() = %+v, want the tags of the started plugin alone %+v", headTags, wantHeadTags)
 	}
 }
 
@@ -283,12 +285,12 @@ func TestStartPluginsPausesAPluginWhoseSettingsAreRejectedAtRegister(t *testing.
 	t.Parallel()
 
 	store := pluginstoretest.NewMemory()
-	start := bootOver(store)
-	start.built.pluginSettings = pluginsettings.New(map[string][]wire.Setting{
+	siteBoot := bootOver(store)
+	siteBoot.siteStores.pluginSettings = pluginsettings.New(map[string][]wire.Setting{
 		"notes": {{Key: "per_page", Type: settings.TypeCount}},
 	}, testkit.Getenv(nil), nil)
 
-	_, err := start.startPlugins(t.Context(), listOf(idle("notes"), idle("gallery")))
+	_, err := siteBoot.startPlugins(t.Context(), listOf(idle("notes"), idle("gallery")))
 
 	if err != nil {
 		t.Fatalf("startPlugins() = %v, want the other plugins started", err)
@@ -343,9 +345,12 @@ func TestServeStopsWhenThePoolLeavesTheStartedPluginsNoConnection(t *testing.T) 
 
 	getenv := capped(map[string]string{
 		"GOPHENBERG_DATABASE_URL": emptyDatabaseURL(t), "GOPHENBERG_PLUGIN_DB_RESERVE": "3",
+		"GOPHENBERG_ADDR": "localhost:0",
 	}, 2)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 
-	err := run(t.Context(), getenv, io.Discard, lending(&lender{id: "notes"}))
+	err := run(ctx, getenv, cancelOnListen{cancel: cancel}, lending(&lender{id: "notes"}))
 
 	want := "GOPHENBERG_PLUGIN_DB_RESERVE=3 leaves plugins no connection in a pool of 2"
 	if err == nil || !strings.Contains(err.Error(), want) {

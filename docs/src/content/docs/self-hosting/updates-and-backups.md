@@ -10,7 +10,9 @@ to put it back after something goes wrong.
 
 These steps update the Docker image. A server install that runs the
 binary itself updates with one command, see
-[updating a server install](#updating-a-server-install).
+[updating a server install](#updating-a-server-install). A site that
+keeps its data in a SQLite file updates as
+[updating a site on SQLite](#updating-a-site-on-sqlite) shows.
 
 Your compose file pins an exact version, so nothing updates behind
 your back:
@@ -193,23 +195,27 @@ Some things work differently after this update:
 - On a SQLite file, every account command and every plugin command
   that names a capability now run as on PostgreSQL, and the accounts
   and their records are kept in the file. The release before this one
-  stops each of them with the `account commands:` error. `serve` still
-  stops, and its error no longer names accounts. A plugin can read
-  account names on SQLite too, see
+  stops each of them with the `account commands:` error. A plugin can
+  read account names on SQLite too, see
   [reading account names](/extending/the-plugin-sdk/#reading-account-names).
 - On a SQLite file, `seed -yes` now stores the demo data in the file,
   as on PostgreSQL. The release before this one stops it after it
-  migrates the file. `serve`, `database:create-owner` and
-  `update:apply` still stop, and their error now reads:
+  migrates the file. `database:create-owner` and `update:apply` still
+  stop, and their error now reads:
 
   ```text
-  gophenberg: serve: this command runs only on a PostgreSQL database, so GOPHENBERG_DATABASE_URL must name one
+  gophenberg: update:apply: this command runs only on a PostgreSQL database, so GOPHENBERG_DATABASE_URL must name one
   ```
 
   Older releases say `do not run on SQLite yet` in that error, so
   update any script or alert that matches those words. A plugin can
   read posts on SQLite too, see
   [reading content](/extending/the-plugin-sdk/#reading-content).
+- On a SQLite file, `serve` now runs the site: it migrates the file at
+  start, backs it up first when a new version migrates it, and runs
+  the cron jobs, the scheduled backup included. The admin says a
+  SQLite site updates by hand, see
+  [updating a site on SQLite](#updating-a-site-on-sqlite).
 - On a SQLite file, two `migrate` runs started at the same moment on a
   new file no longer stop with `the database is busy`. Opening the
   file while another connection holds it locked now waits up to
@@ -442,6 +448,8 @@ While you run it:
   command that names a capability, with the `account commands:`
   error. The accounts and their records stay in the file, and the
   commands reach them again once you update.
+- On a SQLite file `serve` stops again, so the site does not open
+  until you update again.
 - A plugin screen written for this release, such as one that takes
   `MenuItem` or `ConfirmDialog` from the frontend SDK, does not build
   against it.
@@ -669,7 +677,27 @@ Three kinds of install keep the manual steps:
   `custom build`. An official archive would replace it without the
   plugins you built into it, so `update:apply` and the admin refuse and
   ask you to rebuild it on the new version.
-- **A site on SQLite**, since only a PostgreSQL site serves for now.
+- **A site on SQLite**, since only a PostgreSQL site updates itself
+  for now. `update:apply` and the admin say so. Update it as
+  [updating a site on SQLite](#updating-a-site-on-sqlite) shows.
+
+### Updating a site on SQLite
+
+A site that keeps its data in a SQLite file updates by hand:
+
+1. Stop the site.
+2. Replace the `gophenberg` binary with the new version.
+3. Run `gophenberg check`. It reads your settings with the new
+   version and names any it rejects.
+4. On a large file, run `gophenberg migrate`. It backs the file up
+   and migrates it, so the start does not have to.
+5. Start the site with `gophenberg serve`.
+
+The first start of a new version backs the file up before it
+migrates it, as `migrate` does, see
+[backups of the file](/self-hosting/configuration/#backups-of-the-file).
+A copy of a large file can take minutes on a host that limits disk
+speed, which is why step 4 runs it first.
 
 ### The install root
 

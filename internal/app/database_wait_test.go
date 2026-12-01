@@ -486,13 +486,13 @@ func TestReachDatabaseWaitsForTheDatabaseBeforeItAsksAboutTheRole(t *testing.T) 
 		t.Fatalf("opening the pool: %v", err)
 	}
 	defer func() { _ = handle.Close() }()
-	settings := timedConfig()
-	settings.serving = servingDefaults
+	settings := distinctTimingsConfig()
+	settings.timeouts = timeoutDefaults
 	settings.databaseWait = databaseWait{limit: 0, interval: time.Millisecond}
-	start := boot{settings: settings, built: site{pgHandle: handle}, host: pluginkit.NewHost(),
+	siteBoot := boot{settings: settings, siteStores: site{pgHandle: handle}, host: pluginkit.NewHost(),
 		logger: testLogger(&bytes.Buffer{})}
 
-	err = start.reachDatabase(t.Context())
+	err = siteBoot.reachDatabase(t.Context())
 
 	want := "the database did not answer within 0s, the time GOPHENBERG_DATABASE_WAIT allows: "
 	if err == nil || !strings.HasPrefix(err.Error(), want) {

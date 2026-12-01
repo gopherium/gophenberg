@@ -18,10 +18,10 @@ func TestRunConfigTrimsEverySetting(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		key  string
-		raw  string
-		read func(runConfig) string
-		want string
+		key         string
+		paddedValue string
+		valueOf     func(runConfig) string
+		want        string
 	}{
 		{"GOPHENBERG_DATABASE_URL", " " + unreachableDatabaseURL + " ",
 			func(c runConfig) string { return c.databaseURL }, unreachableDatabaseURL},
@@ -53,7 +53,7 @@ func TestRunConfigTrimsEverySetting(t *testing.T) {
 			func(c runConfig) string { return c.cacheAssetMaxAge.String() }, "1h0m0s"},
 		{"GOPHENBERG_CACHE_ADMIN_ASSET_MAX_AGE", " 720h ",
 			func(c runConfig) string { return c.cacheAdminAssetMaxAge.String() }, "720h0m0s"},
-		{"GOPHENBERG_SHUTDOWN_GRACE", " 20s ", func(c runConfig) string { return c.serving.Grace.String() }, "20s"},
+		{"GOPHENBERG_SHUTDOWN_GRACE", " 20s ", func(c runConfig) string { return c.timeouts.Grace.String() }, "20s"},
 		{"GOPHENBERG_PLUGIN_HOOK_BUDGET", " 5ms ",
 			func(c runConfig) string { return c.pluginHookBudget.String() }, "5ms"},
 		{"GOPHENBERG_PLUGIN_HOOK_TIMED_FIRINGS", " 40 ",
@@ -61,20 +61,20 @@ func TestRunConfigTrimsEverySetting(t *testing.T) {
 		{"GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET", " 80ms ",
 			func(c runConfig) string { return c.pluginHookSaveBudget.String() }, "80ms"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.key, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.key, func(t *testing.T) {
 			t.Parallel()
 
 			settings, err := loadRunConfig(testkit.Getenv(map[string]string{
 				"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL,
-				tt.key:                    tt.raw,
+				testCase.key:              testCase.paddedValue,
 			}))
 
 			if err != nil {
-				t.Fatalf("loadRunConfig() error = %v, want %q read trimmed", err, tt.raw)
+				t.Fatalf("loadRunConfig() error = %v, want %q read trimmed", err, testCase.paddedValue)
 			}
-			if got := tt.read(settings); got != tt.want {
-				t.Errorf("%s = %q, want %q", tt.key, got, tt.want)
+			if value := testCase.valueOf(settings); value != testCase.want {
+				t.Errorf("%s = %q, want %q", testCase.key, value, testCase.want)
 			}
 		})
 	}
@@ -173,8 +173,8 @@ func TestLoadRunConfigDefaultsTheTimingsToTodaysValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadRunConfig() error = %v, want nil", err)
 	}
-	for name, held := range map[string]struct {
-		stood time.Duration
+	for name, timing := range map[string]struct {
+		value time.Duration
 		want  time.Duration
 	}{
 		"the ready timeout": {settings.themeReadyTimeout, 30 * time.Second},
@@ -183,16 +183,16 @@ func TestLoadRunConfigDefaultsTheTimingsToTodaysValues(t *testing.T) {
 		"the stop grace":    {settings.themeStopGrace, 3 * time.Second},
 		"the proxy timeout": {settings.themeProxyTimeout, 10 * time.Second},
 
-		"the read header timeout":   {settings.serving.ReadHeader, 10 * time.Second},
-		"the read timeout":          {settings.serving.Read, 30 * time.Second},
-		"the idle timeout":          {settings.serving.Idle, 120 * time.Second},
-		"the shutdown grace":        {settings.serving.Grace, 10 * time.Second},
-		"the shutdown cancel grace": {settings.serving.CancelGrace, 5 * time.Second},
-		"the plugins' stop grace":   {settings.serving.StopGrace, 5 * time.Second},
+		"the read header timeout":   {settings.timeouts.ReadHeader, 10 * time.Second},
+		"the read timeout":          {settings.timeouts.Read, 30 * time.Second},
+		"the idle timeout":          {settings.timeouts.Idle, 120 * time.Second},
+		"the shutdown grace":        {settings.timeouts.Grace, 10 * time.Second},
+		"the shutdown cancel grace": {settings.timeouts.CancelGrace, 5 * time.Second},
+		"the plugins' stop grace":   {settings.timeouts.StopGrace, 5 * time.Second},
 		"the upload timeout":        {settings.uploadTimeout, server.DefaultUploadTimeout},
 	} {
-		if held.stood != held.want {
-			t.Errorf("%s = %v, want %v", name, held.stood, held.want)
+		if timing.value != timing.want {
+			t.Errorf("%s = %v, want %v", name, timing.value, timing.want)
 		}
 	}
 	if settings.themeStartAttempts != 5 {
@@ -261,8 +261,8 @@ func TestLoadRunConfigReadsTheTimingsFromTheEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadRunConfig() error = %v, want nil", err)
 	}
-	for name, held := range map[string]struct {
-		stood time.Duration
+	for name, timing := range map[string]struct {
+		value time.Duration
 		want  time.Duration
 	}{
 		"the ready timeout": {settings.themeReadyTimeout, 45 * time.Second},
@@ -271,16 +271,16 @@ func TestLoadRunConfigReadsTheTimingsFromTheEnvironment(t *testing.T) {
 		"the stop grace":    {settings.themeStopGrace, 5 * time.Second},
 		"the proxy timeout": {settings.themeProxyTimeout, 20 * time.Second},
 
-		"the read header timeout":   {settings.serving.ReadHeader, 4 * time.Second},
-		"the read timeout":          {settings.serving.Read, 40 * time.Second},
-		"the idle timeout":          {settings.serving.Idle, 90 * time.Second},
-		"the shutdown grace":        {settings.serving.Grace, 4 * time.Minute},
-		"the shutdown cancel grace": {settings.serving.CancelGrace, 15 * time.Second},
-		"the plugins' stop grace":   {settings.serving.StopGrace, 20 * time.Second},
+		"the read header timeout":   {settings.timeouts.ReadHeader, 4 * time.Second},
+		"the read timeout":          {settings.timeouts.Read, 40 * time.Second},
+		"the idle timeout":          {settings.timeouts.Idle, 90 * time.Second},
+		"the shutdown grace":        {settings.timeouts.Grace, 4 * time.Minute},
+		"the shutdown cancel grace": {settings.timeouts.CancelGrace, 15 * time.Second},
+		"the plugins' stop grace":   {settings.timeouts.StopGrace, 20 * time.Second},
 		"the upload timeout":        {settings.uploadTimeout, 7 * time.Minute},
 	} {
-		if held.stood != held.want {
-			t.Errorf("%s = %v, want %v", name, held.stood, held.want)
+		if timing.value != timing.want {
+			t.Errorf("%s = %v, want %v", name, timing.value, timing.want)
 		}
 	}
 	if settings.themeStartAttempts != 9 {
@@ -538,22 +538,22 @@ func TestLoadRunConfigRefusesACacheWindowItCannotServe(t *testing.T) {
 func TestCachePolicyCarriesEveryWindowTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 
-	held := cachePolicyFrom(settings)
+	cachePolicy := cachePolicyFrom(settings)
 
-	for name, asked := range map[string]struct {
-		stood time.Duration
+	for name, window := range map[string]struct {
+		value time.Duration
 		want  time.Duration
 	}{
-		"AssetMaxAge":                 {held.AssetMaxAge, settings.cacheAssetMaxAge},
-		"MediaMaxAge":                 {held.MediaMaxAge, settings.cacheMediaMaxAge},
-		"ContentSharedMaxAge":         {held.ContentSharedMaxAge, settings.cacheContentSharedMaxAge},
-		"ContentStaleWhileRevalidate": {held.ContentStaleWhileRevalidate, settings.cacheContentStaleWhileRevalidate},
-		"AdminAssetMaxAge":            {held.AdminAssetMaxAge, settings.cacheAdminAssetMaxAge},
+		"AssetMaxAge":                 {cachePolicy.AssetMaxAge, settings.cacheAssetMaxAge},
+		"MediaMaxAge":                 {cachePolicy.MediaMaxAge, settings.cacheMediaMaxAge},
+		"ContentSharedMaxAge":         {cachePolicy.ContentSharedMaxAge, settings.cacheContentSharedMaxAge},
+		"ContentStaleWhileRevalidate": {cachePolicy.ContentStaleWhileRevalidate, settings.cacheContentStaleWhileRevalidate},
+		"AdminAssetMaxAge":            {cachePolicy.AdminAssetMaxAge, settings.cacheAdminAssetMaxAge},
 	} {
-		if asked.stood != asked.want {
-			t.Errorf("%s = %v, want %v", name, asked.stood, asked.want)
+		if window.value != window.want {
+			t.Errorf("%s = %v, want %v", name, window.value, window.want)
 		}
 	}
 }

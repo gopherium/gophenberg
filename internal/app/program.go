@@ -36,13 +36,15 @@ func ProgramWithIndex(
 	return commandLine(getenv, binary{plugins: plugins, index: index, stamp: version.Stamp()}, &exitCodes{})
 }
 
-// commandLine returns the command line of the binary given, keeping in exits the code a run asks for.
-func commandLine(getenv func(string) string, compiled binary, exits *exitCodes) gonsole.Program {
+// commandLine returns the command line of thisBinary, keeping in exits the code a run asks for.
+func commandLine(getenv func(string) string, thisBinary binary, exits *exitCodes) gonsole.Program {
 	roles := goncierge.New()
-	accountCommands := accountConfig(roles, getenv)
-	composed := &sitePool{}
-	installs := append(updateCommands(getenv, exits, compiled.stamp), serverCommands(installer.RealMachine())...)
-	installs = append(installs, databaseBackupCommand(), databaseOwnerCommand(getenv))
+	accountCommandsConfig := accountConfig(roles, getenv)
+	siteHolder := &siteStoresHolder{}
+	operatorCommands := append(
+		updateCommands(getenv, exits, thisBinary.stamp), serverCommands(installer.RealMachine())...,
+	)
+	operatorCommands = append(operatorCommands, databaseBackupCommand(), databaseOwnerCommand(getenv))
 	return gonsole.Program{
 		Name:       "gophenberg",
 		Title:      "Gophenberg",
@@ -51,14 +53,14 @@ func commandLine(getenv func(string) string, compiled binary, exits *exitCodes) 
 		Env:        settingsEnv(getenv),
 		Database:   "DATABASE_URL",
 		Open:       handleOpener(getenv),
-		Serve:      postgresOnly(getenv, "serve", exits.keep(serve(compiled))),
-		Validate:   validate(accountCommands),
+		Serve:      exits.keep(serveCommand(thisBinary)),
+		Validate:   validate(accountCommandsConfig),
 		Migrations: migrations(getenv),
-		Seed:       composed.seed,
-		Commands:   coreCommands(accountCommands, installs...),
-		Plugins:    loadPlugins(compiled, roles, composed),
-		Authorize:  accounts.Authorize(accountCommands),
-		Record:     accounts.Record(accountCommands),
+		Seed:       siteHolder.seed,
+		Commands:   coreCommands(accountCommandsConfig, operatorCommands...),
+		Plugins:    pluginLoaderOf(thisBinary, roles, siteHolder),
+		Authorize:  accounts.Authorize(accountCommandsConfig),
+		Record:     accounts.Record(accountCommandsConfig),
 	}
 }
 
@@ -67,10 +69,10 @@ func coreCommands(cfg accounts.Config, last ...gonsole.Command) []gonsole.Comman
 	return append(append(accounts.Commands(cfg), accounts.Records(cfg), aboutCommand()), last...)
 }
 
-// serve returns the command that serves the site of the binary given.
-func serve(compiled binary) func(context.Context, gonsole.Call) error {
+// serveCommand returns the command that serves the site of thisBinary on the run's one handle.
+func serveCommand(thisBinary binary) func(context.Context, gonsole.Call) error {
 	return func(ctx context.Context, call gonsole.Call) error {
-		return serveSite(ctx, call.Env.Getenv, call.Stderr, compiled)
+		return serveSite(ctx, call.Env.Getenv, call.Stderr, thisBinary, call.DB)
 	}
 }
 
@@ -93,12 +95,12 @@ func validate(cfg accounts.Config) func(context.Context, gonsole.Call) error {
 	}
 }
 
-// sitePool holds the stores of the site the run's plugin registration composed, none while describing.
-type sitePool struct {
+// siteStoresHolder holds the stores of the site the run's plugin loader opened, none while describing.
+type siteStoresHolder struct {
 	stores demoStores
 }
 
-// seed stores the demo data through the stores of the site the run composed.
-func (p *sitePool) seed(ctx context.Context, call gonsole.Call) error {
-	return seedDemoData(ctx, p.stores, call.Env.Getenv, call.Stdout)
+// seed stores the demo data through the stores of the site the run opened.
+func (h *siteStoresHolder) seed(ctx context.Context, call gonsole.Call) error {
+	return seedDemoData(ctx, h.stores, call.Env.Getenv, call.Stdout)
 }

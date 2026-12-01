@@ -318,11 +318,12 @@ test('claims no update is available while the only version on offer is one this 
 test.each([
 	['no install root', 'no_install_root', 'This install of Gophenberg has no install root, so it updates by hand.'],
 	['a custom build', 'custom_build', 'This is a custom build of Gophenberg, so it updates by hand.'],
+	['a SQLite file', 'sqlite_site', 'This site keeps its data in a SQLite file, so it updates by hand.'],
 	['a reason a newer server names', 'a_reason_from_the_future', 'This install of Gophenberg updates by hand.'],
-])('shows the steps by hand in place of the button for an install with %s', async (_condition, reason, words) => {
+])('shows the steps by hand in place of the button for an install with %s', async (_condition, reason, message) => {
 	await openUpdates({ ...patchWaiting, can_update: false, cannot_update: reason })
 
-	expect(await paragraph(words)).toBeInTheDocument()
+	expect(await paragraph(message)).toBeInTheDocument()
 	const steps = await paragraph(
 		'Follow the steps on the Updating Gophenberg documentation page to update by hand.',
 	)

@@ -23,45 +23,46 @@ import (
 // errNamesSentOut reports the Gravatar default image that would send letters of each name to Gravatar.
 var errNamesSentOut = errors.New("this default sends names to Gravatar, the initials mode draws them on the site")
 
-// compose builds the stores the address picks, every compiled plugin, their roles and their share, starting nothing.
-func compose(cfg composeConfig, plugins registrations) (site, error) {
-	built, err := openSite(cfg)
+// openSiteWithPlugins builds the stores the address picks, every compiled plugin, their roles and share, starting none.
+func openSiteWithPlugins(cfg siteConfig, plugins registrations) (site, error) {
+	siteStores, err := openSite(cfg)
 	if err != nil {
 		return site{}, err
 	}
-	outcome := pluginkit.RegisterEach(built.checked(plugins), built.depsFor)
-	built.registered, built.failed = outcome.Registered, failuresOf(outcome.Failed)
-	if err := built.ready(); err != nil {
-		built.close()
-		return site{}, errors.Join(built.failed, err)
+	outcome := pluginkit.RegisterEach(siteStores.checked(plugins), siteStores.depsFor)
+	siteStores.registered, siteStores.failed = outcome.Registered, failuresOf(outcome.Failed)
+	if err := siteStores.ready(); err != nil {
+		siteStores.close()
+		return site{}, errors.Join(siteStores.failed, err)
 	}
-	built.accounts.Open()
-	return built, nil
+	siteStores.accounts.Open()
+	return siteStores, nil
 }
 
 // openSite builds the stores the address picks, the account reader and what each plugin is lent, registering none.
-func openSite(cfg composeConfig) (site, error) {
-	lane, err := laneSettingsFrom(cfg.getenv)
+func openSite(cfg siteConfig) (site, error) {
+	pluginLaneSettings, err := laneSettingsFrom(cfg.getenv)
 	if err != nil {
 		return site{}, err
 	}
-	avatars, err := avatarsFrom(cfg.getenv)
+	avatarOptions, err := avatarsFrom(cfg.getenv)
 	if err != nil {
 		return site{}, err
 	}
-	built, err := openStores(cfg)
+	siteStores, err := openStores(cfg)
 	if err != nil {
 		return site{}, err
 	}
-	built.lane, built.laneSettings, built.avatars = &pluginLane{sqlite: onSQLite(cfg.databaseURL)}, lane, avatars
-	built.roles = cmp.Or(cfg.roles, goncierge.New())
-	built.defaultRole = valueOr(settingsEnv(cfg.getenv), defaultRoleSetting, role.Member)
-	built.accounts = accountbridge.New(built.users, accountbridge.Options{
-		Avatar: avatarOf(avatars), Timeout: lane.queryTimeout,
+	siteStores.lane = &pluginLane{sqlite: onSQLite(cfg.databaseURL)}
+	siteStores.laneSettings, siteStores.avatars = pluginLaneSettings, avatarOptions
+	siteStores.roles = cmp.Or(cfg.roles, goncierge.New())
+	siteStores.defaultRole = valueOr(settingsEnv(cfg.getenv), defaultRoleSetting, role.Member)
+	siteStores.accounts = accountbridge.New(siteStores.users, accountbridge.Options{
+		Avatar: avatarOf(avatarOptions), Timeout: pluginLaneSettings.queryTimeout,
 	})
-	built.deps = pluginDeps(cfg, built, built.accounts)
-	built.pluginSettings = pluginsettings.New(cfg.settings, environmentOf(cfg.getenv), cfg.logger)
-	return built, nil
+	siteStores.deps = pluginDeps(cfg, siteStores, siteStores.accounts)
+	siteStores.pluginSettings = pluginsettings.New(cfg.settings, environmentOf(cfg.getenv), cfg.logger)
+	return siteStores, nil
 }
 
 // environmentOf returns getenv, or a reader of an empty environment when getenv is nil.
@@ -161,15 +162,15 @@ func (s site) close() {
 }
 
 // pluginDeps returns what the site lends every plugin alike, no address on SQLite.
-func pluginDeps(cfg composeConfig, built site, accounts sdk.AccountReader) sdk.Deps {
+func pluginDeps(cfg siteConfig, siteStores site, accounts sdk.AccountReader) sdk.Deps {
 	databaseURL := cfg.databaseURL
 	if onSQLite(databaseURL) {
 		databaseURL = ""
 	}
 	return sdk.Deps{
 		DatabaseURL: databaseURL,
-		DB:          built.lane,
-		Content:     contentbridge.New(built.content, built.registry, built.library, built.settings),
+		DB:          siteStores.lane,
+		Content:     contentbridge.New(siteStores.content, siteStores.registry, siteStores.library, siteStores.settings),
 		Accounts:    accounts,
 	}
 }

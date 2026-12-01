@@ -20,6 +20,8 @@ const (
 	NoInstallRoot Reason = "no_install_root"
 	// CustomBuild is a binary the release workflow did not build, which an official archive would replace.
 	CustomBuild Reason = "custom_build"
+	// SQLiteSite is a site that keeps its data in a SQLite file, which only a person updates.
+	SQLiteSite Reason = "sqlite_site"
 )
 
 // Overview is what the admin shows of an install root: the versions it refuses, its last update and its backups.

@@ -241,6 +241,10 @@ one try has no time bound of its own. Only
 `serve` waits. `migrate`, `seed -yes` and the `account:` commands stop
 at once, so a person running them sees the reason straight away.
 
+A SQLite file is never waited for. `serve` opens it at once, and a
+missing file stops it with its own error, see
+[before the first run](#before-the-first-run).
+
 Right after an update, a start that waits still counts as one attempt
 of the new build, so a database down for longer than about three waits
 takes the update back, see
@@ -440,9 +444,11 @@ only a failed program leaves it stopped, so keep it unset there.
 ## A SQLite database
 
 Gophenberg can also keep its data in one SQLite file instead of a
-PostgreSQL server. Only part of Gophenberg runs on SQLite so far: the
-site cannot serve from the file yet, and `database:create-owner` and
-`update:apply` stop too.
+PostgreSQL server, see
+[choosing a database](/self-hosting/choosing-a-database/). The site
+serves from the file, but `database:create-owner` and `update:apply`
+stop on it, and the admin cannot update the site, see
+[updating a site on SQLite](/self-hosting/updates-and-backups/#updating-a-site-on-sqlite).
 [On a SQLite database](/self-hosting/commands/#on-a-sqlite-database)
 lists the commands that work.
 
@@ -508,9 +514,8 @@ The backup a new version takes before it migrates the file runs now,
 and so does `database:backup`, see
 [backups of the file](#backups-of-the-file).
 
-[Cron jobs](/self-hosting/cron/), the session sweep and the scheduled
-backup included, run only while `serve` runs, so none run on a SQLite
-site yet. `check` still checks the cron settings.
+[Cron jobs](/self-hosting/cron/) run while `serve` runs, as on
+PostgreSQL, the session sweep and the scheduled backup included.
 
 Plugins get no database on SQLite. Their database address is empty,
 and their share of the database answers every statement with an
@@ -524,7 +529,7 @@ They can read posts and account names, see
 Gophenberg copies the SQLite file into a backups folder in two cases:
 
 - **Before a new version migrates it.** The first command of a new
-  version that migrates the file copies it first: `migrate`,
+  version that migrates the file copies it first: `migrate`, `serve`,
   `seed -yes`, `account:create-admin`, `account:grant-role -yes` or
   `update:check`. A new build of the same version counts as a new
   version. Later runs of that version take no more backup, and neither
@@ -536,7 +541,11 @@ A third kind, the scheduled backup, is the
 [cron job](/self-hosting/cron/) `core/sqlite-backup`. It runs every
 `GOPHENBERG_SQLITE_BACKUP_INTERVAL` and logs `backup taken` with the
 path of each copy. Like every cron job it runs only while `serve`
-runs, so it takes no backup yet.
+runs. On a host that stops the site when nobody visits, have the
+host's cron call the
+[cron address](/self-hosting/cron/#the-cron-address) once a day. The
+call waits until the backup is taken, which can take minutes on a
+large file, so give it a long enough time limit.
 
 Each backup is a whole SQLite file, checked before it takes its name.
 It holds only the database. The media files in `GOPHENBERG_MEDIA_DIR`
@@ -687,10 +696,10 @@ data folder or install root set, so its backups are in
 `/srv/gophenberg/site.db.backups/`, and you go back to the backup taken
 before 1.4.1 migrated it.
 
-First make sure no Gophenberg command runs on the file. Then move the
-file, and the files SQLite keeps beside it, into a new folder only you
-can open. Leave `site.db.migrate.lock` and the `site.db.backups` folder
-where they are:
+First stop the site, and make sure no Gophenberg command runs on the
+file. Then move the file, and the files SQLite keeps beside it, into a
+new folder only you can open. Leave `site.db.migrate.lock` and the
+`site.db.backups` folder where they are:
 
 ```sh
 cd /srv/gophenberg
@@ -743,7 +752,7 @@ connections to the file, as it caps a PostgreSQL pool.
 | `GOPHENBERG_SQLITE_JOURNAL_SIZE_LIMIT` | | The size in bytes the write-ahead log is cut back to after a checkpoint. Unset sets no limit, so the log keeps the largest size it reached |
 | `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT` | `30s` | How long a migration waits for the lock file before it stops with an error. A command that needs its backup while another backup runs waits as long, see [backups of the file](#backups-of-the-file) |
 | `GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL` | `250ms` | How often a waiting migration tries the lock file again, and how often a command waiting for another backup checks again |
-| `GOPHENBERG_SQLITE_BACKUP_INTERVAL` | `24h` | How often the schedule backs up the file, from `1h` to `744h`, 31 days. `0` turns the schedule off. It runs only while `serve` runs, so not yet on SQLite |
+| `GOPHENBERG_SQLITE_BACKUP_INTERVAL` | `24h` | How often the schedule backs up the file, from `1h` to `744h`, 31 days. `0` turns the schedule off. It runs only while `serve` runs |
 | `GOPHENBERG_SQLITE_BACKUPS_KEEP` | `3` | How many update and scheduled backups the backups folder keeps together, from 1 to 100. The backup just taken always stays, and a backup `database:backup` took stays out of the count |
 | `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` | `15m` | How long one scheduled backup may run before it is cut short, up to `24h`, in place of `GOPHENBERG_CRON_TIME_LIMIT` |
 | `GOPHENBERG_SQLITE_SKIP_BACKUP_FOR` | | The one version, such as `1.4.1`, that migrates the file with no backup first. It does nothing for any other version, nor for a version that raises the minimum version of the file |
@@ -1013,7 +1022,7 @@ one count, and a few dead links by anyone turn everyone away.
 
 An account whose link expired before anyone used it is removed by
 the cron job
-[`core/session-sweep`](/self-hosting/cron/#the-job-that-ships),
+[`core/session-sweep`](/self-hosting/cron/#the-jobs-that-ship),
 every `GOPHENBERG_SESSION_SWEEP_INTERVAL`, one hour unless set.
 
 ## Stopping the server
@@ -1235,16 +1244,14 @@ gophenberg: installer: /opt/gophenberg/.env: "GOPHENBERG_SITE_TITLE" holds a con
 The server refuses to start, and says why, when:
 
 - `GOPHENBERG_DATABASE_URL` is missing.
-- `GOPHENBERG_DATABASE_URL` names a SQLite file, which the site cannot
-  serve from yet, see [a SQLite database](#a-sqlite-database).
 - `GOPHENBERG_DATABASE_URL` is a PostgreSQL connection string that
   holds any `pool_` setting, which the message names, or a form
   Gophenberg refuses, see
   [the PostgreSQL address](#the-postgresql-address).
 - `GOPHENBERG_DATABASE_MAX_CONNS` is not a whole number from 2 to
   2147483647.
-- `GOPHENBERG_PLUGIN_DB_RESERVE` leaves the plugins no connection
-  under `GOPHENBERG_DATABASE_MAX_CONNS`.
+- On PostgreSQL, `GOPHENBERG_PLUGIN_DB_RESERVE` leaves the plugins no
+  connection under `GOPHENBERG_DATABASE_MAX_CONNS`.
 - `GOPHENBERG_TRUSTED_PROXIES` is not valid CIDR notation.
 - `GOPHENBERG_SOCKET` is set without `GOPHENBERG_CLIENT_ADDR_HEADER`, or
   with `GOPHENBERG_THEMES_DIR` or `GOPHENBERG_INSTALL_ROOT`, see

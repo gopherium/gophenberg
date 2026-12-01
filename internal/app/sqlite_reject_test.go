@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,28 +42,29 @@ func runUnread(t *testing.T, program gonsole.Program, args ...string) testkit.Re
 	return testkit.Result{Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
 }
 
-func TestEveryCommandNeedingTheWholeSiteNamesTheSQLiteError(t *testing.T) {
+func TestEveryCommandThatNeedsPostgreSQLNamesTheSQLiteError(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		args  []string
-		named string
+		args        []string
+		commandName string
 	}{
-		"serve": {[]string{"serve"}, "serve"},
+		"database:create-owner": {[]string{"database:create-owner", "-yes"}, "database:create-owner"},
+		"update:apply":          {[]string{"update:apply"}, "update:apply"},
 	}
-	for testName, tc := range tests {
+	for testName, testCase := range tests {
 		t.Run(testName, func(t *testing.T) {
 			t.Parallel()
 
 			program := Program(migratingSQLite(migratedSQLiteFile(t)), noPlugins)
 
-			got := runUnread(t, program, tc.args...)
+			result := runUnread(t, program, testCase.args...)
 
-			want := "gophenberg: " + tc.named + ": this command runs only on a PostgreSQL database, " +
+			want := "gophenberg: " + testCase.commandName + ": this command runs only on a PostgreSQL database, " +
 				"so GOPHENBERG_DATABASE_URL must name one\n"
-			if got.Code != gonsole.ExitFailed || got.Stdout != "" || !strings.HasSuffix(got.Stderr, want) {
+			if result.Code != gonsole.ExitFailed || result.Stdout != "" || !strings.HasSuffix(result.Stderr, want) {
 				t.Errorf("%q = %d, stdout %q, stderr %q, want 1 and %q last",
-					tc.args, got.Code, got.Stdout, got.Stderr, want)
+					testCase.args, result.Code, result.Stdout, result.Stderr, want)
 			}
 		})
 	}
@@ -71,15 +73,15 @@ func TestEveryCommandNeedingTheWholeSiteNamesTheSQLiteError(t *testing.T) {
 func TestAccountCommandsNameWhatStopsThemOnASQLiteFile(t *testing.T) {
 	t.Parallel()
 
-	asAdmin := []string{"account:role", "author@example.com", "editor", "-yes", "-as", "admin@example.com"}
-	unmigrated := saying("the command records are missing, run migrate first")
+	roleArgs := []string{"account:role", "author@example.com", "editor", "-yes", "-as", "admin@example.com"}
+	missingRecordsStderr := stderrForAnyPath("the command records are missing, run migrate first")
 	tests := map[string]struct {
-		args     []string
-		file     func(*testing.T) string
-		settings map[string]string
-		says     func(path string) string
+		args       []string
+		makeFile   func(*testing.T) string
+		settings   map[string]string
+		wantStderr func(path string) string
 	}{
-		"account:role on a missing file": {asAdmin, missingSQLiteFile, nil, namingTheMissingFile},
+		"account:role on a missing file": {roleArgs, missingSQLiteFile, nil, namingTheMissingFile},
 		"account:disable on a missing file": {
 			[]string{"account:disable", "author@example.com", "-yes", "-as", "admin@example.com"},
 			missingSQLiteFile, nil, namingTheMissingFile,
@@ -87,31 +89,33 @@ func TestAccountCommandsNameWhatStopsThemOnASQLiteFile(t *testing.T) {
 		"account:grant-role on a missing file under a bad SQLite setting": {
 			[]string{"account:grant-role", "-role", "editor", "-yes", "-as", "admin@example.com"},
 			missingSQLiteFile, map[string]string{"GOPHENBERG_SQLITE_SYNCHRONOUS": "off"},
-			saying("GOPHENBERG_SQLITE_SYNCHRONOUS"),
+			stderrForAnyPath("GOPHENBERG_SQLITE_SYNCHRONOUS"),
 		},
-		"account:records on a file never migrated": {[]string{"account:records"}, emptySQLiteFile, nil, unmigrated},
-		"account:role on a file never migrated":    {asAdmin, emptySQLiteFile, nil, unmigrated},
-		"account:list on a file never migrated":    {[]string{"account:list"}, emptySQLiteFile, nil, saying("")},
+		"account:records on a file never migrated": {[]string{"account:records"}, emptySQLiteFile, nil, missingRecordsStderr},
+		"account:role on a file never migrated":    {roleArgs, emptySQLiteFile, nil, missingRecordsStderr},
+		"account:list on a file never migrated":    {[]string{"account:list"}, emptySQLiteFile, nil, stderrForAnyPath("")},
 	}
-	for testName, tc := range tests {
+	for testName, testCase := range tests {
 		t.Run(testName, func(t *testing.T) {
 			t.Parallel()
 
-			path := tc.file(t)
-			_, before := os.Stat(path)
+			path := testCase.makeFile(t)
+			_, statErrBefore := os.Stat(path)
 			settings := map[string]string{"GOPHENBERG_DATABASE_URL": sqlitePrefix + path}
-			maps.Copy(settings, tc.settings)
+			maps.Copy(settings, testCase.settings)
 
-			got := runUnread(t, Program(testkit.Getenv(settings), noPlugins), tc.args...)
+			result := runUnread(t, Program(testkit.Getenv(settings), noPlugins), testCase.args...)
 
-			want := tc.says(path)
-			if got.Code != gonsole.ExitFailed || got.Stdout != "" || !strings.Contains(got.Stderr, want) ||
-				strings.Contains(got.Stderr, errPostgresOnly.Error()) {
+			want := testCase.wantStderr(path)
+			if result.Code != gonsole.ExitFailed || result.Stdout != "" || !strings.Contains(result.Stderr, want) ||
+				strings.Contains(result.Stderr, errPostgresOnly.Error()) {
 				t.Errorf("%q = %d, stdout %q, stderr %q, want 1, %q and never %q",
-					tc.args, got.Code, got.Stdout, got.Stderr, want, errPostgresOnly.Error())
+					testCase.args, result.Code, result.Stdout, result.Stderr, want, errPostgresOnly.Error())
 			}
-			if _, after := os.Stat(path); errors.Is(after, fs.ErrNotExist) != errors.Is(before, fs.ErrNotExist) {
-				t.Errorf("the file after %q: %v, want it as it was before the command (%v)", tc.args, after, before)
+			_, statErrAfter := os.Stat(path)
+			if errors.Is(statErrAfter, fs.ErrNotExist) != errors.Is(statErrBefore, fs.ErrNotExist) {
+				t.Errorf("the file after %q: %v, want it as it was before the command (%v)",
+					testCase.args, statErrAfter, statErrBefore)
 			}
 		})
 	}
@@ -128,72 +132,121 @@ func namingTheMissingFile(path string) string {
 	return sqlite.ErrNoFile.Error() + ": " + path
 }
 
-// saying returns the answer holding text whatever the file's path.
-func saying(text string) func(string) string {
+// stderrForAnyPath returns the stderr a case wants, text whatever the file's path.
+func stderrForAnyPath(text string) func(string) string {
 	return func(string) string { return text }
 }
 
 func TestAPaddedSQLiteAddressPicksSQLiteForEveryCommand(t *testing.T) {
 	t.Parallel()
 
-	padded := func(path string) func(string) string {
+	paddedGetenv := func(path string) func(string) string {
 		return testkit.Getenv(map[string]string{"GOPHENBERG_DATABASE_URL": "  " + sqlitePrefix + path + "  "})
 	}
-	missing := missingSQLiteFile(t)
-	onFile, onMissing := padded(emptySQLiteFile(t)), padded(missing)
+	missingPath := missingSQLiteFile(t)
+	emptyFileGetenv, missingFileGetenv := paddedGetenv(emptySQLiteFile(t)), paddedGetenv(missingPath)
 
-	migrated := testkit.Run(t, Program(onFile, noPlugins), "", "migrate")
+	migrateResult := testkit.Run(t, Program(emptyFileGetenv, noPlugins), "", "migrate")
 
-	if migrated.Code != gonsole.ExitDone || migrated.Stdout != migratedLines {
+	if migrateResult.Code != gonsole.ExitDone || migrateResult.Stdout != migratedLines {
 		t.Errorf("migrate = %d, stdout %q, stderr %q, want 0 and %q",
-			migrated.Code, migrated.Stdout, migrated.Stderr, migratedLines)
+			migrateResult.Code, migrateResult.Stdout, migrateResult.Stderr, migratedLines)
 	}
-	for _, tc := range []struct {
-		getenv func(string) string
-		args   []string
-		code   int
-		says   string
+	for _, testCase := range []struct {
+		getenv     func(string) string
+		args       []string
+		code       int
+		wantStderr string
 	}{
-		{onFile, []string{"serve"}, gonsole.ExitFailed, "serve: " + errPostgresOnly.Error()},
-		{onFile, []string{"account:list"}, gonsole.ExitDone, ""},
-		{onMissing, []string{"account:role", "author@example.com", "editor", "-yes", "-as", "admin@example.com"},
-			gonsole.ExitFailed, namingTheMissingFile(missing)},
+		{emptyFileGetenv, []string{"update:apply"}, gonsole.ExitFailed, "update:apply: " + errPostgresOnly.Error()},
+		{emptyFileGetenv, []string{"account:list"}, gonsole.ExitDone, ""},
+		{missingFileGetenv, []string{"account:role", "author@example.com", "editor", "-yes", "-as", "admin@example.com"},
+			gonsole.ExitFailed, namingTheMissingFile(missingPath)},
 	} {
-		got := runUnread(t, Program(tc.getenv, noPlugins), tc.args...)
-		if got.Code != tc.code || !strings.Contains(got.Stderr, tc.says) {
-			t.Errorf("%q = %d with stderr %q, want %d and %q", tc.args, got.Code, got.Stderr, tc.code, tc.says)
+		result := runUnread(t, Program(testCase.getenv, noPlugins), testCase.args...)
+		if result.Code != testCase.code || !strings.Contains(result.Stderr, testCase.wantStderr) {
+			t.Errorf("%q = %d with stderr %q, want %d and %q",
+				testCase.args, result.Code, result.Stderr, testCase.code, testCase.wantStderr)
 		}
 	}
 }
 
-func TestServeOnSQLiteAnswersBeforeTheSiteOrTheFileIsTouched(t *testing.T) {
+func TestServeOnSQLiteMigratesTheFileAndServesTheSite(t *testing.T) {
 	t.Parallel()
 
 	path := emptySQLiteFile(t)
-	registered := false
+	isRegistered := false
 	plugins := listedAs("probe", func(sdk.Deps) (sdk.Plugin, error) {
-		registered = true
+		isRegistered = true
 		return idle("probe"), nil
 	})
+	runningSite := startSiteOverPlugins(t, sqliteSiteSettings(path), plugins)
 
-	got := testkit.Run(t, Program(migratingSQLite(path), plugins), "", "serve")
+	localeResponse, err := siteResponseOf(runningSite.client.Get(runningSite.base + "/api/locale"))
 
-	if want := "serve: " + errPostgresOnly.Error(); got.Code != gonsole.ExitFailed ||
-		!strings.Contains(got.Stderr, want) {
-		t.Errorf("serve = %d with stderr %q, want 1 and %q", got.Code, got.Stderr, want)
+	if err != nil || localeResponse.status != http.StatusOK {
+		t.Errorf("/api/locale answered %d and %s (%v), want 200", localeResponse.status, localeResponse.body, err)
 	}
-	if registered {
-		t.Error("the plugins registered, want serve to answer before it builds the site")
+	if code := exitCodeAfterStop(runningSite); code != gonsole.ExitDone {
+		t.Errorf("serve stopped with %d and stderr %q, want a clean stop", code, runningSite.stderr.String())
 	}
-	if names := folderNames(t, filepath.Dir(path)); !slices.Equal(names, []string{"site.db"}) {
-		t.Errorf("the folder holds %v after serve, want only site.db with no lock file", names)
+	if !isRegistered {
+		t.Error("the plugins never registered, want serve to build the site")
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("reading the file: %v", err)
+	if _, err := os.Stat(path + ".migrate.lock"); err != nil {
+		t.Errorf("the migration lock file beside the site: %v, want serve to have migrated the file under it", err)
 	}
-	if info.Size() != 0 {
-		t.Errorf("the file holds %d bytes after serve, want 0 with nothing migrated", info.Size())
+}
+
+// notADatabaseFile returns the path of a file that holds text and no SQLite database, alone in a folder of its own.
+func notADatabaseFile(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "site.db")
+	if err := os.WriteFile(path, []byte("this file holds no database, only text\n"), 0o600); err != nil {
+		t.Fatalf("writing the text file: %v", err)
+	}
+	return path
+}
+
+func TestServeOnSQLiteNamesWhatStopsIt(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		makeFile   func(*testing.T) string
+		wantStderr func(path string) string
+	}{
+		"a missing file": {missingSQLiteFile, namingTheMissingFile},
+		"a file that holds no database": {
+			notADatabaseFile, stderrForAnyPath("gophenberg: open the database: file is not a database"),
+		},
+	}
+	for testName, testCase := range tests {
+		t.Run(testName, func(t *testing.T) {
+			t.Parallel()
+
+			path := testCase.makeFile(t)
+
+			result := runServe(t, sqliteSiteSettings(path))
+
+			if want := testCase.wantStderr(path); result.Code != gonsole.ExitFailed || !strings.Contains(result.Stderr, want) {
+				t.Errorf("serve = %d with stderr %q, want 1 and %q", result.Code, result.Stderr, want)
+			}
+		})
+	}
+}
+
+func TestServeOnSQLiteLeavesNoWriteAheadLogOnceStopped(t *testing.T) {
+	t.Parallel()
+
+	path := emptySQLiteFile(t)
+	runningSite := startSiteOverPlugins(t, sqliteSiteSettings(path), noPlugins)
+
+	code := exitCodeAfterStop(runningSite)
+
+	fileNames := folderNames(t, filepath.Dir(path))
+	if code != gonsole.ExitDone || slices.Contains(fileNames, "site.db-wal") {
+		t.Errorf("serve stopped with %d and left %v, want a clean stop and no site.db-wal once its handle closed",
+			code, fileNames)
 	}
 }
 

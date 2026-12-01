@@ -73,35 +73,39 @@ type settingsPlugin struct {
 }
 
 // bindSettings binds the steps of the scenarios where plugins declare settings in their manifests and read them.
-func (p *pausingScenario) bindSettings(sc *godog.ScenarioContext) {
-	s := &settingsScenario{
+func (p *pausingScenario) bindSettings(scenarioContext *godog.ScenarioContext) {
+	scenario := &settingsScenario{
 		pausingScenario: p, declared: map[string][]wire.Setting{}, shipped: map[string]wire.Manifest{},
 		named: map[string]manifestWords{}, last: map[string]string{},
 	}
-	sc.Given(`^the plugin "([^"]*)" declares these settings:$`, s.declareTable)
-	sc.Given(`^the plugin "([^"]*)" declares no settings$`, s.declareNone)
-	sc.Given(`^the plugin "([^"]*)" declares the count setting "([^"]*)" with the default "([^"]*)"$`, s.declareCount)
-	sc.Given(`^the plugin "([^"]*)" declares (?:a|the) text setting "([^"]*)"$`, s.declareText)
-	sc.Given(`^the plugin "([^"]*)" declares a setting "([^"]*)" of the type "([^"]*)"$`, s.declareTyped)
-	sc.Given(`^the plugin "([^"]*)" declares a count "([^"]*)" with no default$`, s.declareCountWithoutDefault)
-	sc.Given(`^the plugin "([^"]*)" declares a secret "([^"]*)" with the default "([^"]*)"$`, s.declareSecretWithDefault)
-	sc.When(`^the plugin "([^"]*)" reads "([^"]*)" as text twice$`, s.readAsTextTwice)
-	sc.When(`^the plugin "([^"]*)" reads the count "([^"]*)" twice$`, s.readCountTwice)
-	sc.When(`^the plugin "([^"]*)" reads "([^"]*)" as a count$`, s.readAsCount)
-	sc.When(`^the plugin "([^"]*)" reads the core setting "([^"]*)"$`, s.readCore)
-	sc.Then(`^the plugin "([^"]*)" reads these settings:$`, s.readsTable)
-	sc.Then(`^the plugin "([^"]*)" reads "([^"]*)" for "([^"]*)"$`, s.readsFor)
-	sc.Then(`^the plugin "([^"]*)" reads the core setting "([^"]*)" as "([^"]*)"$`, s.readsCore)
-	sc.Then(`^the plugin "([^"]*)" read "([^"]*)" for "([^"]*)"$`, s.readLast)
-	sc.Then(`^the plugin "([^"]*)" read "([^"]*)" for the core setting "([^"]*)"$`, s.readLast)
-	sc.Then(`^the site's log holds one line "([^"]*)" for the plugin "([^"]*)" and the (key|name) "([^"]*)"$`,
-		s.loggedOnce)
-	sc.Then(`^no line of the site's log holds "([^"]*)"$`, s.loggedNowhere)
-	sc.Then(`^the answer lists "([^"]*)" under "Not loaded", naming "([^"]*)"$`, s.listsNotLoaded)
-	sc.Given(`^the feed plugin is compiled into the site$`, s.compileFeed)
-	sc.Given(`^three published posts$`, s.publishThree)
-	sc.Then(`^the feed carries (\d+) posts under the title "([^"]*)"$`, s.feedCarries)
-	s.bindPluginList(sc)
+	scenarioContext.Given(`^the plugin "([^"]*)" declares these settings:$`, scenario.declareTable)
+	scenarioContext.Given(`^the plugin "([^"]*)" declares no settings$`, scenario.declareNone)
+	scenarioContext.Given(`^the plugin "([^"]*)" declares the count setting "([^"]*)" with the default "([^"]*)"$`,
+		scenario.declareCount)
+	scenarioContext.Given(`^the plugin "([^"]*)" declares (?:a|the) text setting "([^"]*)"$`, scenario.declareText)
+	scenarioContext.Given(`^the plugin "([^"]*)" declares a setting "([^"]*)" of the type "([^"]*)"$`,
+		scenario.declareTyped)
+	scenarioContext.Given(`^the plugin "([^"]*)" declares a count "([^"]*)" with no default$`,
+		scenario.declareCountWithoutDefault)
+	scenarioContext.Given(`^the plugin "([^"]*)" declares a secret "([^"]*)" with the default "([^"]*)"$`,
+		scenario.declareSecretWithDefault)
+	scenarioContext.When(`^the plugin "([^"]*)" reads "([^"]*)" as text twice$`, scenario.readAsTextTwice)
+	scenarioContext.When(`^the plugin "([^"]*)" reads the count "([^"]*)" twice$`, scenario.readCountTwice)
+	scenarioContext.When(`^the plugin "([^"]*)" reads "([^"]*)" as a count$`, scenario.readAsCount)
+	scenarioContext.When(`^the plugin "([^"]*)" reads the core setting "([^"]*)"$`, scenario.readCore)
+	scenarioContext.Then(`^the plugin "([^"]*)" reads these settings:$`, scenario.readsTable)
+	scenarioContext.Then(`^the plugin "([^"]*)" reads "([^"]*)" for "([^"]*)"$`, scenario.readsFor)
+	scenarioContext.Then(`^the plugin "([^"]*)" reads the core setting "([^"]*)" as "([^"]*)"$`, scenario.readsCore)
+	scenarioContext.Then(`^the plugin "([^"]*)" read "([^"]*)" for "([^"]*)"$`, scenario.readLast)
+	scenarioContext.Then(`^the plugin "([^"]*)" read "([^"]*)" for the core setting "([^"]*)"$`, scenario.readLast)
+	scenarioContext.Then(`^the site's log holds one line "([^"]*)" for the plugin "([^"]*)" and the (key|name) "([^"]*)"$`,
+		scenario.stderrHoldsOnce)
+	scenarioContext.Then(`^no line of the site's log holds "([^"]*)"$`, scenario.stderrLacks)
+	scenarioContext.Then(`^the answer lists "([^"]*)" under "Not loaded", naming "([^"]*)"$`, scenario.listsNotLoaded)
+	scenarioContext.Given(`^the feed plugin is compiled into the site$`, scenario.compileFeed)
+	scenarioContext.Given(`^three published posts$`, scenario.publishThree)
+	scenarioContext.Then(`^the feed carries (\d+) posts under the title "([^"]*)"$`, scenario.feedCarries)
+	scenario.bindPluginList(scenarioContext)
 }
 
 // declare compiles the plugin id into the site the first time, adds declared to its settings and writes the index.
@@ -182,16 +186,16 @@ func (s *settingsScenario) publish(titles ...string) error {
 
 // feedCarries fails unless the feed the site serves carries count posts under the channel title.
 func (s *settingsScenario) feedCarries(count int, title string) error {
-	got, err := s.served.get(feedRoute)
-	if err != nil || got.status != http.StatusOK {
-		return fmt.Errorf("the feed answered %d %q (%v), want 200", got.status, got.body, err)
+	response, err := s.backgroundSite.get(feedRoute)
+	if err != nil || response.status != http.StatusOK {
+		return fmt.Errorf("the feed answered %d %q (%v), want 200", response.status, response.body, err)
 	}
-	var carried carriedChannel
-	if err := xml.Unmarshal(got.body, &carried); err != nil {
-		return fmt.Errorf("reading the feed %q: %w", got.body, err)
+	var channel carriedChannel
+	if err := xml.Unmarshal(response.body, &channel); err != nil {
+		return fmt.Errorf("reading the feed %q: %w", response.body, err)
 	}
-	if carried.Title != title || len(carried.Items) != count {
-		return fmt.Errorf("the feed carries %d posts under %q, want %d under %q", len(carried.Items), carried.Title,
+	if channel.Title != title || len(channel.Items) != count {
+		return fmt.Errorf("the feed carries %d posts under %q, want %d under %q", len(channel.Items), channel.Title,
 			count, title)
 	}
 	return nil
@@ -290,21 +294,21 @@ func (settingsPlugin) PublicPaths() []string {
 	return []string{settingsRoute}
 }
 
-// read asks the plugin id on its read route what reader reads for key, keeping the answer as its last read of key.
-func (s *settingsScenario) read(id, reader, key string) (string, error) {
-	asked := url.Values{"reader": {reader}, "key": {key}}
-	got, err := s.served.get("/api/plugins/" + id + settingsRoute + "?" + asked.Encode())
-	if err != nil || got.status != http.StatusOK {
-		return "", fmt.Errorf("the read route of %s answered %d %q (%v), want 200", id, got.status, got.body, err)
+// readRouteValue returns what reader reads for key on the read route of the plugin id, kept as its last read of key.
+func (s *settingsScenario) readRouteValue(id, reader, key string) (string, error) {
+	query := url.Values{"reader": {reader}, "key": {key}}
+	response, err := s.backgroundSite.get("/api/plugins/" + id + settingsRoute + "?" + query.Encode())
+	if err != nil || response.status != http.StatusOK {
+		return "", fmt.Errorf("the read route of %s answered %d %q (%v), want 200", id, response.status, response.body, err)
 	}
-	s.last[id+" "+key] = string(got.body)
-	return string(got.body), nil
+	s.last[id+" "+key] = string(response.body)
+	return string(response.body), nil
 }
 
 // readTimes has the plugin id read key with reader the number of times given.
 func (s *settingsScenario) readTimes(id, reader, key string, times int) error {
 	for range times {
-		if _, err := s.read(id, reader, key); err != nil {
+		if _, err := s.readRouteValue(id, reader, key); err != nil {
 			return err
 		}
 	}
@@ -347,13 +351,13 @@ func (s *settingsScenario) readsFor(id, want, key string) error {
 	if err != nil {
 		return err
 	}
-	shown, err := shownAs(kind, want)
+	wantRouteValue, err := shownAs(kind, want)
 	if err != nil {
 		return err
 	}
-	got, err := s.read(id, readerFor(kind), key)
-	if err == nil && got != shown {
-		err = fmt.Errorf("the plugin %s reads %q for %s, want %q", id, got, key, shown)
+	routeValue, err := s.readRouteValue(id, readerFor(kind), key)
+	if err == nil && routeValue != wantRouteValue {
+		err = fmt.Errorf("the plugin %s reads %q for %s, want %q", id, routeValue, key, wantRouteValue)
 	}
 	return err
 }
@@ -387,9 +391,9 @@ func readerFor(kind string) string {
 
 // readsCore fails unless the plugin id reads want for the core setting name.
 func (s *settingsScenario) readsCore(id, name, want string) error {
-	got, err := s.read(id, "core", name)
-	if err == nil && got != want {
-		err = fmt.Errorf("the plugin %s reads %q for the core setting %s, want %q", id, got, name, want)
+	routeValue, err := s.readRouteValue(id, "core", name)
+	if err == nil && routeValue != want {
+		err = fmt.Errorf("the plugin %s reads %q for the core setting %s, want %q", id, routeValue, name, want)
 	}
 	return err
 }
@@ -403,18 +407,18 @@ func (s *settingsScenario) readLast(id, want, key string) error {
 	return nil
 }
 
-// loggedOnce fails unless the site's log holds the line message once for the plugin id and the attribute given.
-func (s *settingsScenario) loggedOnce(message, id, attribute, value string) error {
+// stderrHoldsOnce fails unless the site's log holds the line message once for the plugin id and the attribute given.
+func (s *settingsScenario) stderrHoldsOnce(message, id, attribute, value string) error {
 	line := fmt.Sprintf("msg=%q plugin=%s %s=%s", message, id, attribute, value)
-	if count := strings.Count(s.logged(), line); count != 1 {
-		return fmt.Errorf("the site's log holds %q %d times, want once:\n%s", line, count, s.logged())
+	if count := strings.Count(s.siteStderr(), line); count != 1 {
+		return fmt.Errorf("the site's log holds %q %d times, want once:\n%s", line, count, s.siteStderr())
 	}
 	return nil
 }
 
-// loggedNowhere fails when any line of the site's log holds text.
-func (s *settingsScenario) loggedNowhere(text string) error {
-	if strings.Contains(s.logged(), text) {
+// stderrLacks fails when any line of the site's log holds text.
+func (s *settingsScenario) stderrLacks(text string) error {
+	if strings.Contains(s.siteStderr(), text) {
 		return fmt.Errorf("the site's log holds %q, want it on no line", text)
 	}
 	return nil

@@ -132,12 +132,13 @@ func TestDescribingThePluginsOnSQLiteOpensNoDatabase(t *testing.T) {
 		Describe: true,
 	}
 
-	loaded, err := loadPlugins(binary{plugins: keeping(&keeper{})}, goncierge.New(), &sitePool{})(t.Context(), call)
+	pluginLoader := pluginLoaderOf(binary{plugins: keeping(&keeper{})}, goncierge.New(), &siteStoresHolder{})
+	loadedPlugins, err := pluginLoader(t.Context(), call)
 
 	if err != nil {
-		t.Fatalf("loadPlugins() error = %v, want the plugins described with no database opened", err)
+		t.Fatalf("pluginLoaderOf() error = %v, want the plugins described with no database opened", err)
 	}
-	if err := loaded.Release(t.Context()); err != nil {
+	if err := loadedPlugins.Release(t.Context()); err != nil {
 		t.Errorf("Release() = %v, want nil", err)
 	}
 }
@@ -146,16 +147,16 @@ func TestEachEngineLendsTheMediaLibraryOnlyUnderAMediaFolder(t *testing.T) {
 	t.Parallel()
 
 	for _, address := range []string{unreachableDatabaseURL, sqliteAddress} {
-		for mediaDir, want := range map[string]bool{"": false, t.TempDir(): true} {
-			built, err := openStores(composeConfig{databaseURL: address, fieldDepth: 4, mediaDir: mediaDir})
+		for mediaDir, wantsLibrary := range map[string]bool{"": false, t.TempDir(): true} {
+			siteStores, err := openStores(siteConfig{databaseURL: address, fieldDepth: 4, mediaDir: mediaDir})
 			if err != nil {
 				t.Fatalf("openStores(%q) error = %v, want nil", address, err)
 			}
-			built.release()
+			siteStores.release()
 
-			if got := built.library != nil; got != want {
+			if hasLibrary := siteStores.library != nil; hasLibrary != wantsLibrary {
 				t.Errorf("openStores(%q) with the media folder %q lends a library %v, want %v",
-					address, mediaDir, got, want)
+					address, mediaDir, hasLibrary, wantsLibrary)
 			}
 		}
 	}
@@ -165,24 +166,25 @@ func TestTheSQLiteSiteKeepsEveryStoreItBuildsInTheFile(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	built := sqliteStores(composeConfig{handle: openSQLiteFile(t, path), fieldDepth: 4, mediaDir: t.TempDir()})
+	siteStores := sqliteStores(siteConfig{handle: openSQLiteFile(t, path), fieldDepth: 4, mediaDir: t.TempDir()})
 
-	if err := built.settings.Save(t.Context(), map[string]string{"blogname": "Synthetic Site"}); err != nil {
+	if err := siteStores.settings.Save(t.Context(), map[string]string{"blogname": "Synthetic Site"}); err != nil {
 		t.Fatalf("saving a site setting: %v", err)
 	}
-	value, found, err := sqlite.NewSettingStore(openSQLiteFile(t, path)).Lookup(t.Context(), "blogname")
-	if err != nil || !found || value != "Synthetic Site" {
-		t.Errorf("the file holds blogname = %q, %v, %v, want the value the site saved", value, found, err)
+	value, isBlognameFound, err := sqlite.NewSettingStore(openSQLiteFile(t, path)).Lookup(t.Context(), "blogname")
+	if err != nil || !isBlognameFound || value != "Synthetic Site" {
+		t.Errorf("the file holds blogname = %q, %v, %v, want the value the site saved", value, isBlognameFound, err)
 	}
-	if _, found, err := built.readers.Lookup(t.Context(), uuid.Nil, "theme"); err != nil || found {
-		t.Errorf("the reader setting lookup = %v, %v, want nothing found in a new file", found, err)
+	if _, isThemeFound, err := siteStores.readers.Lookup(t.Context(), uuid.Nil, "theme"); err != nil || isThemeFound {
+		t.Errorf("the reader setting lookup = %v, %v, want nothing found in a new file", isThemeFound, err)
 	}
 	file := "2026/10/sunrise.jpg"
-	if saved, err := built.saved(t.Context(), []string{file}); err != nil || saved[file] {
-		t.Errorf("saved() = %v, %v, want no file saved in a new file", saved, err)
+	if isSavedByPath, err := siteStores.saved(t.Context(), []string{file}); err != nil || isSavedByPath[file] {
+		t.Errorf("saved() = %v, %v, want no file saved in a new file", isSavedByPath, err)
 	}
-	if built.library == nil || built.registry == nil {
-		t.Errorf("library %v and registry %v, want both built under a media folder", built.library, built.registry)
+	if siteStores.library == nil || siteStores.registry == nil {
+		t.Errorf("library %v and registry %v, want both built under a media folder",
+			siteStores.library, siteStores.registry)
 	}
 }
 
@@ -190,23 +192,23 @@ func TestTheSQLiteSiteKeepsTheAccountsItCreatesInTheFile(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	built := sqliteStores(composeConfig{handle: openSQLiteFile(t, path), fieldDepth: 4})
-	if built.users == nil {
+	siteStores := sqliteStores(siteConfig{handle: openSQLiteFile(t, path), fieldDepth: 4})
+	if siteStores.users == nil {
 		t.Fatal("the SQLite site holds no user store, want one over the file")
 	}
-	created := gouncer.User{
+	account := gouncer.User{
 		ID: uuid.Must(uuid.NewV7()), Email: seed.AuthorEmail, Name: seed.AuthorName, PasswordHash: "hash",
 		CreatedAt: accountsAdded,
 	}
 
-	if err := built.users.CreateUser(t.Context(), created); err != nil {
+	if err := siteStores.users.CreateUser(t.Context(), account); err != nil {
 		t.Fatalf("creating an account through the site's user store: %v", err)
 	}
 
-	read, err := authkitsqlite.NewUserStore(openSQLiteFile(t, path)).UserByEmail(t.Context(), created.Email)
-	if err != nil || read.ID != created.ID || read.Name != created.Name {
+	accountInFile, err := authkitsqlite.NewUserStore(openSQLiteFile(t, path)).UserByEmail(t.Context(), account.Email)
+	if err != nil || accountInFile.ID != account.ID || accountInFile.Name != account.Name {
 		t.Errorf("a second handle on the file reads %s named %q (%v), want the account %s the site created",
-			read.ID, read.Name, err, created.ID)
+			accountInFile.ID, accountInFile.Name, err, account.ID)
 	}
 }
 
@@ -214,25 +216,25 @@ func TestTheSQLiteSiteKeepsTheTypesAndContentItStoresInTheFile(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	built := sqliteStores(composeConfig{handle: openSQLiteFile(t, path), fieldDepth: 4})
-	if built.content == nil || built.types == nil {
+	siteStores := sqliteStores(siteConfig{handle: openSQLiteFile(t, path), fieldDepth: 4})
+	if siteStores.content == nil || siteStores.types == nil {
 		t.Fatalf("the SQLite site holds a content store %t and a type store %t, want both over the file",
-			built.content != nil, built.types != nil)
+			siteStores.content != nil, siteStores.types != nil)
 	}
 
-	book := registeredBook(t, built.registry)
-	stored := storedBook(t, built, book, "Dune")
+	book := registeredBook(t, siteStores.registry)
+	bookContent := storedBook(t, siteStores, book, "Dune")
 
-	second := openSQLiteFile(t, path)
-	held, err := sqlite.NewTypeStore(second).ByKey(t.Context(), book.Key)
-	if err != nil || held.RouteWord != "books" {
+	secondHandle := openSQLiteFile(t, path)
+	typeInFile, err := sqlite.NewTypeStore(secondHandle).ByKey(t.Context(), book.Key)
+	if err != nil || typeInFile.RouteWord != "books" {
 		t.Errorf("a second handle on the file reads the book type under %q (%v), want the route word books "+
-			"the site's registry stored", held.RouteWord, err)
+			"the site's registry stored", typeInFile.RouteWord, err)
 	}
-	read, err := sqlite.NewContentStore(second).ByID(t.Context(), stored.ID)
-	if err != nil || read.Path != "books/dune" {
+	contentInFile, err := sqlite.NewContentStore(secondHandle).ByID(t.Context(), bookContent.ID)
+	if err != nil || contentInFile.Path != "books/dune" {
 		t.Errorf("a second handle on the file reads the book at %q (%v), want books/dune the site's content store "+
-			"stored", read.Path, err)
+			"stored", contentInFile.Path, err)
 	}
 }
 

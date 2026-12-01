@@ -61,24 +61,24 @@ type pausing struct {
 
 // startPlugins registers, declares and starts the plugins the records let in, pausing each one that fails.
 func (b boot) startPlugins(ctx context.Context, plugins registrations) (pluginStart, error) {
-	started := pluginStart{host: pluginkit.NewHost()}
-	paused, registered, err := b.registerPlugins(ctx, plugins)
+	startOutcome := pluginStart{host: pluginkit.NewHost()}
+	pauser, registeredPlugins, err := b.registerPlugins(ctx, plugins)
 	if err != nil {
-		return started, err
+		return startOutcome, err
 	}
-	held, err := b.declarePlugins(ctx, paused, role.Core(), registered)
+	declareOutcome, err := b.declarePlugins(ctx, pauser, role.Core(), registeredPlugins)
 	if err != nil {
-		return started, err
+		return startOutcome, err
 	}
-	started.host, started.walked = hostOf(held.kept), held.walked
-	running, err := b.startEach(ctx, paused, started.host, held.kept)
-	started.routes, started.publicPaths = servedRoutes(held.routes, running)
-	paused.mark(held.walked)
+	startOutcome.host, startOutcome.walked = hostOf(declareOutcome.kept), declareOutcome.walked
+	runningPlugins, err := b.startEachPlugin(ctx, pauser, startOutcome.host, declareOutcome.kept)
+	startOutcome.routes, startOutcome.publicPaths = servedRoutes(declareOutcome.routes, runningPlugins)
+	pauser.mark(declareOutcome.walked)
 	if err != nil {
-		return started, err
+		return startOutcome, err
 	}
-	started.hooks, err = pluginhooks.New(running, b.settings.hookSettings(), b.logger)
-	return started, err
+	startOutcome.hooks, err = pluginhooks.New(runningPlugins, b.settings.hookSettings(), b.logger)
+	return startOutcome, err
 }
 
 // hookSettings returns the values every plugin hook runs under.
@@ -90,53 +90,53 @@ func (c runConfig) hookSettings() pluginhooks.Settings {
 
 // registerPlugins reads the plugin records, then registers each plugin they let in, pausing each that fails.
 func (b boot) registerPlugins(ctx context.Context, plugins registrations) (*pausing, []sdk.Plugin, error) {
-	records, err := pluginkit.NewBoot(ctx, b.built.pluginRecords)
+	records, err := pluginkit.NewBoot(ctx, b.siteStores.pluginRecords)
 	if err != nil {
 		return nil, nil, err
 	}
-	outcome, err := pluginkit.Register(ctx, records, b.built.checked(plugins), b.built.depsFor)
+	outcome, err := pluginkit.Register(ctx, records, b.siteStores.checked(plugins), b.siteStores.depsFor)
 	if err != nil {
 		return nil, nil, err
 	}
-	paused := &pausing{records: records, logger: b.logger}
-	paused.logged(outcome.Failed)
-	return paused, outcome.Registered, nil
+	pauser := &pausing{records: records, logger: b.logger}
+	pauser.logged(outcome.Failed)
+	return pauser, outcome.Registered, nil
 }
 
-// declarePlugins grants core, then each plugin's roles, types, hooks and routes, pausing failures, and lends a share.
+// declarePlugins grants coreRoles, then plugin roles, types, hooks and routes, pausing failures, and lends a share.
 func (b boot) declarePlugins(
-	ctx context.Context, paused *pausing, core []goncierge.Role, registered []sdk.Plugin,
+	ctx context.Context, pauser *pausing, coreRoles []goncierge.Role, registeredPlugins []sdk.Plugin,
 ) (declaredPlugins, error) {
-	if err := declareRoles(b.built.roles, core, nil); err != nil {
+	if err := declareRoles(b.siteStores.roles, coreRoles, nil); err != nil {
 		return declaredPlugins{}, err
 	}
-	withRoles, err := paused.keep(ctx, registered, pluginkit.StepRoles, func(plugin sdk.Plugin) error {
-		return declarePlugin(b.built.roles, plugin)
+	pluginsWithRoles, err := pauser.keep(ctx, registeredPlugins, pluginkit.StepRoles, func(plugin sdk.Plugin) error {
+		return declarePlugin(b.siteStores.roles, plugin)
 	})
 	if err != nil {
 		return declaredPlugins{}, err
 	}
-	held := declaredPlugins{walked: definitions.Walked{}}
-	withTypes, err := paused.keep(ctx, withRoles, stepTypes, func(plugin sdk.Plugin) error {
-		return b.declarePluginTypes(ctx, plugin, held.walked)
+	declareOutcome := declaredPlugins{walked: definitions.Walked{}}
+	pluginsWithTypes, err := pauser.keep(ctx, pluginsWithRoles, stepTypes, func(plugin sdk.Plugin) error {
+		return b.declarePluginTypes(ctx, plugin, declareOutcome.walked)
 	})
 	if err != nil {
 		return declaredPlugins{}, err
 	}
-	withHooks, err := paused.keep(ctx, withTypes, stepHooks, func(plugin sdk.Plugin) error {
-		return pluginhooks.Check(plugin, b.listed.byPlugin[plugin.ID()], b.listed.defined)
+	pluginsWithHooks, err := pauser.keep(ctx, pluginsWithTypes, stepHooks, func(plugin sdk.Plugin) error {
+		return pluginhooks.Check(plugin, b.manifestHooks.byPlugin[plugin.ID()], b.manifestHooks.defined)
 	})
 	if err != nil {
 		return declaredPlugins{}, err
 	}
-	if held.kept, held.routes, err = paused.routed(ctx, withHooks); err != nil {
+	if declareOutcome.kept, declareOutcome.routes, err = pauser.routed(ctx, pluginsWithHooks); err != nil {
 		return declaredPlugins{}, err
 	}
-	if err := b.built.openLane(len(held.kept)); err != nil {
+	if err := b.siteStores.openLane(len(declareOutcome.kept)); err != nil {
 		return declaredPlugins{}, err
 	}
-	b.built.accounts.Open()
-	return held, nil
+	b.siteStores.accounts.Open()
+	return declareOutcome, nil
 }
 
 // servedRoutes returns the routes and public paths read for the running plugins only.
@@ -154,23 +154,23 @@ func servedRoutes(read pluginkit.RoutesOutcome, running []sdk.Plugin) (map[strin
 	return routes, public
 }
 
-// startEach starts each kept plugin on its own, pauses each that fails and answers the ones that started.
-func (b boot) startEach(
-	ctx context.Context, paused *pausing, host *pluginkit.Host, kept []sdk.Plugin,
+// startEachPlugin starts each kept plugin on its own, pauses each that fails and answers the ones that started.
+func (b boot) startEachPlugin(
+	ctx context.Context, pauser *pausing, host *pluginkit.Host, keptPlugins []sdk.Plugin,
 ) ([]sdk.Plugin, error) {
 	outcome, err := host.StartEach(ctx)
-	if err := errors.Join(err, paused.records.Started(ctx, outcome)); err != nil {
+	if err := errors.Join(err, pauser.records.Started(ctx, outcome)); err != nil {
 		return nil, err
 	}
-	paused.logged(outcome.Failed)
+	pauser.logged(outcome.Failed)
 	b.warnSlow(outcome.Started)
-	for _, id := range paused.paused {
-		b.built.roles.Withdraw(id)
+	for _, id := range pauser.paused {
+		b.siteStores.roles.Withdraw(id)
 	}
-	if err := checkDefaultRole(b.built.roles, b.built.defaultRole, paused.paused); err != nil {
+	if err := checkDefaultRole(b.siteStores.roles, b.siteStores.defaultRole, pauser.paused); err != nil {
 		return nil, err
 	}
-	return startedOf(kept, outcome.Started), nil
+	return startedOf(keptPlugins, outcome.Started), nil
 }
 
 // warnSlow logs each started plugin whose Start ran past the budget the settings name.
@@ -287,25 +287,27 @@ func (p *pausing) note(failure pluginkit.Failure) {
 }
 
 // declarePluginTypes hands a declaring plugin a registrar over the types, noting its walk and what it could not claim.
-func (b boot) declarePluginTypes(ctx context.Context, plugin sdk.Plugin, walked definitions.Walked) error {
+func (b boot) declarePluginTypes(
+	ctx context.Context, plugin sdk.Plugin, declarationsByPlugin definitions.Walked,
+) error {
 	declarer, ok := plugin.(sdk.TypeDeclarer)
 	if !ok {
 		return nil
 	}
-	registrar := definitions.New(b.built.registry, plugin.ID())
+	registrar := definitions.New(b.siteStores.registry, plugin.ID())
 	if err := declarer.DeclareTypes(ctx, registrar); err != nil {
 		return err
 	}
-	walked[plugin.ID()] = definitions.Walk{
+	declarationsByPlugin[plugin.ID()] = definitions.Walk{
 		Declared: registrar.Declared(), Skipped: registrar.Skipped(), Kept: registrar.Kept(),
 	}
-	if kept := registrar.Kept(); len(kept) > 0 {
+	if keptDefinitions := registrar.Kept(); len(keptDefinitions) > 0 {
 		b.logger.Warn("plugin declarations kept as they stand, the site's content holds them",
-			"plugin", plugin.ID(), "keys", kept)
+			"plugin", plugin.ID(), "keys", keptDefinitions)
 	}
-	if skipped := registrar.Skipped(); len(skipped) > 0 {
+	if skippedDefinitions := registrar.Skipped(); len(skippedDefinitions) > 0 {
 		b.logger.Warn("plugin declarations skipped, another owner holds the key",
-			"plugin", plugin.ID(), "keys", skipped)
+			"plugin", plugin.ID(), "keys", skippedDefinitions)
 	}
 	return nil
 }

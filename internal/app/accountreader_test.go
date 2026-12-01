@@ -129,40 +129,40 @@ func TestAPluginReadsTheSeededAccountsByID(t *testing.T) {
 	}
 }
 
-func TestAPluginReadingAccountsWhileItRegistersIsRefused(t *testing.T) {
+func TestAPluginReadingAccountsWhileItRegistersIsRejected(t *testing.T) {
 	t.Parallel()
 
-	var refused error
+	var peopleErr error
 
-	built, err := compose(composeConfig{databaseURL: unreachableDatabaseURL, fieldDepth: 4},
+	siteStores, err := openSiteWithPlugins(siteConfig{databaseURL: unreachableDatabaseURL, fieldDepth: 4},
 		listedAs("probe", func(deps sdk.Deps) (sdk.Plugin, error) {
-			_, refused = deps.Accounts.People(t.Context(), []sdk.ID{sdk.ID(uuid.New())}, readSize)
+			_, peopleErr = deps.Accounts.People(t.Context(), []sdk.ID{sdk.ID(uuid.New())}, readSize)
 			return idle("probe"), nil
 		}))
 	if err != nil {
-		t.Fatalf("compose() error = %v, want nil", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 	}
-	defer built.close()
+	defer siteStores.close()
 
-	if !errors.Is(refused, accountbridge.ErrNotOpen) {
-		t.Errorf("People() during Register = %v, want ErrNotOpen", refused)
+	if !errors.Is(peopleErr, accountbridge.ErrNotOpen) {
+		t.Errorf("People() during Register = %v, want ErrNotOpen", peopleErr)
 	}
 }
 
 func TestAPluginReadingAccountsEndsAtThePluginQueryTimeout(t *testing.T) {
 	t.Parallel()
 
-	var handed sdk.Deps
-	built, err := compose(composeConfig{
+	var handedDeps sdk.Deps
+	siteStores, err := openSiteWithPlugins(siteConfig{
 		databaseURL: emptyDatabaseURL(t), fieldDepth: 4,
 		getenv: testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_QUERY_TIMEOUT": "1ns"}),
-	}, handing(&handed))
+	}, handing(&handedDeps))
 	if err != nil {
-		t.Fatalf("compose() error = %v, want nil", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 	}
-	defer built.close()
+	defer siteStores.close()
 
-	_, err = handed.Accounts.People(t.Context(), []sdk.ID{sdk.ID(uuid.New())}, readSize)
+	_, err = handedDeps.Accounts.People(t.Context(), []sdk.ID{sdk.ID(uuid.New())}, readSize)
 
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("People() under a 1ns plugin query timeout = %v, want the read ended at the timeout", err)
@@ -242,16 +242,16 @@ func TestAPluginReadsTheAccountsOfASQLiteFileByID(t *testing.T) {
 	path := migratedSQLiteFile(t)
 	db := openSQLiteFile(t, path)
 	ids := addedAccounts(t, db)
-	var handed sdk.Deps
-	built, err := compose(composeConfig{
+	var handedDeps sdk.Deps
+	siteStores, err := openSiteWithPlugins(siteConfig{
 		databaseURL: sqlitePrefix + path, handle: db, fieldDepth: 4, getenv: readingSQLite(path),
-	}, handing(&handed))
+	}, handing(&handedDeps))
 	if err != nil {
-		t.Fatalf("compose() error = %v, want nil", err)
+		t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 	}
-	defer built.close()
+	defer siteStores.close()
 
-	people, err := handed.Accounts.People(t.Context(), ids, readSize)
+	people, err := handedDeps.Accounts.People(t.Context(), ids, readSize)
 
 	if want := readPeople(ids); err != nil || !maps.Equal(people, want) {
 		t.Errorf("People() = %+v, %v, want %+v", people, err, want)

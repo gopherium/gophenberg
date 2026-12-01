@@ -10,6 +10,7 @@ test/theme/.astro/
 test/theme/dist/
 .e2e-themes/
 .e2e-archive/
+.e2e-sqlite/
 .brick-held/
 .covdata/
 /reports/

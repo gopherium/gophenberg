@@ -46,26 +46,29 @@ func (h headedPlugin) HeadTags(ctx context.Context, page sdk.PageMeta) ([]sdk.He
 var quotedValue = regexp.MustCompile(`"([^"]*)"$`)
 
 // bindHooks binds the steps of the scenarios where plugins list hooks and add tags to the head of the site's pages.
-func (p *pausingScenario) bindHooks(sc *godog.ScenarioContext) {
-	sc.Given(`^"([^"]*)" adds a head tag naming the page$`, p.namesThePage)
-	sc.Given(`^"([^"]*)" adds a head tag marking itself$`, p.marksItself)
-	sc.Given(`^"([^"]*)" adds a head tag marking itself and lists its hook twice$`, p.marksAndListsTwice)
-	sc.Given(`^"([^"]*)" adds (.+) beside a head tag marking itself$`, p.addsOutsideTheRules)
-	sc.Given(`^the head tags of "([^"]*)" fail with "([^"]*)"$`, p.headFails)
-	sc.Given(`^the head tags of "([^"]*)" panic with "([^"]*)"$`, p.headPanics)
-	sc.Given(`^the head tags of "([^"]*)" wait until the hook's time runs out$`, p.headWaits)
-	sc.Given(`^"([^"]*)" lists the hook "([^"]*)" with no method for it$`, p.listsWithoutMethod)
-	sc.Given(`^"([^"]*)" has a head tags method and lists no hook$`, p.headsUnlisted)
-	sc.Then(`^the head of "([^"]*)" holds the meta tag "([^"]*)" saying "([^"]*)" once$`, p.holdsMetaOnce)
-	sc.Then(`^the head of "([^"]*)" holds the mark of "([^"]*)"$`, p.holdsMark)
-	sc.Then(`^the head of "([^"]*)" holds the mark of "([^"]*)" before the mark of "([^"]*)"$`, p.marksInOrder)
-	sc.Then(`^the head of "([^"]*)" holds no tag carrying "([^"]*)"$`, p.holdsNoTagCarrying)
-	sc.Then(`^the head of "([^"]*)" links no feed$`, p.linksNoFeed)
-	sc.Then(`^the page "([^"]*)" answers (\d+)$`, p.pageAnswers)
-	sc.Then(`^the site logged that the hook "([^"]*)" of "([^"]*)" failed with "(.*)"$`, p.loggedHookFailed)
-	sc.Then(`^the site logged that the hook "([^"]*)" of "([^"]*)" panicked with "([^"]*)", with its stack$`,
-		p.loggedHookPanicked)
-	sc.Then(`^the site logged that the hook "([^"]*)" of "([^"]*)" ran out of its time$`, p.loggedHookOutOfTime)
+func (p *pausingScenario) bindHooks(scenarioContext *godog.ScenarioContext) {
+	scenarioContext.Given(`^"([^"]*)" adds a head tag naming the page$`, p.namesThePage)
+	scenarioContext.Given(`^"([^"]*)" adds a head tag marking itself$`, p.marksItself)
+	scenarioContext.Given(`^"([^"]*)" adds a head tag marking itself and lists its hook twice$`, p.marksAndListsTwice)
+	scenarioContext.Given(`^"([^"]*)" adds (.+) beside a head tag marking itself$`, p.addsOutsideTheRules)
+	scenarioContext.Given(`^the head tags of "([^"]*)" fail with "([^"]*)"$`, p.headFails)
+	scenarioContext.Given(`^the head tags of "([^"]*)" panic with "([^"]*)"$`, p.headPanics)
+	scenarioContext.Given(`^the head tags of "([^"]*)" wait until the hook's time runs out$`, p.headWaits)
+	scenarioContext.Given(`^"([^"]*)" lists the hook "([^"]*)" with no method for it$`, p.listsWithoutMethod)
+	scenarioContext.Given(`^"([^"]*)" has a head tags method and lists no hook$`, p.headsUnlisted)
+	scenarioContext.Then(`^the head of "([^"]*)" holds the meta tag "([^"]*)" saying "([^"]*)" once$`, p.holdsMetaOnce)
+	scenarioContext.Then(`^the head of "([^"]*)" holds the mark of "([^"]*)"$`, p.holdsMark)
+	scenarioContext.Then(`^the head of "([^"]*)" holds the mark of "([^"]*)" before the mark of "([^"]*)"$`,
+		p.marksInOrder)
+	scenarioContext.Then(`^the head of "([^"]*)" holds no tag carrying "([^"]*)"$`, p.holdsNoTagCarrying)
+	scenarioContext.Then(`^the head of "([^"]*)" links no feed$`, p.linksNoFeed)
+	scenarioContext.Then(`^the page "([^"]*)" answers (\d+)$`, p.pageAnswers)
+	scenarioContext.Then(`^the site logged that the hook "([^"]*)" of "([^"]*)" failed with "(.*)"$`,
+		p.stderrHoldsHookFailure)
+	scenarioContext.Then(`^the site logged that the hook "([^"]*)" of "([^"]*)" panicked with "([^"]*)", with its stack$`,
+		p.stderrHoldsHookPanic)
+	scenarioContext.Then(`^the site logged that the hook "([^"]*)" of "([^"]*)" ran out of its time$`,
+		p.stderrHoldsHookTimeout)
 }
 
 // adds has the plugin id add the head tags head answers and list the head tags hook in its manifest.
@@ -180,14 +183,14 @@ func (p *pausingScenario) headsUnlisted(id string) {
 
 // headOf returns the head of the page the site serves at address.
 func (p *pausingScenario) headOf(address string) (string, error) {
-	got, err := read(p.served.client.Get(p.served.base + address))
+	response, err := siteResponseOf(p.backgroundSite.client.Get(p.backgroundSite.base + address))
 	if err != nil {
 		return "", fmt.Errorf("the page %s got no answer: %w", address, err)
 	}
-	before, _, closed := strings.Cut(string(got.body), "</head>")
-	_, head, opened := strings.Cut(before, "<head>")
-	if !closed || !opened {
-		return "", fmt.Errorf("the page %s answered %d %q, want a head", address, got.status, got.body)
+	beforeClosingHeadTag, _, hasClosingHeadTag := strings.Cut(string(response.body), "</head>")
+	_, head, hasOpeningHeadTag := strings.Cut(beforeClosingHeadTag, "<head>")
+	if !hasClosingHeadTag || !hasOpeningHeadTag {
+		return "", fmt.Errorf("the page %s answered %d %q, want a head", address, response.status, response.body)
 	}
 	return head, nil
 }
@@ -241,28 +244,28 @@ func (p *pausingScenario) linksNoFeed(address string) error {
 
 // pageAnswers fails unless the page at address answers status.
 func (p *pausingScenario) pageAnswers(address string, status int) error {
-	got, err := read(p.served.client.Get(p.served.base + address))
-	if err != nil || got.status != status {
-		return fmt.Errorf("the page %s answered %d (%v), want %d", address, got.status, err, status)
+	response, err := siteResponseOf(p.backgroundSite.client.Get(p.backgroundSite.base + address))
+	if err != nil || response.status != status {
+		return fmt.Errorf("the page %s answered %d (%v), want %d", address, response.status, err, status)
 	}
 	return nil
 }
 
-// loggedHookFailed fails unless the site warned that the hook of the plugin id failed with text.
-func (p *pausingScenario) loggedHookFailed(hook, id, text string) error {
-	return p.loggedLine(fmt.Sprintf("level=WARN msg=%q plugin=%s hook=%s error=%q", hookFailedLine, id, hook,
-		"pluginkit: "+id+" "+hook+": "+text))
+// stderrHoldsHookFailure fails unless the site warned that the hook of the plugin id failed with errorText.
+func (p *pausingScenario) stderrHoldsHookFailure(hook, id, errorText string) error {
+	return p.stderrHolds(fmt.Sprintf("level=WARN msg=%q plugin=%s hook=%s error=%q", hookFailedLine, id, hook,
+		"pluginkit: "+id+" "+hook+": "+errorText))
 }
 
-// loggedHookPanicked fails unless the site logged that the hook of the plugin id panicked with text, with the stack.
-func (p *pausingScenario) loggedHookPanicked(hook, id, text string) error {
-	return p.loggedLine(fmt.Sprintf("level=ERROR msg=%q plugin=%s hook=%s error=%q stack=\"goroutine ",
-		hookPanickedLine, id, hook, "pluginkit: "+id+" "+hook+" panicked: "+text))
+// stderrHoldsHookPanic fails unless the site logged the hook of the plugin id panicking with panicText, with the stack.
+func (p *pausingScenario) stderrHoldsHookPanic(hook, id, panicText string) error {
+	return p.stderrHolds(fmt.Sprintf("level=ERROR msg=%q plugin=%s hook=%s error=%q stack=\"goroutine ",
+		hookPanickedLine, id, hook, "pluginkit: "+id+" "+hook+" panicked: "+panicText))
 }
 
-// loggedHookOutOfTime fails unless the site noted that the plugin id was still working when the hook's time ran out.
-func (p *pausingScenario) loggedHookOutOfTime(hook, id string) error {
-	return p.loggedLine(fmt.Sprintf("level=INFO msg=%q plugin=%s hook=%s error=%q", hookOutOfTimeLine, id, hook,
+// stderrHoldsHookTimeout fails unless the site noted that the plugin id was still working when the hook's time ran out.
+func (p *pausingScenario) stderrHoldsHookTimeout(hook, id string) error {
+	return p.stderrHolds(fmt.Sprintf("level=INFO msg=%q plugin=%s hook=%s error=%q", hookOutOfTimeLine, id, hook,
 		"pluginkit: "+id+" "+hook+": context deadline exceeded"))
 }
 

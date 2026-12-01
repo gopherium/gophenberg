@@ -127,7 +127,7 @@ When `GOPHENBERG_DATABASE_URL` names a SQLite file, such as
 | `check` | Works, and also checks the SQLite settings and the file |
 | `migrate` | Works. When a new version opens a file an older one migrated, it backs the file up first |
 | `seed` | Works as on PostgreSQL. With `-yes` it migrates the file first, then stores the demo data in it |
-| `serve` | Exits with code 1 before it opens anything |
+| `serve` | Works as on PostgreSQL. It migrates the file first, and backs it up first when a new version migrates it |
 | `account:create-admin` | Works as on PostgreSQL. It migrates the file first, then asks for the password |
 | Every other `account:` command | Works as on PostgreSQL, on the accounts and the records kept in the file |
 | A plugin command that names a capability | Checks the account in `-as`, then runs, as on PostgreSQL |
@@ -137,19 +137,19 @@ When `GOPHENBERG_DATABASE_URL` names a SQLite file, such as
 | `update:check` | Works as on PostgreSQL. It migrates the file first |
 | `update:rollback` and `update:status` | Work as on PostgreSQL, since they never open the database. With an install root, `update:status` also lists the SQLite backups beside the dumps |
 
-`serve`, `database:create-owner` and `update:apply` stop and name
-what they need:
+`database:create-owner` and `update:apply` stop and name what they
+need:
 
 ```text
-gophenberg: serve: this command runs only on a PostgreSQL database, so GOPHENBERG_DATABASE_URL must name one
+gophenberg: update:apply: this command runs only on a PostgreSQL database, so GOPHENBERG_DATABASE_URL must name one
 ```
 
-The other two say their own names in place of `serve:`.
+`database:create-owner` says its own name in place of `update:apply:`.
 
-`seed -yes` and `account:create-admin` migrate the file first, and
-every other account command and every plugin command opens it. So a
-missing file, a bad address or a bad SQLite setting stops each of
-them with its own error, as it stops `migrate`.
+`serve`, `seed -yes` and `account:create-admin` migrate the file
+first, and every other account command and every plugin command opens
+it. So a missing file, a bad address or a bad SQLite setting stops
+each of them with its own error, as it stops `migrate`.
 On a file that was never migrated, run `migrate` first. Until then
 `account:records` and every command that takes `-as` stop with
 `the command records are missing, run migrate first`, and
@@ -157,8 +157,8 @@ On a file that was never migrated, run `migrate` first. Until then
 
 When a new version of Gophenberg opens a file an older one migrated,
 every command that migrates the file backs it up first: `migrate`,
-`seed -yes`, `account:create-admin`, `account:grant-role -yes` and
-`update:check`. A backup that fails stops the command before it
+`serve`, `seed -yes`, `account:create-admin`, `account:grant-role -yes`
+and `update:check`. A backup that fails stops the command before it
 migrates anything.
 [A SQLite database](/self-hosting/configuration/#a-sqlite-database)
 covers the address, the file, its settings and its backups.
@@ -406,9 +406,7 @@ Post fields or Category fields group is turned off or no longer
 reaches its type. Never seed a production database.
 
 On a SQLite database `-yes` migrates the file, then stores the same
-demo data in it as on PostgreSQL. The site cannot serve that data yet,
-since `serve` still stops on SQLite, see
-[on a SQLite database](#on-a-sqlite-database).
+demo data in it as on PostgreSQL.
 
 ### serve
 
@@ -422,8 +420,14 @@ The container image runs `serve` when it is given no command. A
 compose file or deployment that sets its own `command` must start it
 with `serve`, since a run with no command only prints the listing.
 
-On a SQLite database `serve` exits with code 1 before it opens
-anything, see [on a SQLite database](#on-a-sqlite-database).
+On a SQLite database `serve` opens the file, applies the same steps
+as `migrate` and serves the site from it, see
+[on a SQLite database](#on-a-sqlite-database). The first start of a
+new version backs the file up before it migrates it, as `migrate`
+does. A copy of a large file can take minutes on a host that limits
+disk speed, so on a large file run `migrate` before you start a new
+version, see
+[updating a site on SQLite](/self-hosting/updates-and-backups/#updating-a-site-on-sqlite).
 
 A plugin that fails while `serve` starts is paused, and the rest of
 the site serves, see
@@ -432,6 +436,7 @@ the site serves, see
 When the PostgreSQL server is not up yet, `serve` first waits for it,
 up to `GOPHENBERG_DATABASE_WAIT`, see
 [a database that starts late](/self-hosting/configuration/#a-database-that-starts-late).
+A SQLite file is never waited for.
 
 Once an update an administrator started from the admin switched
 builds, `serve` stops as it does on `SIGTERM` and exits with code 75,
@@ -466,7 +471,7 @@ docker compose run --rm -T gophenberg \
 ```
 
 On a SQLite database it works the same way and creates the account in
-the file, but `serve` still cannot serve a site from that file, see
+the file. It can run while `serve` runs on the same file, see
 [on a SQLite database](#on-a-sqlite-database).
 
 ### account:disable

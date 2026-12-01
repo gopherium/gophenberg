@@ -26,10 +26,10 @@ const pluginListRoute = "/api/plugin-admin"
 // editorEmail is the address of the editor a plugin list scenario signs in as.
 const editorEmail = "editor@example.com"
 
-// listScenario is what one plugin list scenario keeps beside the settings scenario: the last answer of the list.
+// listScenario is what one plugin list scenario keeps beside the settings scenario: the last response of the list.
 type listScenario struct {
 	*settingsScenario
-	answer answered
+	listResponse siteResponse
 }
 
 // listedPlugin is one plugin as the admin API answers it, under the names the API gives each field.
@@ -62,7 +62,7 @@ func (s *settingsScenario) bindPluginList(sc *godog.ScenarioContext) {
 	sc.Then(`^the plugin list describes "([^"]*)" as "([^"]*)" at the version "([^"]*)"$`, l.listsDescription)
 	sc.Then(`^the plugin list names "([^"]*)" and "([^"]*)", in that order$`, l.listsInOrder)
 	sc.Then(`^the plugin list leaves out "([^"]*)"$`, l.leavesOut)
-	sc.Then(`^the request is rejected with the code "([^"]*)"$`, l.rejectedWith)
+	sc.Then(`^the request is rejected with the code "([^"]*)"$`, l.listIsRejectedWith)
 }
 
 // manifestWords are the name and the description a scenario gives the manifest of a compiled plugin.
@@ -94,32 +94,34 @@ func (l *listScenario) signInEditor() error {
 		return err
 	}
 	client := &http.Client{Jar: jar, Timeout: siteStartLimit}
-	login, _ := json.Marshal(map[string]string{"email": editorEmail, "password": typedPassword})
-	got, err := read(client.Post(l.served.base+"/api/auth/login", "application/json", bytes.NewReader(login)))
-	if err == nil && got.status != http.StatusOK {
-		err = fmt.Errorf("signing the editor in answered %d and %s, want 200", got.status, got.body)
+	loginBody, _ := json.Marshal(map[string]string{"email": editorEmail, "password": typedPassword})
+	response, err := siteResponseOf(client.Post(l.backgroundSite.base+"/api/auth/login", "application/json",
+		bytes.NewReader(loginBody)))
+	if err == nil && response.status != http.StatusOK {
+		err = fmt.Errorf("signing the editor in answered %d and %s, want 200", response.status, response.body)
 	}
-	l.served.client = client
+	l.backgroundSite.client = client
 	return err
 }
 
 // readList reads the plugin list as the account the scenario signed in last.
 func (l *listScenario) readList() error {
-	got, err := l.served.get(pluginListRoute)
-	l.answer = got
+	response, err := l.backgroundSite.get(pluginListRoute)
+	l.listResponse = response
 	return err
 }
 
 // listed returns the plugins the last read of the list answered, failing unless it answered 200.
 func (l *listScenario) listed() ([]listedPlugin, error) {
-	if l.answer.status != http.StatusOK {
-		return nil, fmt.Errorf("the plugin list answered %d %s, want 200", l.answer.status, l.answer.body)
+	if l.listResponse.status != http.StatusOK {
+		return nil, fmt.Errorf("the plugin list answered %d %s, want 200", l.listResponse.status,
+			l.listResponse.body)
 	}
-	var held listedPlugins
-	if err := json.Unmarshal(l.answer.body, &held); err != nil {
-		return nil, fmt.Errorf("reading the plugin list %s: %w", l.answer.body, err)
+	var pluginList listedPlugins
+	if err := json.Unmarshal(l.listResponse.body, &pluginList); err != nil {
+		return nil, fmt.Errorf("reading the plugin list %s: %w", l.listResponse.body, err)
 	}
-	return held.Plugins, nil
+	return pluginList.Plugins, nil
 }
 
 // listedOne fails unless the list holds the plugin id and kept passes it, naming want.
@@ -201,13 +203,13 @@ func (l *listScenario) leavesOut(id string) error {
 	return nil
 }
 
-// rejectedWith fails unless the last read of the list was rejected as forbidden with code.
-func (l *listScenario) rejectedWith(code string) error {
-	var rejected answeredError
-	err := json.Unmarshal(l.answer.body, &rejected)
-	if l.answer.status != http.StatusForbidden || rejected.Code != code {
-		return fmt.Errorf("the plugin list answered %d %s (%v), want 403 and the code %s", l.answer.status,
-			l.answer.body, err, code)
+// listIsRejectedWith fails unless the last read of the list was rejected as forbidden with code.
+func (l *listScenario) listIsRejectedWith(code string) error {
+	var rejection errorBody
+	err := json.Unmarshal(l.listResponse.body, &rejection)
+	if l.listResponse.status != http.StatusForbidden || rejection.Code != code {
+		return fmt.Errorf("the plugin list answered %d %s (%v), want 403 and the code %s", l.listResponse.status,
+			l.listResponse.body, err, code)
 	}
 	return nil
 }

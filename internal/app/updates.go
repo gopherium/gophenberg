@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"database/sql"
@@ -43,13 +44,14 @@ type updateSettings struct {
 
 // siteUpdates runs the site's checks for a newer Gophenberg, answers what they stored and starts an update.
 type siteUpdates struct {
-	settings updateSettings
-	store    update.Settings
-	major    func(context.Context) (int, error)
-	install  updater.Settings
-	stamp    string
-	slots    cron.Store
-	admin    *adminUpdates
+	settings      updateSettings
+	store         update.Settings
+	postgresMajor func(context.Context) (int, error)
+	install       updater.Settings
+	stamp         string
+	databaseURL   string
+	cronStore     cron.Store
+	admin         *adminUpdates
 }
 
 // updateSettingsFrom reads the update settings, refusing plain HTTP off loopback and roots beside the official site.
@@ -129,11 +131,11 @@ func (u siteUpdates) Result(ctx context.Context) (update.Result, error) {
 
 // Check runs a check now and stores what it found.
 func (u siteUpdates) Check(ctx context.Context) (update.Result, error) {
-	major, err := u.major(ctx)
+	postgresMajor, err := u.postgresMajor(ctx)
 	if err != nil {
 		return update.Result{}, err
 	}
-	return update.Run(ctx, u.settings.config(major), u.store)
+	return update.Run(ctx, u.settings.config(postgresMajor), u.store)
 }
 
 // Start runs the checks of the update an administrator asked for, then the rest of it on its own.
@@ -144,19 +146,28 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 // Overview returns what the admin shows: what the checks stored, this binary, its server, install and the next check.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
 	result, resultErr := u.Result(ctx)
-	install, installErr := updater.ReadOverview(u.install)
-	next, nextErr := u.nextCheck(ctx)
-	major, majorErr := u.major(ctx)
-	if err := errors.Join(resultErr, installErr, nextErr, majorErr); err != nil {
+	installOverview, installErr := updater.ReadOverview(u.install)
+	nextCheck, nextCheckErr := u.nextCheck(ctx)
+	postgresMajor, postgresMajorErr := u.postgresMajor(ctx)
+	if err := errors.Join(resultErr, installErr, nextCheckErr, postgresMajorErr); err != nil {
 		return server.UpdatesOverview{}, err
 	}
-	reason := updater.CannotUpdate(u.install, u.stamp)
-	running := version.Version()
+	reason := cmp.Or(byHandReasonOf(u.databaseURL), updater.CannotUpdate(u.install, u.stamp))
+	runningVersion := version.Version()
 	return server.UpdatesOverview{
-		Result:   withRunningPostgreSQL(withoutReachedOffer(result, running), major),
-		Overview: withoutReachedFailure(install, running),
-		Running:  running, RunningPostgreSQL: major, CanUpdate: reason == "", CannotUpdate: reason, NextCheck: next,
+		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
+		Overview: withoutReachedFailure(installOverview, runningVersion),
+		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
+		NextCheck: nextCheck,
 	}, nil
+}
+
+// byHandReasonOf returns updater.SQLiteSite for a site whose database is a SQLite file at address, empty for any other.
+func byHandReasonOf(address string) updater.Reason {
+	if onSQLite(address) {
+		return updater.SQLiteSite
+	}
+	return ""
 }
 
 // withRunningPostgreSQL returns result with its offer compared to major, the PostgreSQL server that runs now.
@@ -205,19 +216,19 @@ func (u siteUpdates) nextCheck(ctx context.Context) (*time.Time, error) {
 	if !u.settings.checks {
 		return nil, nil
 	}
-	next, err := cron.NextRun(ctx, u.slots, updateCheckJob)
-	if now := time.Now(); next.Before(now) {
-		next = now
+	nextRun, err := cron.NextRun(ctx, u.cronStore, updateCheckJob)
+	if now := time.Now(); nextRun.Before(now) {
+		nextRun = now
 	}
-	next = next.UTC()
-	return &next, err
+	nextRun = nextRun.UTC()
+	return &nextRun, err
 }
 
-// siteUpdatesOf returns the checks and the install of the site compose built, run by a binary of stamp.
-func siteUpdatesOf(settings runConfig, built site, stamp string) siteUpdates {
+// siteUpdatesOf returns the checks and the install of the site openSite built, run by a binary of stamp.
+func siteUpdatesOf(settings runConfig, siteStores site, stamp string) siteUpdates {
 	return siteUpdates{
-		settings: settings.updates, store: built.settings, major: built.major, install: settings.install,
-		stamp: stamp, slots: built.cronStore,
+		settings: settings.updates, store: siteStores.settings, postgresMajor: siteStores.major, install: settings.install,
+		stamp: stamp, databaseURL: settings.databaseURL, cronStore: siteStores.cronStore,
 	}
 }
 
@@ -264,10 +275,12 @@ func commandUpdates(ctx context.Context, call gonsole.Call, settings updateSetti
 	address, _ := call.DatabaseURL()
 	if onSQLite(address) {
 		db, _ := call.DB(ctx)
-		return siteUpdates{settings: settings, store: sqlite.NewSettingStore(db), major: noMajor}, func() {}
+		return siteUpdates{settings: settings, store: sqlite.NewSettingStore(db), postgresMajor: noMajor}, func() {}
 	}
 	handle, _ := openPostgres(call.Env, address)
-	updates := siteUpdates{settings: settings, store: postgres.NewSettingStore(handle.Pool), major: majorOf(handle.DB)}
+	updates := siteUpdates{
+		settings: settings, store: postgres.NewSettingStore(handle.Pool), postgresMajor: majorOf(handle.DB),
+	}
 	return updates, func() { _ = handle.Close() }
 }
 

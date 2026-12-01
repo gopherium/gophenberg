@@ -137,18 +137,39 @@ and records itself within that time runs again at the first check after
 the restart. One that does not keeps its hold, and runs again once its
 hold runs out.
 
-## The job that ships
+## The jobs that ship
 
-Gophenberg ships one cron job, `core/session-sweep`. Every
-`GOPHENBERG_SESSION_SWEEP_INTERVAL`, one hour unless set, it deletes
-expired sessions and expired invite, reset and confirmation links,
-and the accounts an expired invite left behind.
+Gophenberg ships three cron jobs.
+
+**`core/session-sweep`.** Every `GOPHENBERG_SESSION_SWEEP_INTERVAL`,
+one hour unless set, it deletes expired sessions and expired invite,
+reset and confirmation links, and the accounts an expired invite left
+behind.
 
 It logs what it removed as `reaped expired sessions` and
 `reaped expired tokens`, as before. A sweep that fails is now logged
 at Warn, not Error, as `cron job failed` with `job=core/session-sweep`,
 in place of the older `reap expired sessions` and
 `reap expired tokens` lines.
+
+**`core/update-check`.** Every `GOPHENBERG_UPDATE_CHECK_INTERVAL`, 12
+hours unless set, it asks the update site for a newer Gophenberg and
+keeps what it found for the admin. `GOPHENBERG_UPDATE_CHECKS=false`
+turns it off, see
+[how a site hears of a new version](/self-hosting/updates-and-backups/#how-a-site-hears-of-a-new-version).
+
+**`core/sqlite-backup`.** On a SQLite site only, every
+`GOPHENBERG_SQLITE_BACKUP_INTERVAL`, 24 hours unless set, it copies
+the file into its backups folder and logs `backup taken` with the path
+of the copy, see
+[backups of the file](/self-hosting/configuration/#backups-of-the-file).
+`0` turns it off. One backup may run for
+`GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT`, 15 minutes unless set, in place
+of `GOPHENBERG_CRON_TIME_LIMIT`. On a host that stops the site when
+nobody visits, have the host's cron call
+[the cron address](#the-cron-address) once a day. The call waits until
+the backup is taken, which can take minutes on a large file, so give
+it a long enough time limit.
 
 When the server cannot read its cron jobs at all, usually because the
 database is unreachable, no job runs and it logs `cron jobs unread` at

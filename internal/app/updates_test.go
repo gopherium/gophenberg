@@ -194,12 +194,14 @@ func TestLoadRunConfigRefusesUpdateSettingsItCannotUse(t *testing.T) {
 func TestUpdateJobsHoldTheCheckOnlyWhileChecksAreOn(t *testing.T) {
 	t.Parallel()
 
-	updates := siteUpdates{store: &heldSettings{values: map[string]string{}}, major: major(18, nil)}
-	on := updateJobs(updateSettings{checks: true, every: time.Hour}, updates)
-	off := updateJobs(updateSettings{every: time.Hour}, updates)
+	updates := siteUpdates{store: &heldSettings{values: map[string]string{}}, postgresMajor: major(18, nil)}
+	jobsWithChecksOn := updateJobs(updateSettings{checks: true, every: time.Hour}, updates)
+	jobsWithChecksOff := updateJobs(updateSettings{every: time.Hour}, updates)
 
-	if len(on) != 1 || on[0].Name != updateCheckJob || on[0].Every != time.Hour || len(off) != 0 {
-		t.Errorf("updateJobs() = %+v on and %+v off, want the hourly check alone, then nothing", on, off)
+	if len(jobsWithChecksOn) != 1 || jobsWithChecksOn[0].Name != updateCheckJob ||
+		jobsWithChecksOn[0].Every != time.Hour || len(jobsWithChecksOff) != 0 {
+		t.Errorf("updateJobs() = %+v on and %+v off, want the hourly check alone, then nothing", jobsWithChecksOn,
+			jobsWithChecksOff)
 	}
 }
 
@@ -208,7 +210,7 @@ func TestTheUpdateJobStoresWhatTheSiteOffers(t *testing.T) {
 
 	settings, store := updatesAt(t, offeringSite(t))
 	settings.checks, settings.every = true, time.Hour
-	job := updateJobs(settings, siteUpdates{settings: settings, store: store, major: major(18, nil)})[0]
+	job := updateJobs(settings, siteUpdates{settings: settings, store: store, postgresMajor: major(18, nil)})[0]
 
 	if err := job.Run(t.Context(), time.Now()); err != nil {
 		t.Fatalf("the update job = %v, want nil", err)
@@ -223,15 +225,15 @@ func TestSiteUpdatesRunAndAnswerTheChecks(t *testing.T) {
 	t.Parallel()
 
 	settings, store := updatesAt(t, offeringSite(t))
-	updates := siteUpdates{settings: settings, store: store, major: major(14, nil)}
+	updates := siteUpdates{settings: settings, store: store, postgresMajor: major(14, nil)}
 
-	checked, err := updates.Check(t.Context())
-	if err != nil || checked.Offer == nil || !checked.Offer.NeedsPostgreSQL {
-		t.Fatalf("Check() = %+v, %v, want 99.0.0 offered, needing a newer PostgreSQL than 14", checked, err)
+	checkResult, err := updates.Check(t.Context())
+	if err != nil || checkResult.Offer == nil || !checkResult.Offer.NeedsPostgreSQL {
+		t.Fatalf("Check() = %+v, %v, want 99.0.0 offered, needing a newer PostgreSQL than 14", checkResult, err)
 	}
-	stored, err := updates.Result(t.Context())
-	if err != nil || stored.Offer == nil || stored.Offer.Version != "99.0.0" {
-		t.Errorf("Result() = %+v, %v, want the result Check stored", stored, err)
+	storedResult, err := updates.Result(t.Context())
+	if err != nil || storedResult.Offer == nil || storedResult.Offer.Version != "99.0.0" {
+		t.Errorf("Result() = %+v, %v, want the result Check stored", storedResult, err)
 	}
 }
 
@@ -239,7 +241,7 @@ func TestSiteUpdatesReportAMajorTheyCannotRead(t *testing.T) {
 	t.Parallel()
 
 	settings, store := updatesAt(t, offeringSite(t))
-	updates := siteUpdates{settings: settings, store: store, major: major(0, errMajor)}
+	updates := siteUpdates{settings: settings, store: store, postgresMajor: major(0, errMajor)}
 
 	if result, err := updates.Check(t.Context()); !errors.Is(err, errMajor) || result.FailedAt != nil {
 		t.Errorf("Check() = %+v, %v, want the failure to read the major and nothing stored", result, err)
@@ -302,8 +304,8 @@ func officialUpdates(t *testing.T) siteUpdates {
 	settings, store := updatesAt(t, offeringSite(t))
 	settings.checks, settings.every = true, 12*time.Hour
 	return siteUpdates{
-		settings: settings, store: store, major: major(18, nil), install: installAt(t, t.TempDir()),
-		stamp: officialStamp, slots: crontest.NewMemoryStore(),
+		settings: settings, store: store, postgresMajor: major(18, nil), install: installAt(t, t.TempDir()),
+		stamp: officialStamp, cronStore: crontest.NewMemoryStore(),
 	}
 }
 
@@ -311,8 +313,8 @@ func TestSiteUpdatesOverviewNamesWhatTheChecksStoredBesideThisBinaryAndItsInstal
 	t.Parallel()
 
 	updates := officialUpdates(t)
-	next := time.Now().Add(11 * time.Hour).UTC().Truncate(time.Second)
-	updates.slots = slotsAt(t, next)
+	nextCheck := time.Now().Add(11 * time.Hour).UTC().Truncate(time.Second)
+	updates.cronStore = slotsAt(t, nextCheck)
 	if _, err := updates.Check(t.Context()); err != nil {
 		t.Fatalf("Check() = %v, want nil", err)
 	}
@@ -327,29 +329,30 @@ func TestSiteUpdatesOverviewNamesWhatTheChecksStoredBesideThisBinaryAndItsInstal
 		!reflect.DeepEqual(overview.Overview, want) {
 		t.Errorf("Overview() = %+v, want %s running, able to update itself and %+v", overview, version.Version(), want)
 	}
-	if overview.NextCheck == nil || !overview.NextCheck.Equal(next) {
-		t.Errorf("Overview() names the next check %v, want %v", overview.NextCheck, next)
+	if overview.NextCheck == nil || !overview.NextCheck.Equal(nextCheck) {
+		t.Errorf("Overview() names the next check %v, want %v", overview.NextCheck, nextCheck)
 	}
 }
 
 func TestSiteUpdatesOverviewNamesThePostgreSQLMajorThatRunsAndNoneOnSQLite(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		major func(context.Context) (int, error)
-		want  int
+	for name, testCase := range map[string]struct {
+		postgresMajor func(context.Context) (int, error)
+		want          int
 	}{
-		"a PostgreSQL 15 server": {major: major(15, nil), want: 15},
-		"a PostgreSQL 17 server": {major: major(17, nil), want: 17},
-		"a site on SQLite":       {major: noMajor},
+		"a PostgreSQL 15 server": {postgresMajor: major(15, nil), want: 15},
+		"a PostgreSQL 17 server": {postgresMajor: major(17, nil), want: 17},
+		"a site on SQLite":       {postgresMajor: noMajor},
 	} {
 		updates := officialUpdates(t)
-		updates.major = tc.major
+		updates.postgresMajor = testCase.postgresMajor
 
 		overview, err := updates.Overview(t.Context())
 
-		if err != nil || overview.RunningPostgreSQL != tc.want {
-			t.Errorf("Overview() on %s names PostgreSQL %d, %v, want %d", name, overview.RunningPostgreSQL, err, tc.want)
+		if err != nil || overview.RunningPostgreSQL != testCase.want {
+			t.Errorf("Overview() on %s names PostgreSQL %d, %v, want %d", name, overview.RunningPostgreSQL, err,
+				testCase.want)
 		}
 	}
 }
@@ -357,28 +360,28 @@ func TestSiteUpdatesOverviewNamesThePostgreSQLMajorThatRunsAndNoneOnSQLite(t *te
 func TestSiteUpdatesOverviewComparesTheOfferWithThePostgreSQLServerThatRunsNow(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		checkedOn, runsOn int
-		needs             bool
+		needsPostgreSQL   bool
 	}{
 		"a server upgraded since the check":   {checkedOn: 14, runsOn: 15},
-		"a server downgraded since the check": {checkedOn: 15, runsOn: 14, needs: true},
-		"a server still too old":              {checkedOn: 14, runsOn: 14, needs: true},
+		"a server downgraded since the check": {checkedOn: 15, runsOn: 14, needsPostgreSQL: true},
+		"a server still too old":              {checkedOn: 14, runsOn: 14, needsPostgreSQL: true},
 		"a server still new enough":           {checkedOn: 15, runsOn: 15},
 		"a result carried onto SQLite":        {checkedOn: 14},
 	} {
 		updates := officialUpdates(t)
-		updates.major = major(tc.checkedOn, nil)
+		updates.postgresMajor = major(testCase.checkedOn, nil)
 		if _, err := updates.Check(t.Context()); err != nil {
 			t.Fatalf("Check() before %s = %v, want nil", name, err)
 		}
-		updates.major = major(tc.runsOn, nil)
+		updates.postgresMajor = major(testCase.runsOn, nil)
 
 		overview, err := updates.Overview(t.Context())
 
-		if err != nil || overview.Offer == nil || overview.Offer.NeedsPostgreSQL != tc.needs {
+		if err != nil || overview.Offer == nil || overview.Offer.NeedsPostgreSQL != testCase.needsPostgreSQL {
 			t.Errorf("Overview() on %s = %+v, %v, want an offer needing a newer PostgreSQL %v", name, overview.Offer, err,
-				tc.needs)
+				testCase.needsPostgreSQL)
 		}
 	}
 }
@@ -401,28 +404,46 @@ func TestSiteUpdatesOverviewSaysWhyAnInstallCannotUpdateItself(t *testing.T) {
 	}
 }
 
+func TestTheOverviewOfASQLiteSiteNamesItUpdatesByHand(t *testing.T) {
+	t.Parallel()
+
+	settings := runConfig{databaseURL: sqlitePrefix + "/srv/site/site.db", install: installAt(t, t.TempDir())}
+	siteStores := site{settings: &heldSettings{values: map[string]string{}}, major: noMajor,
+		cronStore: crontest.NewMemoryStore()}
+	updates := siteUpdatesOf(settings, siteStores, officialStamp)
+
+	overview, err := updates.Overview(t.Context())
+
+	if err != nil || overview.CanUpdate || overview.CannotUpdate != updater.SQLiteSite {
+		t.Errorf("Overview() of a SQLite site with an install root and an official stamp = %+v, %v, want it "+
+			"unable to update itself, since %s", overview, err, updater.SQLiteSite)
+	}
+}
+
 func TestSiteUpdatesOverviewNamesTheNextCheckDueNowOrNoneWhileTheChecksAreOff(t *testing.T) {
 	t.Parallel()
 
-	past := slotsAt(t, time.Now().Add(-time.Hour))
-	for name, tc := range map[string]struct {
+	overdueCronStore := slotsAt(t, time.Now().Add(-time.Hour))
+	for name, testCase := range map[string]struct {
 		change func(*siteUpdates)
-		due    bool
+		isDue  bool
 	}{
-		"a check job that never ran": {change: func(*siteUpdates) {}, due: true},
-		"a check job past its time":  {change: func(u *siteUpdates) { u.slots = past }, due: true},
+		"a check job that never ran": {change: func(*siteUpdates) {}, isDue: true},
+		"a check job past its time":  {change: func(u *siteUpdates) { u.cronStore = overdueCronStore }, isDue: true},
 		"checks turned off":          {change: func(u *siteUpdates) { u.settings.checks = false }},
-		"checks off, slots unread":   {change: func(u *siteUpdates) { u.settings.checks, u.slots = false, unreadSlots{} }},
+		"checks off, cron store unread": {
+			change: func(u *siteUpdates) { u.settings.checks, u.cronStore = false, unreadSlots{} },
+		},
 	} {
 		updates := officialUpdates(t)
-		tc.change(&updates)
-		before := time.Now()
+		testCase.change(&updates)
+		timeBeforeOverview := time.Now()
 
 		overview, err := updates.Overview(t.Context())
 
-		if err != nil || !dueNowOrNone(overview.NextCheck, tc.due, before) {
+		if err != nil || !dueNowOrNone(overview.NextCheck, testCase.isDue, timeBeforeOverview) {
 			t.Errorf("Overview() with %s names the next check %v, %v, want it due now %v", name, overview.NextCheck,
-				err, tc.due)
+				err, testCase.isDue)
 		}
 	}
 }
@@ -443,8 +464,8 @@ func TestSiteUpdatesOverviewReportsWhatItCannotRead(t *testing.T) {
 
 	for name, change := range map[string]func(*testing.T, *siteUpdates){
 		"a setting store it cannot read": func(_ *testing.T, u *siteUpdates) { u.store = &unreadSettings{} },
-		"a cron store it cannot read":    func(_ *testing.T, u *siteUpdates) { u.slots = unreadSlots{} },
-		"a server major it cannot read":  func(_ *testing.T, u *siteUpdates) { u.major = major(0, errMajor) },
+		"a cron store it cannot read":    func(_ *testing.T, u *siteUpdates) { u.cronStore = unreadSlots{} },
+		"a server major it cannot read":  func(_ *testing.T, u *siteUpdates) { u.postgresMajor = major(0, errMajor) },
 		"a state file it cannot read": func(t *testing.T, u *siteUpdates) {
 			layout := updater.Layout{Root: u.install.Root}
 			if err := errors.Join(layout.WriteState(updater.State{}), os.WriteFile(layout.StateFile(), []byte("{"),

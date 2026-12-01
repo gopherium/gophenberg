@@ -182,11 +182,14 @@ func TestRunStopsTheStartedPluginsWhenNoRoleIsTheDefaultRoleAfterTheStart(t *tes
 	plugin := newHoldingPlugin()
 	env := map[string]string{
 		"GOPHENBERG_DATABASE_URL":        emptyDatabaseURL(t),
+		"GOPHENBERG_ADDR":                "localhost:0",
 		"GOPHENBERG_SHUTDOWN_STOP_GRACE": stopGrace.String(),
 		"GOPHENBERG_DEFAULT_ROLE":        "archivist",
 	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 
-	err := run(t.Context(), testkit.Getenv(env), io.Discard, listOf(plugin))
+	err := run(ctx, testkit.Getenv(env), cancelOnListen{cancel: cancel}, listOf(plugin))
 
 	if err == nil || !strings.Contains(err.Error(), "GOPHENBERG_DEFAULT_ROLE") {
 		t.Fatalf("run() error = %v, want the default role nobody declares named", err)

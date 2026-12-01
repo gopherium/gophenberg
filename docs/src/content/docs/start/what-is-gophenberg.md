@@ -7,8 +7,9 @@ Gophenberg is a content management system you run on your own
 server. You write posts in the Gutenberg block editor, the same
 editor WordPress uses, and Gophenberg publishes them on your site.
 
-It is one Go binary and one PostgreSQL database, serving three
-things:
+It is one Go binary and one database,
+[PostgreSQL or a single SQLite file](/self-hosting/choosing-a-database/),
+serving three things:
 
 | Path | What lives there |
 | --- | --- |

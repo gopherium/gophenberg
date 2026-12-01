@@ -205,16 +205,17 @@ func (p *pausingScenario) keep(title string, written []byte) error {
 
 // send sends body to path with method as the administrator, failing unless the site answers status.
 func (p *pausingScenario) send(method, path, body string, status int) ([]byte, error) {
-	request, err := http.NewRequestWithContext(p.t.Context(), method, p.served.base+path, strings.NewReader(body))
+	request, err := http.NewRequestWithContext(p.t.Context(), method, p.backgroundSite.base+path, strings.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	got, err := read(p.served.client.Do(request))
-	if err != nil || got.status != status {
-		return nil, fmt.Errorf("%s %s answered %d %s (%v), want %d", method, path, got.status, got.body, err, status)
+	response, err := siteResponseOf(p.backgroundSite.client.Do(request))
+	if err != nil || response.status != status {
+		return nil, fmt.Errorf("%s %s answered %d %s (%v), want %d", method, path, response.status, response.body, err,
+			status)
 	}
-	return got.body, nil
+	return response.body, nil
 }
 
 // heardColumns reads each column a table of heard changes may hold from a change.
@@ -299,17 +300,17 @@ func (p *pausingScenario) heardNothing(id string) error {
 
 // postIs fails unless the post titled title stands in status.
 func (p *pausingScenario) postIs(title, status string) error {
-	held, err := p.held(title)
+	post, err := p.held(title)
 	if err != nil {
 		return err
 	}
-	got, err := p.served.get("/api/content/" + held.id)
-	var post writtenPost
+	response, err := p.backgroundSite.get("/api/content/" + post.id)
+	var currentPost writtenPost
 	if err == nil {
-		err = json.Unmarshal(got.body, &post)
+		err = json.Unmarshal(response.body, &currentPost)
 	}
-	if err != nil || post.Status != status {
-		return fmt.Errorf("the post %s answered %d %s (%v), want it %s", title, got.status, got.body, err, status)
+	if err != nil || currentPost.Status != status {
+		return fmt.Errorf("the post %s answered %d %s (%v), want it %s", title, response.status, response.body, err, status)
 	}
 	return nil
 }

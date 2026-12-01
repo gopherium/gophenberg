@@ -19,27 +19,27 @@ import (
 	"github.com/gopherium/gophenberg/internal/webui"
 )
 
-// configOver returns the server settings a start over settings and built hands the server, with no plugin routes.
-func configOver(settings runConfig, built site) server.Config {
-	start := boot{
-		settings: settings, built: built, host: pluginkit.NewHost(), logger: testLogger(io.Discard),
+// configOver returns the server settings a boot over settings and siteStores hands the server, with no plugin routes.
+func configOver(settings runConfig, siteStores site) server.Config {
+	siteBoot := boot{
+		settings: settings, siteStores: siteStores, host: pluginkit.NewHost(), logger: testLogger(io.Discard),
 	}
-	return start.serverConfig(pluginStart{walked: definitions.Walked{}})
+	return siteBoot.serverConfig(pluginStart{walked: definitions.Walked{}})
 }
 
 func TestServerConfigServesTheWebFolderTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	settings := timedConfig()
+	settings := distinctTimingsConfig()
 	settings.webDir = t.TempDir()
 	writeAdminPage(t, settings.webDir)
 
-	held := configOver(settings, site{})
+	serverConfig := configOver(settings, site{})
 
-	if held.Web == nil {
+	if serverConfig.Web == nil {
 		t.Fatal("Web = nil, want the folder GOPHENBERG_WEB_DIR named")
 	}
-	if page, err := fs.ReadFile(held.Web, "index.html"); err != nil || string(page) != "admin" {
+	if page, err := fs.ReadFile(serverConfig.Web, "index.html"); err != nil || string(page) != "admin" {
 		t.Errorf("Web serves %q, %v, want the folder's own index.html", page, err)
 	}
 }
@@ -47,15 +47,15 @@ func TestServerConfigServesTheWebFolderTheEnvironmentNamed(t *testing.T) {
 func TestServerConfigServesTheBuiltInAdminWhenNoFolderIsNamed(t *testing.T) {
 	t.Parallel()
 
-	held := configOver(timedConfig(), site{})
+	serverConfig := configOver(distinctTimingsConfig(), site{})
 
-	if held.Web == nil {
+	if serverConfig.Web == nil {
 		t.Fatal("Web = nil with no folder named, want the admin built into this binary")
 	}
-	page, err := fs.ReadFile(held.Web, "index.html")
-	builtIn, builtErr := fs.ReadFile(webui.FS(), "index.html")
-	if err != nil || builtErr != nil || string(page) != string(builtIn) {
-		t.Errorf("Web serves %q (%v), want the built-in admin page %q (%v)", page, err, builtIn, builtErr)
+	page, err := fs.ReadFile(serverConfig.Web, "index.html")
+	builtInPage, builtInErr := fs.ReadFile(webui.FS(), "index.html")
+	if err != nil || builtInErr != nil || string(page) != string(builtInPage) {
+		t.Errorf("Web serves %q (%v), want the built-in admin page %q (%v)", page, err, builtInPage, builtInErr)
 	}
 }
 

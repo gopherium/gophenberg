@@ -37,17 +37,17 @@ const listeningAnswer = "/api/content/v1/items"
 
 // listeningScenario is the one site a scenario serves and what it answered.
 type listeningScenario struct {
-	t       *testing.T
-	env     map[string]string
-	socket  string
-	header  string
-	address string
-	port    string
-	data    string
-	stop    context.CancelFunc
-	done    chan int
-	written answered
-	result  testkit.Result
+	t              *testing.T
+	env            map[string]string
+	socket         string
+	header         string
+	address        string
+	port           string
+	data           string
+	stop           context.CancelFunc
+	done           chan int
+	signInResponse siteResponse
+	result         testkit.Result
 }
 
 // socketWrite is what an older browser sends over the socket for a scenario.
@@ -59,38 +59,44 @@ type socketWrite struct {
 
 // initializeListening returns the binding of the listener steps, t holding their databases and folders.
 func initializeListening(t *testing.T) func(*godog.ScenarioContext) {
-	return func(sc *godog.ScenarioContext) {
-		s := &listeningScenario{t: t, env: map[string]string{}}
-		sc.Given(`^the site listens on a socket with the visitor's address in "([^"]*)"$`, s.nameSocket)
-		sc.Given(`^the settings name a free address$`, s.nameAddress)
-		sc.Given(`^the host names a free PORT$`, s.namePort)
-		sc.Given(`^the setting "([^"]*)" holds "([^"]*)"$`, s.hold)
-		sc.Given(`^the settings hold "([^"]*)"$`, s.holdAll)
-		sc.Given(`^the settings name a data folder that is not there yet$`, s.nameNewDataFolder)
-		sc.Given(`^the settings name a data folder with the mode (\d+)$`, s.nameDataFolderWithMode)
-		sc.Given(`^the settings name a data folder inside a file$`, s.nameDataFolderInsideAFile)
-		sc.When(`^the site serves$`, s.serve)
-		sc.When(`^the site starts$`, s.start)
-		sc.When(`^an older browser on "([^"]*)" signs in over the socket, naming the scheme "([^"]*)"$`, s.signInWithScheme)
-		sc.When(`^an older browser on "([^"]*)" signs in over the socket, naming no scheme$`, s.signInWithNoScheme)
-		sc.When(`^an older browser on "([^"]*)" signs in over the socket, naming the forwarded host "([^"]*)"$`,
-			s.signInWithForwardedHost)
-		sc.When(`^the operator runs "([^"]*)"$`, s.runCommand)
-		sc.Then(`^only the site's own user can open the socket$`, s.socketIsPrivate)
-		sc.Then(`^only the site's own user can open the data folder$`, func() error { return s.dataFolderHasMode("700") })
-		sc.Then(`^the data folder has the mode (\d+)$`, s.dataFolderHasMode)
-		sc.Then(`^a request over the socket from the visitor "([^"]*)" is answered$`, s.answersVisitor)
-		sc.Then(`^a request over the socket that names no visitor answers 400$`, s.refusesNoVisitor)
-		sc.Then(`^the site answers on the address$`, func() error { return s.answersOn(s.address) })
-		sc.Then(`^the site answers on the PORT$`, func() error { return s.answersOn(s.portAddress()) })
-		sc.Then(`^nothing answers on the address$`, func() error { return nothingOn(s.address) })
-		sc.Then(`^nothing answers on the PORT$`, func() error { return nothingOn(s.portAddress()) })
-		sc.Then(`^the write is not refused as cross-origin$`, s.notRefused)
-		sc.Then(`^the write is refused as cross-origin$`, s.refused)
-		sc.Then(`^the site exits with code (\d+) by itself$`, s.exitsWith)
-		sc.Then(`^the site is still serving$`, s.stillServing)
-		sc.Then(`^the command fails, saying "(.*)"$`, s.failsSaying)
-		sc.After(s.stopServing)
+	return func(scenarioContext *godog.ScenarioContext) {
+		scenario := &listeningScenario{t: t, env: map[string]string{}}
+		scenarioContext.Given(`^the site listens on a socket with the visitor's address in "([^"]*)"$`, scenario.nameSocket)
+		scenarioContext.Given(`^the settings name a free address$`, scenario.nameAddress)
+		scenarioContext.Given(`^the host names a free PORT$`, scenario.namePort)
+		scenarioContext.Given(`^the setting "([^"]*)" holds "([^"]*)"$`, scenario.hold)
+		scenarioContext.Given(`^the settings hold "([^"]*)"$`, scenario.holdAll)
+		scenarioContext.Given(`^the settings name a data folder that is not there yet$`, scenario.nameNewDataFolder)
+		scenarioContext.Given(`^the settings name a data folder with the mode (\d+)$`, scenario.nameDataFolderWithMode)
+		scenarioContext.Given(`^the settings name a data folder inside a file$`, scenario.nameDataFolderInsideAFile)
+		scenarioContext.When(`^the site serves$`, scenario.serve)
+		scenarioContext.When(`^the site starts$`, scenario.start)
+		scenarioContext.When(`^an older browser on "([^"]*)" signs in over the socket, naming the scheme "([^"]*)"$`,
+			scenario.signInWithScheme)
+		scenarioContext.When(`^an older browser on "([^"]*)" signs in over the socket, naming no scheme$`,
+			scenario.signInWithNoScheme)
+		scenarioContext.When(`^an older browser on "([^"]*)" signs in over the socket, naming the forwarded host "([^"]*)"$`,
+			scenario.signInWithForwardedHost)
+		scenarioContext.When(`^the operator runs "([^"]*)"$`, scenario.runCommand)
+		scenarioContext.Then(`^only the site's own user can open the socket$`, scenario.socketIsPrivate)
+		scenarioContext.Then(`^only the site's own user can open the data folder$`,
+			func() error { return scenario.dataFolderHasMode("700") })
+		scenarioContext.Then(`^the data folder has the mode (\d+)$`, scenario.dataFolderHasMode)
+		scenarioContext.Then(`^a request over the socket from the visitor "([^"]*)" is answered$`, scenario.answersVisitor)
+		scenarioContext.Then(`^a request over the socket that names no visitor answers 400$`,
+			scenario.rejectsRequestNamingNoVisitor)
+		scenarioContext.Then(`^the site answers on the address$`,
+			func() error { return scenario.answersOn(scenario.address) })
+		scenarioContext.Then(`^the site answers on the PORT$`,
+			func() error { return scenario.answersOn(scenario.portAddress()) })
+		scenarioContext.Then(`^nothing answers on the address$`, func() error { return nothingOn(scenario.address) })
+		scenarioContext.Then(`^nothing answers on the PORT$`, func() error { return nothingOn(scenario.portAddress()) })
+		scenarioContext.Then(`^the write is not refused as cross-origin$`, scenario.letsSignInPastOriginCheck)
+		scenarioContext.Then(`^the write is refused as cross-origin$`, scenario.rejectsSignInForOrigin)
+		scenarioContext.Then(`^the site exits with code (\d+) by itself$`, scenario.exitsWith)
+		scenarioContext.Then(`^the site is still serving$`, scenario.stillServing)
+		scenarioContext.Then(`^the command fails, saying "(.*)"$`, scenario.failsSaying)
+		scenarioContext.After(scenario.stopServing)
 	}
 }
 
@@ -180,7 +186,7 @@ func (s *listeningScenario) serve() error {
 	deadline := time.Now().Add(listeningBound)
 	var err error
 	for time.Now().Before(deadline) {
-		if err = s.answered(); err == nil {
+		if err = s.answersOnNamedListener(); err == nil {
 			return nil
 		}
 		select {
@@ -194,10 +200,10 @@ func (s *listeningScenario) serve() error {
 	return fmt.Errorf("the site never answered: %w", err)
 }
 
-// answered reports whether the site answers at the place the scenario named first of socket, address and port.
-func (s *listeningScenario) answered() error {
+// answersOnNamedListener fails unless the site answers on the first of socket, address and port the scenario named.
+func (s *listeningScenario) answersOnNamedListener() error {
 	if s.socket != "" {
-		_, err := s.overSocket(s.request("203.0.113.7"))
+		_, err := s.responseOverSocket(s.request("203.0.113.7"))
 		return err
 	}
 	if s.address != "" {
@@ -218,13 +224,13 @@ func (s *listeningScenario) request(visitor string) *http.Request {
 	return request
 }
 
-// overSocket sends request over the socket on a connection of its own and returns what the site answered.
-func (s *listeningScenario) overSocket(request *http.Request) (answered, error) {
+// responseOverSocket returns what the site answered to request, sent over the socket on a connection of its own.
+func (s *listeningScenario) responseOverSocket(request *http.Request) (siteResponse, error) {
 	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", s.socket)
 	}
 	client := &http.Client{Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}, Timeout: listeningBound}
-	return read(client.Do(request))
+	return siteResponseOf(client.Do(request))
 }
 
 // signInWithScheme signs in from origin the way an older browser does, the program in front naming the scheme.
@@ -244,16 +250,16 @@ func (s *listeningScenario) signInWithForwardedHost(origin, host string) error {
 
 // signIn posts a sign in over the socket with only the older Origin signal, keeping what the site answered.
 func (s *listeningScenario) signIn(write socketWrite) error {
-	login := strings.NewReader(fmt.Sprintf(`{"email":%q,"password":%q}`, adminEmail, typedPassword))
-	request, err := http.NewRequestWithContext(s.t.Context(), http.MethodPost, "http://site/api/auth/login", login)
+	loginBody := strings.NewReader(fmt.Sprintf(`{"email":%q,"password":%q}`, adminEmail, typedPassword))
+	request, err := http.NewRequestWithContext(s.t.Context(), http.MethodPost, "http://site/api/auth/login", loginBody)
 	if err != nil {
 		return err
 	}
-	parsed, err := url.Parse(write.origin)
+	originURL, err := url.Parse(write.origin)
 	if err != nil {
 		return err
 	}
-	request.Host = parsed.Host
+	request.Host = originURL.Host
 	if write.forwardedHost != "" {
 		request.Host = "example.com"
 		request.Header.Set("X-Forwarded-Host", write.forwardedHost)
@@ -264,7 +270,7 @@ func (s *listeningScenario) signIn(write socketWrite) error {
 	request.Header.Set("Origin", write.origin)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(s.header, "203.0.113.7")
-	s.written, err = s.overSocket(request)
+	s.signInResponse, err = s.responseOverSocket(request)
 	return err
 }
 
@@ -300,24 +306,24 @@ func (s *listeningScenario) dataFolderHasMode(mode string) error {
 
 // answersVisitor fails unless a request naming the visitor is answered with 200.
 func (s *listeningScenario) answersVisitor(visitor string) error {
-	got, err := s.overSocket(s.request(visitor))
+	response, err := s.responseOverSocket(s.request(visitor))
 	if err != nil {
 		return err
 	}
-	if got.status != http.StatusOK {
-		return fmt.Errorf("the site answered %d and %s, want 200", got.status, got.body)
+	if response.status != http.StatusOK {
+		return fmt.Errorf("the site answered %d and %s, want 200", response.status, response.body)
 	}
 	return nil
 }
 
-// refusesNoVisitor fails unless a request naming no visitor is answered with 400.
-func (s *listeningScenario) refusesNoVisitor() error {
-	got, err := s.overSocket(s.request(""))
+// rejectsRequestNamingNoVisitor fails unless a request naming no visitor is answered with 400.
+func (s *listeningScenario) rejectsRequestNamingNoVisitor() error {
+	response, err := s.responseOverSocket(s.request(""))
 	if err != nil {
 		return err
 	}
-	if got.status != http.StatusBadRequest {
-		return fmt.Errorf("the site answered %d, want 400", got.status)
+	if response.status != http.StatusBadRequest {
+		return fmt.Errorf("the site answered %d, want 400", response.status)
 	}
 	return nil
 }
@@ -329,9 +335,9 @@ func (s *listeningScenario) answersOn(address string) error {
 		return err
 	}
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: listeningBound}
-	got, err := read(client.Do(request))
-	if err == nil && got.status != http.StatusOK {
-		err = fmt.Errorf("the site answered %d on %s, want 200", got.status, address)
+	response, err := siteResponseOf(client.Do(request))
+	if err == nil && response.status != http.StatusOK {
+		err = fmt.Errorf("the site answered %d on %s, want 200", response.status, address)
 	}
 	return err
 }
@@ -346,25 +352,26 @@ func nothingOn(address string) error {
 	return fmt.Errorf("something listens on %s, want nothing", address)
 }
 
-// crossOriginRefused reports whether the write was refused for its origin.
-func (s *listeningScenario) crossOriginRefused() bool {
-	return s.written.status == http.StatusForbidden && strings.Contains(string(s.written.body), "request_cross_origin")
+// isSignInRejectedForOrigin reports whether the site rejected the sign in for its origin.
+func (s *listeningScenario) isSignInRejectedForOrigin() bool {
+	return s.signInResponse.status == http.StatusForbidden &&
+		strings.Contains(string(s.signInResponse.body), "request_cross_origin")
 }
 
-// notRefused fails when the write was refused for its origin.
-func (s *listeningScenario) notRefused() error {
-	if s.crossOriginRefused() {
+// letsSignInPastOriginCheck fails when the site rejected the sign in for its origin.
+func (s *listeningScenario) letsSignInPastOriginCheck() error {
+	if s.isSignInRejectedForOrigin() {
 		return fmt.Errorf("the site answered %d and %s, want the write past the origin check",
-			s.written.status, s.written.body)
+			s.signInResponse.status, s.signInResponse.body)
 	}
 	return nil
 }
 
-// refused fails unless the write was refused for its origin.
-func (s *listeningScenario) refused() error {
-	if !s.crossOriginRefused() {
-		return fmt.Errorf("the site answered %d and %s, want the write refused for its origin",
-			s.written.status, s.written.body)
+// rejectsSignInForOrigin fails unless the site rejected the sign in for its origin.
+func (s *listeningScenario) rejectsSignInForOrigin() error {
+	if !s.isSignInRejectedForOrigin() {
+		return fmt.Errorf("the site answered %d and %s, want the write rejected for its origin",
+			s.signInResponse.status, s.signInResponse.body)
 	}
 	return nil
 }

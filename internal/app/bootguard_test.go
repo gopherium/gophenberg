@@ -178,8 +178,8 @@ func guardedBoot(t *testing.T, databaseURL, root string) boot {
 		t.Fatalf("opening the pool: %v", err)
 	}
 	t.Cleanup(func() { _ = handle.Close() })
-	settings := timedConfig()
-	settings.serving, settings.databaseURL = servingDefaults, databaseURL
+	settings := distinctTimingsConfig()
+	settings.timeouts, settings.databaseURL = timeoutDefaults, databaseURL
 	settings.install, err = updater.SettingsFrom(settingsEnv(testkit.Getenv(map[string]string{
 		installRootSetting: root,
 	})))
@@ -190,7 +190,7 @@ func guardedBoot(t *testing.T, databaseURL, root string) boot {
 	if err != nil {
 		t.Fatalf("Start() = %v, want the start counted", err)
 	}
-	return boot{settings: settings, built: site{pgHandle: handle}, host: pluginkit.NewHost(),
+	return boot{settings: settings, siteStores: site{pgHandle: handle}, host: pluginkit.NewHost(),
 		logger: testLogger(io.Discard), guard: guard}
 }
 

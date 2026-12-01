@@ -2099,6 +2099,9 @@ msgstr ""
 msgid "This site has nowhere to store uploads, so nothing can be uploaded. Ask whoever looks after your site to point %(setting)s at a folder the server can write to."
 msgstr ""
 
+msgid "This site keeps its data in a SQLite file, so it updates by hand."
+msgstr ""
+
 msgid "This site will not receive automatic updates for new versions of Gophenberg."
 msgstr ""
 
