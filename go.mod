@@ -21,7 +21,7 @@ require (
 	github.com/gopherium/framework/gonsole/auth/postgres v0.2.0
 	github.com/gopherium/framework/gonsole/auth/sqlite v0.2.0
 	github.com/gopherium/framework/mailkit v0.1.0
-	github.com/gopherium/framework/pluginkit v0.13.0
+	github.com/gopherium/framework/pluginkit v0.13.1-0.20261129234023-467ebce264fe
 	github.com/gopherium/gophenberg/sdk v0.6.0
 	github.com/gopherium/gouncer v0.5.0
 	github.com/gopherium/gouncer/authkit v0.25.0
