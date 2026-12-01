@@ -12,10 +12,11 @@ import (
 	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/sdk"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
-// rules are the variable prefix and the reserved key starts every plugin's settings follow.
-var rules = settings.Rules{Prefix: "GOPHENBERG_PLUGIN_", Reserved: []string{"job_", "db_"}}
+// settingsRules are the variable prefix and the reserved key starts every plugin's settings follow.
+var settingsRules = settings.Rules{Prefix: rules.SettingsPrefix, Reserved: rules.ReservedSettingStarts()}
 
 // Set holds every plugin's resolved settings, each plugin's rejection, and the core values plugins may read.
 type Set struct {
@@ -56,14 +57,15 @@ func (s *Set) Rejection(id string) error {
 }
 
 // resolve checks the settings plugin id declares and works out each value from getenv, then from its default.
-func resolve(id string, declared []wire.Setting, getenv func(string) string) (settings.Values, error) {
-	schema, err := settings.Check(id, declared, rules)
+func resolve(id string, declaredSettings []wire.Setting, getenv func(string) string) (settings.Values, error) {
+	schema, err := settings.Check(id, declaredSettings, settingsRules)
 	if err != nil {
 		return nil, err
 	}
-	found := make(map[string]string, len(schema.Fields))
+	envValues := make(map[string]string, len(schema.Fields))
 	for _, field := range schema.Fields {
-		found[field.Env] = getenv(field.Env)
+		envValues[field.Env] = getenv(field.Env)
 	}
-	return schema.Resolve(found)
+	values, _, err := schema.Resolve(settings.Sources{Env: envValues})
+	return values, err
 }
