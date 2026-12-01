@@ -544,17 +544,22 @@ test('wraps a long one word label and API name inside their columns when the fie
 	const fields = page.getByRole('main').getByRole('region', { name: 'Fields' })
 	await expect(fields.getByRole('columnheader', { name: 'Kind' })).toBeVisible()
 	const row = fieldRow(page, longWord)
-	const rightOf = async (target: Locator) => {
+	const rightEdgeOf = async (target: Locator) => {
 		const box = await target.boundingBox()
-		return Math.round((box?.x ?? 0) + (box?.width ?? 0))
+		if (box === null) {
+			throw new Error('the element takes no box on screen')
+		}
+		return Math.round(box.x + box.width)
 	}
 
 	const labelCell = row.locator(':scope > td').nth(0)
 	const keyCell = row.locator(':scope > td').nth(2)
 	const labelToggle = row.getByRole('button', { name: longWord, exact: true })
-	expect(await rightOf(labelToggle), 'the label ends in its column').toBeLessThanOrEqual(await rightOf(labelCell))
-	expect(await rightOf(keyCell.locator('code')), 'the API name ends in its column').toBeLessThanOrEqual(
-		await rightOf(keyCell),
+	expect(await rightEdgeOf(labelToggle), 'the label ends in its column').toBeLessThanOrEqual(
+		await rightEdgeOf(labelCell),
+	)
+	expect(await rightEdgeOf(keyCell.locator('code')), 'the API name ends in its column').toBeLessThanOrEqual(
+		await rightEdgeOf(keyCell),
 	)
 })
 

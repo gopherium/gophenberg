@@ -146,8 +146,11 @@ async function postsTableFor(page: Page, narrowing: string, title: string) {
  */
 async function edgesOf(element: Locator) {
 	const box = await element.boundingBox()
-	const left = Math.round(box?.x ?? 0)
-	return { left, right: left + Math.round(box?.width ?? 0) }
+	if (box === null) {
+		throw new Error('the element takes no box on screen')
+	}
+	const left = Math.round(box.x)
+	return { left, right: left + Math.round(box.width) }
 }
 
 /**
