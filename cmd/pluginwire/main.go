@@ -10,7 +10,7 @@ import (
 
 	"github.com/gopherium/framework/pluginkit/wire"
 
-	"github.com/gopherium/gophenberg/internal/role"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
 // config parameterizes the shared wiring generator for Gophenberg.
@@ -22,11 +22,7 @@ var config = wire.Config{
 	TSWiringPath:      "frontend/src/plugins/index.ts",
 	License:           "Apache-2.0",
 	RegistrationList:  true,
-	Reserved: []string{
-		"help", "list", "version", "check", "serve", "migrate", "seed", "account", "about", role.Source,
-		"update", "server", "plugin", "theme", "setup", "build", "health",
-		"db", "query", "tx", "start", "hook", "hook-save", "hook-timed",
-	},
+	Reserved:          rules.ReservedIDs(),
 }
 
 // main regenerates the plugin wiring files.

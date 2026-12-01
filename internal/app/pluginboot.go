@@ -18,6 +18,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/pluginhooks"
 	"github.com/gopherium/gophenberg/internal/role"
 	"github.com/gopherium/gophenberg/sdk"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
 // registrations lists every compiled plugin's id and Register function, in the order the wiring holds them.
@@ -124,7 +125,7 @@ func (b boot) declarePlugins(
 		return declaredPlugins{}, err
 	}
 	pluginsWithHooks, err := pauser.keep(ctx, pluginsWithTypes, stepHooks, func(plugin sdk.Plugin) error {
-		return pluginhooks.Check(plugin, b.manifestHooks.byPlugin[plugin.ID()], b.manifestHooks.defined)
+		return rules.CheckHooks(plugin, b.manifestHooks.byPlugin[plugin.ID()], b.manifestHooks.defined)
 	})
 	if err != nil {
 		return declaredPlugins{}, err
