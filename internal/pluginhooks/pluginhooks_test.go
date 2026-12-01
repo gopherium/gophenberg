@@ -16,10 +16,11 @@ import (
 
 	"github.com/gopherium/gophenberg/internal/pluginhooks"
 	"github.com/gopherium/gophenberg/sdk"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
-// roomy are hook settings no test plugin runs out of.
-var roomy = pluginhooks.Settings{Budget: time.Minute, SaveBudget: time.Minute, TimedFirings: 20}
+// minuteBudgetSettings are hook settings no test plugin runs out of.
+var minuteBudgetSettings = pluginhooks.Settings{Budget: time.Minute, SaveBudget: time.Minute, TimedFirings: 20}
 
 // headTags is what a test plugin answers when asked for the head tags of a page.
 type headTags = func(ctx context.Context, page sdk.PageMeta) ([]sdk.HeadTag, error)
@@ -75,10 +76,10 @@ func builtUnder(t *testing.T, settings pluginhooks.Settings, plugins ...sdk.Plug
 	return set, logged
 }
 
-// built returns the hook set over plugins with roomy settings and the log it writes to.
+// built returns the hook set over plugins under minuteBudgetSettings and the log it writes to.
 func built(t *testing.T, plugins ...sdk.Plugin) (*pluginhooks.Set, *bytes.Buffer) {
 	t.Helper()
-	return builtUnder(t, roomy, plugins...)
+	return builtUnder(t, minuteBudgetSettings, plugins...)
 }
 
 // loggedLine fails the test unless the log carries line.
@@ -89,67 +90,46 @@ func loggedLine(t *testing.T, logged *bytes.Buffer, line string) {
 	}
 }
 
-func TestCheckPassesAPluginWhoseListedHooksMatchItsMethods(t *testing.T) {
-	t.Parallel()
+// everyHookPlugin is a plugin that implements every hook the site fires.
+type everyHookPlugin struct{}
 
-	for name, tc := range map[string]struct {
-		plugin  sdk.Plugin
-		listed  []string
-		defined []string
-	}{
-		"no hook and no method":        {plugin: plain{id: "notes"}},
-		"a listed hook and its method": {plugin: marking("notes"), listed: []string{sdk.HeadTagsHook}},
-		"a hook another plugin defines": {
-			plugin: plain{id: "badges"}, listed: []string{"forum.badges"}, defined: []string{"forum.badges"},
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+// ID returns the plugin's id.
+func (everyHookPlugin) ID() string { return "events" }
 
-			if err := pluginhooks.Check(tc.plugin, tc.listed, tc.defined); err != nil {
-				t.Errorf("Check() = %v, want no error", err)
-			}
-		})
-	}
+// Start starts nothing.
+func (everyHookPlugin) Start(context.Context) error { return nil }
+
+// Stop stops nothing.
+func (everyHookPlugin) Stop(context.Context) error { return nil }
+
+// HeadTags adds no tag.
+func (everyHookPlugin) HeadTags(context.Context, sdk.PageMeta) ([]sdk.HeadTag, error) {
+	return nil, nil
 }
 
-func TestCheckRefusesAPluginWhoseListedHooksDifferFromItsMethods(t *testing.T) {
+// ContentChanged hears the change and does nothing.
+func (everyHookPlugin) ContentChanged(context.Context, sdk.ContentChange) error { return nil }
+
+func TestNewFiresTheHooksTheSDKRulesAccept(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		plugin sdk.Plugin
-		listed []string
-		want   string
-	}{
-		"a listed hook with no method": {
-			plugin: plain{id: "notes"}, listed: []string{sdk.HeadTagsHook},
-			want: "lists public.head-tags but has no HeadTags method",
-		},
-		"a method whose hook is not listed": {
-			plugin: marking("notes"),
-			want:   "has a HeadTags method but does not list public.head-tags",
-		},
-		"a hook nobody defines": {
-			plugin: plain{id: "notes"}, listed: []string{"public.head-tag"},
-			want: "lists public.head-tag, a hook neither the site nor a plugin defines",
-		},
-		"a hook listed twice": {
-			plugin: marking("notes"), listed: []string{sdk.HeadTagsHook, sdk.HeadTagsHook},
-			want: "lists public.head-tags twice",
-		},
-		"every problem at once": {
-			plugin: marking("notes"), listed: []string{"public.head-tag", "public.head-tag"},
-			want: "lists public.head-tag, a hook neither the site nor a plugin defines\n" +
-				"lists public.head-tag twice\nhas a HeadTags method but does not list public.head-tags",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	plugin := everyHookPlugin{}
+	set, err := pluginhooks.New([]sdk.Plugin{plugin}, minuteBudgetSettings, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("New() = %v, want the hooks built", err)
+	}
 
-			if err := pluginhooks.Check(tc.plugin, tc.listed, nil); err == nil || err.Error() != tc.want {
-				t.Errorf("Check() = %v, want %q", err, tc.want)
-			}
-		})
+	if !set.Heads() || !set.Listens() {
+		t.Errorf("Heads() = %v and Listens() = %v, want both for a plugin with every hook method",
+			set.Heads(), set.Listens())
+	}
+	if err := rules.CheckHooks(plugin, []string{sdk.HeadTagsHook, sdk.ContentChangedHook}, nil); err != nil {
+		t.Errorf("rules.CheckHooks() with both hooks listed = %v, want no error", err)
+	}
+	want := "has a HeadTags method but does not list public.head-tags\n" +
+		"has a ContentChanged method but does not list content.changed"
+	if err := rules.CheckHooks(plugin, nil, nil); err == nil || err.Error() != want {
+		t.Errorf("rules.CheckHooks() with no hook listed = %v, want %q", err, want)
 	}
 }
 
@@ -330,41 +310,6 @@ func recording(id string, heard *[]string) listening {
 		*heard = append(*heard, id+" "+string(change.Kind)+" "+change.Item.Title)
 		return nil
 	})
-}
-
-func TestCheckPassesAPluginThatListsTheContentHookItHears(t *testing.T) {
-	t.Parallel()
-
-	if err := pluginhooks.Check(recording("notes", nil), []string{sdk.ContentChangedHook}, nil); err != nil {
-		t.Errorf("Check() = %v, want no error", err)
-	}
-}
-
-func TestCheckRejectsAContentListenerWhoseListDiffersFromItsMethod(t *testing.T) {
-	t.Parallel()
-
-	for name, tc := range map[string]struct {
-		plugin sdk.Plugin
-		listed []string
-		want   string
-	}{
-		"the hook listed with no method": {
-			plugin: plain{id: "notes"}, listed: []string{sdk.ContentChangedHook},
-			want: "lists content.changed but has no ContentChanged method",
-		},
-		"the method with the hook not listed": {
-			plugin: recording("notes", nil),
-			want:   "has a ContentChanged method but does not list content.changed",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			if err := pluginhooks.Check(tc.plugin, tc.listed, nil); err == nil || err.Error() != tc.want {
-				t.Errorf("Check() = %v, want %q", err, tc.want)
-			}
-		})
-	}
 }
 
 func TestNewRejectsASaveBudgetAHookCannotRunUnder(t *testing.T) {

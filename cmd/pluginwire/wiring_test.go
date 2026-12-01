@@ -6,13 +6,31 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/internal/role"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
+
+func TestReservedIDsHoldTheIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
+	t.Parallel()
+
+	if got := rules.ReservedIDs(); !slices.Contains(got, role.Source) {
+		t.Errorf("rules.ReservedIDs() = %q, want %q among them", got, role.Source)
+	}
+}
+
+func TestConfigReservesTheIDsTheSDKRulesList(t *testing.T) {
+	t.Parallel()
+
+	if want := rules.ReservedIDs(); !slices.Equal(config.Reserved, want) {
+		t.Errorf("config.Reserved = %q, want %q", config.Reserved, want)
+	}
+}
 
 func TestConfigRefusesThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
 	t.Parallel()
