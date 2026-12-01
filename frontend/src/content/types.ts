@@ -477,11 +477,7 @@ export function pickedLabel(field: StoredKind): string {
 	return field.kind === 'choice' ? _x('Choice', 'field type', 'gophenberg') : field.kind
 }
 
-/**
- * The lowercase Latin letters that do not decompose, with their plain spelling.
- * The same table as `letterFolds` in `internal/content/accents.go`, so a key
- * the admin proposes is the one the server would mint.
- */
+/** The plain spelling of each lowercase Latin letter that does not decompose. */
 const LETTER_FOLDS: Readonly<Record<string, string>> = {
 	ß: 'ss',
 	æ: 'ae',
@@ -508,17 +504,16 @@ const LETTER_FOLDS: Readonly<Record<string, string>> = {
 }
 
 /**
- * Returns the key a label reduces to. Accented letters are written as plain
- * ones, so "Cafés" gives `cafes` rather than `caf-s`.
+ * Returns the key a label reduces to, with accented Latin letters written as plain ones.
  * @param label - The name the operator typed.
- * @returns The slug the label reduces to.
+ * @returns The key the label reduces to.
  */
 export function slugifyKey(label: string): string {
 	return label
 		.toLowerCase()
 		.normalize('NFD')
 		.replace(/\p{Mn}/gu, '')
-		.replace(/[^\x00-\x7f]/g, (letter) => LETTER_FOLDS[letter] ?? letter)
+		.replace(/\P{ASCII}/gu, (character) => LETTER_FOLDS[character] ?? character)
 		.replace(/[^a-z0-9]+/g, '-')
 		.replace(/^-+|-+$/g, '')
 }
