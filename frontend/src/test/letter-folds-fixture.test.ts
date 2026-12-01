@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 import { repositoryRoot } from '../../scripts/config.ts'
-import { slugifyKey } from '../content/types'
+import { keyOfLabel } from '../content/types'
 
 /** One letter the fixture spells in ASCII. */
 interface LetterFoldRow {
@@ -24,5 +24,5 @@ test('pins at least one letter', () => {
 })
 
 test.each(FIXTURE.folds)('reduces the letter $letter to the key $ascii', ({ letter, ascii }) => {
-	expect(slugifyKey(letter)).toBe(ascii)
+	expect(keyOfLabel(letter)).toBe(ascii)
 })

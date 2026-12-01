@@ -508,7 +508,7 @@ const LETTER_FOLDS: Readonly<Record<string, string>> = {
  * @param label - The name the operator typed.
  * @returns The key the label reduces to.
  */
-export function slugifyKey(label: string): string {
+export function keyOfLabel(label: string): string {
 	return label
 		.toLowerCase()
 		.normalize('NFD')
