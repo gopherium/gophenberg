@@ -32,6 +32,13 @@ linters:
             - "**/sdk/*.go"
           allow:
             - $gostd
+        sdk-rules-imports:
+          list-mode: strict
+          files:
+            - "**/sdk/rules/*.go"
+          allow:
+            - $gostd
+            - github.com/gopherium/gophenberg/sdk$
         content-steps-engine-free:
           list-mode: lax
           files:
