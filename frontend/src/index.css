@@ -76,6 +76,10 @@
 	white-space: nowrap;
 }
 
+.godmin-table__detail-body [role='tablist'] {
+	max-inline-size: 100%;
+}
+
 .gophenberg-field__footer {
 	box-sizing: border-box;
 	min-block-size: calc(2 * var(--wpds-dimension-padding-xl) + var(--wpds-dimension-size-md));

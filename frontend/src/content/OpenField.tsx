@@ -14,6 +14,7 @@ import {
 import { ErrorNotice, useRejectedField } from '@gopherium/godmin'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { __, _x } from '@wordpress/i18n'
+import { Field } from '@wordpress/ui'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -561,7 +562,7 @@ function FieldFacts(props: { field: ContentField; types: ContentType[]; groups: 
 function FactLine(props: { name: string; children: ReactNode }) {
 	return (
 		<Stack direction="column" gap="xs">
-			<Text variant="body-sm">{props.name}</Text>
+			<Field.VisualLabel>{props.name}</Field.VisualLabel>
 			<Text>{props.children}</Text>
 		</Stack>
 	)

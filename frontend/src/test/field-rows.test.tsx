@@ -453,6 +453,20 @@ test('shows an open field in tabs, its API name and kind as text and a note on r
 	expect(factOf(part, 'Kind')).toHaveTextContent('Number')
 })
 
+test('names the API name and the kind of an open field the way its controls name theirs', async () => {
+	renderAt('/field-groups')
+	const main = await openFields()
+
+	const part = await openField(main, 'Reading time')
+
+	const controlLabel = within(part).getByText('Label', { exact: true, selector: 'label' })
+	for (const factName of ['API name', 'Kind']) {
+		expect(within(part).getByText(factName, { exact: true }).className, `the name of ${factName}`).toBe(
+			controlLabel.className,
+		)
+	}
+})
+
 test('shows what a relation points at and how many it holds, the key of a type out of reach', async () => {
 	const author = { ...SUBTITLE, key: 'author', label: 'Author', kind: 'relation', relates_to: 'post' }
 	const editors = { ...author, key: 'editors', label: 'Editors', many: true, relates_to: 'gone' }

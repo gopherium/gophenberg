@@ -290,22 +290,28 @@ interface Level {
  * @returns The table element.
  */
 function FieldTable(props: Reporter & FieldsWork & Level) {
-	const client = useQueryClient()
+	const queryClient = useQueryClient()
 	const { above } = props
-	const group = props.held.id
+	const groupId = props.held.id
 	const order = useFieldOrder(props.fields, {
-		store: (keys) => (above === '' ? reorderFieldsInGroup(group, keys) : reorderSubFields(group, above, keys)),
+		store: (keys) => (above === '' ? reorderFieldsInGroup(groupId, keys) : reorderSubFields(groupId, above, keys)),
 		onStored: () => props.onDone(),
-		onFailed: async (cause, answered) => {
+		onFailed: async (cause, hasAnswer) => {
 			await props.onRefused(cause, 'order')
-			if (answered) {
-				await client.invalidateQueries({ queryKey: groupsQueryKey })
+			if (hasAnswer) {
+				await queryClient.invalidateQueries({ queryKey: groupsQueryKey })
 			}
 		},
 	})
 
 	return (
-		<table className="godmin-table">
+		<table className="godmin-table" style={{ tableLayout: 'fixed', overflowWrap: 'anywhere' }}>
+			<colgroup>
+				<col />
+				<col style={{ width: '25%' }} />
+				<col style={{ width: '25%' }} />
+				<col style={{ width: '8.5rem' }} />
+			</colgroup>
 			<thead>
 				<tr>
 					<th scope="col">{__('Label', 'gophenberg')}</th>
