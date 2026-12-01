@@ -251,12 +251,11 @@ mutate: db-up
 
 export E2E_ENGINE ?= postgres
 export E2E_SQLITE_DIR ?= $(CURDIR)/.e2e-sqlite
-E2E_SQLITE_ABSOLUTE_DIR = $(if $(filter /%,$(firstword $(E2E_SQLITE_DIR))),$(E2E_SQLITE_DIR),$(CURDIR)/$(E2E_SQLITE_DIR))
+# Stops make when E2E_SQLITE_DIR names no folder, and is empty otherwise.
+E2E_SQLITE_DIR_CHECK = $(if $(strip $(E2E_SQLITE_DIR)),,$(error E2E_SQLITE_DIR must name a folder when E2E_ENGINE is sqlite))
+E2E_SQLITE_ABSOLUTE_DIR = $(E2E_SQLITE_DIR_CHECK)$(if $(filter /%,$(firstword $(E2E_SQLITE_DIR))),$(E2E_SQLITE_DIR),$(CURDIR)/$(E2E_SQLITE_DIR))
 E2E_DB ?= gophenberg_e2e
 ifeq ($(E2E_ENGINE),sqlite)
-ifeq ($(strip $(E2E_SQLITE_DIR)),)
-$(error E2E_SQLITE_DIR must name a folder when E2E_ENGINE is sqlite)
-endif
 E2E_DATABASE_URL = sqlite:$(E2E_SQLITE_ABSOLUTE_DIR)/site.db
 E2E_DB_UP =
 else ifeq ($(E2E_ENGINE),postgres)
@@ -354,7 +353,7 @@ e2e-serve-mail: $(E2E_DB_UP)
 
 e2e-db-reset: $(E2E_DB_UP)
 ifeq ($(E2E_ENGINE),sqlite)
-	rm -rf "$(E2E_SQLITE_ABSOLUTE_DIR)"
+	rm -rf "$(E2E_SQLITE_ABSOLUTE_DIR)"/site.db*
 	mkdir -p "$(E2E_SQLITE_ABSOLUTE_DIR)"
 	touch "$(E2E_SQLITE_ABSOLUTE_DIR)/site.db"
 else

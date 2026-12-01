@@ -3,6 +3,8 @@
 package makefile_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,21 +67,91 @@ func TestMakeE2EOnSQLiteResetsAndServesOneFileByItsAbsolutePath(t *testing.T) {
 	}
 }
 
-func TestMakeE2EOnSQLiteStopsOnAnEmptyFolder(t *testing.T) {
+func TestMakeE2EOnSQLiteResetRemovesOnlyTheSiteFilesFromItsFolder(t *testing.T) {
 	t.Parallel()
 
-	for name, sqliteDir := range map[string]string{"an empty folder": "", "a folder of spaces": "  "} {
+	for name, folderOf := range map[string]func(root string) string{
+		"the checkout folder":   func(root string) string { return root },
+		"a folder with a space": func(root string) string { return filepath.Join(root, "e2e data") },
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			args := []string{"-n", "e2e-db-reset", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR=" + sqliteDir}
+			root := makefileRepo(t)
+			folder := folderOf(root)
+			writeFile(t, filepath.Join(folder, "notes.txt"), "kept")
+			writeFile(t, filepath.Join(folder, "site.db"), "old site")
+			writeFile(t, filepath.Join(folder, "site.db-wal"), "old log")
+			writeFile(t, filepath.Join(folder, "site.db-shm"), "old index")
+			writeFile(t, filepath.Join(folder, "site.db.migrate.lock"), "")
+			writeFile(t, filepath.Join(folder, "site.db.backups", "old.sqlite"), "old backup")
+			args := []string{"e2e-db-reset", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR=" + folder}
+
+			out, err := makeIn(t, root, false, args...)
+
+			if err != nil {
+				t.Fatalf("make %v = %v with output %q", args, err, out)
+			}
+			if notes, err := os.ReadFile(filepath.Join(folder, "notes.txt")); err != nil || string(notes) != "kept" {
+				t.Errorf("notes.txt after the reset = %q, %v, want it kept", notes, err)
+			}
+			if siteDatabase, err := os.ReadFile(filepath.Join(folder, "site.db")); err != nil || len(siteDatabase) != 0 {
+				t.Errorf("site.db after the reset = %q, %v, want an empty file", siteDatabase, err)
+			}
+			for _, entry := range []string{"site.db-wal", "site.db-shm", "site.db.migrate.lock", "site.db.backups"} {
+				if _, err := os.Stat(filepath.Join(folder, entry)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("%s after the reset: %v, want it removed", entry, err)
+				}
+			}
+		})
+	}
+}
+
+func TestMakeE2EOnSQLiteStopsOnAnEmptyFolder(t *testing.T) {
+	t.Parallel()
+
+	for name, args := range map[string][]string{
+		"the reset on an empty folder":     {"-n", "e2e-db-reset", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR="},
+		"the reset on a folder of spaces":  {"-n", "e2e-db-reset", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR=  "},
+		"the mail site on an empty folder": {"-n", "e2e-serve-mail", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR="},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
 			out, err := makeIn(t, makefileRepo(t), false, args...)
 
-			if err == nil || !strings.Contains(out, "E2E_SQLITE_DIR") || strings.Contains(out, "rm -rf") {
-				t.Errorf("make %v = %v with output %q, want it stopped on E2E_SQLITE_DIR before any rm -rf", args, err,
+			if err == nil || !strings.Contains(out, "E2E_SQLITE_DIR") || strings.Contains(out, "rm -rf") ||
+				strings.Contains(out, "./gophenberg") {
+				t.Errorf("make %v = %v with output %q, want it stopped on E2E_SQLITE_DIR before any command", args, err,
 					out)
 			}
 		})
+	}
+}
+
+func TestMakeTestRunsOnSQLiteWithAnEmptyE2EFolder(t *testing.T) {
+	t.Parallel()
+
+	args := []string{"-n", "test", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR="}
+
+	out, err := makeIn(t, makefileRepo(t), false, args...)
+
+	if err != nil || !strings.Contains(out, "go test ./...") {
+		t.Errorf("make %v = %v with output %q, want the go test command", args, err, out)
+	}
+}
+
+func TestMakeE2EMediaRunsOnSQLiteWithAnEmptyE2EFolder(t *testing.T) {
+	t.Parallel()
+
+	root := makefileRepo(t)
+	mediaDir := filepath.Join(root, ".e2e-media")
+	args := []string{"e2e-media", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR=", "E2E_MEDIA_DIR=" + mediaDir}
+
+	out, err := makeIn(t, root, false, args...)
+
+	if info, statErr := os.Stat(mediaDir); err != nil || statErr != nil || !info.IsDir() {
+		t.Errorf("make %v = %v with output %q and the media folder %v, want the media folder made", args, err, out,
+			statErr)
 	}
 }
