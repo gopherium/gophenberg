@@ -254,6 +254,8 @@ export E2E_SQLITE_DIR ?= $(CURDIR)/.e2e-sqlite
 # Stops make when E2E_SQLITE_DIR names no folder, and is empty otherwise.
 E2E_SQLITE_DIR_CHECK = $(if $(strip $(E2E_SQLITE_DIR)),,$(error E2E_SQLITE_DIR must name a folder when E2E_ENGINE is sqlite))
 E2E_SQLITE_ABSOLUTE_DIR = $(E2E_SQLITE_DIR_CHECK)$(if $(filter /%,$(firstword $(E2E_SQLITE_DIR))),$(E2E_SQLITE_DIR),$(CURDIR)/$(E2E_SQLITE_DIR))
+# The SQLite e2e database and the files and folders the site keeps beside it.
+E2E_SQLITE_FILES = site.db site.db-wal site.db-shm site.db-journal site.db.migrate.lock site.db.backups
 E2E_DB ?= gophenberg_e2e
 ifeq ($(E2E_ENGINE),sqlite)
 E2E_DATABASE_URL = sqlite:$(E2E_SQLITE_ABSOLUTE_DIR)/site.db
@@ -353,7 +355,7 @@ e2e-serve-mail: $(E2E_DB_UP)
 
 e2e-db-reset: $(E2E_DB_UP)
 ifeq ($(E2E_ENGINE),sqlite)
-	rm -rf "$(E2E_SQLITE_ABSOLUTE_DIR)"/site.db*
+	rm -rf $(foreach entry,$(E2E_SQLITE_FILES),"$(E2E_SQLITE_ABSOLUTE_DIR)/$(entry)")
 	mkdir -p "$(E2E_SQLITE_ABSOLUTE_DIR)"
 	touch "$(E2E_SQLITE_ABSOLUTE_DIR)/site.db"
 else

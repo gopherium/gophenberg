@@ -79,11 +79,14 @@ func TestMakeE2EOnSQLiteResetRemovesOnlyTheSiteFilesFromItsFolder(t *testing.T) 
 
 			root := makefileRepo(t)
 			folder := folderOf(root)
-			writeFile(t, filepath.Join(folder, "notes.txt"), "kept")
+			filesToKeep := map[string]string{"notes.txt": "notes", "site.db.sql": "a dump of the site"}
+			for name, body := range filesToKeep {
+				writeFile(t, filepath.Join(folder, name), body)
+			}
 			writeFile(t, filepath.Join(folder, "site.db"), "old site")
-			writeFile(t, filepath.Join(folder, "site.db-wal"), "old log")
-			writeFile(t, filepath.Join(folder, "site.db-shm"), "old index")
-			writeFile(t, filepath.Join(folder, "site.db.migrate.lock"), "")
+			for _, name := range []string{"site.db-wal", "site.db-shm", "site.db-journal", "site.db.migrate.lock"} {
+				writeFile(t, filepath.Join(folder, name), "old")
+			}
 			writeFile(t, filepath.Join(folder, "site.db.backups", "old.sqlite"), "old backup")
 			args := []string{"e2e-db-reset", "E2E_ENGINE=sqlite", "E2E_SQLITE_DIR=" + folder}
 
@@ -92,13 +95,16 @@ func TestMakeE2EOnSQLiteResetRemovesOnlyTheSiteFilesFromItsFolder(t *testing.T) 
 			if err != nil {
 				t.Fatalf("make %v = %v with output %q", args, err, out)
 			}
-			if notes, err := os.ReadFile(filepath.Join(folder, "notes.txt")); err != nil || string(notes) != "kept" {
-				t.Errorf("notes.txt after the reset = %q, %v, want it kept", notes, err)
+			for name, body := range filesToKeep {
+				if bodyAfterReset, err := os.ReadFile(filepath.Join(folder, name)); err != nil || string(bodyAfterReset) != body {
+					t.Errorf("%s after the reset = %q, %v, want %q kept", name, bodyAfterReset, err, body)
+				}
 			}
 			if siteDatabase, err := os.ReadFile(filepath.Join(folder, "site.db")); err != nil || len(siteDatabase) != 0 {
 				t.Errorf("site.db after the reset = %q, %v, want an empty file", siteDatabase, err)
 			}
-			for _, entry := range []string{"site.db-wal", "site.db-shm", "site.db.migrate.lock", "site.db.backups"} {
+			for _, entry := range []string{"site.db-wal", "site.db-shm", "site.db-journal", "site.db.migrate.lock",
+				"site.db.backups"} {
 				if _, err := os.Stat(filepath.Join(folder, entry)); !errors.Is(err, fs.ErrNotExist) {
 					t.Errorf("%s after the reset: %v, want it removed", entry, err)
 				}
