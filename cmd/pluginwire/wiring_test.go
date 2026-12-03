@@ -32,7 +32,7 @@ func TestConfigReservesTheIDsTheSDKRulesList(t *testing.T) {
 	}
 }
 
-func TestConfigRefusesThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
+func TestConfigRejectsThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -42,11 +42,11 @@ func TestConfigRefusesThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
 	err := wire.Run(root, config)
 
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("id %q is reserved", role.Source)) {
-		t.Errorf("wire.Run() error = %v, want the id %q refused as reserved", err, role.Source)
+		t.Errorf("wire.Run() error = %v, want the id %q rejected as reserved", err, role.Source)
 	}
 }
 
-func TestConfigRefusesAPluginIDTheCommandLineKeeps(t *testing.T) {
+func TestConfigRejectsAPluginIDTheCommandLineKeeps(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{
@@ -65,7 +65,7 @@ func TestConfigRefusesAPluginIDTheCommandLineKeeps(t *testing.T) {
 			err := wire.Run(root, config)
 
 			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("id %q is reserved", id)) {
-				t.Errorf("wire.Run() error = %v, want the id %q refused as reserved", err, id)
+				t.Errorf("wire.Run() error = %v, want the id %q rejected as reserved", err, id)
 			}
 		})
 	}
