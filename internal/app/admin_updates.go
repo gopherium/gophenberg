@@ -62,11 +62,8 @@ func (a *adminUpdates) tryMarkUpdateRunning() bool {
 	return true
 }
 
-// updating reports whether an update runs now, from its start until the server stops for its switch, false on none.
-func (a *adminUpdates) updating() bool {
-	if a == nil {
-		return false
-	}
+// isRunning reports whether an update runs, from its start until the server stops for its switch.
+func (a *adminUpdates) isRunning() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.isUpdateRunning

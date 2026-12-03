@@ -75,6 +75,7 @@ func TestServerConfigListsThePluginsTheManifestsNameInTheStateTheRecordsHold(t *
 	siteBoot := boot{
 		settings: distinctTimingsConfig(), siteStores: site{pluginRecords: records}, host: pluginkit.NewHost(),
 		logger: testLogger(io.Discard), manifests: []wire.Manifest{{ID: "notes", Name: "Notes"}},
+		admin: &adminUpdates{},
 	}
 
 	cfg := siteBoot.serverConfig(pluginStart{walked: definitions.Walked{}})

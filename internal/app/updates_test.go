@@ -306,7 +306,7 @@ func officialUpdates(t *testing.T) siteUpdates {
 	settings.checks, settings.every = true, 12*time.Hour
 	return siteUpdates{
 		settings: settings, store: store, postgresMajor: major(18, nil), install: installAt(t, t.TempDir()),
-		stamp: officialStamp, cronStore: crontest.NewMemoryStore(),
+		stamp: officialStamp, cronStore: crontest.NewMemoryStore(), isUpdateRunning: updateRunningCheck(&adminUpdates{}, nil),
 	}
 }
 
@@ -339,16 +339,17 @@ func TestSiteUpdatesOverviewSaysWhetherAnUpdateRunsNow(t *testing.T) {
 	t.Parallel()
 
 	updates := officialUpdates(t)
-	updates.admin = idleUpdates(t)
+	admin := idleUpdates(t)
+	updates.isUpdateRunning = updateRunningCheck(admin, nil)
 
 	idle, err := updates.Overview(t.Context())
 	if err != nil || idle.Updating {
 		t.Errorf("Overview() with no update under way = %t, %v, want false", idle.Updating, err)
 	}
-	if !updates.admin.tryMarkUpdateRunning() {
+	if !admin.tryMarkUpdateRunning() {
 		t.Fatal("tryMarkUpdateRunning() = false on a serve run with no update, want the update under way")
 	}
-	defer updates.admin.markUpdateDone()
+	defer admin.markUpdateDone()
 
 	running, err := updates.Overview(t.Context())
 
@@ -392,7 +393,7 @@ func TestSiteUpdatesOverviewSaysAnUpdateRunsWhenItStartsOrEndsDuringTheReadOfThe
 
 			updates := officialUpdates(t)
 			admin := idleUpdates(t)
-			updates.admin = admin
+			updates.isUpdateRunning = updateRunningCheck(admin, nil)
 			if test.running && !admin.tryMarkUpdateRunning() {
 				t.Fatal("tryMarkUpdateRunning() = false on a serve run with no update, want the update under way")
 			}
@@ -418,8 +419,7 @@ func TestSiteUpdatesOverviewSaysAnUpdateRunsWhileAnotherProcessHoldsTheUpdateLoc
 
 	db := testdb.Open(t, emptyDatabaseURL(t))
 	updates := officialUpdates(t)
-	updates.admin = idleUpdates(t)
-	updates.admin.job.DB = db
+	updates.isUpdateRunning = updateRunningCheck(idleUpdates(t), db)
 	release, err := updater.Lock(t.Context(), db)
 	if err != nil {
 		t.Fatalf("Lock() = %v, want the update lock taken as update:apply takes it", err)
@@ -513,6 +513,7 @@ func TestTheOverviewOfASQLiteSiteNamesItUpdatesByHand(t *testing.T) {
 	siteStores := site{settings: &heldSettings{values: map[string]string{}}, major: noMajor,
 		cronStore: crontest.NewMemoryStore()}
 	updates := siteUpdatesOf(settings, siteStores, officialStamp)
+	updates.isUpdateRunning = updateRunningCheck(&adminUpdates{}, nil)
 
 	overview, err := updates.Overview(t.Context())
 

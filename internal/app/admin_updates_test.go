@@ -89,23 +89,19 @@ func TestAdminUpdatesEndTheServeRunOnlyOnceTheUpdateUnderWayEnded(t *testing.T) 
 func TestAdminUpdatesSayAnUpdateRunsFromItsStartUntilItEnds(t *testing.T) {
 	t.Parallel()
 
-	var none *adminUpdates
-	if none.updating() {
-		t.Error("updating() with no runner = true, want false")
-	}
 	updates := idleUpdates(t)
-	if updates.updating() {
-		t.Error("updating() before any start = true, want false")
+	if updates.isRunning() {
+		t.Error("isRunning() before any start = true, want false")
 	}
 	if !updates.tryMarkUpdateRunning() {
 		t.Fatal("tryMarkUpdateRunning() = false on a serve run with no update, want the update under way")
 	}
-	if !updates.updating() {
-		t.Error("updating() while an update runs = false, want true")
+	if !updates.isRunning() {
+		t.Error("isRunning() while an update runs = false, want true")
 	}
 	updates.markUpdateDone()
-	if updates.updating() {
-		t.Error("updating() once the update ended = true, want false")
+	if updates.isRunning() {
+		t.Error("isRunning() once the update ended = true, want false")
 	}
 }
 

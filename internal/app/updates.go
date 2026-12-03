@@ -44,14 +44,15 @@ type updateSettings struct {
 
 // siteUpdates runs the site's checks for a newer Gophenberg, answers what they stored and starts an update.
 type siteUpdates struct {
-	settings      updateSettings
-	store         update.Settings
-	postgresMajor func(context.Context) (int, error)
-	install       updater.Settings
-	stamp         string
-	databaseURL   string
-	cronStore     cron.Store
-	admin         *adminUpdates
+	settings        updateSettings
+	store           update.Settings
+	postgresMajor   func(context.Context) (int, error)
+	isUpdateRunning func(context.Context) (bool, error)
+	install         updater.Settings
+	stamp           string
+	databaseURL     string
+	cronStore       cron.Store
+	admin           *adminUpdates
 }
 
 // updateSettingsFrom reads the update settings, refusing plain HTTP off loopback and roots beside the official site.
@@ -148,11 +149,11 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 // either read found it, so neither an update that ended nor one that started during the read of the job leaves that
 // job beside a flag saying no update runs.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
-	updating, updatingErr := u.updating(ctx)
+	updating, updatingErr := u.isUpdateRunning(ctx)
 	result, resultErr := u.Result(ctx)
 	installOverview, installErr := updater.ReadOverview(u.install)
 	if updatingErr == nil && !updating {
-		updating, updatingErr = u.updating(ctx)
+		updating, updatingErr = u.isUpdateRunning(ctx)
 	}
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
 	postgresMajor, postgresMajorErr := u.postgresMajor(ctx)
@@ -169,16 +170,17 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 	}, nil
 }
 
-// updating reports whether an update runs now: one an administrator started in this server, or update:apply in another
-// process holding the update lock on the site database.
-func (u siteUpdates) updating(ctx context.Context) (bool, error) {
-	if u.admin.updating() {
-		return true, nil
+// updateRunningCheck returns the check of whether an update runs: one admin started, or one holding the lock on lockDB.
+func updateRunningCheck(admin *adminUpdates, lockDB *sql.DB) func(context.Context) (bool, error) {
+	if lockDB == nil {
+		return func(context.Context) (bool, error) { return admin.isRunning(), nil }
 	}
-	if u.admin == nil || u.admin.job.DB == nil {
-		return false, nil
+	return func(ctx context.Context) (bool, error) {
+		if admin.isRunning() {
+			return true, nil
+		}
+		return updater.IsLocked(ctx, lockDB)
 	}
-	return updater.LockHeld(ctx, u.admin.job.DB)
 }
 
 // byHandReasonOf returns updater.SQLiteSite for a site whose database is a SQLite file at address, empty for any other.
