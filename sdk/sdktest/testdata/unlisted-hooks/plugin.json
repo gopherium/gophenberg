@@ -1,0 +1,11 @@
+{
+	"id": "headlines",
+	"name": "Headlines",
+	"description": "Lists the newest headlines of a site, and lists none of its hooks.",
+	"version": "0.0.1",
+	"backend": "example.com/headlines",
+	"settings": [
+		{ "key": "title", "type": "text", "default": "Headlines", "label": "List title" },
+		{ "key": "items", "type": "count", "default": "20", "min": 1, "label": "Headlines in the list" }
+	]
+}
