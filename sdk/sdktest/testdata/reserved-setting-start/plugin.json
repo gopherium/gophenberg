@@ -1,0 +1,11 @@
+{
+	"id": "events",
+	"name": "Events",
+	"description": "Lists the events of a site.",
+	"version": "0.0.1",
+	"backend": "example.com/events",
+	"settings": [
+		{ "key": "title", "type": "text", "default": "Events", "label": "List title" },
+		{ "key": "job_seats", "type": "count", "default": "40", "min": 1, "label": "Seats per event" }
+	]
+}

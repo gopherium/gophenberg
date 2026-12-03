@@ -1,0 +1,7 @@
+{
+	"id": "notes",
+	"name": "Notes",
+	"description": "Keeps short notes.",
+	"version": "0.0.1",
+	"backend": "example.com/notes"
+}

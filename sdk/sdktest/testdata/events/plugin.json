@@ -1,0 +1,16 @@
+{
+	"id": "events",
+	"name": "Events",
+	"description": "Lists the events of a site.",
+	"version": "0.0.1",
+	"backend": "example.com/events",
+	"settings": [
+		{ "key": "title", "type": "text", "default": "Events", "label": "List title" },
+		{ "key": "seats", "type": "count", "default": "40", "min": 1, "max": 500, "label": "Seats per event" },
+		{ "key": "waitlist", "type": "flag", "default": "true", "label": "Keep a waiting list" },
+		{ "key": "reminder", "type": "duration", "default": "24h", "label": "Time before an event to send a reminder" },
+		{ "key": "layout", "type": "choice", "default": "list", "options": ["list", "grid"], "label": "Layout" },
+		{ "key": "mail_key", "type": "secret", "label": "Mail service key" },
+		{ "key": "venues", "type": "lines", "default": "Main hall, Garden", "label": "Venues" }
+	]
+}
