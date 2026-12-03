@@ -39,8 +39,7 @@ type UpdatesScreen struct {
 	RestartWait      time.Duration
 }
 
-// UpdatesOverview is GET /api/updates: what the checks found, this binary, its server, its install, whether an update
-// runs in it now and the next check.
+// UpdatesOverview is GET /api/updates: what the checks found, this binary, its server, install, update and next check.
 type UpdatesOverview struct {
 	update.Result
 	updater.Overview
