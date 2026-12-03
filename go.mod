@@ -24,7 +24,7 @@ require (
 	github.com/gopherium/framework/pluginkit v0.13.0
 	github.com/gopherium/gophenberg/sdk v0.6.0
 	github.com/gopherium/gouncer v0.5.0
-	github.com/gopherium/gouncer/authkit v0.24.1-0.20261109130229-9fbb73888ed8
+	github.com/gopherium/gouncer/authkit v0.25.0
 	github.com/gopherium/gouncer/authkit/postgres v0.15.1
 	github.com/gopherium/gouncer/authkit/ratelimit v0.3.1
 	github.com/gopherium/gouncer/authkit/sqlite v0.3.0
