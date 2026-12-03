@@ -23,6 +23,7 @@ require (
 	github.com/gopherium/framework/mailkit v0.1.0
 	github.com/gopherium/framework/pluginkit v0.13.1-0.20261129234023-467ebce264fe
 	github.com/gopherium/gophenberg/sdk v0.6.0
+	github.com/gopherium/gophenberg/sdk/sdktest v0.0.0-00010101000000-000000000000
 	github.com/gopherium/gouncer v0.5.0
 	github.com/gopherium/gouncer/authkit v0.25.0
 	github.com/gopherium/gouncer/authkit/postgres v0.15.1
@@ -123,3 +124,5 @@ require (
 )
 
 replace github.com/gopherium/gophenberg/sdk => ./sdk
+
+replace github.com/gopherium/gophenberg/sdk/sdktest => ./sdk/sdktest

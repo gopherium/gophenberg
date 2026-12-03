@@ -7,12 +7,13 @@ import (
 	"testing"
 
 	"github.com/gopherium/gophenberg/sdk"
+	"github.com/gopherium/gophenberg/sdk/sdktest"
 )
 
 func TestTheFeedLinksItsChannelFromTheHeadOfEveryPage(t *testing.T) {
 	t.Parallel()
 
-	contributor, ok := mustRegister(t, &stubPosts{}, nil).(sdk.HeadContributor)
+	contributor, ok := mustRegister(t, &stubPosts{}, sdktest.NewSettings(t, ".")).(sdk.HeadContributor)
 	if !ok {
 		t.Fatal("the feed plugin adds no head tags, want it to link its channel")
 	}
