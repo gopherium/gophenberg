@@ -1,0 +1,7 @@
+{
+	"id": "core",
+	"name": "Core",
+	"description": "Takes an id the site keeps for itself.",
+	"version": "0.0.1",
+	"backend": "example.com/core"
+}
