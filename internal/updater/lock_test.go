@@ -68,34 +68,34 @@ func TestLockStopsASecondJobUntilTheFirstLetsGo(t *testing.T) {
 	locked(t, db)()
 }
 
-func TestLockHeldSaysWhetherAJobHoldsTheUpdateLockWithoutTakingIt(t *testing.T) {
+func TestIsLockedSaysWhetherAJobHoldsTheUpdateLockWithoutTakingIt(t *testing.T) {
 	t.Parallel()
 
 	db := testdb.Open(t, emptyDatabase(t))
-	if held, err := updater.LockHeld(t.Context(), db); err != nil || held {
-		t.Fatalf("LockHeld() with no job = %t, %v, want false, nil", held, err)
+	if isLocked, err := updater.IsLocked(t.Context(), db); err != nil || isLocked {
+		t.Fatalf("IsLocked() with no job = %t, %v, want false, nil", isLocked, err)
 	}
 	release := locked(t, db)
 
-	held, err := updater.LockHeld(t.Context(), db)
+	isLocked, err := updater.IsLocked(t.Context(), db)
 
-	if err != nil || !held {
-		t.Errorf("LockHeld() while a job holds the lock = %t, %v, want true, nil", held, err)
+	if err != nil || !isLocked {
+		t.Errorf("IsLocked() while a job holds the lock = %t, %v, want true, nil", isLocked, err)
 	}
 	release()
-	if held, err := updater.LockHeld(t.Context(), db); err != nil || held {
-		t.Errorf("LockHeld() once the job let go = %t, %v, want false, nil", held, err)
+	if isLocked, err := updater.IsLocked(t.Context(), db); err != nil || isLocked {
+		t.Errorf("IsLocked() once the job let go = %t, %v, want false, nil", isLocked, err)
 	}
 	locked(t, db)()
 }
 
-func TestLockHeldRefusesADatabaseItCannotReach(t *testing.T) {
+func TestIsLockedRejectsADatabaseItCannotReach(t *testing.T) {
 	t.Parallel()
 
 	db := testdb.Open(t, emptyDatabase(t))
 	_ = db.Close()
 
-	_, err := updater.LockHeld(t.Context(), db)
+	_, err := updater.IsLocked(t.Context(), db)
 
 	wantRefused(t, err, "updater: read the update lock")
 }
