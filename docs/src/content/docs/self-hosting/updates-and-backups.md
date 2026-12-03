@@ -306,8 +306,10 @@ Some things work differently after this update:
   ones, so *Cafés* gives `cafes` where it gave `caf-s`. This covers
   fields, field groups and content types. *Café* and *Cafe* now give
   the same key. A second content type named either way asks for
-  another name. So does a second field on the same items. Saved keys
-  and route words keep their names.
+  another name. So does a second field on the same items. An
+  apostrophe in the name of a new field or content type now drops
+  out, so *Editor's picks* gives `editors-picks` where it gave
+  `editor-s-picks`. Saved keys and route words keep their names.
 - The media library and the content types list are now WordPress
   lists, like the posts list. A media block's **Media Library** button
   opens the **Select Media** dialog, which uploads too and keeps what
