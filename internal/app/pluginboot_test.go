@@ -333,7 +333,7 @@ func TestDeclarePluginsRefusesACoreTableTheRegistryRefuses(t *testing.T) {
 
 	start := bootOver(rejectingStore{Memory: pluginstoretest.NewMemory()})
 
-	_, err := start.declarePlugins(t.Context(), &pausing{}, []goncierge.Role{{Name: "Admin"}}, nil)
+	_, err := start.declarePlugins(t.Context(), &pluginPauser{}, []goncierge.Role{{Name: "Admin"}}, nil)
 
 	if !errors.Is(err, goncierge.ErrInvalidName) {
 		t.Errorf("declarePlugins() = %v, want the registry's name error", err)
