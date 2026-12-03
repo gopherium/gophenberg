@@ -181,3 +181,7 @@ func TestPluginAccounts(t *testing.T) {
 func TestReleaseSignatures(t *testing.T) {
 	runFeature(t, "features/release-signatures.feature", initializeReleaseSignatures)
 }
+
+func TestPluginConformance(t *testing.T) {
+	runFeature(t, "features/plugin-conformance.feature", initializePluginConformance)
+}
