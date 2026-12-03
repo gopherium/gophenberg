@@ -53,11 +53,11 @@ type declaredPlugins struct {
 	routes pluginkit.RoutesOutcome
 }
 
-// pausing pauses the plugins one start fails on through its records, logging each and keeping their ids.
-type pausing struct {
-	records *pluginkit.Boot
-	logger  *slog.Logger
-	paused  []string
+// pluginPauser pauses the plugins one start fails on through its records, logging each and keeping their ids.
+type pluginPauser struct {
+	records   *pluginkit.Boot
+	logger    *slog.Logger
+	pausedIDs []string
 }
 
 // startPlugins registers, declares and starts the plugins the records let in, pausing each one that fails.
@@ -90,7 +90,7 @@ func (c runConfig) hookSettings() pluginhooks.Settings {
 }
 
 // registerPlugins reads the plugin records, then registers each plugin they let in, pausing each that fails.
-func (b boot) registerPlugins(ctx context.Context, plugins registrations) (*pausing, []sdk.Plugin, error) {
+func (b boot) registerPlugins(ctx context.Context, plugins registrations) (*pluginPauser, []sdk.Plugin, error) {
 	records, err := pluginkit.NewBoot(ctx, b.siteStores.pluginRecords)
 	if err != nil {
 		return nil, nil, err
@@ -99,14 +99,14 @@ func (b boot) registerPlugins(ctx context.Context, plugins registrations) (*paus
 	if err != nil {
 		return nil, nil, err
 	}
-	pauser := &pausing{records: records, logger: b.logger}
+	pauser := &pluginPauser{records: records, logger: b.logger}
 	pauser.logged(outcome.Failed)
 	return pauser, outcome.Registered, nil
 }
 
 // declarePlugins grants coreRoles, then plugin roles, types, hooks and routes, pausing failures, and lends a share.
 func (b boot) declarePlugins(
-	ctx context.Context, pauser *pausing, coreRoles []goncierge.Role, registeredPlugins []sdk.Plugin,
+	ctx context.Context, pauser *pluginPauser, coreRoles []goncierge.Role, registeredPlugins []sdk.Plugin,
 ) (declaredPlugins, error) {
 	if err := declareRoles(b.siteStores.roles, coreRoles, nil); err != nil {
 		return declaredPlugins{}, err
@@ -157,7 +157,7 @@ func servedRoutes(read pluginkit.RoutesOutcome, running []sdk.Plugin) (map[strin
 
 // startEachPlugin starts each kept plugin on its own, pauses each that fails and answers the ones that started.
 func (b boot) startEachPlugin(
-	ctx context.Context, pauser *pausing, host *pluginkit.Host, keptPlugins []sdk.Plugin,
+	ctx context.Context, pauser *pluginPauser, host *pluginkit.Host, keptPlugins []sdk.Plugin,
 ) ([]sdk.Plugin, error) {
 	outcome, err := host.StartEach(ctx)
 	if err := errors.Join(err, pauser.records.Started(ctx, outcome)); err != nil {
@@ -165,10 +165,10 @@ func (b boot) startEachPlugin(
 	}
 	pauser.logged(outcome.Failed)
 	b.warnSlow(outcome.Started)
-	for _, id := range pauser.paused {
+	for _, id := range pauser.pausedIDs {
 		b.siteStores.roles.Withdraw(id)
 	}
-	if err := checkDefaultRole(b.siteStores.roles, b.siteStores.defaultRole, pauser.paused); err != nil {
+	if err := checkDefaultRole(b.siteStores.roles, b.siteStores.defaultRole, pauser.pausedIDs); err != nil {
 		return nil, err
 	}
 	return startedOf(keptPlugins, outcome.Started), nil
@@ -192,46 +192,50 @@ func startedOf(kept []sdk.Plugin, started []pluginkit.StartedPlugin) []sdk.Plugi
 }
 
 // logged logs each failure the plugin records paused, keeping its id.
-func (p *pausing) logged(failures []pluginkit.Failure) {
+func (p *pluginPauser) logged(failures []pluginkit.Failure) {
 	for _, failure := range failures {
 		p.note(failure)
 	}
 }
 
 // keep runs step on each plugin, answering the ones it passed and pausing each it failed at that step.
-func (p *pausing) keep(
+func (p *pluginPauser) keep(
 	ctx context.Context, plugins []sdk.Plugin, step pluginkit.Step, run func(sdk.Plugin) error,
 ) ([]sdk.Plugin, error) {
-	kept := make([]sdk.Plugin, 0, len(plugins))
+	keptPlugins := make([]sdk.Plugin, 0, len(plugins))
 	for _, plugin := range plugins {
 		failure := stepOf(plugin.ID(), step, func() error { return run(plugin) })
 		if failure.Err == nil {
-			kept = append(kept, plugin)
+			keptPlugins = append(keptPlugins, plugin)
 			continue
 		}
 		if err := p.pause(ctx, failure); err != nil {
 			return nil, err
 		}
 	}
-	return kept, nil
+	return keptPlugins, nil
 }
 
 // routed reads each plugin's routes, pausing each whose routes fail to load, and answers the rest and what it read.
-func (p *pausing) routed(ctx context.Context, plugins []sdk.Plugin) ([]sdk.Plugin, pluginkit.RoutesOutcome, error) {
-	read := pluginkit.RoutesEach(plugins)
-	for _, failure := range read.Failed {
+func (p *pluginPauser) routed(
+	ctx context.Context, plugins []sdk.Plugin,
+) ([]sdk.Plugin, pluginkit.RoutesOutcome, error) {
+	routesOutcome := pluginkit.RoutesEach(plugins)
+	for _, failure := range routesOutcome.Failed {
 		if err := p.pause(ctx, failure); err != nil {
-			return nil, read, err
+			return nil, routesOutcome, err
 		}
 	}
-	kept := slices.DeleteFunc(slices.Clone(plugins), func(plugin sdk.Plugin) bool {
-		return slices.ContainsFunc(read.Failed, func(failure pluginkit.Failure) bool { return failure.ID == plugin.ID() })
+	keptPlugins := slices.DeleteFunc(slices.Clone(plugins), func(plugin sdk.Plugin) bool {
+		return slices.ContainsFunc(routesOutcome.Failed, func(failure pluginkit.Failure) bool {
+			return failure.ID == plugin.ID()
+		})
 	})
-	return kept, read, nil
+	return keptPlugins, routesOutcome, nil
 }
 
 // pause pauses the plugin the failure names through the records, then logs the pause and keeps its id.
-func (p *pausing) pause(ctx context.Context, failure pluginkit.Failure) error {
+func (p *pluginPauser) pause(ctx context.Context, failure pluginkit.Failure) error {
 	if err := p.records.Pause(ctx, failure); err != nil {
 		return err
 	}
@@ -272,19 +276,19 @@ func (e *stepError) Unwrap() error {
 	return e.err
 }
 
-// mark marks each plugin the start paused as paused in walked.
-func (p *pausing) mark(walked definitions.Walked) {
-	for _, id := range p.paused {
-		walk := walked[id]
-		walk.Paused = true
-		walked[id] = walk
+// mark marks each plugin the start paused as paused in declarationsByPlugin.
+func (p *pluginPauser) mark(declarationsByPlugin definitions.Walked) {
+	for _, id := range p.pausedIDs {
+		declaration := declarationsByPlugin[id]
+		declaration.Paused = true
+		declarationsByPlugin[id] = declaration
 	}
 }
 
 // note logs the pause the failure names, with its whole error, and keeps the paused plugin's id.
-func (p *pausing) note(failure pluginkit.Failure) {
+func (p *pluginPauser) note(failure pluginkit.Failure) {
 	p.logger.Warn(pausedLine, "plugin", failure.ID, "step", string(failure.Step), "error", failure.Err)
-	p.paused = append(p.paused, failure.ID)
+	p.pausedIDs = append(p.pausedIDs, failure.ID)
 }
 
 // declarePluginTypes hands a declaring plugin a registrar over the types, noting its walk and what it could not claim.
