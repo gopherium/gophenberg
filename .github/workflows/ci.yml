@@ -47,6 +47,7 @@ jobs:
       - run: |
           go vet ./...
           go -C sdk vet ./...
+          go -C sdk/sdktest vet ./...
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: .covdata/cover.out
@@ -240,11 +241,17 @@ jobs:
           version: v2.14.0
           install-mode: goinstall
           working-directory: sdk
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          install-mode: goinstall
+          working-directory: sdk/sdktest
       - run: go run ./cmd/doclint
       - name: Vet the macOS build
         run: |
           go vet ./...
           go -C sdk vet ./...
+          go -C sdk/sdktest vet ./...
         env:
           GOOS: darwin
           GOARCH: arm64

@@ -9,6 +9,7 @@ unleash:
     - '(^|/)internal/cron/crontest/'
     - '(^|/)cmd/'
     - '^plugins/'
+    - '^sdktest/'
 mutants:
   invert-logical:
     enabled: true
