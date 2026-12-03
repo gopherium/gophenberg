@@ -47,7 +47,7 @@ const overviewSchema = resultSchema.extend({
 	running_postgresql: z.number().optional(),
 	can_update: z.boolean(),
 	cannot_update: z.string().optional(),
-	updating: z.boolean(),
+	updating: z.boolean().default(false),
 	refused: z.array(z.string()),
 	job: jobSchema.nullable(),
 	backups: backupsSchema,

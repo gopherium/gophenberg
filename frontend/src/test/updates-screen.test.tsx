@@ -176,6 +176,13 @@ test('offers the patch release with its release notes and the button that update
 	).toBeInTheDocument()
 })
 
+test('offers the patch release from a site that does not say whether an update runs', async () => {
+	const { updating: _updating, ...overviewWithoutUpdating } = patchWaiting
+	await openUpdates(overviewWithoutUpdating)
+
+	expect(await screen.findByRole('button', { name: 'Update to version 0.20.1' })).toBeInTheDocument()
+})
+
 test('keeps the release notes link on one line, so the version never parts from its name', async () => {
 	await openUpdates(patchWaiting)
 
