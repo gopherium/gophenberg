@@ -11,6 +11,7 @@ import (
 	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/internal/pluginsettings"
+	"github.com/gopherium/gophenberg/sdk/sdktest"
 )
 
 // resolvedOver returns the settings the site works out for the feed over env, from those its manifest declares.
@@ -32,16 +33,16 @@ func TestTheManifestDefaultsTheTitleAndThePostCountTheTestsLend(t *testing.T) {
 	t.Parallel()
 
 	set := resolvedOver(t, nil)
-	lent, want := set.For("feed"), defaults()
+	siteSettings, kitSettings := set.For("feed"), sdktest.NewSettings(t, ".")
 
 	if err := set.Rejection("feed"); err != nil {
 		t.Fatalf("Rejection() = %v, want the manifest's settings accepted", err)
 	}
-	if got := lent.Text("title"); got != want.Text("title") {
-		t.Errorf("title = %q, want the default %q", got, want.Text("title"))
+	if got := siteSettings.Text("title"); got != kitSettings.Text("title") {
+		t.Errorf("title = %q, want the default %q the kit lends", got, kitSettings.Text("title"))
 	}
-	if got := lent.Count("items"); got != want.Count("items") {
-		t.Errorf("items = %d, want the default %d", got, want.Count("items"))
+	if got := siteSettings.Count("items"); got != kitSettings.Count("items") {
+		t.Errorf("items = %d, want the default %d the kit lends", got, kitSettings.Count("items"))
 	}
 }
 
