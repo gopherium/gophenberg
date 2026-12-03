@@ -1192,16 +1192,16 @@ const empty = viewNarrows(view) ? (
 Each version below says what it adds and what it changes. When a
 change stops a plugin from compiling, **To move** lists the steps.
 To take a version, pass its number to `go get`, such as
-`github.com/gopherium/gophenberg/sdk@v0.5.0`.
+`github.com/gopherium/gophenberg/sdk@v0.6.0`.
 
 Your plugin compiles into Gophenberg, so it builds against the SDK
 inside the Gophenberg you build. Build with one that holds the
 version your plugin requires, or a later one.
 
-### Unreleased
+### v0.6.0
 
-On `main`, not tagged yet. A plugin that builds against it requires
-a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
+Tagged 2026-12-01. A plugin can declare settings and add tags to the
+head of each page.
 
 - New: [hooks](#hooks). The `HeadContributor` interface adds tags to
   the head of every page the built-in site draws, with the
