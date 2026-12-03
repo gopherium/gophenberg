@@ -135,9 +135,10 @@ list answers empty, and the site logs it once. A plugin reads no other
 variable.
 
 `Settings` is never nil. A plugin that declares no settings gets a
-reader with no keys. Only the site implements it, so a test fakes it
-by embedding `sdk.HostOnly`, and such a fake stops compiling when
-`Settings` gains a reader.
+reader with no keys. Only the site implements it, so a test takes
+`sdktest.NewSettings` from the conformance kit, which reads the
+plugin's own `plugin.json` and fails the test on a misread, see
+[the settings reader](/extending/test-a-plugin/#the-settings-reader).
 
 ## The lifecycle interfaces
 
@@ -218,6 +219,9 @@ _, err := p.db.Exec(ctx, "INSERT INTO greetings (name) VALUES ($1)", name)
   database it runs on before it sends a statement.
 - On a SQLite database the content reads and the account reads of
   `Deps` work as on PostgreSQL.
+- Only the site implements the share, so a test takes `sdktest.NewDB`
+  from the conformance kit, see
+  [the database share](/extending/test-a-plugin/#the-database-share).
 
 ## Reading content
 
@@ -288,8 +292,9 @@ asking for no ids reads nothing. Keep `deps.Accounts` in `Register`
 and use it from `Start` on. A read during `Register` is refused, and
 a read ends at `GOPHENBERG_PLUGIN_QUERY_TIMEOUT`.
 
-A test that fakes the reader by embedding `sdk.HostOnly` stops
-compiling when the reader gains a method.
+Only the site implements the reader, so a test takes
+`sdktest.NewAccounts` from the conformance kit, see
+[the account reader](/extending/test-a-plugin/#the-account-reader).
 
 ## Declaring content
 
@@ -1197,6 +1202,20 @@ To take a version, pass its number to `go get`, such as
 Your plugin compiles into Gophenberg, so it builds against the SDK
 inside the Gophenberg you build. Build with one that holds the
 version your plugin requires, or a later one.
+
+### Unreleased
+
+On `main`, not tagged yet. A plugin that builds against it requires
+a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
+
+- New: the `rules` package lists the rules the site holds every
+  plugin to, which the site and the conformance kit both read.
+- New: the conformance kit, the module
+  `github.com/gopherium/gophenberg/sdk/sdktest`. A plugin's tests call
+  it to check the plugin against the plugin rules, and take from it
+  the settings, the account reader and the database share in place of
+  fakes that embed `sdk.HostOnly`. See
+  [test a plugin](/extending/test-a-plugin/).
 
 ### v0.6.0
 
