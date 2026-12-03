@@ -39,6 +39,15 @@ linters:
           allow:
             - $gostd
             - github.com/gopherium/gophenberg/sdk$
+        sdktest-imports:
+          list-mode: strict
+          files:
+            - "**/sdk/sdktest/*.go"
+          allow:
+            - $gostd
+            - github.com/gopherium/gophenberg/sdk$
+            - github.com/gopherium/gophenberg/sdk/rules$
+            - github.com/gopherium/framework/pluginkit
         content-steps-engine-free:
           list-mode: lax
           files:
@@ -65,6 +74,8 @@ linters:
           deny:
             - pkg: github.com/gopherium/gophenberg/internal
               desc: plugins may import only the sdk package from Gophenberg
+            - pkg: github.com/gopherium/gophenberg/sdk/sdktest
+              desc: only a plugin's tests may import the conformance kit
         one-sqlite-driver:
           deny:
             - pkg: modernc.org/sqlite

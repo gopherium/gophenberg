@@ -13,6 +13,10 @@ updates:
     ignore:
       - dependency-name: "modernc.org/sqlite"
       - dependency-name: "modernc.org/libc"
+  - package-ecosystem: gomod
+    directory: /sdk/sdktest
+    schedule:
+      interval: weekly
   - package-ecosystem: npm
     directory: /
     versioning-strategy: increase-if-necessary
