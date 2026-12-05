@@ -296,18 +296,15 @@ function stepLine(run: UpdateRun, seen: Seen): StepLine {
 }
 
 /**
- * Returns the line the job of the update shows, the download while an update runs and the job names no step before
- * its switch, as the job record still holds the try before it until the new one writes its first step.
+ * Returns the line of the update's own job, or while an update runs and that job is not under way, of a new failure.
  * @param run - The update followed.
  * @param overview - The overview last read.
- * @returns The line under way.
+ * @returns The line under way, the download when neither names a step.
  */
 function jobLine(run: UpdateRun, overview: UpdatesOverview): StepLine {
-	const step = ownStep(run, overview)
-	if (overview.updating && !UNDER_WAY.includes(step)) {
-		return 'download'
-	}
-	return LINE_OF_STEP[step] ?? 'download'
+	const isOwnJobShown = !overview.updating || ownJobOpen(run, overview)
+	const step = isOwnJobShown ? ownStep(run, overview) : failureSinceStart(run, overview)?.step
+	return LINE_OF_STEP[step ?? ''] ?? 'download'
 }
 
 /**
@@ -334,13 +331,13 @@ function phaseOf(run: UpdateRun, seen: Seen, line: StepLine, waited: boolean): R
  * @returns The ending, or undefined while the update runs.
  */
 function endingOf(run: UpdateRun, overview: UpdatesOverview): Ending | undefined {
-	if (overview.updating) {
-		return undefined
-	}
 	if (overview.running === run.to) {
 		return ENDING_ON_NEW[ownStep(run, overview)]
 	}
-	if (failedBefore(run, overview)) {
+	if (overview.updating) {
+		return undefined
+	}
+	if (failureSinceStart(run, overview) !== undefined) {
 		return 'over'
 	}
 	return ownOutcome(run) && wentBack(run, overview) ? 'rolled-back' : undefined
@@ -376,12 +373,12 @@ function refusedPastSwitch(run: UpdateRun, overview: UpdatesOverview): boolean {
 }
 
 /**
- * Reports whether the overview holds a failure of the update other than the one it held when the update started.
+ * Returns the failure of the update the overview holds, other than the one it held when the update started.
  * @param run - The update followed.
  * @param overview - The overview last read.
- * @returns True once the update failed before its switch.
+ * @returns The failure once the update failed before its switch, or undefined.
  */
-function failedBefore(run: UpdateRun, overview: UpdatesOverview): boolean {
+function failureSinceStart(run: UpdateRun, overview: UpdatesOverview): UpdateJob['failure'] | undefined {
 	const failure = overview.job?.failure
-	return failure?.to === run.to && failure.at !== run.priorFailure
+	return failure?.to === run.to && failure.at !== run.priorFailure ? failure : undefined
 }

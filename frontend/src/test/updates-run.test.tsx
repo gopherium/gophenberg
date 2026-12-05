@@ -268,6 +268,16 @@ test('follows the update one step at a time, marking the step under way', async 
 	await underWay('Checking the new version…')
 })
 
+test('shows the restart line while the job stands at its own switch and the update still runs', async () => {
+	const site = await updateToPatch()
+
+	site(patchAt('backup'))
+	await underWay('Backing up the database…')
+	await readTwice(site, { ...patchAt('switched'), updating: true })
+
+	await underWay('Restarting Gophenberg…')
+})
+
 test('keeps the steps in one live region as the offer goes away at the check of the new version', async () => {
 	const site = await updateToPatch()
 
@@ -311,6 +321,16 @@ test('says the update succeeded once the new version runs and offers to reload t
 	expect(screen.getByText('Current version: 0.20.1')).toBeInTheDocument()
 	expect(within(screen.getByRole('main')).queryByRole('list')).toBeNull()
 	await waitFor(() => expect(polite()).toContain('Gophenberg updated successfully.'))
+})
+
+test('says the update succeeded once the new version runs while another session holds the update lock', async () => {
+	const site = await updateToPatch()
+
+	site('down')
+	await underWay('Restarting Gophenberg…')
+	site({ ...patchRunning('committed'), updating: true })
+
+	expect(await screen.findByText('Gophenberg updated successfully.')).toBeInTheDocument()
 })
 
 test('says the update failed and Gophenberg went back, until the notice is dismissed', async () => {
@@ -443,6 +463,23 @@ test('says the update failed before anything changed, with the reason the server
 	expect(screen.getByRole('button', { name: UPDATE })).toBeInTheDocument()
 	await waitFor(() => expect(assertive()).toContain('The update failed before anything changed.'))
 	noBackupWarningOrLead()
+})
+
+test('shows the line of the step that failed until the server says the update ended', async () => {
+	const site = await updateToPatch()
+	const overviewWithBackupFailure = {
+		...patchFailed,
+		job: { ...patchFailed.job, failure: { ...patchFailed.job.failure, step: 'backup' } },
+	}
+
+	site(patchAt('backup'))
+	await underWay('Backing up the database…')
+	await readTwice(site, { ...overviewWithBackupFailure, updating: true })
+
+	await underWay('Backing up the database…')
+	expect(screen.queryByText('The update failed before anything changed.')).toBeNull()
+	site(overviewWithBackupFailure)
+	expect(await screen.findByText('The update failed before anything changed.')).toBeInTheDocument()
 })
 
 test('speaks nothing of an update that failed before anything changed on an earlier visit', async () => {
