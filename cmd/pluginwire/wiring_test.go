@@ -6,15 +6,33 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/internal/role"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
-func TestConfigRefusesThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
+func TestReservedIDsHoldTheIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
+	t.Parallel()
+
+	if got := rules.ReservedIDs(); !slices.Contains(got, role.Source) {
+		t.Errorf("rules.ReservedIDs() = %q, want %q among them", got, role.Source)
+	}
+}
+
+func TestConfigReservesTheIDsTheSDKRulesList(t *testing.T) {
+	t.Parallel()
+
+	if want := rules.ReservedIDs(); !slices.Equal(config.Reserved, want) {
+		t.Errorf("config.Reserved = %q, want %q", config.Reserved, want)
+	}
+}
+
+func TestConfigRejectsThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -24,11 +42,11 @@ func TestConfigRefusesThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
 	err := wire.Run(root, config)
 
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("id %q is reserved", role.Source)) {
-		t.Errorf("wire.Run() error = %v, want the id %q refused as reserved", err, role.Source)
+		t.Errorf("wire.Run() error = %v, want the id %q rejected as reserved", err, role.Source)
 	}
 }
 
-func TestConfigRefusesAPluginIDTheCommandLineKeeps(t *testing.T) {
+func TestConfigRejectsAPluginIDTheCommandLineKeeps(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{
@@ -47,7 +65,7 @@ func TestConfigRefusesAPluginIDTheCommandLineKeeps(t *testing.T) {
 			err := wire.Run(root, config)
 
 			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("id %q is reserved", id)) {
-				t.Errorf("wire.Run() error = %v, want the id %q refused as reserved", err, id)
+				t.Errorf("wire.Run() error = %v, want the id %q rejected as reserved", err, id)
 			}
 		})
 	}

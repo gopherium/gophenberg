@@ -36,6 +36,17 @@ var sdkChanges = map[string]func(t *testing.T, root string){
 	},
 }
 
+// kitChanges are the ways the conformance kit's module moves on after the sdk's tag, each applied to a repository root.
+var kitChanges = map[string]func(t *testing.T, root string){
+	"in a commit": func(t *testing.T, root string) {
+		writeFile(t, filepath.Join(root, "sdk", "sdktest", "sdktest.go"), "package sdktest\n\nconst Added = true\n")
+		runGit(t, root, []string{"add", "-A"}, commitStep())
+	},
+	"in a new untracked file": func(t *testing.T, root string) {
+		writeFile(t, filepath.Join(root, "sdk", "sdktest", "added.go"), "package sdktest\n\nconst Added = true\n")
+	},
+}
+
 // commitStep returns the git step that commits every tracked change.
 func commitStep() []string {
 	return append(append([]string{}, author...), "commit", "-q", "-am", "sdk")
@@ -170,6 +181,27 @@ func TestBumpRefusesWhenTheSDKChangedSinceItsTag(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestBumpWritesTheVersionWhenOnlyTheKitChangedSinceTheSDKTag(t *testing.T) {
+	t.Parallel()
+
+	for change, apply := range kitChanges {
+		t.Run("changed "+change, func(t *testing.T) {
+			t.Parallel()
+			root := sdkRepo(t, tagStyles["lightweight"])
+			apply(t, root)
+
+			out, err := makeIn(t, root, false, "bump", "V=0.19.0")
+
+			if err != nil {
+				t.Fatalf("make bump = %v with output %q, want the version written past a change to the kit", err, out)
+			}
+			if got := coreVersion(t, root); got != "0.19.0" {
+				t.Errorf("core version = %q, want 0.19.0", got)
+			}
+		})
 	}
 }
 

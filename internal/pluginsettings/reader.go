@@ -10,15 +10,13 @@ import (
 	"github.com/gopherium/framework/pluginkit/settings"
 
 	"github.com/gopherium/gophenberg/sdk"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
 var _ sdk.Settings = (*reader)(nil)
 
 // corePrefix starts the variable of each core setting a plugin may read.
 const corePrefix = "GOPHENBERG_"
-
-// coreNames lists the core settings a plugin may read.
-var coreNames = []string{"TRUSTED_PROXIES"}
 
 const (
 	// undeclared is the log message of a read of a key the manifest does not declare.
@@ -46,11 +44,12 @@ type reader struct {
 
 // coreOf returns each core setting on the list, read once from getenv and trimmed.
 func coreOf(getenv func(string) string) map[string]string {
-	core := make(map[string]string, len(coreNames))
-	for _, name := range coreNames {
-		core[name] = strings.TrimSpace(getenv(corePrefix + name))
+	names := rules.CoreSettings()
+	coreValues := make(map[string]string, len(names))
+	for _, name := range names {
+		coreValues[name] = strings.TrimSpace(getenv(corePrefix + name))
 	}
-	return core
+	return coreValues
 }
 
 // Text returns a text or choice setting.

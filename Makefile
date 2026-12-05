@@ -52,8 +52,8 @@ bump:
 	@sdk="$$(GOWORK=off go list -m -f '{{.Version}}' github.com/gopherium/gophenberg/sdk)" && \
 		{ git rev-parse -q --verify "refs/tags/sdk/$$sdk" >/dev/null || \
 		{ echo "go.mod requires the sdk at $$sdk, but sdk/$$sdk carries no tag. Tag it, or fetch the tags, before bumping."; exit 1; }; } && \
-		{ git diff --quiet "refs/tags/sdk/$$sdk" -- 'sdk/*.go' sdk/go.mod && \
-		test -z "$$(git ls-files --others --exclude-standard -- 'sdk/*.go')" || \
+		{ git diff --quiet "refs/tags/sdk/$$sdk" -- 'sdk/*.go' sdk/go.mod ':(exclude)sdk/sdktest' && \
+		test -z "$$(git ls-files --others --exclude-standard -- 'sdk/*.go' ':(exclude)sdk/sdktest')" || \
 		{ echo "the sdk changed since sdk/$$sdk, in a commit or in the working files. Tag a new sdk version and require it in go.mod before bumping."; exit 1; }; }
 	@current="$$(cat internal/version/VERSION)" && \
 		{ git rev-parse -q --verify "refs/tags/v$$current" >/dev/null || \
@@ -158,10 +158,12 @@ seed: db-up
 test:
 	go test ./...
 	GOWORK=off go -C sdk test ./...
+	GOWORK=off go -C sdk/sdktest test ./...
 
 test-race:
 	go test -race ./...
 	GOWORK=off go -C sdk test -race ./...
+	GOWORK=off go -C sdk/sdktest test -race ./...
 
 peers:
 	pnpm peers check
@@ -169,6 +171,7 @@ peers:
 lint:
 	golangci-lint run
 	cd sdk && GOWORK=off golangci-lint run
+	cd sdk/sdktest && GOWORK=off golangci-lint run
 	go run ./cmd/doclint
 
 pot:
@@ -206,6 +209,8 @@ cover:
 	GOPHENBERG_COVER_GOCOVERDIR=$(CURDIR)/$(COVERDATA)/counters \
 	go test -cover -covermode=atomic $(GOTESTFLAGS) $(COVERPKGS) -args -test.gocoverdir=$(CURDIR)/$(COVERDATA)/counters
 	GOWORK=off go -C sdk test -cover -covermode=atomic $(GOTESTFLAGS) ./... -args -test.gocoverdir=$(CURDIR)/$(COVERDATA)/counters
+	GOWORK=off go -C sdk/sdktest test -cover -covermode=atomic $(GOTESTFLAGS) ./... \
+		-args -test.gocoverdir=$(CURDIR)/$(COVERDATA)/counters
 	@echo "=== merged unit + binary coverage ==="
 	go tool covdata percent -i=$(COVERDATA)/counters
 	@echo
@@ -233,8 +238,11 @@ MUTATE_FLAGS ?=
 MUTATE_SDK_FLAGS ?=
 MUTATE_VMEM ?= 12582912
 MUTATE_SDK_TIMEOUT_COEFFICIENT ?= 10
+MUTATE_SDKTEST_FLAGS ?=
+MUTATE_SDKTEST_TIMEOUT_COEFFICIENT ?= 10
 MUTATE_REPORT = $(CURDIR)/reports/mutation/gremlins.json
 MUTATE_SDK_REPORT = $(CURDIR)/reports/mutation/gremlins-sdk.json
+MUTATE_SDKTEST_REPORT = $(CURDIR)/reports/mutation/gremlins-sdktest.json
 
 mutate: db-up
 	mkdir -p $(dir $(MUTATE_REPORT))
@@ -247,7 +255,9 @@ mutate: db-up
 		go tool gremlins unleash -o $(MUTATE_REPORT) $(MUTATE_FLAGS) $(MUTATE_PKG) && \
 		gremlins="$$(go tool -n gremlins)" && cd sdk && TMPDIR="$$work/tmp" "$$gremlins" unleash \
 		--config ../.gremlins.yaml --timeout-coefficient $(MUTATE_SDK_TIMEOUT_COEFFICIENT) -o $(MUTATE_SDK_REPORT) \
-		$(MUTATE_SDK_FLAGS) .
+		$(MUTATE_SDK_FLAGS) . && cd sdktest && TMPDIR="$$work/tmp" "$$gremlins" unleash \
+		--config ../../.gremlins.yaml --timeout-coefficient $(MUTATE_SDKTEST_TIMEOUT_COEFFICIENT) \
+		-o $(MUTATE_SDKTEST_REPORT) $(MUTATE_SDKTEST_FLAGS) .
 
 export E2E_ENGINE ?= postgres
 export E2E_SQLITE_DIR ?= $(CURDIR)/.e2e-sqlite

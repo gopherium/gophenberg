@@ -1,0 +1,13 @@
+{
+	"id": "headlines",
+	"name": "Headlines",
+	"description": "Lists the newest headlines of a site, and lists a hook twice, one it defines and one nobody defines.",
+	"version": "0.0.1",
+	"backend": "example.com/headlines",
+	"hooks": ["public.head-tags", "public.head-tags", "headlines.published", "public.head-tag"],
+	"defines": ["headlines.published"],
+	"settings": [
+		{ "key": "title", "type": "text", "default": "Headlines", "label": "List title" },
+		{ "key": "items", "type": "count", "default": "20", "min": 1, "label": "Headlines in the list" }
+	]
+}

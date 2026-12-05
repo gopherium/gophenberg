@@ -48,32 +48,33 @@ func pluginListServer(
 func TestThePluginListAnswersEveryPluginUnderTheNamesTheAdminReads(t *testing.T) {
 	t.Parallel()
 
-	held := heldPlugins{plugins: []pluginkit.InstalledPlugin{
+	plugins := heldPlugins{plugins: []pluginkit.InstalledPlugin{
 		{
 			ID: "feed", Name: "Feed", Description: "Serves your published posts as an RSS feed.", Version: "0.0.1",
 			State: pluginkit.PluginPaused, PausedStep: pluginkit.StepRegister, PausedReason: "the title is too long",
 		},
 		{ID: "notes", Name: "Notes", State: pluginkit.PluginActive},
 	}}
-	handler, cookie := pluginListServer(t, nil, held, role.Admin)
+	handler, cookie := pluginListServer(t, nil, plugins, role.Admin)
 
 	recorder := ask(handler, cookie, call{http.MethodGet, "/api/plugin-admin", ""})
 
-	var answered map[string]any
-	if err := json.Unmarshal(recorder.Body.Bytes(), &answered); err != nil {
+	var answer map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
 		t.Fatalf("reading the plugin list %q: %v", recorder.Body.String(), err)
 	}
 	want := map[string]any{"plugins": []any{
 		map[string]any{
 			"id": "feed", "name": "Feed", "description": "Serves your published posts as an RSS feed.",
 			"version": "0.0.1", "status": "paused", "paused_step": "register", "paused_reason": "the title is too long",
+			"has_settings": false,
 		},
 		map[string]any{
 			"id": "notes", "name": "Notes", "description": "", "version": "", "status": "active", "paused_step": "",
-			"paused_reason": "",
+			"paused_reason": "", "has_settings": false,
 		},
 	}}
-	if recorder.Code != http.StatusOK || !reflect.DeepEqual(answered, want) {
+	if recorder.Code != http.StatusOK || !reflect.DeepEqual(answer, want) {
 		t.Errorf("GET /api/plugin-admin = %d %s, want 200 and %v", recorder.Code, recorder.Body.String(), want)
 	}
 }

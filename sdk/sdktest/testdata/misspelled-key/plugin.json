@@ -1,0 +1,7 @@
+{
+	"id": "events",
+	"Name": "Events",
+	"description": "Lists the events of a site.",
+	"version": "0.0.1",
+	"backend": "example.com/events"
+}
