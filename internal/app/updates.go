@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/gopherium/framework/gonsole"
@@ -155,6 +156,9 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 	if updatingErr == nil && !updating {
 		updating, updatingErr = u.isUpdateRunning(ctx)
 	}
+	if updatingErr == nil && !updating && isJobBeforeSwitch(installOverview) {
+		installOverview, installErr = updater.ReadOverview(u.install)
+	}
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
 	postgresMajor, postgresMajorErr := u.postgresMajor(ctx)
 	if err := errors.Join(resultErr, installErr, updatingErr, nextCheckErr, postgresMajorErr); err != nil {
@@ -168,6 +172,11 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
 		Updating: updating, NextCheck: nextCheck,
 	}, nil
+}
+
+// isJobBeforeSwitch reports whether installOverview names a job at a step before its switch.
+func isJobBeforeSwitch(installOverview updater.Overview) bool {
+	return installOverview.Job != nil && slices.Contains(updater.StepsBeforeSwitch, installOverview.Job.Step)
 }
 
 // updateRunningCheck returns the check of whether an update runs: one admin started, or one holding the lock on lockDB.

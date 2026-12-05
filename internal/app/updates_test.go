@@ -411,6 +411,35 @@ func TestSiteUpdatesOverviewSaysAnUpdateRunsWhenItStartsOrEndsDuringTheReadOfThe
 	}
 }
 
+func TestSiteUpdatesOverviewReadsTheJobAgainWhenAnUpdateEndsBetweenTheJobAndTheSecondCheck(t *testing.T) {
+	t.Parallel()
+
+	updates := officialUpdates(t)
+	layout := updates.install.Layout()
+	stateAtDownload := updater.State{Step: updater.StepDownload, From: version.Version(), To: "99.0.0"}
+	stateAfterFailure := updater.State{Failure: &updater.JobFailure{
+		At: time.Now().UTC(), From: version.Version(), To: "99.0.0", Step: updater.StepDownload, Error: "a failed download",
+	}}
+	if err := layout.WriteState(stateAtDownload); err != nil {
+		t.Fatalf("WriteState() = %v, want the job at its download", err)
+	}
+	checkCount := 0
+	updates.isUpdateRunning = func(context.Context) (bool, error) {
+		checkCount++
+		if checkCount == 2 {
+			return false, layout.WriteState(stateAfterFailure)
+		}
+		return false, nil
+	}
+
+	overview, err := updates.Overview(t.Context())
+
+	if err != nil || overview.Job == nil || overview.Job.Failure == nil || overview.Job.Step == updater.StepDownload {
+		t.Errorf("Overview() as the update fails between the job and the second check = %+v, %v, want its failure",
+			overview.Job, err)
+	}
+}
+
 func TestSiteUpdatesOverviewSaysAnUpdateRunsWhileAnotherProcessHoldsTheUpdateLock(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
