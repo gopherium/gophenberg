@@ -13,11 +13,14 @@ binary itself updates with one command, see
 [updating a server install](#updating-a-server-install). A site that
 keeps its data in a SQLite file updates as
 [updating a site on SQLite](#updating-a-site-on-sqlite) shows.
+Whatever kind of site you run, read the notes for this release below
+first.
 
 Your compose file pins an exact version, so nothing updates behind
 your back:
 
 ```sh
+# 0. back up the database and the media volume, see What to back up
 # 1. edit compose.yaml: change both image tags to the new version
 docker compose pull
 docker compose run --rm -T gophenberg check
@@ -36,168 +39,168 @@ same migration twice, the second waits for the first and then finds
 nothing left to do. While Gophenberg is below 1.0, read the release
 notes first, since a release can change behavior.
 
-Updating to %VERSION% from an earlier %FEATURE_VERSION% release runs no
-migration, changes no setting and needs no theme rebuild. Its Updates
-screen says the site stays down only when a new version fails after
-it reaches the database, and how to bring it back. On a server
-install, run the install line again for its new installer, which sets
-up newer Ubuntu and Debian releases and names what each step runs.
-Rolling back within %FEATURE_VERSION% deletes nothing.
+Updating to %VERSION% from the release before this one runs two
+migrations when the server starts, or when you run `migrate`. The
+first adds a table where the site keeps the state of each plugin, and
+the second adds the step a paused plugin failed at. Neither changes a
+row you wrote. On PostgreSQL the role the site logs in as needs no
+right it did not use before, since it owns the schema they change.
+The first start then adds one record for each plugin.
 
-Updating to %FEATURE_VERSION% from the release before it runs no
-migration. The database stays as that release left it, so its image
-still starts on it. The first start only adds a few rows. One is the
-oldest version allowed to run on the database, and that is the
-release before this one, so its image still starts, see
-[going back to an older version](#going-back-to-an-older-version).
-Back up the database before the first start on this release, as
-before any update.
+Once this release migrates the database, no older release may run on
+it. The release before this one stops on that database before it
+changes anything, with a message that names the version the database
+needs and tells you to restore the backup taken before the update. So
+the backup taken before this release first migrates the database is
+the only way back, see
+[going back from this release](#going-back-from-this-release).
+The release before this one warns you. Its **Updates** screen says
+the update needs a backup of the database, and `update:check` ends its
+line with `and going back to this version after it needs the backup`.
 
-This release serves every theme kit the release before it serves, so
-no theme needs rebuilding. It also runs themes built on
-`@gophenberg/astro` %KIT_VERSION%, which the release before this one
-turns away with `kit_unsupported`. That kit renames the type of one
-image size from `MediaRendition` to `MediaSubSize`, so a theme that
-imports `MediaRendition` has to import `MediaSubSize` instead once it
-moves to that kit.
+This release serves the same theme kits as the release before it, so
+no theme needs rebuilding. Ask a site which kits it serves through
+[the handshake](/reference/content-api/).
+[Theme compatibility](/themes/compatibility/) explains how long a
+built theme keeps working.
 
-Before you update, check these three, since each one can stop the
-server at start:
+Before you update:
 
-- **The role the site logs in as.** The server now stops when it
-  logs in to PostgreSQL as `postgres`, as the compose file from the
-  Install page of the release before this one does, or as any other
-  role that can reach the database server, see
-  [the PostgreSQL server](/self-hosting/configuration/#the-postgresql-server).
-  In the same edit as the image tag, add the `database-owner` service
-  from [Install](/self-hosting/install/), make `gophenberg` depend on
-  it as that file does, and point `GOPHENBERG_DATABASE_URL` at the
-  new role, see
-  [moving a site off `postgres`](/self-hosting/configuration/#moving-a-site-off-postgres).
-  To update first and move later, set
-  `GOPHENBERG_SUPERUSER_POLICY=warn`, which logs a warning and serves.
-  `check` cannot see the role.
-- **`GOPHENBERG_WEB_DIR`.** The admin is now built into the binary,
-  and the image no longer holds `/web`. A compose file or `.env` that
-  sets `GOPHENBERG_WEB_DIR=/web`, as the image of the release before
-  this one did, now stops the server, so delete that line. `check`
-  names it.
-- **`PORT`.** A site that sets neither `GOPHENBERG_ADDR` nor
-  `GOPHENBERG_SOCKET` now listens on every interface at `PORT` when
-  its environment exports one. The release before this one ignored
-  `PORT` and kept to `localhost:8081`. A `PORT` that is not a whole
-  number from 1 to 65535 stops the server. Set `GOPHENBERG_ADDR` to
-  keep the old address. The image sets `GOPHENBERG_ADDR`, so a Docker
-  site is not touched. See
-  [listening on a small host](/self-hosting/configuration/#listening-on-a-small-host).
+- **Back up.** Nothing backs up a Docker site for you, so dump the
+  database and copy the media volume before you change the image
+  tags, as [what to back up](#what-to-back-up) shows. On a server
+  install, `update:apply` backs up the database itself for this
+  release, even with `-skip-backup`, and so does an update started
+  from the admin. It first checks that `pg_dump` is installed, as new
+  as your PostgreSQL, and that the disk has room for the backup. Copy
+  the media folder yourself, `/opt/gophenberg/media` on a server that
+  `install.sh` set up, and move both copies off the server.
+- **The feed's settings.** `GOPHENBERG_FEED_TITLE` and
+  `GOPHENBERG_FEED_ITEMS` are now `GOPHENBERG_PLUGIN_FEED__TITLE` and
+  `GOPHENBERG_PLUGIN_FEED__ITEMS`, with two underscores before the
+  last word. The old names do nothing now, and neither the server nor
+  `check` names them, so a site that still sets them gets the title
+  `Gophenberg` and 20 posts. Add the new names beside the old ones
+  before the new version starts, in `compose.yaml` or in the site's
+  `.env`. Keep the old ones while you may still go back, since the
+  release before this one reads only those. See
+  [RSS feed](/reference/rss-feed/).
+- **Room for a backup, on a SQLite file.** The first command of this
+  release that migrates the file, such as `migrate` or `serve`, copies
+  it into its backups folder first, and stops before it migrates
+  anything when the copy fails. With neither `GOPHENBERG_DATA_DIR` nor
+  `GOPHENBERG_INSTALL_ROOT` set, that folder sits beside the file, such
+  as `site.db.backups`. Otherwise it is `backups/` inside
+  `GOPHENBERG_DATA_DIR`, or inside `GOPHENBERG_INSTALL_ROOT` when only
+  that one is set. For this copy, its disk needs free space for the
+  data in the file plus `GOPHENBERG_UPDATE_DISK_MARGIN_MB`, 64 MB
+  unless set, and must be a local disk, not a network, shared or FUSE
+  drive such as `/mnt/c` under WSL2.
+  `GOPHENBERG_SQLITE_SKIP_BACKUP_FOR` cannot skip this copy, since this
+  release raises the minimum version of the file. `check` tests neither
+  the room nor the drive, so a failed copy shows only when `migrate` or
+  `serve` runs, which then stops with the reason before it changes the
+  file. Run them as the user that runs Gophenberg. See
+  [backups of the file](/self-hosting/configuration/#backups-of-the-file).
+- **Where the SQLite file sits.** IBRIX, StorNext, Oracle ACFS and the
+  old VMware shared folders on Linux, and on macOS any drive macOS
+  does not mark as local, now count as not local. Every command that
+  opens a file there stops and says to keep the database on a local
+  disk. `check` does not open the file, so it does not catch this.
+  Stop every command that uses the file, move it with its `-wal` and
+  `-shm` files to a local disk, and change the path in
+  `GOPHENBERG_DATABASE_URL`.
 
 Some things work differently after this update:
 
-- PostgreSQL 14 and older now stop `serve`, `migrate` and every
-  command that migrates, with a message naming the version found. A
-  site on the release before this one already runs 15 or newer, since
-  its migrations need it.
-- `serve` now waits up to 60 seconds for a PostgreSQL that is not up
-  yet, where it stopped at once. A wrong password, a missing role or a
-  missing database still stop it at once. See
-  [a database that starts late](/self-hosting/configuration/#a-database-that-starts-late).
-- The site now asks `https://updates.gophenberg.org` for a newer
-  Gophenberg twice a day, as the [cron job](/self-hosting/cron/)
-  `core/update-check`. It sends nothing about the site but its
-  version, and installs nothing. A site with no internet access logs
-  `cron job failed` at Warn with `job=core/update-check` at every
-  check, so set `GOPHENBERG_UPDATE_CHECKS=false` there. The `admin`
-  role now sees an **Updates** screen, and a line above every admin
-  screen while a newer version waits. See
-  [how a site hears of a new version](#how-a-site-hears-of-a-new-version).
-- A site can now be installed on a Linux server with one command, and
-  an administrator updates such an install from the admin or with
-  `update:apply`. A Docker site keeps updating by hand, as above. See
-  [Install on a Linux server](/self-hosting/server-install/).
-- A binary you build yourself serves the admin only when you copy the
-  admin build into `internal/webui/dist` and build with
-  `-tags embedweb`, as `make build-release` and the Dockerfile do. A
-  plain `go build` serves a placeholder page in its place, unless
-  `GOPHENBERG_WEB_DIR` names an admin build. A `GOPHENBERG_WEB_DIR`
-  that still names the admin built for the release before this one
-  serves that old admin, so build the admin again or unset it.
-  Building from source needs Go 1.27.4.
-- Thirty-three settings are new, beside `PORT`, and none is required.
-  Most of them tune the update checks and the updates of a server
-  install. A value out of range or outside its list stops startup, so
-  run `check` with your settings first. See
-  [configuration](/self-hosting/configuration/).
-- On PostgreSQL, `GOPHENBERG_DATABASE_MAX_CONNS` now caps the site's
-  one database pool. Left unset, the pool keeps the size it had, the
-  larger of 4 and the number of CPUs. `GOPHENBERG_DATABASE_URL` takes
-  no `pool_` setting, and
-  [the PostgreSQL address](/self-hosting/configuration/#the-postgresql-address)
-  lists every form it may not hold. Run `check` with the new image
-  before you update. It names the setting and the reason without
-  connecting, and it now stops at every `pool_` setting and names it.
-  For example:
+- A plugin that fails while the site starts no longer stops the
+  server on its own. `serve` pauses that plugin, serves the rest of the
+  site and tries the plugin again at every start, where the release
+  before this one stopped. A paused plugin's addresses answer 404, so
+  a paused feed answers 404 and the built-in pages stop linking it.
+  The log names the plugin, the step and the error:
 
   ```text
-  gophenberg: GOPHENBERG_DATABASE_URL: dbkit: refused database address: a ? or # comes before an @ ahead of the first /, write ? as %3F, # as %23 and @ as %40
+  time=2026-11-08T09:30:12.345Z level=WARN msg="plugin paused" plugin=feed step=register error="pluginkit: feed register: GOPHENBERG_PLUGIN_FEED__ITEMS: must be a whole number, got \"banana\""
   ```
 
-  These forms already stopped `migrate` and `serve` before this
-  update, so no running site holds them: any `pool_` setting, such as
-  `pool_max_conns`, whatever its value, an `@` inside the user name or
-  the password, a space inside a value, a `%` that starts no `%` code,
-  `%00`, and a pair after the `?` with no `=` or with two.
-
-  These forms worked before and now stop the server, so change them
-  first. The likeliest come first:
-
-  - A `?`, a `#` or another sign in the password or the user name,
-    such as `^` or `"`. Only an unaccented letter, a digit, a
-    semicolon and the signs `-._:~!$&'()*+,=%` may stay as they are.
-  - A key set twice, such as `sslmode=disable` twice. `dbname` and
-    `database` count as one key.
-  - A space at the start or end of a value, such as
-    `application_name= site`.
-  - A `#` or a control character, such as a tab, anywhere else.
-  - A `+` or a semicolon after the `?`.
-  - `ssl` in place of `sslmode`.
-  - A host list with an empty host, or with a port on some hosts only.
-  - A database name that starts with `/`.
-  - A backslash in a connection string written as `key=value` pairs.
-
-  [The PostgreSQL address](/self-hosting/configuration/#the-postgresql-address)
-  says how to write each one, mostly as its `%` code, such as `%23`
-  for `#` and `%3F` for `?`. The release before this one reads the
-  changed address too, so change the address first and update after.
-
-  The update keeps every table and row. The core migrations keep their
-  record in the same `goose_db_version` table, so none of them runs a
-  second time.
-- On PostgreSQL, `account:records -json` now gives each time in UTC,
-  as the text output already does. When the PostgreSQL driver, pgx,
-  cannot read the address in `GOPHENBERG_DATABASE_URL`, `account:list`
-  and `account:records` now stop with this one line, which holds no
-  part of the address and no longer repeats the driver's own text:
-
-  ```text
-  gophenberg: postgres: open the database: pgx cannot parse the address or one of its settings
-  ```
-
-  The other account commands check the address first and name the
-  setting, as they did before.
-
-  Errors from the command records now name their step after
-  `postgres:`, such as `postgres: check the records:` when
-  `account:records` or a `-yes -as` command cannot reach the database.
-  A failed records step of `migrate` now reads
-  `migrate records: postgres: apply the records schema:` followed by
-  dbkit's own text. Update any script or alert that matches the old
-  wording.
-- On a SQLite file, every account command and every plugin command
-  that names a capability now run as on PostgreSQL, and the accounts
-  and their records are kept in the file. The release before this one
-  stops each of them with the `account commands:` error. A plugin can
-  read account names on SQLite too, see
-  [reading account names](/extending/the-plugin-sdk/#reading-account-names).
+  A plugin setting whose value its type rejects, such as `banana` for
+  the feed's post count, pauses only that plugin. `check` still fails
+  on it and names the variable, so run `check` first. Fix the cause
+  and restart the server, and the plugin runs again. A
+  `GOPHENBERG_DEFAULT_ROLE` that names a role of the paused plugin
+  still stops the start. After the first start, open **Plugins**, or
+  look in the log for `plugin paused`. See
+  [a plugin that fails at start](/self-hosting/configuration/#a-plugin-that-fails-at-start).
+- The `admin` role now sees a **Plugins** screen, after **Themes** in
+  the admin menu. It lists every plugin built into the site as
+  **Active** or **Paused**, and under a paused one the step it failed
+  at and its error. It turns no plugin off or on. It opens for a role
+  carrying the new `activate_plugins` capability, which `admin`
+  carries. See [plugins](/guides/plugins/).
+- Moving a post to the trash no longer asks first, from the list or
+  from the editor. The message that says it moved offers **Undo** for
+  10 seconds, unless `GOPHENBERG_TOAST_ACTION_DURATION` sets another
+  length. The release before this one asked first and offered no
+  **Undo**. **Permanently delete** and **Empty Trash** still ask, now
+  with a red button. See [trash](/guides/posts/#trash).
+- A post now keeps the unsaved work of every author while it waits in
+  the trash, where the release before this one deleted it. Bring the
+  post back with **Undo** or **Restore**, and opening it offers that
+  work again. In the editor, **Move to trash** first saves your open
+  edits this way, and when that save fails the post stays out of the
+  trash. **Permanently delete** and **Empty Trash** remove the work
+  with the post. Through the API, that work carries the time of the
+  trash, then the time of the restore, as the `saved_at` of
+  `/api/content/{id}/autosave` and the `created_at` of
+  `/api/content/{id}/revisions`. See
+  [autosave](/guides/publishing/#autosave).
+- Admin dialogs now stay open, with their button busy, until the
+  server answers. When a dialog acts on one item, such as **Rename** or
+  **Change role**, a failure shows inside it and keeps what you typed,
+  where the release before this one closed at once and named the
+  failure at the bottom of the screen. A dialog over several items,
+  **Permanently delete** and **Make default** still close and name a
+  failure there. `GOPHENBERG_DIALOG_WRITE_TIMEOUT`, a new setting,
+  `60s` unless set, is how long the admin waits on a change it sent
+  from a dialog, a field group page or a form that adds a field. Then
+  a dialog over one item says
+  `Could not get a valid response from the server.` and lets you close
+  it, and the field group page says *The field groups could not be
+  reached.* The server may still finish the change.
+- The admin lists move to newer WordPress parts. Action names lose
+  their `…`, so **Rename…** now reads **Rename**, and ticking rows
+  shows their actions in a bar at the top of the list.
+- A field group now has a page of its own. Press its title under
+  **Field Groups** to open it. The page lists the group's fields in a
+  table and opens each one in place under its row, with the group's
+  **Title**, **Active** box and **Location rules** beside them.
+  **Save** at the top keeps what you changed. When someone else saved
+  the group or one of its fields after you opened the page, that part
+  is not saved, and the page says so and offers **Load saved
+  version**. The **Rules**
+  and **Fields** buttons on each group are gone, and a group a plugin
+  declared keeps a **Fields** dialog that only shows its fields. See
+  [field groups](/guides/fields/#field-groups).
+- `PATCH /api/groups/{id}` now needs `updated_at`, the time the group
+  was last saved, as `GET /api/groups` gives it. A request without it
+  is rejected with `400` and `body_field_required`, and one whose time
+  no longer matches the group with `409` and `content_stale_update`.
+  The release before this one rejects that `updated_at`, so change a
+  script that edits field groups at the moment you update.
+- A save the database cannot finish, because another change holds what
+  it needs, now answers `503` with the code `database_busy`, where the
+  release before this one answered `500` with `internal`. The users API
+  still answers `500` with `internal`. On a SQLite
+  file, so does a save that waits longer than
+  `GOPHENBERG_SQLITE_BUSY_TIMEOUT`. Nothing was saved, so trying again
+  is safe. The admin says *The database was busy with another change,
+  so nothing was saved. Try again.* and the editor keeps your words.
+- While a theme you chose is down or does not load, the built-in pages
+  that stand in for it, redirects included, now carry
+  `Cache-Control: no-store`, so a browser or a cache in front of the
+  site does not keep them. A cache set to ignore the site's own
+  headers still keeps them.
 - On a SQLite file, `seed -yes` now stores the demo data in the file,
   as on PostgreSQL. The release before this one stops it after it
   migrates the file. `database:create-owner` and `update:apply` still
@@ -216,92 +219,30 @@ Some things work differently after this update:
   the cron jobs, the scheduled backup included. The admin says a
   SQLite site updates by hand, see
   [updating a site on SQLite](#updating-a-site-on-sqlite).
-- On a SQLite file, two `migrate` runs started at the same moment on a
-  new file no longer stop with `the database is busy`. Opening the
-  file while another connection holds it locked now waits up to
-  `GOPHENBERG_SQLITE_BUSY_TIMEOUT`, as a write already did, and tries
-  the lock again every `GOPHENBERG_SQLITE_BUSY_POLL`, a new setting,
-  10ms unless set. Every other wait tries the lock again on SQLite's
-  own schedule, as before. A wait now ends as soon as its command
-  stops, such as on Ctrl-C. The release before this one waited out the
-  whole busy timeout. Two steps still run to the end, so they can wait
-  up to the busy timeout after Ctrl-C: storing the record of a change
-  an account command applied, and saving what `update:check` found.
-- A confirmation message now shows the whole name of an item, as
-  WordPress does. `GOPHENBERG_TOAST_NAME_LENGTH` no longer does
-  anything and can go from your settings, and `/api/settings` no
-  longer serves `toast_name_length`.
-  `GOPHENBERG_TOAST_ACTION_DURATION`, a new setting, 10s unless set,
-  times a message with a button, which only a plugin raises today. See
-  [the admin lists](/self-hosting/configuration/#the-admin-lists).
-- The users API refuses an account write in WordPress's two ways. A
-  write on an account whose role carries a capability the reader's
-  role lacks answers `user_not_editable`. Giving a role the reader may
-  not give, or enabling an account whose role nothing declares,
-  answers `role_not_grantable`. The release before this one answered
-  `role_beyond_reach` for both. Each account `/api/users` lists now
-  carries `editable`, true when the reader may change it. A program
-  that reads those codes needs updating.
-- `GOPHENBERG_DEFAULT_ROLE`, a new setting, `member` unless set, names
-  the role the Add User screen starts on, as WordPress's New User
-  Default Role does. A role neither the core nor a plugin declares
-  stops the server at start. Each account `/api/users` lists now
-  carries `avatar`, the same picture the author column draws, and none
-  while `GOPHENBERG_AVATARS` is `off`. See
-  [configuration](/self-hosting/configuration/).
-- The Users screen is now a list like the posts list. It searches,
-  filters by role and status, sorts, pages and acts on several ticked
-  accounts at once, and the address of the screen keeps all of it.
-  Each row shows the account's avatar and how many posts it wrote. A
-  row you may not change shows no actions, and a refused change says
-  why in a message at the bottom of the screen. **Add User** now
-  starts on `GOPHENBERG_DEFAULT_ROLE`, so on `member` unless you set
-  it, where it started on `author`. A member cannot enter the admin,
-  so set it to `author` to keep the old start. See
-  [managing accounts](/guides/users/#managing-accounts).
+  The scheduled backup runs every `GOPHENBERG_SQLITE_BACKUP_INTERVAL`,
+  a day unless set, and the backups folder keeps the newest
+  `GOPHENBERG_SQLITE_BACKUPS_KEEP` update and scheduled copies, 3
+  unless set, the one taken before this update among them.
+  `database:backup` copies the file whenever you run it, outside that
+  count. Leave room for four copies of the file plus
+  `GOPHENBERG_UPDATE_DISK_MARGIN_MB`, since each scheduled backup
+  writes its copy before it deletes the oldest. Move the backup taken
+  before this update off the server, since the third scheduled backup
+  deletes it.
 - **Add User** now sends an invitation in place of asking for a
   password. The person opens the activation link in it, chooses a
   password and is signed in, and until then the Users list shows the
   account as Invited, with **Resend invitation** in its menu. To mail
   the invitations, name your mail server in `GOPHENBERG_SMTP_HOST`
-  and `GOPHENBERG_SMTP_FROM`, and set `GOPHENBERG_PUBLIC_URL`. Setting
-  it also rejects a write sent to any other address, so a script that
-  writes to the site at an internal address has to use the public
-  one. With no mail server, Add User shows you the link to pass on
-  yourself. Eight settings are new and none is required. See
+  and `GOPHENBERG_SMTP_FROM`, and set `GOPHENBERG_PUBLIC_URL`, which
+  the compose file from Install and a server install already set.
+  While it is set, a write sent to any other address is rejected, so a
+  script has to use the public address. With no mail server, Add User shows you the link to pass on
+  yourself. An account whose link expires unused, after
+  `GOPHENBERG_INVITE_TTL`, seven days unless set, is deleted by the
+  cron job `core/session-sweep`. See
   [invitation mail](/self-hosting/configuration/#invitation-mail) and
   [accepting an invitation](/guides/users/#accepting-an-invitation).
-- A JPEG that arrives sideways is now kept as you sent it, with its
-  orientation tag and the details the camera wrote into it, such as
-  where the photo was taken, as WordPress keeps it. Its full size is
-  an upright copy named with `-rotated`, or the `-scaled` copy when
-  the photo is larger than 2560 pixels, and a post shows that copy.
-  Pictures already in the library stay as they were.
-- `GOPHENBERG_MEDIA_MAX_MEGAPIXELS`, a new setting, `80` unless set,
-  is the most pixels a picture or one frame of a GIF may hold, in
-  millions. A site that leaves it unset refuses the same pictures as
-  before. See [configuration](/self-hosting/configuration/).
-- `GOPHENBERG_MAX_PROCS` and `GOPHENBERG_MEMORY_LIMIT_MB`, new settings
-  and neither required, hand Go its processor and memory limits once
-  `.env` has loaded. Each only ever lowers what Go holds, and a value
-  out of range stops `check` and `serve`. See
-  [memory and processors on a small host](/self-hosting/configuration/#memory-and-processors-on-a-small-host).
-- GIF uploads now work. The release before this one refused them
-  with `image_unreadable`.
-- The built-in site now answers each post, page and listing at one
-  address. A trailing slash, repeated slashes, page 1, a page number
-  with leading zeros and a post or page asked for with a page number,
-  such as `/hello-world/page/2`, now get a `301` to the plain address,
-  with the query kept. A theme answers these addresses itself. See
-  [what the binary serves where](/self-hosting/configuration/#what-the-binary-serves-where).
-- A new slug keeps its underscores, drops signs such as `&` and `°`
-  without a break and writes `×` as `x`, so *Q&A* gives `qa` and
-  *2×4* gives `2x4`. Spaces, dots and slashes become hyphens. Words
-  in scripts such as Hindi, Tamil and Thai stay whole. An uploaded
-  file name loses its accents, so *Café Ærø.jpg* is stored as
-  `cafe-aero.jpg`. Saved slugs and stored files keep their names. A
-  new or changed route word can no longer be `page`, since `/page/2`
-  is the second page of the front page.
 - In new keys and route words, accented letters now become plain
   ones, so *Cafés* gives `cafes` where it gave `caf-s`. This covers
   fields, field groups and content types. *Café* and *Cafe* now give
@@ -310,28 +251,71 @@ Some things work differently after this update:
   apostrophe in the name of a new field or content type now drops
   out, so *Editor's picks* gives `editors-picks` where it gave
   `editor-s-picks`. Saved keys and route words keep their names.
-- The media library and the content types list are now WordPress
-  lists, like the posts list. A media block's **Media Library** button
-  opens the **Select Media** dialog, which uploads too and keeps what
-  you tick across pages. See [media](/guides/media/).
-- `GET /api/content/counts` is gone, since no screen reads it, so a
-  script that called it needs updating.
-- On a site that builds its own plugins, the plugin ids `about`,
-  `update`, `server`, `plugin`, `theme`, `setup`, `build` and `health`
-  are now reserved, and a plugin's admin screens move to newer packages. The
-  Go SDK has not changed.
-  [Admin screens for plugins](/extending/the-plugin-sdk/#admin-screens-for-plugins)
-  lists every step to move a plugin.
+- Seventeen settings are new, beside the two feed settings that
+  changed names, and none is required. Eight are for the invitations.
+  Four tune the backups of a SQLite file, and only a `sqlite:` address
+  reads them. Four time how long plugins take to start and to run
+  their hooks. The last is `GOPHENBERG_DIALOG_WRITE_TIMEOUT`, above. A
+  value out of range or outside its list, or a mail setting without
+  the ones it needs, stops startup, so run `check` with your settings
+  first. See [configuration](/self-hosting/configuration/).
+- Building Gophenberg from source now needs Go 1.27.4.
+- On a site that builds its own plugins, the Go SDK is now `v0.6.0`.
+  A plugin that reads `deps.Env` or `deps.Getenv` no longer compiles,
+  since both are gone with the `Env` type. A plugin lists its settings
+  under `settings` in its `plugin.json` and reads them with
+  `deps.Settings`, and each one is set as
+  `GOPHENBERG_PLUGIN_<ID>__<KEY>`. The ids `db`, `query`, `tx`,
+  `start`, `hook`, `hook-save` and `hook-timed` are now reserved, and
+  `make generate` rejects a `plugin.json` that spells a key in another
+  case, such as `Version`, or holds one key twice. At start, a plugin
+  is paused when its `ID()` is not the id in its `plugin.json`, or when
+  the hooks it lists do not match its methods, and a plugin route that
+  panics now answers `500`. A plugin whose `Start` takes longer than
+  `GOPHENBERG_PLUGIN_START_BUDGET`, 10ms unless set, logs
+  `plugin started slower than its budget` at every start. A plugin's
+  admin
+  screens move to newer packages, and the frontend SDK drops its
+  `/dialogs` entry. [v0.6.0](/extending/the-plugin-sdk/#v060) and
+  [admin screens for plugins](/extending/the-plugin-sdk/#admin-screens-for-plugins)
+  list every step to move a plugin.
 
 Updating from further back also runs the migrations of every release
-you skip, so read each of their notes. Coming from six releases back
-or older, write any `@` inside the password in
-`GOPHENBERG_DATABASE_URL` as `%40`, or the server does not start. The
-`%40` form works on those releases too, so change the address first
-and update after.
+you skip, so read each of their notes.
 
-Coming from two releases back or older, the update also runs the two
-migrations the release before this one added. The first gives every
+Coming from two releases back or older, you also skip the release
+before this one. It added no migration, but four of its changes can
+stop the server at start: the role it logs in as,
+`GOPHENBERG_WEB_DIR`, signs in the database address, and `PORT`. The
+server stops when it logs in to PostgreSQL as `postgres` or another
+role that can reach the database server, so add the `database-owner`
+service as
+[moving a site off `postgres`](/self-hosting/configuration/#moving-a-site-off-postgres)
+shows, or set `GOPHENBERG_SUPERUSER_POLICY=warn`. `check` cannot see
+the role. Delete any `GOPHENBERG_WEB_DIR=/web` line, since the image
+no longer holds `/web`. Before you update, write each sign in the
+database password or user name other than an unaccented letter or a
+digit as its `%` code, and leave a `%` that already starts a code as
+it is.
+[The PostgreSQL address](/self-hosting/configuration/#the-postgresql-address)
+lists the other forms to fix, such as a key set twice. Outside
+Docker, set `GOPHENBERG_ADDR` to keep `localhost:8081`, since the
+server now listens on any `PORT` the environment exports, and a
+`PORT` that is not a whole number from 1 to 65535 stops it. The site
+asks `https://updates.gophenberg.org` for a newer version twice a
+day, so set `GOPHENBERG_UPDATE_CHECKS=false` on a host with no
+internet access. The users API answers `user_not_editable` or
+`role_not_grantable` where two releases back answered
+`role_beyond_reach`. A script that calls `GET /api/content/counts`
+needs updating, since it is gone. **Add User** starts on `member` unless
+`GOPHENBERG_DEFAULT_ROLE` names another role. A binary you build
+yourself needs `-tags embedweb` to serve the admin. On a site that
+builds its own plugins, move each one as
+[admin screens for plugins](/extending/the-plugin-sdk/#admin-screens-for-plugins)
+lists.
+
+Coming from three releases back or older, the update also runs the
+two migrations that two releases back added. The first gives every
 content type a short description, and the one of Posts reads *Manage
 the posts on this site.* The second adds an empty table for the
 [cron jobs](/self-hosting/cron/). The admin then opens only for a
@@ -349,8 +333,8 @@ unless set. On a site that builds its own plugins, a plugin requires
 the SDK module alone, and a plugin role meant for the admin needs
 `access_admin`.
 
-Coming from three releases back or older, the update also runs the
-migration that two releases back added. It adds the `gonsole`
+Coming from four releases back or older, the update also runs the
+migration that three releases back added. It adds the `gonsole`
 schema, which keeps a record of each account change applied with
 `-as`, so the database account needs the right to create a schema.
 A run with no command lists the commands instead of serving, so a
@@ -367,7 +351,7 @@ read only. On a site that builds its own plugins, commands such as
 it, so `Register` must open nothing, and `Stop` must work when
 `Start` never ran.
 
-Coming from four releases back or older, a browser that saves
+Coming from five releases back or older, a browser that saves
 anything from a page on another site is refused with
 `request_cross_origin`, so a plugin form has to sit on this site's
 own pages. Behind a reverse proxy, set `GOPHENBERG_PUBLIC_URL`, or set
@@ -382,8 +366,8 @@ sat inside other items, this release refuses to save those items.
 Press **Let items nest** on that type. For a type a plugin declared,
 move those items to the top level instead.
 
-Coming from five releases back or older, the update also runs the
-migration that four releases back added. On most sites it only adds
+Coming from six releases back or older, the update also runs the
+migration that five releases back added. On most sites it only adds
 a database index, a rule that stops one container from holding two
 fields of the same name, and changes no row. It never changes what
 your items, revisions and autosaves store. The migration runs as one
@@ -391,7 +375,7 @@ step. If it fails, the server stops at start and the database stays
 as it was, so the older image starts again.
 
 The migration does more on a site where one container held two fields
-of the same name. That can only happen where a release seven back or
+of the same name. That can only happen where a release eight back or
 older moved a Section, a Repeater or a Flexible content field to
 another group without the fields inside it. The migration keeps one
 copy. It keeps the copy stored in the same group as the top-level
@@ -406,187 +390,83 @@ not fit the field that stays. Saving such an item can be refused
 until that value is cleared. Last, every field inside a container
 moves into the group of the top-level field above it.
 
-The server logs nothing about what the migration removes, and rolling
-back does not bring it back. On such a site, press **Export
+The server logs nothing about what the migration removes, and only the
+backup taken before the update brings it back. On such a site, press **Export
 definitions** before you update to keep a record, and keep the backup
 until you have checked those containers. Do not delete one of the two
 copies by hand first, because on that release it clears the values
 both copies read.
 
-Rolling back to the release before this one deletes nothing, and
-there is no migration to undo, since this release added none. Put the
-older image tag back on the `gophenberg` service and start it. Leave
-`database-owner` on this release, because an older one does not have
-that command. The site runs on this release's database as it stands,
-as the role it logs in as now. Accounts keep signing in, and the
-database password needs no change. It turns away a theme built on kit
-%KIT_VERSION% with `kit_unsupported`, and the site shows the built-in
-pages. If `GOPHENBERG_THEME` names that theme, the server does not
-start at all.
+### Going back from this release
 
-Only a Docker site can roll back this way. The release before this
-one published its image but no archives, so a server install has no
-build of it to go back to.
+Going back to the release before this one needs the backup taken
+before this release first migrated the database, since that release
+rejects a database this release migrated.
 
-While you run it:
+On a Docker site, that backup is the dump you took before you changed
+the image tags. If you may want what this release wrote, dump it
+first into a file with another name:
 
-- It never checks for updates and has no **Updates** screen. What
-  this release stored about updates stays in the database, unused.
-- It ignores the settings this release added. It stops at once when
-  the database is not up yet, never checks the role it logs in as,
-  and listens on `GOPHENBERG_ADDR` or `localhost:8081`, whatever
-  `PORT` says. Its PostgreSQL pool holds the larger of 4 and the
-  number of CPUs.
-- **Add User** starts on `author` again and asks for a password, and
-  the Users screen goes back to its older form. Activation links do
-  not work, so an invited account cannot sign in until you update
-  again. The users API answers `role_beyond_reach` again where this
-  release answers `user_not_editable` or `role_not_grantable`.
-- A confirmation message cuts a long name short again, at 45
-  characters unless `GOPHENBERG_TOAST_NAME_LENGTH` says otherwise.
-- It refuses every GIF upload with `image_unreadable`. It turns a
-  sideways JPEG upright in place of the file you sent, without the
-  details the camera wrote into it.
-- New slugs, keys, route words and uploaded file names follow its
-  older rules, while the ones saved on this release keep their names.
-  The built-in site answers a post, page or listing at more than one
-  address again.
-- Its older media library, content types list and media picker come
-  back.
-- On a SQLite file it stops every account command, and every plugin
-  command that names a capability, with the `account commands:`
-  error. The accounts and their records stay in the file, and the
-  commands reach them again once you update.
-- On a SQLite file `serve` stops again, so the site does not open
-  until you update again.
-- A plugin screen written for this release, such as one that takes
-  `MenuItem` or `ConfirmDialog` from the frontend SDK, does not build
-  against it.
+```sh
+docker compose exec -T db pg_dump -U postgres -Fc gophenberg > after-update.dump
+```
 
-Updating again runs no migration, and what you changed while rolled
-back stays as it is.
+Then stop the site, delete the database this release migrated, and
+make an empty one in its place. `dropdb` deletes everything this
+release wrote, for good:
 
-Going back more than one release is not supported. To run an older
-release, restore the backup you took just before you first updated
-past it, with the media volume from the same day. Everything written
-since that backup is lost.
+```sh
+docker compose stop gophenberg
+docker compose exec -T db dropdb -U postgres gophenberg
+docker compose exec -T db createdb -U postgres gophenberg
+```
 
-You can instead start an older image on this release's database.
-Before you do, write every sign in the database password that is not
-a letter from a to z or a digit as its `%` code, such as `%23` for
-`#` and `%3F` for `?`. The older image then starts, and starting
-deletes nothing. Each older release also has the problems of every
-newer one, the release before this one included, unless its own line
-says otherwise:
+Put the older tag back on both images in `compose.yaml`, and restore
+the dump as [restoring](#restoring) shows. Put back the media volume
+from the same day as well, so the library and the files agree. Do not
+start the older image before the restore. On the empty database it
+sets up a new site, and the restore then fails. Started on the
+database this release migrated, it stops at once, its log names the
+version the database needs, and Docker starts it again and again,
+since the compose file sets `restart: unless-stopped`.
 
-- Two releases back keeps the description of every type, but neither
-  shows nor exports them. Its import refuses a definitions file a
-  newer release exported, with a message naming `description`, so
-  take every `description` out of the file first. Every account that
-  signs in enters the admin again, members and accounts holding no
-  role or a plugin's role included, and can write and upload like an
-  author, so disable the member accounts first if that matters. A
-  plugin role carrying `manage_users` loses it, and `-role member` is
-  refused. It has no cron address, so pause the host's cron, which
-  gets 404, and it sweeps sessions on its own hourly timer. An admin
-  list shows 20 items a page, dates and numbers follow each reader's
-  language, and a stop takes up to 23 seconds. A plugin that uses
-  `deps.DB`, `deps.Accounts`, `Needs` or `RoleProvider`, or requires
-  the SDK module, does not build against it. It does not open a SQLite
-  file. Its screens come back with the home screen, the counts on the
-  status tabs and the **Undo** after a trash, and new slugs keep their
-  accents. Take its newest patch. On its first patch, **Empty Trash**
-  on any list but Posts deletes the trashed posts for good. Its first
-  two patches run only themes built on theme kit 0.15.0 or older.
-- Three releases back knows three commands, `createadmin`, `grantrole`
-  and `seed`. Any other word, `serve`, `check`, `migrate` and every
-  `account:` command included, starts the full server and runs its
-  migrations. Under `docker compose run`, that server keeps running
-  until you stop it. Its `seed` stores the demo data at once, with no
-  dry run, and its `grantrole` refuses `-as` and `-yes`. It keeps no
-  record of the account changes it makes, and the records kept before
-  stay. It reads every setting as it is written, spaces included, so
-  take those spaces out first. It ignores `GOPHENBERG_PUBLIC_URL`, so
-  another domain pointed at your server can again make a visitor's
-  browser post to the site. A stop gives the requests and the plugins
-  one window of 10 seconds. A stop in the middle of an upload leaves
-  its files in the media folder. A post in the trash takes edits
-  again, and two changes made at the same moment can slip past the
-  checks on a page's place or a field's depth. Leaving the editor
-  loses the unsaved words, and going Back to a post can show another
-  post's content. Moving a group with a Linked from field needs that
-  field deleted and declared again. It runs only themes built on theme
-  kit 0.15.0 or older. A newer theme does not load, and the site shows
-  the built-in pages instead. If `GOPHENBERG_THEME` names that theme,
-  the server does not start.
-- Four releases back accepts what a browser saves from a page on
-  another site. Its **Move** leaves a field's values hidden on the
-  content the new group does not reach, and updating again does not
-  clean them up. Its imports delete the values of a field they move to
-  another group, and some imports write part of the file before they
-  refuse the rest. It lets you delete a relation inside a Section that
-  a Linked from field reads, which leaves that field reading nothing.
-  It refuses to delete a group holding both a relation and the Linked
-  from field reading it. A site whose Linked from field reads a
-  relation inside a Section cannot import its own export. It also lets
-  a block delimiter inside an allowed attribute hide an event handler
-  from the content sanitizer, which the newest patch of three releases
-  back fixed.
-- Five releases back cannot move a field into or out of a container,
-  and fields a newer release moved stay where they are. It has no
-  buttons to let a type nest or stop nesting, and it lets the API or
-  an import turn nesting off while items still sit inside other items.
-  After you update again, those items cannot be saved until you press
-  **Let items nest**. A type a plugin declared, which newer releases
-  keep nesting, turns flat when it starts and stays flat after you
-  update again, so move its nested items to the top level. Deleting a
-  field from a group that is turned off or **Shadowed** clears the
-  values another active group serves at the same place.
-- Six releases back ignores `GOPHENBERG_FIELD_DEPTH` and holds the
-  limit at 32. It refuses a new field more than 32 deep, and any
-  import file that holds one.
-- Seven releases back moves a Section, a Repeater or a Flexible
-  content field to another group without the fields inside it. After
-  such a move, adding a field to that container under the name of a
-  field left behind fails with an internal error. Deleting the old
-  group fails the same way. It also lets a shared cache keep a failed
-  content API answer, and does not mark answers to a signed in account
-  as private.
-- Eight releases back does not know a relation inside a container. Its
-  editor refuses to save a change to a container holding one, and a
-  change sent through the API that leaves the relation out deletes its
-  value. It keeps what an item points at in a separate list, while
-  newer releases read the item itself, so a relation you change there
-  is lost when you update again.
-- Nine releases back does not know the newer field kinds. It shows
-  their values but refuses a change to one. It runs only themes built
-  on theme kit 0.12.0 or older. A newer theme does not load, and the
-  site shows the built-in pages instead. If `GOPHENBERG_THEME` names
-  that theme, the server does not start.
-- Ten releases back knows only the six original kinds and does not
-  know containers at all. It cannot create a field group. Deleting a
-  field there also deletes every field of that name inside the group's
-  containers, and deleting a group also deletes its fields that stand
-  inside other groups' containers. It runs only themes built on theme
-  kit 0.9.0.
+On a server install, `update:apply` took that backup itself, and
+`update:status` names it. `update:rollback` cannot go back once this
+release has reached the database, even after it passed its start
+check. It prints the restore steps instead, see
+[an update that raised the minimum version](#an-update-that-raised-the-minimum-version)
+and [restoring on a server install](#restoring-on-a-server-install).
+If this release fails its start check after it reached the database,
+it does not go back on its own either. The site stays down until you
+restore the backup or fix what failed.
 
-Running the migrations backwards by hand, as ten releases back would
-need, deletes definitions, and that is a one way trip. It deletes
-every field whose kind is not one of the six, every field standing
-inside another field, every field's settings, and the record of which
-plugin declared what. It leaves every Gallery as a single Media field
-holding a list of files it cannot read. The values stay in the
-database, but an item holding a value for a deleted field cannot be
-saved, not even with a new title, until a field of that name exists
-again. The definitions do not come back if you migrate forward again,
-and neither do the copies the container migration removed.
+A site on SQLite has no older release to go back to, since no release
+before this one serves from a SQLite file. If this release fails on
+the file, put back the copy it took first, as
+[restoring a backup](/self-hosting/configuration/#restoring-a-backup)
+shows.
 
-This release serves themes built on `@gophenberg/astro`
-%KIT_VERSION%, and the older kits it still answers. Ask a site which
-ones through [the handshake](/reference/content-api/), and rebuild
-your theme against one of them before updating.
-[Theme compatibility](/themes/compatibility/) explains how long a
-built theme keeps working.
+Everything written since the backup is lost. That includes the
+accounts invited on this release, so their activation links stop
+working for good. Invite those people again once you update again.
+
+Your settings stay as you left them. The release before this one
+ignores the settings this release added. It reads the feed's settings
+only under their old names, `GOPHENBERG_FEED_TITLE` and
+`GOPHENBERG_FEED_ITEMS`, and this release ignores those names, so keep
+both forms while you move between the two releases.
+
+Updating again runs this release's migrations once more on the
+restored database, so back it up first, as before any update.
+
+Going back further works the same way. To run an older release,
+restore the backup you took just before you first updated past it,
+with the media from the same day. Releases before 0.20.0 have no
+`database:create-owner`, so keep `database-owner` on this release's
+tag for them. A server install has no build of them to go back to.
+Never start one of them on this release's database. They do not read
+the minimum version, so nothing stops them there, and they run on
+tables they do not know.
 
 ## How a site hears of a new version
 
@@ -1011,7 +891,9 @@ back an update that passed its check, run
 `sudo gophenberg update:rollback`, which also restarts the site. On an
 install root you set up by hand, run `./current/gophenberg update:rollback`
 from the install root and restart Gophenberg yourself. That version is
-refused from then on too.
+refused from then on too. After an update that raised the minimum
+version, `update:rollback` prints the restore steps instead, see
+[an update that raised the minimum version](#an-update-that-raised-the-minimum-version).
 
 ### An update that raised the minimum version
 
@@ -1125,16 +1007,15 @@ migrates stop before they change anything. The message names the
 version the database needs and the version you started, and tells you
 to restore the backup taken before the update.
 
-So you can set a patch back to the patch before it whenever neither
-added a migration. To go back past a release that added one, restore
+So you can set a patch back to the patch before it whenever the newer
+patch added no migration. To go back past a release that added one, restore
 the backup you took before you updated past it, with the media volume
 from the same day, see [restoring](#restoring). Everything written
 since that backup is lost.
 
-An image whose `about -json` shows no `minimum_version` comes from a
-release older than the minimum version itself. It never reads the
-stored one, so nothing stops it on a database a newer release
-migrated. Restore the backup before you start such an image.
+Releases before 0.20.0 never read the stored minimum version, so
+nothing stops their image on a database a newer release migrated.
+Restore the backup before you start one.
 
 ## What to back up
 
@@ -1201,9 +1082,11 @@ way until the restore is done. A backup from before you moved off
 
 ### Restoring on a server install
 
-After an update that raised the minimum version failed its check, the
-backup `update:apply` took sits in the `backups` folder of the install
-root, and the error and `update:status` name it. Say the site went
+After an update that raised the minimum version failed its check, or
+when you go back from one by choice, the backup `update:apply` took
+sits in the `backups` folder of the install root, or of
+`GOPHENBERG_DATA_DIR` when that is set, and `update:status` names it.
+Say the site went
 from 1.4.0 to 1.4.1. On a server that `install.sh` set up, stop the
 site and put the backup in place of the database the new build
 migrated:
@@ -1241,8 +1124,12 @@ superuser and then `pg_restore -d gophenberg_restored` with the
 backup. Point `GOPHENBERG_DATABASE_URL` at it, point `current` back,
 and start Gophenberg.
 
-Once 1.4.0 passes its start check, `update:status` says the update was
-taken back. Everything written between the backup and the failed start
-is lost. Version 1.4.1 stays refused, so `update:apply` takes it again
-only with `-to 1.4.1 -retry`. Restore the media folder from the same day
+After a failed start check, once 1.4.0 passes its own start check,
+`update:status` says the update was taken back. Everything written
+between the backup and the failed start is lost. Version 1.4.1 stays
+refused, so `update:apply` takes it again only with
+`-to 1.4.1 -retry`. After you go back by choice from an update that
+passed its check, `update:status` still says that update was kept,
+and `update:apply` offers the newer version again without `-retry`.
+Restore the media folder from the same day
 too, if you back it up apart, see [what to back up](#what-to-back-up).
