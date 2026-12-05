@@ -38,7 +38,8 @@ inside.
 
 Press **Add Content Type** and give it a singular and a plural name, like
 Guide and Guides. Gophenberg derives the rest: the plural becomes the
-route word, so Guides answer under `/guides`. **Add** stays off until
+route word, so Guides answer under `/guides`. Accented letters become
+plain ones, so Cafés answer under `/cafes`. **Add** stays off until
 both names are filled in.
 
 The **Description** is optional. Write one sentence about what the

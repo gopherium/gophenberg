@@ -30,23 +30,23 @@ func ValidGroupKey(key string) error {
 
 // GroupKeyFrom returns the key a group title mints, shaped like every other key.
 func GroupKeyFrom(title string) string {
-	var b strings.Builder
-	separated := false
-	for _, r := range strings.ToLower(title) {
+	var stem strings.Builder
+	isAfterSeparator := false
+	for _, r := range FoldAccents(title) {
 		switch {
-		case r == '\'' || r == '’':
+		case isApostrophe(r):
 			continue
 		case keyRune(r):
-			if separated && b.Len() > 0 {
-				b.WriteRune('-')
+			if isAfterSeparator && stem.Len() > 0 {
+				stem.WriteRune('-')
 			}
-			separated = false
-			b.WriteRune(r)
+			isAfterSeparator = false
+			stem.WriteRune(r)
 		default:
-			separated = true
+			isAfterSeparator = true
 		}
 	}
-	return keyFromStem(truncateSlug(b.String()))
+	return keyFromStem(truncateSlug(stem.String()))
 }
 
 // keyFromStem returns the stem as a key, naming an empty one and leading a digit with a word.

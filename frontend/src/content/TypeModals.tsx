@@ -11,7 +11,7 @@ import { unlessTimedOut } from '../dialogAnswer'
 import { oneWriteWords } from '../lists/itemWords'
 import { typesQueryKey } from './nav'
 import { pluralOf } from './typeText'
-import { createType, slugifyKey } from './types'
+import { createType, keyOfLabel } from './types'
 import type { ContentType, NewType, TypeEdit } from './types'
 import { editInTurn, refreshTypes } from './typeWrites'
 
@@ -175,7 +175,7 @@ export function AddTypeDialog({ onClose, list }: { onClose: () => void, list: Li
 	const toaster = useToaster()
 	const [form, setForm] = useState(EMPTY_FORM)
 	const fill = (field: keyof TypeForm) => (value: string) => setForm((now) => ({ ...now, [field]: value }))
-	const asked = { ...form, key: slugifyKey(form.singularLabel), routeWord: slugifyKey(form.pluralLabel) }
+	const asked = { ...form, key: keyOfLabel(form.singularLabel), routeWord: keyOfLabel(form.pluralLabel) }
 	const add = (signal: AbortSignal) =>
 		createType(asked, signal).then(
 			(created) => {
@@ -206,7 +206,7 @@ export function AddTypeDialog({ onClose, list }: { onClose: () => void, list: Li
 					<InputControl
 						label={__('Plural name', 'gophenberg')}
 						description={sprintf(__('This type will answer under /%(word)s.', 'gophenberg'), {
-							word: slugifyKey(form.pluralLabel) || __('address', 'gophenberg'),
+							word: keyOfLabel(form.pluralLabel) || __('address', 'gophenberg'),
 						})}
 						autoComplete="off"
 						value={form.pluralLabel}

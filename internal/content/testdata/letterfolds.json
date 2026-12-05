@@ -1,0 +1,26 @@
+{
+  "folds": [
+    {"letter": "ß", "ascii": "ss"},
+    {"letter": "æ", "ascii": "ae"},
+    {"letter": "œ", "ascii": "oe"},
+    {"letter": "ø", "ascii": "o"},
+    {"letter": "đ", "ascii": "d"},
+    {"letter": "ð", "ascii": "d"},
+    {"letter": "þ", "ascii": "th"},
+    {"letter": "ł", "ascii": "l"},
+    {"letter": "ħ", "ascii": "h"},
+    {"letter": "ı", "ascii": "i"},
+    {"letter": "ŧ", "ascii": "t"},
+    {"letter": "ĳ", "ascii": "ij"},
+    {"letter": "ŀ", "ascii": "l"},
+    {"letter": "ĸ", "ascii": "k"},
+    {"letter": "ŉ", "ascii": "n"},
+    {"letter": "ŋ", "ascii": "n"},
+    {"letter": "ſ", "ascii": "s"},
+    {"letter": "ª", "ascii": "a"},
+    {"letter": "º", "ascii": "o"},
+    {"letter": "ɑ", "ascii": "a"},
+    {"letter": "ǝ", "ascii": "e"},
+    {"letter": "ə", "ascii": "e"}
+  ]
+}

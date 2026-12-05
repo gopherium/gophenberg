@@ -302,6 +302,14 @@ Some things work differently after this update:
   `cafe-aero.jpg`. Saved slugs and stored files keep their names. A
   new or changed route word can no longer be `page`, since `/page/2`
   is the second page of the front page.
+- In new keys and route words, accented letters now become plain
+  ones, so *Cafés* gives `cafes` where it gave `caf-s`. This covers
+  fields, field groups and content types. *Café* and *Cafe* now give
+  the same key. A second content type named either way asks for
+  another name. So does a second field on the same items. An
+  apostrophe in the name of a new field or content type now drops
+  out, so *Editor's picks* gives `editors-picks` where it gave
+  `editor-s-picks`. Saved keys and route words keep their names.
 - The media library and the content types list are now WordPress
   lists, like the posts list. A media block's **Media Library** button
   opens the **Select Media** dialog, which uploads too and keeps what
@@ -439,9 +447,10 @@ While you run it:
 - It refuses every GIF upload with `image_unreadable`. It turns a
   sideways JPEG upright in place of the file you sent, without the
   details the camera wrote into it.
-- New slugs and uploaded file names follow its older rules, while the
-  ones saved on this release keep their names. The built-in site
-  answers a post, page or listing at more than one address again.
+- New slugs, keys, route words and uploaded file names follow its
+  older rules, while the ones saved on this release keep their names.
+  The built-in site answers a post, page or listing at more than one
+  address again.
 - Its older media library, content types list and media picker come
   back.
 - On a SQLite file it stops every account command, and every plugin

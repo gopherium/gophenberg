@@ -21,7 +21,7 @@ import {
 import { SourceOfLinks } from './SourceOfLinks'
 import { chosenOf } from './select'
 import { pluralOf } from './typeText'
-import { holdsLayouts, kindsInside, pickedKind, slugifyKey } from './types'
+import { holdsLayouts, keyOfLabel, kindsInside, pickedKind } from './types'
 import type { Reporter } from './fieldControls'
 import type { BacklinkSources, FieldGroup } from './groups'
 import type { Choice } from './select'
@@ -274,7 +274,7 @@ function askedField(draft: DraftAnswers): NewField {
 	const { label, picked } = draft
 	const relating = picked.kind === 'relation'
 	return {
-		key: slugifyKey(label),
+		key: keyOfLabel(label),
 		label,
 		kind: picked.kind,
 		relatesTo: relating ? draft.target?.value : undefined,

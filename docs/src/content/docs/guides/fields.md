@@ -69,7 +69,9 @@ A group with no fields yet says so where the table would be.
 To add a field, use **Add a field** under the table. Type a
 **Label**, pick a **Kind** and press **Add field**. Gophenberg makes
 the key from the label, so a field called Sold On is stored under
-`sold-on`. The key and the entry you picked are fixed once the field
+`sold-on`. Accented letters become plain ones, so Café Hours is
+stored under `cafe-hours`.
+The key and the entry you picked are fixed once the field
 exists, so an Email field stays an email box. A new field starts
 optional. Open it to set it up. When the key made from the label is
 taken or cannot be made, the reason shows under the **Label** box

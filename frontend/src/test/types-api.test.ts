@@ -8,11 +8,11 @@ import {
 	deleteType,
 	holdsFields,
 	holdsRows,
+	keyOfLabel,
 	kindsInside,
 	listTypes,
 	pickedKind,
 	pickedLabel,
-	slugifyKey,
 	updateType,
 } from '../content/types'
 
@@ -28,8 +28,15 @@ function storedAs(kind: string, settings: Record<string, unknown> = {}, many = f
 }
 
 test('reduces a label to the key it declares', () => {
-	expect(slugifyKey('Sold On')).toBe('sold-on')
-	expect(slugifyKey('  Colour!  ')).toBe('colour')
+	expect(keyOfLabel('Sold On')).toBe('sold-on')
+	expect(keyOfLabel('  Colour!  ')).toBe('colour')
+	expect(keyOfLabel('Sold - On')).toBe('sold-on')
+	expect(keyOfLabel('Cafés')).toBe('cafes')
+	expect(keyOfLabel('Café Ærø Straße')).toBe('cafe-aero-strasse')
+	expect(keyOfLabel('Łódź Œuvre')).toBe('lodz-oeuvre')
+	expect(keyOfLabel("Été d'été")).toBe('ete-dete')
+	expect(keyOfLabel('Été d’été')).toBe('ete-dete')
+	expect(keyOfLabel('Tea☕Time')).toBe('tea-time')
 })
 
 test('names a stored field by the picker entry it was made from', () => {
