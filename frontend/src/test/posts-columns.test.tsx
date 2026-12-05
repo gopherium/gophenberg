@@ -584,3 +584,22 @@ test('drops a filter the type it moves to declares under another kind', async ()
 	await waitFor(() => expect(asked.at(-1)).toContain('type=page'))
 	expect(asked.at(-1)).not.toContain('field%5Bshared%5D')
 })
+
+test('shows nothing for a field keyed constructor that a post leaves empty', () => {
+	const declared = {
+		key: 'constructor',
+		label: 'Constructor',
+		kind: 'text',
+		relatesTo: '',
+		many: false,
+		required: false,
+		settings: { listed: true },
+		fields: [],
+		updatedAt: STAMP,
+	}
+	const listed = { ...placeholderType('post'), fields: [declared] }
+	const column = postFields(listed).find((one) => one.id === 'field.constructor')
+
+	expect(column?.getValue?.({ item: { ...listedPost(), fields: {} } })).toBe('')
+	expect(column?.getValue?.({ item: { ...listedPost(), fields: { constructor: 'Ada' } } })).toBe('Ada')
+})

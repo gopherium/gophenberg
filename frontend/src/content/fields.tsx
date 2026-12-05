@@ -15,7 +15,7 @@ import { dateNarrowing, isMoment, narrowedBy } from '../lists/narrowing'
 import type { Narrowing } from '../lists/narrowing'
 import { postName } from './actionWords'
 import type { Post, PostQuery } from './api'
-import { pairsOf } from './types'
+import { ownValue, pairsOf } from './types'
 import type { ContentField, ContentType } from './types'
 
 /** What a column id carries before the key of the field it shows. */
@@ -267,7 +267,8 @@ function fieldColumn(declared: ContentField): Field<Post> {
 		id: `${fieldColumnPrefix}${declared.key}`,
 		label: declared.label,
 		enableSorting: false,
-		getValue: ({ item }: { item: Post }) => shownValue(declared, item.fields?.[declared.key]),
+		getValue: ({ item }: { item: Post }) =>
+			shownValue(declared, item.fields === undefined ? undefined : ownValue(item.fields, declared.key)),
 		...(elements === undefined ? {} : { elements, filterBy: { operators: ['is' as const] } }),
 	}
 }
