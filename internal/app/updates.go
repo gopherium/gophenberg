@@ -143,13 +143,20 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 	return u.admin.start(ctx, asked)
 }
 
-// Overview returns what the admin shows: what the checks stored, this binary, its server, install and the next check.
+// Overview returns what the admin shows: what the checks stored, this binary, its server, install, whether an update
+// runs and the next check. It reads whether an update runs both before and after the job and names one running when
+// either read found it, so neither an update that ended nor one that started during the read of the job leaves that
+// job beside a flag saying no update runs.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
+	updating, updatingErr := u.updating(ctx)
 	result, resultErr := u.Result(ctx)
 	installOverview, installErr := updater.ReadOverview(u.install)
+	if updatingErr == nil && !updating {
+		updating, updatingErr = u.updating(ctx)
+	}
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
 	postgresMajor, postgresMajorErr := u.postgresMajor(ctx)
-	if err := errors.Join(resultErr, installErr, nextCheckErr, postgresMajorErr); err != nil {
+	if err := errors.Join(resultErr, installErr, updatingErr, nextCheckErr, postgresMajorErr); err != nil {
 		return server.UpdatesOverview{}, err
 	}
 	reason := cmp.Or(byHandReasonOf(u.databaseURL), updater.CannotUpdate(u.install, u.stamp))
@@ -158,8 +165,20 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
 		Overview: withoutReachedFailure(installOverview, runningVersion),
 		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
-		NextCheck: nextCheck,
+		Updating: updating, NextCheck: nextCheck,
 	}, nil
+}
+
+// updating reports whether an update runs now: one an administrator started in this server, or update:apply in another
+// process holding the update lock on the site database.
+func (u siteUpdates) updating(ctx context.Context) (bool, error) {
+	if u.admin.updating() {
+		return true, nil
+	}
+	if u.admin == nil || u.admin.job.DB == nil {
+		return false, nil
+	}
+	return updater.LockHeld(ctx, u.admin.job.DB)
 }
 
 // byHandReasonOf returns updater.SQLiteSite for a site whose database is a SQLite file at address, empty for any other.
