@@ -539,13 +539,38 @@ Gophenberg copies the SQLite file into a backups folder in two cases:
 
 A third kind, the scheduled backup, is the
 [cron job](/self-hosting/cron/) `core/sqlite-backup`. It runs every
-`GOPHENBERG_SQLITE_BACKUP_INTERVAL` and logs `backup taken` with the
-path of each copy. Like every cron job it runs only while `serve`
-runs. On a host that stops the site when nobody visits, have the
-host's cron call the
-[cron address](/self-hosting/cron/#the-cron-address) once a day. The
-call waits until the backup is taken, which can take minutes on a
-large file, so give it a long enough time limit.
+`GOPHENBERG_SQLITE_BACKUP_INTERVAL`. When the site's data changed
+since the newest scheduled backup, it copies the file and logs
+`backup taken` with the path of the copy. When nothing changed, it
+takes no copy and logs `backup skipped, nothing changed` with the path
+of that backup. Like every cron job it runs only while `serve` runs.
+On a host that stops the site when nobody visits, have the host's cron
+call the [cron address](/self-hosting/cron/#the-cron-address) once a
+day. The call waits until the backup is taken or skipped, which can
+take minutes on a large file, so give it a long enough time limit.
+
+**What counts as a change.** Each scheduled run reads the site's data
+and works out its fingerprint. A fingerprint is a short code worked
+out from all the data. The code changes whenever any of the data
+changes. The name of each scheduled backup keeps the start of its
+fingerprint. When the newest scheduled backup keeps the same start,
+nothing changed, so the run takes no copy. Some records do not count
+as the site's data: its cron jobs, the sign-in sessions, the invite,
+reset and confirmation links, and what the last check for a new
+version found. Everything else counts, such as a post, a setting, an
+account, an upload, a plugin that pauses or starts again, or a new
+version of Gophenberg. Once the newest scheduled backup is about
+`GOPHENBERG_SQLITE_BACKUP_INTERVAL` times
+`GOPHENBERG_SQLITE_BACKUPS_KEEP` old, three days under the defaults,
+a run copies even when nothing changed. So a site nobody edits still
+gets a new copy every three days. A run copies once that backup is
+within half an interval of that age, so when a run starts a little
+late or its check takes a while, the next copy still comes on the
+third day. When you move the newest scheduled backup off the server
+and delete it there, the scheduled backup before it becomes the
+newest, and the next run compares with that one. When you move every
+scheduled backup off the server, the next run has nothing to compare
+with, so it copies again, even when nothing changed.
 
 Each backup is a whole SQLite file, checked before it takes its name.
 It holds only the database. The media files in `GOPHENBERG_MEDIA_DIR`
@@ -602,25 +627,31 @@ write at once. Leave it in place. With an install root,
 `update:status` lists the backups beside the dumps.
 
 **Their names.** Each name holds the version that last migrated the
-file, the time of the copy in UTC, and the kind:
+file, the time of the copy in UTC, and the kind. A scheduled backup's
+name ends with the first 16 characters of its fingerprint, or with
+none when its run could not work it out:
 
 ```text
-1.4.0-20261020T120000Z-update.sqlite      taken before 1.4.1 migrated the file
-1.4.1-20261021T031500Z-scheduled.sqlite   taken by the schedule
-1.4.1-20261022T101500Z-manual.sqlite      taken by database:backup
+1.4.0-20261020T120000Z-update.sqlite                       taken before 1.4.1 migrated the file
+1.4.1-20261021T031500Z-scheduled-9c41f0e27d3b8a65.sqlite   taken by the schedule
+1.4.1-20261022T101500Z-manual.sqlite                       taken by database:backup
 ```
 
 So a backup taken before an update names the version you updated
 from. A file that records no version yet, such as one only older
-releases migrated, gives a name that starts with `unknown`.
+releases migrated, gives a name that starts with `unknown`. A
+scheduled name with no fingerprint, such as one an older release took
+or one whose run logged `backup fingerprint failed`, never counts as
+unchanged, so the next run copies.
 
 **How many stay.** `GOPHENBERG_SQLITE_BACKUPS_KEEP`, 3 unless set,
 counts the update and scheduled backups together. Once a new one lands,
 the oldest past that count are deleted, and the one just taken always
 stays. A backup `database:backup` took stays out of the count, and
 nothing deletes it, so delete it yourself once it is off the server.
-Under the defaults, three daily scheduled backups push out the backup
-taken before an update, so move that one off the server first.
+Under the defaults, three scheduled backups push out the backup taken
+before an update. On a site that changes every day, that takes three
+days, so move that one off the server first.
 
 **Move each backup off the server.** A copy on the server is a
 convenience, not a backup. A disk that fails takes it along with the
@@ -752,9 +783,9 @@ connections to the file, as it caps a PostgreSQL pool.
 | `GOPHENBERG_SQLITE_JOURNAL_SIZE_LIMIT` | | The size in bytes the write-ahead log is cut back to after a checkpoint. Unset sets no limit, so the log keeps the largest size it reached |
 | `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT` | `30s` | How long a migration waits for the lock file before it stops with an error. A command that needs its backup while another backup runs waits as long, see [backups of the file](#backups-of-the-file) |
 | `GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL` | `250ms` | How often a waiting migration tries the lock file again, and how often a command waiting for another backup checks again |
-| `GOPHENBERG_SQLITE_BACKUP_INTERVAL` | `24h` | How often the schedule backs up the file, from `1h` to `744h`, 31 days. `0` turns the schedule off. It runs only while `serve` runs |
-| `GOPHENBERG_SQLITE_BACKUPS_KEEP` | `3` | How many update and scheduled backups the backups folder keeps together, from 1 to 100. The backup just taken always stays, and a backup `database:backup` took stays out of the count |
-| `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` | `15m` | How long one scheduled backup may run before it is cut short, up to `24h`, in place of `GOPHENBERG_CRON_TIME_LIMIT` |
+| `GOPHENBERG_SQLITE_BACKUP_INTERVAL` | `24h` | How often the schedule checks the file and backs it up when its data changed, from `1h` to `744h`, 31 days. `0` turns the schedule off. It runs only while `serve` runs |
+| `GOPHENBERG_SQLITE_BACKUPS_KEEP` | `3` | How many update and scheduled backups the backups folder keeps together, from 1 to 100. The backup just taken always stays, and a backup `database:backup` took stays out of the count. A run also copies when nothing changed if it finds the newest scheduled backup about as old as the interval times this count |
+| `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` | `15m` | How long one scheduled run may take before it is cut short, its check for a change and its copy together, up to `24h`, in place of `GOPHENBERG_CRON_TIME_LIMIT`. The check reads the site's data, so on a day with a change a run takes longer than the copy alone. When the check and the copy together pass this limit, the run stops and takes no copy, and its error names this setting, so raise it for a large file |
 | `GOPHENBERG_SQLITE_SKIP_BACKUP_FOR` | | The one version, such as `1.4.1`, that migrates the file with no backup first. It does nothing for any other version, nor for a version that raises the minimum version of the file |
 
 `check` rejects a bad value and names it, for example

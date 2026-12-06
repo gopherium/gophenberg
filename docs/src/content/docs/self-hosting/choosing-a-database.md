@@ -44,7 +44,8 @@ on PostgreSQL.
 ## Backups
 
 Gophenberg copies the file before a new version migrates it, once a
-day on a schedule, and when you run `database:backup`, see
+day on a schedule when the data changed, and when you run
+`database:backup`, see
 [backups of the file](/self-hosting/configuration/#backups-of-the-file).
 A backup holds only the database. Your media folder and your `.env`
 are not in it.
@@ -56,8 +57,8 @@ the server.
 The scheduled backup is a [cron job](/self-hosting/cron/), so it runs
 only while the site runs. If your host stops the site when nobody
 visits, have the host's cron call the cron address once a day. The
-call waits until the backup is taken, which can take minutes on a
-large file, so give it a long enough time limit.
+call waits until the backup is taken or skipped, which can take
+minutes on a large file, so give it a long enough time limit.
 
 ## Changing your mind later
 
