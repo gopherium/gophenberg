@@ -143,6 +143,23 @@ func TestABackupOfAFileThatRecordsNoBuildNamesItUnknown(t *testing.T) {
 	}
 }
 
+func TestAScheduledBackupNamesItsCopyWithItsFingerprint(t *testing.T) {
+	t.Parallel()
+
+	const fingerprint = "9f2c4e1a7b3d5c60" + "0123456789abcdef0123456789abcdef0123456789abcdef"
+	request := sqlite.BackupRequest{
+		Folder: backupFolder(t), Kind: backupfiles.Scheduled, Kept: 3, Fingerprint: fingerprint,
+	}
+
+	takenBackup := takeBackup(t, migrated(t), request)
+
+	backup, isBackup := backupfiles.Read(filepath.Base(takenBackup.Path))
+	if !isBackup || backup.Kind != backupfiles.Scheduled || backup.Fingerprint != "9f2c4e1a7b3d5c60" {
+		t.Errorf("TakeBackup().Path = %q, read as %+v, want a scheduled backup named with the first 16 characters of %s",
+			takenBackup.Path, backup, fingerprint)
+	}
+}
+
 func TestABackupMakesAMissingFolderOnlyItsOwnerOpens(t *testing.T) {
 	t.Parallel()
 

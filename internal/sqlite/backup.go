@@ -25,12 +25,13 @@ const mainFileLookup = "SELECT file FROM pragma_database_list WHERE name = 'main
 // geteuid returns the user the process runs as, zero for root.
 var geteuid = os.Geteuid
 
-// BackupRequest is one backup to take: its folder, what takes it, how many to keep, and the bytes to leave free.
+// BackupRequest is one backup to take: its folder, kind, count to keep, bytes to leave free and its name's fingerprint.
 type BackupRequest struct {
-	Folder string
-	Kind   backupfiles.Kind
-	Kept   int
-	Margin int64
+	Folder      string
+	Kind        backupfiles.Kind
+	Kept        int
+	Margin      int64
+	Fingerprint string
 }
 
 // TakenBackup is a backup in place: its path, and the errors after the copy landed, which leave the copy standing.
@@ -83,7 +84,7 @@ func (r BackupRequest) backup(ctx context.Context, db *sql.DB) (backupfiles.Back
 	}
 	build, err := LastMigratedBy(ctx, db)
 	version := cmp.Or(build.Version, backupfiles.UnknownVersion)
-	return backupfiles.Backup{Version: version, At: time.Now(), Kind: r.Kind}, err
+	return backupfiles.Backup{Version: version, At: time.Now(), Kind: r.Kind, Fingerprint: r.Fingerprint}, err
 }
 
 // makeBackupFolder makes a missing folder only its owner opens, as root owned like db's file, or leaves it as it is.
