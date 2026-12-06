@@ -1520,7 +1520,7 @@ msgstr "Les groupes de champs n'ont pas pu être chargés."
 
 #, fuzzy
 msgid "The definitions could not be reached."
-msgstr "Impossible d'accéder aux définitions."
+msgstr "Les définitions n'ont pas pu être jointes."
 
 #, fuzzy
 msgid "The field groups could not be reached."
