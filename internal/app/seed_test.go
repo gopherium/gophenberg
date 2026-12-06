@@ -254,12 +254,12 @@ func TestSeedIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestSeedStoresTheDemoMediaWhenADirectoryIsConfigured(t *testing.T) {
+func TestSeedStoresTheDemoMediaInTheDataFolderWhenNothingNamesAMediaFolder(t *testing.T) {
 	t.Parallel()
 
 	databaseURL := emptyDatabaseURL(t)
-	dir := t.TempDir()
-	env := map[string]string{"GOPHENBERG_DATABASE_URL": databaseURL, "GOPHENBERG_MEDIA_DIR": dir}
+	dataDir := t.TempDir()
+	env := map[string]string{"GOPHENBERG_DATABASE_URL": databaseURL, "GOPHENBERG_DATA_DIR": dataDir}
 
 	if err := seedMigrated(t.Context(), testkit.Getenv(env), io.Discard); err != nil {
 		t.Fatalf("seedMigrated() error = %v, want nil", err)
@@ -277,15 +277,16 @@ func TestSeedStoresTheDemoMediaWhenADirectoryIsConfigured(t *testing.T) {
 	if total != 12 {
 		t.Fatalf("stored media = %d, want the eleven demo pictures and the document", total)
 	}
-	documents := 0
-	authors := make(map[string]bool)
+	mediaDir := filepath.Join(dataDir, "data", "media")
+	documentCount := 0
+	authorNames := make(map[string]bool)
 	for _, item := range items {
-		authors[item.AuthorName] = true
-		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(item.File))); err != nil {
-			t.Errorf("the file of %q is missing: %v", item.Title, err)
+		authorNames[item.AuthorName] = true
+		if _, err := os.Stat(filepath.Join(mediaDir, filepath.FromSlash(item.File))); err != nil {
+			t.Errorf("the file of %q is missing from the media folder of the data folder: %v", item.Title, err)
 		}
 		if item.Type != media.TypeImage {
-			documents++
+			documentCount++
 			continue
 		}
 		if item.AltText == "" {
@@ -295,11 +296,11 @@ func TestSeedStoresTheDemoMediaWhenADirectoryIsConfigured(t *testing.T) {
 			t.Errorf("%q carries no sub-sizes, want them derived by the pipeline", item.Title)
 		}
 	}
-	if documents != 1 {
-		t.Errorf("stored %d documents, want the one demo document", documents)
+	if documentCount != 1 {
+		t.Errorf("stored %d documents, want the one demo document", documentCount)
 	}
-	if len(authors) != 3 {
-		t.Errorf("the demo media names %d authors, want the three demo accounts", len(authors))
+	if len(authorNames) != 3 {
+		t.Errorf("the demo media names %d authors, want the three demo accounts", len(authorNames))
 	}
 }
 
