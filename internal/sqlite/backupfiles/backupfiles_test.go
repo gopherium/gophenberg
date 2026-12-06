@@ -154,6 +154,32 @@ func TestABackupNameKeepsTheFirstSixteenCharactersOfItsFingerprint(t *testing.T)
 	}
 }
 
+func TestABackupMatchesOnlyTheFingerprintItsNameKeeps(t *testing.T) {
+	t.Parallel()
+
+	const (
+		nameWithFingerprint    = "0.21.0-20261110T091500Z-scheduled-9f2c4e1a7b3d5c60.sqlite"
+		nameWithoutFingerprint = "0.21.0-20261110T091500Z-scheduled.sqlite"
+		matchingFingerprint    = "9f2c4e1a7b3d5c60" + "0123456789abcdef0123456789abcdef0123456789abcdef"
+		differentFingerprint   = "0123456789abcdef" + "9f2c4e1a7b3d5c609f2c4e1a7b3d5c609f2c4e1a7b3d5c60"
+	)
+	for _, tc := range []struct {
+		backupName  string
+		fingerprint string
+		isMatch     bool
+	}{
+		{nameWithFingerprint, matchingFingerprint, true},
+		{nameWithFingerprint, differentFingerprint, false},
+		{nameWithFingerprint, "", false},
+		{nameWithoutFingerprint, matchingFingerprint, false},
+		{nameWithoutFingerprint, "", false},
+	} {
+		if got := named(t, tc.backupName).MatchesFingerprint(tc.fingerprint); got != tc.isMatch {
+			t.Errorf("Read(%q).MatchesFingerprint(%q) = %v, want %v", tc.backupName, tc.fingerprint, got, tc.isMatch)
+		}
+	}
+}
+
 func TestABackupNameNeverCarriesTheCommit(t *testing.T) {
 	t.Parallel()
 
@@ -233,6 +259,83 @@ func TestTheListingNamesAFolderItCannotRead(t *testing.T) {
 
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("List() over a file error = %v, want the read error", err)
+	}
+}
+
+func TestTheNewestScheduledBackupPassesOverNewerUpdateAndManualBackups(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	for _, name := range []string{
+		"0.20.0-20261101T031500Z-scheduled-0123456789abcdef.sqlite",
+		"0.20.0-20261102T031500Z-scheduled-9f2c4e1a7b3d5c60.sqlite",
+		"0.21.0-20261103T031500Z-update.sqlite",
+		"0.21.0-20261104T031500Z-manual.sqlite",
+	} {
+		plant(t, folder, name)
+	}
+
+	newestScheduledBackup, err := backupfiles.Folder(folder).NewestBackupOfKind(backupfiles.Scheduled)
+
+	want := "0.20.0-20261102T031500Z-scheduled-9f2c4e1a7b3d5c60.sqlite"
+	if got := newestScheduledBackup.Name(); err != nil || got != want {
+		t.Errorf("NewestBackupOfKind(Scheduled) = %q, %v, want %q, under a newer update and a newer manual backup",
+			got, err, want)
+	}
+}
+
+func TestTheNewestScheduledBackupNamesAFolderItCannotRead(t *testing.T) {
+	t.Parallel()
+
+	file := filepath.Join(t.TempDir(), "backups")
+	plant(t, filepath.Dir(file), "backups")
+
+	newestScheduledBackup, err := backupfiles.Folder(file).NewestBackupOfKind(backupfiles.Scheduled)
+
+	if err == nil || errors.Is(err, fs.ErrNotExist) || newestScheduledBackup != (backupfiles.Backup{}) {
+		t.Errorf("NewestBackupOfKind(Scheduled) over a file = %+v, %v, want the zero Backup and the read error",
+			newestScheduledBackup, err)
+	}
+}
+
+func TestAFolderWithNoScheduledBackupHasNoNewestScheduledBackup(t *testing.T) {
+	t.Parallel()
+
+	missingFolder := filepath.Join(t.TempDir(), "backups")
+	folderWithoutScheduledBackups := t.TempDir()
+	plant(t, folderWithoutScheduledBackups, "0.21.0-20261103T031500Z-update.sqlite")
+	plant(t, folderWithoutScheduledBackups, "0.21.0-20261104T031500Z-manual.sqlite")
+	for _, folder := range []string{missingFolder, folderWithoutScheduledBackups} {
+		newestScheduledBackup, err := backupfiles.Folder(folder).NewestBackupOfKind(backupfiles.Scheduled)
+
+		if err != nil || newestScheduledBackup != (backupfiles.Backup{}) {
+			t.Errorf("NewestBackupOfKind(Scheduled) in %s = %+v, %v, want the zero Backup and no error",
+				folder, newestScheduledBackup, err)
+		}
+	}
+}
+
+func TestPruningCountsScheduledBackupsThatCarryAFingerprint(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	for _, name := range []string{
+		"0.20.0-20261101T031500Z-update.sqlite",
+		"0.20.0-20261102T031500Z-scheduled-0123456789abcdef.sqlite",
+		"0.20.0-20261103T031500Z-scheduled-9f2c4e1a7b3d5c60.sqlite",
+		"0.20.0-20261104T031500Z-scheduled-0123456789abcdef.sqlite",
+	} {
+		plant(t, folder, name)
+	}
+
+	err := backupfiles.Folder(folder).Prune(2, named(t, "0.20.0-20261104T031500Z-scheduled-0123456789abcdef.sqlite"))
+
+	want := []string{
+		"0.20.0-20261103T031500Z-scheduled-9f2c4e1a7b3d5c60.sqlite",
+		"0.20.0-20261104T031500Z-scheduled-0123456789abcdef.sqlite",
+	}
+	if got := held(t, folder); err != nil || !slices.Equal(got, want) {
+		t.Errorf("Prune() left %q with error %v, want %q", got, err, want)
 	}
 }
 
