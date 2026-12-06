@@ -1270,8 +1270,12 @@ msgid "The field groups could not be loaded."
 msgstr "No se han podido cargar los grupos de campos."
 
 #, fuzzy
+msgid "The definitions could not be reached."
+msgstr "No se ha podido acceder a las definiciones."
+
+#, fuzzy
 msgid "The field groups could not be reached."
-msgstr "No se ha podido contactar con los grupos de campos."
+msgstr "No se ha podido acceder a los grupos de campos."
 
 #, fuzzy
 msgid "The fields this group holds go with it, and so do the values every item stored in them."

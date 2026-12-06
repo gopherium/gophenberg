@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { __ } from '@wordpress/i18n'
 import { z } from 'zod'
 
 import { errorText } from '../i18n/errors'
@@ -34,6 +35,24 @@ const errorSchema = z.object({
 	code: z.string().optional(),
 	meta: z.record(z.string(), z.unknown()).optional(),
 })
+
+/**
+ * Sends a definitions write and returns the answer the server accepted.
+ * @param url - The address of the write.
+ * @param init - The method and body of the write.
+ * @returns The answer, or throws why the server rejected the write, or that the definitions could not be reached.
+ */
+async function sendDefinitionsWrite(url: string, init: RequestInit): Promise<Response> {
+	const response = await fetch(url, init).catch(() => null)
+	if (response === null) {
+		throw new Error(__('The definitions could not be reached.', 'gophenberg'))
+	}
+	if (!response.ok) {
+		const errorBody = errorSchema.safeParse(await response.json().catch(() => null)).data
+		throw new Error(errorText(errorBody ?? { error: '' }))
+	}
+	return response
+}
 
 /** One definition an import would add, carry over, or take away, naming the group a moved field comes from. */
 export interface PlanChange {
@@ -109,18 +128,14 @@ export async function readDrift(): Promise<Drift> {
 
 /**
  * Takes a plugin's definition over as the site's own.
- * @param stray - The definition to take over.
+ * @param definition - The definition to take over.
  */
-export async function adoptDefinition(stray: Stray): Promise<void> {
-	const response = await fetch(definitionsAdoptPath, {
+export async function adoptDefinition(definition: Stray): Promise<void> {
+	await sendDefinitionsWrite(definitionsAdoptPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ subject: stray.subject, key: stray.key }),
+		body: JSON.stringify({ subject: definition.subject, key: definition.key }),
 	})
-	if (!response.ok) {
-		const parsed = errorSchema.safeParse(await response.json().catch(() => null))
-		throw new Error(errorText(parsed.success ? parsed.data : { error: '' }))
-	}
 }
 
 /** One change an import may take away. */
@@ -143,21 +158,17 @@ const outcomeSchema = z.object({
 
 /**
  * Performs a definitions file against the site, taking away only what the confirmations name.
- * @param file - The definitions file exactly as it was written.
- * @param confirm - The changes the admin agreed to have taken away.
+ * @param fileText - The definitions file exactly as it was written.
+ * @param confirmedRemovals - The changes the admin agreed to have taken away.
  * @returns What the import did.
  */
-export async function applyDefinitions(file: string, confirm: Confirmed[]): Promise<ImportOutcome> {
-	const body = { ...(JSON.parse(file) as object), confirm }
-	const response = await fetch(definitionsApplyPath, {
+export async function applyDefinitions(fileText: string, confirmedRemovals: Confirmed[]): Promise<ImportOutcome> {
+	const body = { ...(JSON.parse(fileText) as object), confirm: confirmedRemovals }
+	const response = await sendDefinitionsWrite(definitionsApplyPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body),
 	})
-	if (!response.ok) {
-		const parsed = errorSchema.safeParse(await response.json().catch(() => null))
-		throw new Error(errorText(parsed.success ? parsed.data : { error: '' }))
-	}
 	return outcomeSchema.parse(await response.json())
 }
 
@@ -176,18 +187,14 @@ function asImported(file: string): string {
 
 /**
  * Reports what a definitions file would change about the site, changing nothing.
- * @param file - The definitions file exactly as it was written.
+ * @param fileText - The definitions file exactly as it was written.
  * @returns The plan the server answered.
  */
-export async function planDefinitions(file: string): Promise<DefinitionsPlan> {
-	const response = await fetch(definitionsPlanPath, {
+export async function planDefinitions(fileText: string): Promise<DefinitionsPlan> {
+	const response = await sendDefinitionsWrite(definitionsPlanPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: asImported(file),
+		body: asImported(fileText),
 	})
-	if (!response.ok) {
-		const parsed = errorSchema.safeParse(await response.json().catch(() => null))
-		throw new Error(errorText(parsed.success ? parsed.data : { error: '' }))
-	}
 	return planSchema.parse(await response.json())
 }
