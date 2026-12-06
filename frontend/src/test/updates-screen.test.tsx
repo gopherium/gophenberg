@@ -11,7 +11,7 @@ import { classesOf } from './classes'
 import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
 import { declarations } from './stylesheet'
-import { patchFailed, patchOffer, patchWaiting, serveUpdates, upToDate } from './updatesOverview'
+import { patchAt, patchFailed, patchOffer, patchWaiting, serveUpdates, upToDate } from './updatesOverview'
 
 /** The page that shows how to update Gophenberg. */
 const UPDATING_PAGE = 'https://docs.gophenberg.org/self-hosting/updates-and-backups/'
@@ -181,6 +181,14 @@ test('offers the patch release from a site that does not say whether an update r
 	await openUpdates(overviewWithoutUpdating)
 
 	expect(await screen.findByRole('button', { name: 'Update to version 0.20.1' })).toBeInTheDocument()
+})
+
+test('follows no job before its switch from a site that does not say whether an update runs', async () => {
+	const { updating: _updating, ...overviewAtDownloadWithoutUpdating } = patchAt('download')
+	await openUpdates(overviewAtDownloadWithoutUpdating)
+
+	expect(await screen.findByRole('button', { name: 'Update to version 0.20.1' })).toBeInTheDocument()
+	expect(screen.queryByText('Downloading Gophenberg 0.20.1…')).toBeNull()
 })
 
 test('keeps the release notes link on one line, so the version never parts from its name', async () => {
