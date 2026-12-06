@@ -60,10 +60,7 @@ const errorSchema = z.object({
 	meta: z.record(z.string(), z.unknown()).optional(),
 })
 
-/**
- * What GET /api/updates answers: what the checks found, the version that runs, its install, its last update and
- * whether an update runs in the server now.
- */
+/** What GET /api/updates answers: the checks, the version that runs, its install, its last update and if one runs. */
 export type UpdatesOverview = z.infer<typeof overviewSchema>
 
 /** The update a check found for this site. */

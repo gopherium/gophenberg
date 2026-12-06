@@ -111,8 +111,7 @@ export function useUpdatesScreen(): UpdatesScreenState {
 	useHeldRun(client, setRun)
 
 	/**
-	 * Starts the update asked for, then follows it from the overview the start answered, reading it again when refused.
-	 * A read still under way when the start answers is dropped, as it may tell of the server before the start.
+	 * Starts the update asked for, drops the reads under way, follows the overview it answered, reads again when refused.
 	 * @param asked - The version to update to and whether to retry it.
 	 */
 	async function start(asked: UpdateStart) {
