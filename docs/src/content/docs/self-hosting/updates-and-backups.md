@@ -576,13 +576,23 @@ Three kinds of install keep the manual steps:
 A site that keeps its data in a SQLite file updates by hand:
 
 1. Stop the site.
-2. Copy the media files in `GOPHENBERG_MEDIA_DIR` and your `.env`,
-   the file that holds your settings, off the server. The backup the
-   new version takes holds only the database, so neither is in it.
-3. Download the archive of the new release for your system, and the
-   `.sig` file with its signature, from
-   `https://github.com/gopherium/gophenberg/releases/download/`. For
-   Linux on `amd64`, the archive is at:
+2. Copy the media files in `GOPHENBERG_MEDIA_DIR` and your settings
+   off the server. Your settings are the `.env` file and any setting
+   that the service which starts Gophenberg passes to it, since those
+   win over the `.env` file. The backup the new version takes holds only
+   the database, so neither the media nor the settings are in it.
+3. If the site runs a binary you built yourself, with your own
+   plugins in it, build the new version the same way and skip the
+   rest of this step, since an official archive has none of your
+   plugins, see [write a plugin](/extending/write-a-plugin/).
+   Otherwise, download the archive of the new release for your
+   system, and the `.sig` file with its signature. The archives are
+   `gophenberg_%VERSION%_linux_amd64.tar.gz` and
+   `gophenberg_%VERSION%_linux_arm64.tar.gz` for Linux, and
+   `gophenberg_%VERSION%_darwin_arm64.tar.gz` for macOS on Apple
+   chips. Each one sits under
+   `https://github.com/gopherium/gophenberg/releases/download/v%VERSION%/`.
+   For Linux on `amd64`, the archive is at:
 
    ```text
    https://github.com/gopherium/gophenberg/releases/download/v%VERSION%/gophenberg_%VERSION%_linux_amd64.tar.gz
