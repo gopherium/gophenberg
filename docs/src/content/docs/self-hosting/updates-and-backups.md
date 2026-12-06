@@ -98,17 +98,18 @@ Before you update:
   drive such as `/mnt/c` under WSL2.
   `GOPHENBERG_SQLITE_SKIP_BACKUP_FOR` cannot skip this copy, since this
   release raises the minimum version of the file. `check` tests neither
-  the room nor the drive, so a failed copy shows only when `migrate` or
-  `serve` runs, which then stops with the reason before it changes the
-  file. Run them as the user that runs Gophenberg. See
+  the room nor the drive of the backups folder, so a failed copy shows
+  only when a command that migrates the file runs, such as `migrate` or
+  `serve`, which then stops with the reason before it migrates
+  anything. Run them as the user that runs Gophenberg. See
   [backups of the file](/self-hosting/configuration/#backups-of-the-file).
 - **Where the SQLite file sits.** IBRIX, StorNext, Oracle ACFS and the
   old VMware shared folders on Linux, and on macOS any drive macOS
   does not mark as local, now count as not local. Every command that
   opens a file there stops and says to keep the database on a local
-  disk. `check` does not open the file, so it does not catch this.
-  Stop every command that uses the file, move it with its `-wal` and
-  `-shm` files to a local disk, and change the path in
+  disk. `check` does not open the file, but it stops with the same
+  message. Stop every command that uses the file, move it with its
+  `-wal` and `-shm` files to a local disk, and change the path in
   `GOPHENBERG_DATABASE_URL`.
 
 Some things work differently after this update:

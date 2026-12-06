@@ -474,8 +474,8 @@ Gophenberg never creates the database file. Create an empty one first:
 touch /srv/gophenberg/site.db
 ```
 
-Without it, each command that opens the file, such as `check`,
-`migrate`, `seed -yes` and every account command, stops with:
+Without it, `check` and each command that opens the file, such as
+`migrate`, `seed -yes` and every account command, stop with:
 
 ```text
 gophenberg: open the database: sqlite: the database file does not exist: /srv/gophenberg/site.db, create an empty file at that path to start a new site
