@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"github.com/gopherium/framework/gonsole"
@@ -44,29 +45,59 @@ func backupScheduleFrom(env gonsole.Env, backups updater.BackupSettings) (backup
 	return backupSchedule{every: settings.Interval, timeLimit: settings.TimeLimit, request: request, names: env}, nil
 }
 
+// maxBackupAge returns the backup age under which a run skips, the interval times the keep count less half an interval.
+func (s backupSchedule) maxBackupAge() time.Duration {
+	return s.every*time.Duration(s.request.Kept) - s.every/2
+}
+
 // backupJobs returns the job that backs up the SQLite file behind db as schedule says, none while it names no interval.
 func backupJobs(schedule backupSchedule, db *sql.DB, logger *slog.Logger) []cron.Job {
-	return scheduledBackup{take: sqlite.TakeBackup, db: db, logger: logger}.jobs(schedule)
+	backup := scheduledBackup{take: sqlite.TakeBackup, dataFingerprint: sqlite.DataFingerprint, db: db, logger: logger}
+	return backup.jobs(schedule)
 }
 
-// scheduledBackup takes the backups of one SQLite file on a schedule and logs what each one left behind.
+// scheduledBackup backs up one SQLite file on a schedule, skips the copy of data that did not change and logs each run.
 type scheduledBackup struct {
-	take   func(context.Context, *sql.DB, sqlite.BackupRequest) (sqlite.TakenBackup, error)
-	db     *sql.DB
-	logger *slog.Logger
+	take            func(context.Context, *sql.DB, sqlite.BackupRequest) (sqlite.TakenBackup, error)
+	dataFingerprint func(context.Context, *sql.DB) (string, error)
+	db              *sql.DB
+	logger          *slog.Logger
 }
 
-// jobs returns the cron job that takes the backup schedule names each interval, none while it names no interval.
+// jobs returns the cron job that runs backUpIfChanged for schedule each interval, none while it names no interval.
 func (s scheduledBackup) jobs(schedule backupSchedule) []cron.Job {
 	if schedule.every == 0 {
 		return nil
 	}
 	return []cron.Job{{
 		Name: sqliteBackupJob, Every: schedule.every, TimeLimit: schedule.timeLimit,
-		Run: func(ctx context.Context, _ time.Time) error {
-			return needsLocalDisk(schedule.names, shortOfSpace(schedule.names, s.backUp(ctx, schedule.request)))
+		Run: func(ctx context.Context, runStart time.Time) error {
+			names := schedule.names
+			return needsLocalDisk(names, shortOfSpace(names,
+				timeLimitError(ctx, names, s.backUpIfChanged(ctx, schedule, runStart))))
 		},
 	}}
+}
+
+// backUpIfChanged copies the file unless the newest scheduled backup holds the same data and is under maxBackupAge.
+func (s scheduledBackup) backUpIfChanged(ctx context.Context, schedule backupSchedule, runStart time.Time) error {
+	fingerprint, err := s.dataFingerprint(ctx, s.db)
+	if err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
+		s.logger.Warn("backup fingerprint failed", "error", err)
+	}
+	request := schedule.request
+	newestScheduledBackup, _ := backupfiles.Folder(request.Folder).NewestBackupOfKind(backupfiles.Scheduled)
+	if newestScheduledBackup.MatchesFingerprint(fingerprint) &&
+		runStart.Sub(newestScheduledBackup.At) < schedule.maxBackupAge() {
+		s.logger.Info("backup skipped, nothing changed", "path",
+			filepath.Join(request.Folder, newestScheduledBackup.Name()))
+		return nil
+	}
+	request.Fingerprint = fingerprint
+	return s.backUp(ctx, request)
 }
 
 // backUp takes the backup request names, then logs where it went and each error that left the copy standing.

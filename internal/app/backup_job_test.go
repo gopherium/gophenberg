@@ -146,27 +146,33 @@ func TestTheBackupScheduleRefusesABadBackupSettingOnSQLite(t *testing.T) {
 	}
 }
 
-func TestTheBackupJobBacksUpOnEachDueRun(t *testing.T) {
+func TestTheBackupJobCopiesEachDueRunWhileNoScheduledBackupMatches(t *testing.T) {
 	t.Parallel()
 
 	take, requests := recordedTake()
-	schedule := scheduleBeside(t, scheduledFile, map[string]string{"GOPHENBERG_SQLITE_BACKUP_INTERVAL": "2h"})
+	sitePath := filepath.Join(t.TempDir(), "site.db")
+	schedule := scheduleBeside(t, sitePath, map[string]string{"GOPHENBERG_SQLITE_BACKUP_INTERVAL": "2h"})
 	start := time.Date(2026, time.November, 9, 3, 0, 0, 0, time.UTC)
 	now := start
+	backup := scheduledBackup{
+		take: take, dataFingerprint: fingerprintStub(fileFingerprint, nil), logger: slog.New(slog.DiscardHandler),
+	}
 	runner := cron.New(cron.Config{
-		Jobs:  scheduledBackup{take: take, logger: slog.New(slog.DiscardHandler)}.jobs(schedule),
+		Jobs:  backup.jobs(schedule),
 		Store: crontest.NewMemoryStore(), Clock: func() time.Time { return now },
 		TimeLimit: 30 * time.Second, Lease: time.Minute,
 	})
 
-	for _, at := range []time.Duration{0, time.Hour, 2 * time.Hour} {
-		now = start.Add(at)
+	for _, offset := range []time.Duration{0, time.Hour, 2 * time.Hour} {
+		now = start.Add(offset)
 		if _, err := runner.RunDue(t.Context()); err != nil {
 			t.Fatalf("RunDue() at %s error = %v, want nil", now, err)
 		}
 	}
 
-	want := sqlite.BackupRequest{Folder: backupsBeside(scheduledFile), Kind: backupfiles.Scheduled, Kept: 3}
+	want := sqlite.BackupRequest{
+		Folder: backupsBeside(sitePath), Kind: backupfiles.Scheduled, Kept: 3, Fingerprint: fileFingerprint,
+	}
 	if !slices.Equal(*requests, []sqlite.BackupRequest{want, want}) {
 		t.Errorf("the job backed up as %+v over three passes an hour apart, want %+v on the two that fell due",
 			*requests, want)
@@ -213,8 +219,11 @@ func TestTheBackupJobRunsUnderItsOwnTimeLimit(t *testing.T) {
 	}
 	schedule := scheduleBeside(t, path, map[string]string{"GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT": "20m"})
 	logger := slog.New(slog.DiscardHandler)
+	backup := scheduledBackup{
+		take: takeBackup, dataFingerprint: fingerprintStub(fileFingerprint, nil), db: sqliteDB, logger: logger,
+	}
 	jobs := cronOf(settings, sqliteStores(siteConfig{handle: sqliteDB, fieldDepth: 4}), logger,
-		scheduledBackup{take: takeBackup, db: sqliteDB, logger: logger}.jobs(schedule)...)
+		backup.jobs(schedule)...)
 
 	if report, err := jobs.runs.RunNow(); err != nil || report.Ran != 2 {
 		t.Fatalf("RunNow() = %+v, %v, want the sweep and the backup run once", report, err)
@@ -227,19 +236,23 @@ func TestTheBackupJobRunsUnderItsOwnTimeLimit(t *testing.T) {
 func TestTheBackupJobLogsACheckpointAndAPruneError(t *testing.T) {
 	t.Parallel()
 
-	copied := filepath.Join(backupsBeside(scheduledFile), "copy.sqlite")
-	take, _ := stubbedTake(sqlite.TakenBackup{Path: copied, AfterCopy: errAfterCopy, Prune: errRead}, nil)
+	sitePath := filepath.Join(t.TempDir(), "site.db")
+	copyPath := filepath.Join(backupsBeside(sitePath), "copy.sqlite")
+	take, _ := stubbedTake(sqlite.TakenBackup{Path: copyPath, AfterCopy: errAfterCopy, Prune: errRead}, nil)
 	logs := &bytes.Buffer{}
-	job := onlyJob(t, scheduledBackup{take: take, logger: slog.New(slog.NewTextHandler(logs, nil))}.
-		jobs(scheduleBeside(t, scheduledFile, nil)))
+	backup := scheduledBackup{
+		take: take, dataFingerprint: fingerprintStub(fileFingerprint, nil),
+		logger: slog.New(slog.NewTextHandler(logs, nil)),
+	}
+	job := onlyJob(t, backup.jobs(scheduleBeside(t, sitePath, nil)))
 
 	if err := job.Run(t.Context(), time.Now()); err != nil {
 		t.Errorf("the backup job error = %v, want nil since the copy stands", err)
 	}
 	for _, want := range []string{
-		`level=INFO msg="backup taken" path=` + copied,
-		`level=WARN msg="backup step after the copy failed" path=` + copied + ` error="checkpoint failure"`,
-		`level=WARN msg="backup prune failed" folder=` + backupsBeside(scheduledFile) + ` error="read failure"`,
+		`level=INFO msg="backup taken" path=` + copyPath,
+		`level=WARN msg="backup step after the copy failed" path=` + copyPath + ` error="checkpoint failure"`,
+		`level=WARN msg="backup prune failed" folder=` + backupsBeside(sitePath) + ` error="read failure"`,
 	} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("the backup job logged %q, want it to carry %q", logs.String(), want)

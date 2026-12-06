@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -156,8 +157,12 @@ func TestTheBackupJobNamesTheDataFolderWhenTheDriveCannotHoldABackup(t *testing.
 	t.Parallel()
 
 	take, _ := stubbedTake(sqlite.TakenBackup{}, withNoReplaceMove(nil, nil))
-	schedule := scheduleBeside(t, scheduledFile, map[string]string{"GOPHENBERG_SQLITE_BACKUP_INTERVAL": "2h"})
-	job := onlyJob(t, scheduledBackup{take: take, logger: slog.New(slog.DiscardHandler)}.jobs(schedule))
+	sitePath := filepath.Join(t.TempDir(), "site.db")
+	schedule := scheduleBeside(t, sitePath, map[string]string{"GOPHENBERG_SQLITE_BACKUP_INTERVAL": "2h"})
+	backup := scheduledBackup{
+		take: take, dataFingerprint: fingerprintStub(fileFingerprint, nil), logger: slog.New(slog.DiscardHandler),
+	}
+	job := onlyJob(t, backup.jobs(schedule))
 
 	if err := job.Run(t.Context(), time.Now()); fmt.Sprint(err) != noReplaceWords {
 		t.Errorf("the backup job error = %v, want %q", err, noReplaceWords)
