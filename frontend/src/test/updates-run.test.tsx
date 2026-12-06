@@ -15,19 +15,19 @@ import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
 import { declarations } from './stylesheet'
 import {
-	backedUpAgain,
 	briefUpdateTimings,
 	longJumpWaiting,
 	patchAt,
 	patchFailed,
-	patchLeftAt,
 	patchOffer,
 	patchRetryFailed,
 	patchRolledBack,
 	patchRunning,
 	patchStaysFailed,
+	patchStoppedAt,
 	patchWaiting,
 	patchWentBack,
+	updatesAnswered,
 } from './updatesOverview'
 import { warmPostsScreen } from './warm'
 
@@ -528,15 +528,15 @@ test.each([
 	['the start check', patchWentBack],
 	['the rollback unit', patchRolledBack],
 ])('follows a retry the start answers as running, showing no ending until it stops', async (_by, wentBack) => {
-	const running = { ...wentBack, updating: true }
+	const overviewWhileRetryRuns = { ...wentBack, updating: true }
 	const site = siteAnswering(wentBack)
-	acceptStarts(running)
+	acceptStarts(overviewWhileRetryRuns)
 	renderAt('/update-core')
 	await screen.findByRole('button', { name: REINSTALL })
 
-	void site(running)
+	void site(overviewWhileRetryRuns)
 	await confirmUpdate(REINSTALL)
-	await readTwice(site, running)
+	await readTwice(site, overviewWhileRetryRuns)
 
 	await underWay('Downloading Gophenberg 0.20.1…')
 	expect(screen.queryByText(/Gophenberg went back to/)).toBeNull()
@@ -545,62 +545,45 @@ test.each([
 })
 
 test('drops a read of the overview sent before a retry started once the start answers', async () => {
-	const running = { ...patchWentBack, updating: true }
-	let answer: object = patchWentBack
-	let hold: Promise<void> | undefined
-	let entered = () => {}
-	let reads = 0
+	const overviewWhileRetryRuns = { ...patchWentBack, updating: true }
+	let servedOverview: object = patchWentBack
+	let nextReadPause: Promise<void> | undefined
+	let signalPauseStart = () => {}
+	let readCount = 0
 	server.use(
 		http.get('/api/updates', async () => {
-			const held = answer
-			const waiting = hold
-			hold = undefined
-			if (waiting !== undefined) {
-				entered()
-				await waiting
+			const overviewToServe = servedOverview
+			const readPause = nextReadPause
+			nextReadPause = undefined
+			if (readPause !== undefined) {
+				signalPauseStart()
+				await readPause
 			}
-			reads += 1
-			return HttpResponse.json(held)
+			readCount += 1
+			return HttpResponse.json(overviewToServe)
 		}),
 	)
-	acceptStarts(running)
+	acceptStarts(overviewWhileRetryRuns)
 	const client = renderAt('/update-core')
 	await screen.findByRole('button', { name: REINSTALL })
 
-	let release = () => {}
-	hold = new Promise((resolve) => {
-		release = resolve
+	let endReadPause = () => {}
+	nextReadPause = new Promise((resolve) => {
+		endReadPause = resolve
 	})
-	const reading = new Promise<void>((resolve) => {
-		entered = resolve
+	const pauseStart = new Promise<void>((resolve) => {
+		signalPauseStart = resolve
 	})
 	void client.refetchQueries({ queryKey: updatesQueryKey })
-	await reading
-	answer = running
+	await pauseStart
+	servedOverview = overviewWhileRetryRuns
 	await confirmUpdate(REINSTALL)
-	const before = reads
-	release()
-	await waitFor(() => expect(reads).toBeGreaterThanOrEqual(before + 2))
+	const readCountBeforeEnd = readCount
+	endReadPause()
+	await waitFor(() => expect(readCount).toBeGreaterThanOrEqual(readCountBeforeEnd + 2))
 
 	await underWay('Downloading Gophenberg 0.20.1…')
 	expect(screen.queryByText(/Gophenberg went back to/)).toBeNull()
-})
-
-test.each([
-	['the start check', patchWentBack],
-	['the rollback unit', patchRolledBack],
-])('says Gophenberg went back once %s took back a retry no read caught under way', async (_by, wentBack) => {
-	const site = siteAnswering(wentBack)
-	acceptStarts(wentBack)
-	renderAt('/update-core')
-
-	await confirmUpdate(REINSTALL)
-	await readTwice(site, wentBack)
-	await underWay('Downloading Gophenberg 0.20.1…')
-	site(backedUpAgain(wentBack))
-
-	expect(await screen.findByText(/Gophenberg went back to 0.20.0/)).toBeInTheDocument()
-	expect(screen.getByRole('button', { name: REINSTALL })).toBeInTheDocument()
 })
 
 test('says Gophenberg has not come back once the restart outlasts the wait the site sets', async () => {
@@ -683,11 +666,25 @@ test('follows an update already under way when the screen opens', async () => {
 })
 
 test.each(['download', 'stage', 'backup'])('follows no job a stopped server left at %s', async (step) => {
-	siteAnswering(patchLeftAt(step))
+	siteAnswering(patchStoppedAt(step))
 	renderAt('/update-core')
 
 	expect(await screen.findByRole('button', { name: UPDATE })).toBeInTheDocument()
 	expect(screen.queryByText('Downloading Gophenberg 0.20.1…')).toBeNull()
+})
+
+test('follows no job a stopped server left once a read of the overview fails', async () => {
+	const site = siteAnswering(patchStoppedAt('download'))
+	const client = renderAt('/update-core')
+	await screen.findByRole('button', { name: UPDATE })
+
+	void site('down')
+	await client.refetchQueries({ queryKey: updatesQueryKey })
+	await updatesAnswered(client, 'error')
+	await new Promise((resolve) => setTimeout(resolve, 50))
+
+	expect(screen.getByRole('button', { name: UPDATE })).toBeInTheDocument()
+	expect(screen.queryByText('Restarting Gophenberg…')).toBeNull()
 })
 
 test.each(['download', 'stage', 'backup'])(
@@ -696,19 +693,19 @@ test.each(['download', 'stage', 'backup'])(
 		const site = await updateToPatch()
 		await underWay('Downloading Gophenberg 0.20.1…')
 
-		await site(patchLeftAt(step))
+		await site(patchStoppedAt(step))
 
 		expect(await screen.findByRole('button', { name: UPDATE })).toBeInTheDocument()
 		expect(screen.queryByText('Downloading Gophenberg 0.20.1…')).toBeNull()
-		let reads = 0
+		let readCount = 0
 		server.use(
 			http.get('/api/updates', () => {
-				reads += 1
-				return HttpResponse.json(patchLeftAt(step))
+				readCount += 1
+				return HttpResponse.json(patchStoppedAt(step))
 			}),
 		)
 		await new Promise((resolve) => setTimeout(resolve, 100))
-		expect(reads).toBe(0)
+		expect(readCount).toBe(0)
 	},
 )
 
