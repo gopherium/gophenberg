@@ -159,17 +159,21 @@ turns it off, see
 [how a site hears of a new version](/self-hosting/updates-and-backups/#how-a-site-hears-of-a-new-version).
 
 **`core/sqlite-backup`.** On a SQLite site only, every
-`GOPHENBERG_SQLITE_BACKUP_INTERVAL`, 24 hours unless set, it copies
-the file into its backups folder and logs `backup taken` with the path
-of the copy, see
+`GOPHENBERG_SQLITE_BACKUP_INTERVAL`, 24 hours unless set, it checks
+whether the site's data changed since the newest scheduled backup. If
+it did, it copies the file into its backups folder and logs
+`backup taken` with the path of the copy. If not, it takes no copy and
+logs `backup skipped, nothing changed` with the path of that backup.
+It still copies once that backup is about three days old under the
+defaults, see
 [backups of the file](/self-hosting/configuration/#backups-of-the-file).
-`0` turns it off. One backup may run for
-`GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT`, 15 minutes unless set, in place
-of `GOPHENBERG_CRON_TIME_LIMIT`. On a host that stops the site when
-nobody visits, have the host's cron call
-[the cron address](#the-cron-address) once a day. The call waits until
-the backup is taken, which can take minutes on a large file, so give
-it a long enough time limit.
+`0` turns it off. One run may take
+`GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT`, 15 minutes unless set, for the
+check and the copy together, in place of `GOPHENBERG_CRON_TIME_LIMIT`.
+On a host that stops the site when nobody visits, have the host's cron
+call [the cron address](#the-cron-address) once a day. The call waits
+until the backup is taken or skipped, which can take minutes on a
+large file, so give it a long enough time limit.
 
 When the server cannot read its cron jobs at all, usually because the
 database is unreachable, no job runs and it logs `cron jobs unread` at

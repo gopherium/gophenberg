@@ -54,9 +54,19 @@ type Backup struct {
 func (b Backup) Name() string {
 	parts := []string{b.Version, b.At.UTC().Format(timeForm), string(b.Kind)}
 	if b.Fingerprint != "" {
-		parts = append(parts, b.Fingerprint[:min(len(b.Fingerprint), fingerprintLength)])
+		parts = append(parts, fingerprintInName(b.Fingerprint))
 	}
 	return strings.Join(parts, "-") + suffix
+}
+
+// MatchesFingerprint reports whether the name of the backup keeps the start of fingerprint, never when it keeps none.
+func (b Backup) MatchesFingerprint(fingerprint string) bool {
+	return b.Fingerprint != "" && b.Fingerprint == fingerprintInName(fingerprint)
+}
+
+// fingerprintInName returns the start of fingerprint that the name of a scheduled backup keeps.
+func fingerprintInName(fingerprint string) string {
+	return fingerprint[:min(len(fingerprint), fingerprintLength)]
 }
 
 // sparedBy reports whether a prune that took taken keeps b: b is taken or was taken in a later second.
@@ -140,6 +150,17 @@ func (f Folder) List() ([]Backup, error) {
 	}
 	slices.SortFunc(backups, newestFirst)
 	return backups, nil
+}
+
+// NewestBackupOfKind returns the newest backup of kind the folder holds, the zero Backup when it holds none.
+func (f Folder) NewestBackupOfKind(kind Kind) (Backup, error) {
+	backups, err := f.List()
+	for _, backup := range backups {
+		if backup.Kind == kind {
+			return backup, nil
+		}
+	}
+	return Backup{}, err
 }
 
 // newestFirst orders a before b when a was taken later, the later name first between two taken at once.

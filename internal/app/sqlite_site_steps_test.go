@@ -18,6 +18,8 @@ const (
 	sqliteSiteFeature = "../../test/features/features/sqlite-site.feature"
 	// secondStartVersion is the version a second start of an update asks for.
 	secondStartVersion = "9.9.9"
+	// backupJobDueStatement makes a cron job of a SQLite file fall due at once.
+	backupJobDueStatement = "UPDATE core_cron_jobs SET next_run_at = 0 WHERE name = ? RETURNING true"
 )
 
 // sqliteSiteScenario is what one SQLite site scenario keeps beside the operator scenario: the cron address's response.
@@ -41,6 +43,11 @@ func initializeSQLiteSite(scenarioContext *godog.ScenarioContext, s *operatorSce
 	scenarioContext.Then(`^the start is rejected with the reason "([^"]*)"$`, scenario.startIsRejectedWith)
 	scenarioContext.Then(`^a second start is rejected with the reason "([^"]*)"$`, scenario.secondStartIsRejectedWith)
 	scenarioContext.Then(`^the Updates overview names the reason "([^"]*)"$`, scenario.overviewNamesTheReason)
+	scenarioContext.Given(`^the host's cron called the cron address with the cron secret$`, scenario.callCron)
+	scenarioContext.Given(`^the site started again$`, scenario.restartSite)
+	scenarioContext.Given(`^"([^"]*)" signed in to the site with that password$`, scenario.signsIn)
+	scenarioContext.Given(`^the scheduled backup is due again$`, scenario.makeBackupJobDue)
+	scenarioContext.Then(`^the site logged "([^"]*)"$`, scenario.stderrHoldsMessage)
 }
 
 // runCronOnlyThroughTheAddress turns the cron runs on visits off and sets the cron secret the cron address asks for.
@@ -108,6 +115,28 @@ func (q *sqliteSiteScenario) overviewNamesTheReason(reason string) error {
 		return err
 	}
 	return q.saysItCannotUpdate(reason)
+}
+
+// restartSite stops the site the scenario serves, then serves it again until it answers.
+func (q *sqliteSiteScenario) restartSite() error {
+	if err := stopWithin(q.backgroundSite, siteStartLimit); err != nil {
+		return err
+	}
+	return (&pausingScenario{operatorScenario: q.operatorScenario}).serve()
+}
+
+// makeBackupJobDue makes the scheduled backup job of the scenario's file fall due at once, failing when it holds none.
+func (q *sqliteSiteScenario) makeBackupJobDue(ctx context.Context) error {
+	isDue, err := q.answers(ctx, backupJobDueStatement, sqliteBackupJob)
+	if err != nil || !isDue {
+		return fmt.Errorf("making the cron job %s due answered %v (%v), want true", sqliteBackupJob, isDue, err)
+	}
+	return nil
+}
+
+// stderrHoldsMessage fails unless the site's error stream carries a log line with message as its message.
+func (q *sqliteSiteScenario) stderrHoldsMessage(message string) error {
+	return (&pausingScenario{operatorScenario: q.operatorScenario}).stderrHolds(fmt.Sprintf("msg=%q", message))
 }
 
 func TestSQLiteSite(t *testing.T) {
