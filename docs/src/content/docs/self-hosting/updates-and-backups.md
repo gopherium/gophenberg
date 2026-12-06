@@ -576,18 +576,33 @@ Three kinds of install keep the manual steps:
 A site that keeps its data in a SQLite file updates by hand:
 
 1. Stop the site.
-2. Replace the `gophenberg` binary with the new version.
-3. Run `gophenberg check`. It reads your settings with the new
+2. Copy the media files in `GOPHENBERG_MEDIA_DIR` and your `.env`,
+   the file that holds your settings, off the server. The backup the
+   new version takes holds only the database, so neither is in it.
+3. Download the archive of the new release for your system, and the
+   `.sig` file with its signature, from
+   `https://github.com/gopherium/gophenberg/releases/download/`. For
+   Linux on `amd64`, the archive is at:
+
+   ```text
+   https://github.com/gopherium/gophenberg/releases/download/v%VERSION%/gophenberg_%VERSION%_linux_amd64.tar.gz
+   ```
+
+   The `.sig` file has the same address with `.sig` at its end.
+   [Check the download](/self-hosting/install/#check-a-download)
+   first. Then unpack the archive and put its `gophenberg` binary in
+   place of the old one.
+4. Run `gophenberg check`. It reads your settings with the new
    version and names any it rejects.
-4. On a large file, run `gophenberg migrate`. It backs the file up
+5. On a large file, run `gophenberg migrate`. It backs the file up
    and migrates it, so the start does not have to.
-5. Start the site with `gophenberg serve`.
+6. Start the site with `gophenberg serve`.
 
 The first start of a new version backs the file up before it
 migrates it, as `migrate` does, see
 [backups of the file](/self-hosting/configuration/#backups-of-the-file).
 A copy of a large file can take minutes on a host that limits disk
-speed, which is why step 4 runs it first.
+speed, which is why step 5 runs it first.
 
 ### The install root
 
