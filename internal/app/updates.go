@@ -145,23 +145,20 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 	return u.admin.start(ctx, asked)
 }
 
-// Overview returns what the admin shows: what the checks stored, this binary, its server, install, whether an update
-// runs and the next check. It reads whether an update runs both before and after the job and names one running when
-// either read found it, so neither an update that ended nor one that started during the read of the job leaves that
-// job beside a flag saying no update runs.
+// Overview returns what the admin shows: the stored checks, this binary, its server, install, update and next check.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
-	updating, updatingErr := u.isUpdateRunning(ctx)
+	isUpdating, isUpdatingErr := u.isUpdateRunning(ctx)
 	result, resultErr := u.Result(ctx)
 	installOverview, installErr := updater.ReadOverview(u.install)
-	if updatingErr == nil && !updating {
-		updating, updatingErr = u.isUpdateRunning(ctx)
+	if isUpdatingErr == nil && !isUpdating {
+		isUpdating, isUpdatingErr = u.isUpdateRunning(ctx)
 	}
-	if updatingErr == nil && !updating && isJobBeforeSwitch(installOverview) {
+	if !isUpdating && isJobBeforeSwitch(installOverview) {
 		installOverview, installErr = updater.ReadOverview(u.install)
 	}
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
 	postgresMajor, postgresMajorErr := u.postgresMajor(ctx)
-	if err := errors.Join(resultErr, installErr, updatingErr, nextCheckErr, postgresMajorErr); err != nil {
+	if err := errors.Join(resultErr, installErr, isUpdatingErr, nextCheckErr, postgresMajorErr); err != nil {
 		return server.UpdatesOverview{}, err
 	}
 	reason := cmp.Or(byHandReasonOf(u.databaseURL), updater.CannotUpdate(u.install, u.stamp))
@@ -170,7 +167,7 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
 		Overview: withoutReachedFailure(installOverview, runningVersion),
 		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
-		Updating: updating, NextCheck: nextCheck,
+		Updating: isUpdating, NextCheck: nextCheck,
 	}, nil
 }
 
