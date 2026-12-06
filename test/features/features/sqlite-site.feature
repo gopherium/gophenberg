@@ -4,8 +4,10 @@ Feature: A site serves from a SQLite file
   migrates the file, backs it up first when a new version migrates it,
   and serves the admin and the public site. A command such as
   account:create-admin can run beside the site on the same file. The
-  scheduled backup runs as a cron job of the site. A SQLite site
-  updates by hand, so the admin says so and starts no update.
+  scheduled backup runs as a cron job of the site. It takes no new
+  copy while the site's data stays the same, such as after a restart,
+  a sign-in or a run of the cron jobs. A SQLite site updates by hand,
+  so the admin says so and starts no update.
 
   Background:
     Given the settings point at an empty SQLite file
@@ -42,6 +44,27 @@ Feature: A site serves from a SQLite file
     When the host's cron calls the cron address with the cron secret
     Then the cron address answers that no job failed
     And the backups folder holds 1 scheduled backup
+
+  Scenario: The host's cron takes no new scheduled backup when the site's data did not change
+    Given the site serves
+    And the administrator "admin@example.com"
+    And the host's cron called the cron address with the cron secret
+    And the site started again
+    And "admin@example.com" signed in to the site with that password
+    And the scheduled backup is due again
+    When the host's cron calls the cron address with the cron secret
+    Then the cron address answers that no job failed
+    And the backups folder holds 1 scheduled backup
+    And the site logged "backup skipped, nothing changed"
+
+  Scenario: The host's cron takes a new scheduled backup once an account was added
+    Given the site serves
+    And the host's cron called the cron address with the cron secret
+    And the editor "editor@example.com"
+    And the scheduled backup is due again
+    When the host's cron calls the cron address with the cron secret
+    Then the cron address answers that no job failed
+    And the backups folder holds 2 scheduled backups
 
   Scenario: A SQLite site says it updates by hand and starts no update
     When an administrator starts the update to "9.9.9" from the admin
