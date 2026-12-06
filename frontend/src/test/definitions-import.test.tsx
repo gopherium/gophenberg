@@ -604,6 +604,19 @@ test('says an import was turned away even when the answer carries no reason', as
 	expect(await screen.findByRole('alert')).toBeInTheDocument()
 })
 
+test('says the definitions could not be reached when the network drops an apply', async () => {
+	planning(() => HttpResponse.json(PLAN))
+	server.use(http.post('/api/definitions/apply', () => HttpResponse.error()))
+
+	await importing('{"format":"1.0.0"}')
+	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+
+	expect(await screen.findByRole('alert')).toHaveTextContent(/^The definitions could not be reached\.$/)
+	expect(
+		screen.getByText('The site may already hold part of this file. Import it again to see what is left.'),
+	).toBeInTheDocument()
+})
+
 test('names what an import left alone', async () => {
 	planning(() => HttpResponse.json(PLAN))
 	server.use(
@@ -728,4 +741,13 @@ test('says a definitions file was turned away even when the answer carries no re
 	await importing('{"format":"1.0.0"}')
 
 	expect(await screen.findByRole('alert')).toBeInTheDocument()
+})
+
+test('says the definitions could not be reached when the network drops a plan', async () => {
+	planning(() => HttpResponse.error())
+
+	await importing('{"format":"1.0.0"}')
+
+	expect(await screen.findByRole('alert')).toHaveTextContent(/^The definitions could not be reached\.$/)
+	expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
 })
