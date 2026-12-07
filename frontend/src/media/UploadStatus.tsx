@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, check, chevronDown, Icon,Notice, Popover, Spinner } from '@gophenberg/frontend-sdk'
+import { Button, check, chevronDown, Icon, Notice, Popover, Spinner } from '@gophenberg/frontend-sdk'
 import { formatNumber } from '@gopherium/gottext'
 import { __, _n, sprintf } from '@wordpress/i18n'
 import { useEffect, useRef, useState } from 'react'

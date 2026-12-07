@@ -111,7 +111,7 @@ function PickerEmpty({ narrowed }: { narrowed: boolean }) {
 	if (narrowed) {
 		return <ListNoResults />
 	}
-	return <ListEmpty icon={media}title={__('No media items yet', 'gophenberg')} />
+	return <ListEmpty icon={media} title={__('No media items yet', 'gophenberg')} />
 }
 
 /**
