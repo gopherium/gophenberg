@@ -7,44 +7,44 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { adoptDefinition, driftQueryKey, readDrift } from './definitions'
 import { groupsQueryKey } from './groups'
 import { typesQueryKey } from './nav'
-import type { Stray } from './definitions'
+import type { DriftDefinition } from './definitions'
 
 /**
  * Returns the sentence naming a definition whose plugin no longer declares it.
- * @param stray - The definition standing apart.
+ * @param definition - The definition standing apart.
  * @returns The sentence to show.
  */
-function orphanSentence(stray: Stray): string {
+function orphanSentence(definition: DriftDefinition): string {
 	return sprintf(
 		__('%(name)s came from the %(plugin)s plugin, which no longer declares it.', 'gophenberg'),
-		{ name: stray.label, plugin: stray.origin },
+		{ name: definition.label, plugin: definition.origin },
 	)
 }
 
 /**
  * Returns the sentence naming a key a plugin wanted and the site keeps.
- * @param stray - The definition both want.
+ * @param definition - The definition both want.
  * @returns The sentence to show.
  */
-function collisionSentence(stray: Stray): string {
+function collisionSentence(definition: DriftDefinition): string {
 	return sprintf(
 		__('The %(plugin)s plugin also declares %(name)s, and the site keeps the key.', 'gophenberg'),
-		{ name: stray.label, plugin: stray.origin },
+		{ name: definition.label, plugin: definition.origin },
 	)
 }
 
 /**
  * Returns the sentence naming a type a plugin declared flat that the site keeps nesting.
- * @param stray - The type whose nesting the site keeps.
+ * @param definition - The type whose nesting the site keeps.
  * @returns The sentence to show.
  */
-function nestingKeptSentence(stray: Stray): string {
+function nestingKeptSentence(definition: DriftDefinition): string {
 	return sprintf(
 		__(
 			'The %(plugin)s plugin declares %(name)s flat, and the site keeps it nesting while its items sit inside another.',
 			'gophenberg',
 		),
-		{ name: stray.label, plugin: stray.origin },
+		{ name: definition.label, plugin: definition.origin },
 	)
 }
 
@@ -53,34 +53,34 @@ function nestingKeptSentence(stray: Stray): string {
  * @param props - The reporters of what an adoption did or why it was turned away.
  * @returns The notices, or nothing when every definition stands where it belongs.
  */
-export function DriftNotices(props: { onDone: (said: string) => void; onRefused: (cause: unknown) => void }) {
+export function DriftNotices(props: { onDone: (message: string) => void; onRefused: (cause: unknown) => void }) {
 	const client = useQueryClient()
-	const drift = useQuery({ queryKey: driftQueryKey, queryFn: readDrift })
-	const adopt = useMutation({
+	const driftQuery = useQuery({ queryKey: driftQueryKey, queryFn: readDrift })
+	const adoptMutation = useMutation({
 		mutationFn: adoptDefinition,
-		onSuccess: async (_answered, stray) => {
-			props.onDone(sprintf(__('%(name)s belongs to the site now.', 'gophenberg'), { name: stray.label }))
+		onSuccess: async (_result, definition) => {
+			props.onDone(sprintf(__('%(name)s belongs to the site now.', 'gophenberg'), { name: definition.label }))
 			await client.invalidateQueries({ queryKey: driftQueryKey })
 			await client.invalidateQueries({ queryKey: groupsQueryKey })
 			await client.invalidateQueries({ queryKey: typesQueryKey })
 		},
 		onError: props.onRefused,
 	})
-	const held = drift.data
-	if (held === undefined) {
+	const drift = driftQuery.data
+	if (drift === undefined) {
 		return null
 	}
 	return (
 		<>
-			{held.orphans.map((stray) => (
-				<Notice.Root key={`orphan:${stray.subject}:${stray.key}`} intent="warning">
+			{drift.orphans.map((definition) => (
+				<Notice.Root key={`orphan:${definition.subject}:${definition.key}`} intent="warning">
 					<Notice.Description>
 						<Stack direction="row" gap="sm" align="center">
-							{orphanSentence(stray)}
+							{orphanSentence(definition)}
 							<Button
 								variant="outline"
-								loading={adopt.isPending}
-								onClick={() => adopt.mutate(stray)}
+								loading={adoptMutation.isPending}
+								onClick={() => adoptMutation.mutate(definition)}
 							>
 								{__('Adopt', 'gophenberg')}
 							</Button>
@@ -88,14 +88,14 @@ export function DriftNotices(props: { onDone: (said: string) => void; onRefused:
 					</Notice.Description>
 				</Notice.Root>
 			))}
-			{held.collisions.map((stray) => (
-				<Notice.Root key={`collision:${stray.subject}:${stray.key}`} intent="warning">
-					<Notice.Description>{collisionSentence(stray)}</Notice.Description>
+			{drift.collisions.map((definition) => (
+				<Notice.Root key={`collision:${definition.subject}:${definition.key}`} intent="warning">
+					<Notice.Description>{collisionSentence(definition)}</Notice.Description>
 				</Notice.Root>
 			))}
-			{held.nesting_kept.map((stray) => (
-				<Notice.Root key={`nesting:${stray.subject}:${stray.key}`} intent="warning">
-					<Notice.Description>{nestingKeptSentence(stray)}</Notice.Description>
+			{drift.nesting_kept.map((definition) => (
+				<Notice.Root key={`nesting:${definition.subject}:${definition.key}`} intent="warning">
+					<Notice.Description>{nestingKeptSentence(definition)}</Notice.Description>
 				</Notice.Root>
 			))}
 		</>

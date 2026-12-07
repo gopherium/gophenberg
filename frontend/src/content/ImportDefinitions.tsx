@@ -10,7 +10,7 @@ import { applyDefinitions, planDefinitions } from './definitions'
 import { groupsQueryKey } from './groups'
 import { typesQueryKey } from './nav'
 import { typeText } from './typeText'
-import type { Confirmed, DefinitionsPlan, ImportOutcome, PlanChange, PlanWarning } from './definitions'
+import type { DefinitionKey, DefinitionsPlan, ImportOutcome, PlanChange, PlanWarning } from './definitions'
 
 /**
  * Returns the definitions file a file field holds.
@@ -110,22 +110,26 @@ function warningSentence(warning: PlanWarning): string {
 }
 
 /**
- * Returns the change named the way the server names one it may take away.
- * @param change - The change to name.
- * @returns The confirmation naming it.
+ * Returns the key of the definition a change stands over.
+ * @param change - The change the plan holds.
+ * @returns The subject, key and group of its definition.
  */
-function confirmationFor(change: PlanChange): Confirmed {
+function definitionKeyOf(change: PlanChange): DefinitionKey {
 	return { subject: change.subject, key: change.key, group: change.group }
 }
 
 /**
- * Returns whether the two confirmations name the same change.
- * @param one - The confirmation to compare.
- * @param other - The confirmation to compare it with.
- * @returns Whether they name the same change.
+ * Returns whether the two removals name the same definition.
+ * @param removal - The removal to compare.
+ * @param otherRemoval - The removal to compare it with.
+ * @returns Whether they name the same definition.
  */
-function sameConfirmation(one: Confirmed, other: Confirmed): boolean {
-	return one.subject === other.subject && one.key === other.key && one.group === other.group
+function isSameRemoval(removal: DefinitionKey, otherRemoval: DefinitionKey): boolean {
+	return (
+		removal.subject === otherRemoval.subject &&
+		removal.key === otherRemoval.key &&
+		removal.group === otherRemoval.group
+	)
 }
 
 /**
@@ -151,8 +155,8 @@ function PlanRow(props: { change: PlanChange }) {
  * @param props - The change, whether it is confirmed, and the reporter of a change of mind.
  * @returns The line element.
  */
-function LosingRow(props: { change: PlanChange; confirmed: boolean; onChange: (agreed: boolean) => void }) {
-	const said = reasonSentence(props.change)
+function RemovalRow(props: { change: PlanChange; isConfirmed: boolean; onChange: (isConfirmed: boolean) => void }) {
+	const reasonText = reasonSentence(props.change)
 	return (
 		<Stack direction="column" gap="xs">
 			<Stack direction="row" gap="sm" align="center">
@@ -160,47 +164,49 @@ function LosingRow(props: { change: PlanChange; confirmed: boolean; onChange: (a
 				<CheckboxControl
 					__nextHasNoMarginBottom
 					label={changeSentence(props.change)}
-					checked={props.confirmed}
+					checked={props.isConfirmed}
 					onChange={props.onChange}
 				/>
 			</Stack>
-			{said !== '' && <Text variant="body-sm">{said}</Text>}
+			{reasonText !== '' && <Text variant="body-sm">{reasonText}</Text>}
 		</Stack>
 	)
 }
 
 /**
  * Renders what the server said a definitions file would change.
- * @param props - The plan, the confirmations so far, and the reporter of a change of mind.
+ * @param props - The plan, the removals confirmed so far, and the reporter of a change of mind.
  * @returns The plan element.
  */
 function PlanView(props: {
 	plan: DefinitionsPlan
-	confirmed: Confirmed[]
-	onConfirm: (change: PlanChange, agreed: boolean) => void
+	confirmedRemovals: DefinitionKey[]
+	onConfirmationChange: (change: PlanChange, isConfirmed: boolean) => void
 }) {
 	if (props.plan.changes.length === 0 && props.plan.warnings.length === 0) {
 		return <Text>{__('This file matches the site, so there is nothing to change.', 'gophenberg')}</Text>
 	}
 	return (
 		<Stack direction="column" gap="md">
-			{props.plan.warnings.map((held) => (
-				<Text key={`${held.code}:${held.key}`} variant="body-sm">
-					{warningSentence(held)}
+			{props.plan.warnings.map((warning) => (
+				<Text key={`${warning.code}:${warning.key}`} variant="body-sm">
+					{warningSentence(warning)}
 				</Text>
 			))}
-			{props.plan.changes.map((held, at) => {
-				const at_ = `${held.subject}:${held.key}:${held.action}:${at}`
-				if (held.action !== 'delete') {
-					return <PlanRow key={at_} change={held} />
+			{props.plan.changes.map((change, index) => {
+				const rowKey = `${change.subject}:${change.key}:${change.action}:${index}`
+				if (change.action !== 'delete') {
+					return <PlanRow key={rowKey} change={change} />
 				}
-				const naming = confirmationFor(held)
+				const removal = definitionKeyOf(change)
 				return (
-					<LosingRow
-						key={at_}
-						change={held}
-						confirmed={props.confirmed.some((one) => sameConfirmation(one, naming))}
-						onChange={(agreed) => props.onConfirm(held, agreed)}
+					<RemovalRow
+						key={rowKey}
+						change={change}
+						isConfirmed={props.confirmedRemovals.some((confirmedRemoval) =>
+							isSameRemoval(confirmedRemoval, removal),
+						)}
+						onChange={(isConfirmed) => props.onConfirmationChange(change, isConfirmed)}
 					/>
 				)
 			})}
@@ -234,67 +240,69 @@ function OutcomeView(props: { outcome: ImportOutcome }) {
  * @returns The control and its dialog.
  */
 export function ImportDefinitions() {
-	const [open, setOpen] = useState(false)
-	const [closedWhileApplying, setClosedWhileApplying] = useState(false)
-	const [notice, setNotice] = useState('')
+	const [isOpen, setIsOpen] = useState(false)
+	const [wasClosedWhileApplying, setWasClosedWhileApplying] = useState(false)
+	const [errorMessage, setErrorMessage] = useState('')
 	const [plan, setPlan] = useState<DefinitionsPlan | null>(null)
-	const [file, setFile] = useState('')
-	const [confirmed, setConfirmed] = useState<Confirmed[]>([])
+	const [fileText, setFileText] = useState('')
+	const [confirmedRemovals, setConfirmedRemovals] = useState<DefinitionKey[]>([])
 	const [outcome, setOutcome] = useState<ImportOutcome | null>(null)
 	const client = useQueryClient()
-	const read = useMutation({
-		mutationFn: async (chosen: File) => {
-			const text = await chosen.text()
-			return { text, plan: await planDefinitions(text) }
+	const planMutation = useMutation({
+		mutationFn: async (definitionsFile: File) => {
+			const definitionsText = await definitionsFile.text()
+			return { fileText: definitionsText, plan: await planDefinitions(definitionsText) }
 		},
 	})
-	const perform = useMutation({
-		mutationFn: (asked: { file: string, confirmed: Confirmed[] }) =>
-			applyDefinitions(asked.file, asked.confirmed),
-		onSuccess: async (answered) => {
-			setNotice('')
+	const applyMutation = useMutation({
+		mutationFn: (importRequest: { fileText: string, confirmedRemovals: DefinitionKey[] }) =>
+			applyDefinitions(importRequest.fileText, importRequest.confirmedRemovals),
+		onSuccess: async (importOutcome) => {
+			setErrorMessage('')
 			setPlan(null)
-			setOutcome(answered)
+			setOutcome(importOutcome)
 			await client.invalidateQueries({ queryKey: groupsQueryKey })
 			await client.invalidateQueries({ queryKey: typesQueryKey })
 		},
-		onError: (cause) => setNotice(cause.message),
+		onError: (cause) => setErrorMessage(cause.message),
 	})
 
 	/**
 	 * Records that the admin agreed to lose a change, or changed their mind.
 	 * @param change - The change they answered for.
-	 * @param agreed - Whether they agreed to lose it.
+	 * @param isConfirmed - Whether they agreed to lose it.
 	 */
-	function confirming(change: PlanChange, agreed: boolean) {
-		const naming = confirmationFor(change)
-		setConfirmed((held) =>
-			agreed ? [...held, naming] : held.filter((one) => !sameConfirmation(one, naming)),
+	function updateConfirmedRemovals(change: PlanChange, isConfirmed: boolean) {
+		const removal = definitionKeyOf(change)
+		setConfirmedRemovals((currentRemovals) =>
+			isConfirmed
+				? [...currentRemovals, removal]
+				: currentRemovals.filter((confirmedRemoval) => !isSameRemoval(confirmedRemoval, removal)),
 		)
 	}
 
 	/**
 	 * Opens the dialog afresh, or as it was left while an import applied, or closes it.
-	 * @param next - Whether the dialog is opening.
+	 * @param isOpening - Whether the dialog is opening.
 	 */
-	function change(next: boolean) {
-		if (!next) {
-			setClosedWhileApplying(perform.isPending)
-		} else if (!closedWhileApplying) {
-			read.reset()
-			perform.reset()
+	function openOrCloseDialog(isOpening: boolean) {
+		if (!isOpening) {
+			setWasClosedWhileApplying(applyMutation.isPending)
+		} else if (!wasClosedWhileApplying) {
+			planMutation.reset()
+			applyMutation.reset()
 			setPlan(null)
 			setOutcome(null)
-			setNotice('')
+			setErrorMessage('')
 		}
-		setOpen(next)
+		setIsOpen(isOpening)
 	}
 	return (
 		<>
-			<Button variant="outline" size="compact" onClick={() => change(true)}>
+			<Button variant="outline" size="compact" onClick={() => openOrCloseDialog(true)}>
 				{__('Import definitions', 'gophenberg')}
 			</Button>
-			<Dialog.Root open={open} onOpenChange={change}>
+			<Dialog.Root open={isOpen} onOpenChange={openOrCloseDialog}>
 				<Dialog.Popup>
 					<Dialog.Header>
 						<Dialog.Title>{__('Import definitions', 'gophenberg')}</Dialog.Title>
@@ -307,29 +315,29 @@ export function ImportDefinitions() {
 								id="definitions-file"
 								type="file"
 								accept=".json,application/json"
-								disabled={perform.isPending}
+								disabled={applyMutation.isPending}
 								onChange={(event) => {
-									const chosen = chosenDefinitions(event.target.files)
+									const definitionsFile = chosenDefinitions(event.target.files)
 									event.target.value = ''
-									if (chosen !== null) {
+									if (definitionsFile !== null) {
 										setPlan(null)
 										setOutcome(null)
-										setConfirmed([])
-										setNotice('')
-										perform.reset()
-										read.mutate(chosen, {
-											onSuccess: (answered) => {
-												setNotice('')
-												setFile(answered.text)
-												setPlan(answered.plan)
+										setConfirmedRemovals([])
+										setErrorMessage('')
+										applyMutation.reset()
+										planMutation.mutate(definitionsFile, {
+											onSuccess: (fileAndPlan) => {
+												setErrorMessage('')
+												setFileText(fileAndPlan.fileText)
+												setPlan(fileAndPlan.plan)
 											},
-											onError: (cause) => setNotice(cause.message),
+											onError: (cause) => setErrorMessage(cause.message),
 										})
 									}
 								}}
 							/>
-							{notice !== '' && <ErrorNotice>{notice}</ErrorNotice>}
-							{perform.isError && (
+							{errorMessage !== '' && <ErrorNotice>{errorMessage}</ErrorNotice>}
+							{applyMutation.isError && (
 								<Text variant="body-sm">
 									{__(
 										'The site may already hold part of this file. Import it again to see what is left.',
@@ -338,17 +346,24 @@ export function ImportDefinitions() {
 								</Text>
 							)}
 							{plan !== null && (
-								<PlanView plan={plan} confirmed={confirmed} onConfirm={confirming} />
+								<PlanView
+									plan={plan}
+									confirmedRemovals={confirmedRemovals}
+									onConfirmationChange={updateConfirmedRemovals}
+								/>
 							)}
 							{outcome !== null && <OutcomeView outcome={outcome} />}
 						</Stack>
 					</Dialog.Content>
 					<Dialog.Footer>
-						<Button variant="outline" tone="neutral" onClick={() => change(false)}>
+						<Button variant="outline" tone="neutral" onClick={() => openOrCloseDialog(false)}>
 							{__('Close', 'gophenberg')}
 						</Button>
 						{plan !== null && (
-							<Button loading={perform.isPending} onClick={() => perform.mutate({ file, confirmed })}>
+							<Button
+								loading={applyMutation.isPending}
+								onClick={() => applyMutation.mutate({ fileText, confirmedRemovals })}
+							>
 								{__('Apply', 'gophenberg')}
 							</Button>
 						)}

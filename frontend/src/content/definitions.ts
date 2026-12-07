@@ -86,7 +86,7 @@ const definitionsAdoptPath = '/api/definitions/adopt'
 /** The key the drift is cached under. */
 export const driftQueryKey = ['definitions-drift']
 
-const straySchema = z.object({
+const driftDefinitionSchema = z.object({
 	subject: z.string(),
 	key: z.string(),
 	origin: z.string(),
@@ -94,13 +94,13 @@ const straySchema = z.object({
 })
 
 const driftSchema = z.object({
-	orphans: z.array(straySchema),
-	collisions: z.array(straySchema),
-	nesting_kept: z.array(straySchema),
+	orphans: z.array(driftDefinitionSchema),
+	collisions: z.array(driftDefinitionSchema),
+	nesting_kept: z.array(driftDefinitionSchema),
 })
 
 /** One definition standing apart from what the plugins declare. */
-export interface Stray {
+export interface DriftDefinition {
 	subject: string
 	key: string
 	origin: string
@@ -109,9 +109,9 @@ export interface Stray {
 
 /** What the site holds that no plugin declares, what a plugin wants that the site holds, and what its content keeps. */
 export interface Drift {
-	orphans: Stray[]
-	collisions: Stray[]
-	nesting_kept: Stray[]
+	orphans: DriftDefinition[]
+	collisions: DriftDefinition[]
+	nesting_kept: DriftDefinition[]
 }
 
 /**
@@ -130,7 +130,7 @@ export async function readDrift(): Promise<Drift> {
  * Takes a plugin's definition over as the site's own.
  * @param definition - The definition to take over.
  */
-export async function adoptDefinition(definition: Stray): Promise<void> {
+export async function adoptDefinition(definition: DriftDefinition): Promise<void> {
 	await sendDefinitionsWrite(definitionsAdoptPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -138,8 +138,8 @@ export async function adoptDefinition(definition: Stray): Promise<void> {
 	})
 }
 
-/** One change an import may take away. */
-export interface Confirmed {
+/** One definition named by its subject, its key and, for a field, the group it sits in. */
+export interface DefinitionKey {
 	subject: string
 	key: string
 	group?: string
@@ -162,7 +162,7 @@ const outcomeSchema = z.object({
  * @param confirmedRemovals - The changes the admin agreed to have taken away.
  * @returns What the import did.
  */
-export async function applyDefinitions(fileText: string, confirmedRemovals: Confirmed[]): Promise<ImportOutcome> {
+export async function applyDefinitions(fileText: string, confirmedRemovals: DefinitionKey[]): Promise<ImportOutcome> {
 	const body = { ...(JSON.parse(fileText) as object), confirm: confirmedRemovals }
 	const response = await sendDefinitionsWrite(definitionsApplyPath, {
 		method: 'POST',
