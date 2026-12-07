@@ -814,8 +814,9 @@ From top to bottom, the screen shows:
   folder keeps out of `GOPHENBERG_SQLITE_BACKUPS_KEEP`, and when the
   newest was taken, then how many backups `database:backup` took, which
   stay out of that count. It also says to move each backup off the
-  server. When the site's data has not changed, the newest scheduled
-  backup can be about three days old under the defaults, see
+  server. Until the folder holds a backup, the line does not show. When
+  the site's data has not changed, the newest scheduled backup can be
+  about three days old under the defaults, see
   [backups of the file](/self-hosting/configuration/#backups-of-the-file).
 
 **Update to version** asks before it starts, and says what happens if
