@@ -37,20 +37,20 @@ interface RuleSetsProps {
 	onDraft: (next: Rule[][]) => void
 }
 
-/** Where a rule sits: its set and its place in that set. */
-interface Spot {
-	set: number
-	rule: number
+/** Where a rule sits: the place of its set and its place in that set. */
+interface RulePosition {
+	ruleSetIndex: number
+	ruleIndex: number
 }
 
 /** What each rule set and each rule draws from, beside the editor's own props. */
-interface SpotProps extends RuleSetsProps {
+interface RuleSetsPropsWithFocus extends RuleSetsProps {
 	/** Returns the ref registering an element under its key. */
-	hold: (key: string) => (element: HTMLElement | null) => void
-	/** Names the key to focus once the next draft shows, while the element given holds the focus. */
-	after: (key: string, from: Element | undefined) => void
-	/** Takes away the rule at the spot given. */
-	onRemove: (at: Spot) => void
+	refFor: (key: string) => (element: HTMLElement | null) => void
+	/** Moves the focus to the key given once the next draft shows, while the element given holds the focus. */
+	moveFocus: (key: string, fromElement: Element | undefined) => void
+	/** Takes away the rule at the position given. */
+	onRemove: (rulePosition: RulePosition) => void
 }
 
 /** The choices a rule reads while its source is not among those offered. */
@@ -61,57 +61,57 @@ const ADD_KEY = 'add'
 
 /**
  * Returns the key a rule set, or one rule in it, is registered under.
- * @param set - The set's place.
- * @param rule - The rule's place in the set, none for the set itself.
+ * @param ruleSetIndex - The set's place.
+ * @param ruleIndex - The rule's place in the set, none for the set itself.
  * @returns The key.
  */
-function spotKey(set: number, rule?: number): string {
-	return rule === undefined ? `${set}` : `${set}:${rule}`
+function focusKey(ruleSetIndex: number, ruleIndex?: number): string {
+	return ruleIndex === undefined ? `${ruleSetIndex}` : `${ruleSetIndex}:${ruleIndex}`
 }
 
 /**
  * Returns the key of what takes the focus once a rule goes.
- * @param held - The rule sets held before the rule goes.
- * @param at - Where the rule sat.
+ * @param ruleSets - The rule sets held before the rule goes.
+ * @param rulePosition - Where the rule sat.
  * @returns The rule taking its place or the one before it, else the set taking its emptied set's place or the one
  *   before it, else the button adding a rule set.
  */
-function focusAfter(held: Rule[][], at: Spot): string {
-	const left = held[at.set].length - 1
-	if (left > 0) {
-		return spotKey(at.set, Math.min(at.rule, left - 1))
+function keyToFocusAfterRemoval(ruleSets: Rule[][], rulePosition: RulePosition): string {
+	const remainingRuleCount = ruleSets[rulePosition.ruleSetIndex].length - 1
+	if (remainingRuleCount > 0) {
+		return focusKey(rulePosition.ruleSetIndex, Math.min(rulePosition.ruleIndex, remainingRuleCount - 1))
 	}
-	const sets = held.length - 1
-	return sets > 0 ? spotKey(Math.min(at.set, sets - 1)) : ADD_KEY
+	const remainingSetCount = ruleSets.length - 1
+	return remainingSetCount > 0 ? focusKey(Math.min(rulePosition.ruleSetIndex, remainingSetCount - 1)) : ADD_KEY
 }
 
 /**
  * Returns what registers each rule set, each rule and the button adding a set, and moves the focus as they come and go.
  * @returns The call returning the ref that registers an element under a key, the call returning the element a key
- *   holds, and the call naming the key to focus once the next draft shows while a given element holds the focus.
+ *   holds, and the call moving the focus to a key once the next draft shows while a given element holds the focus.
  */
 function useRuleFocus() {
-	const known = useRef(new Map<string, HTMLElement>())
-	const next = useRef<string | null>(null)
+	const elementsByKey = useRef(new Map<string, HTMLElement>())
+	const keyToFocus = useRef<string | null>(null)
 	useLayoutEffect(() => {
-		const target = next.current
-		next.current = null
-		if (target !== null) {
-			known.current.get(target)?.focus()
+		const targetKey = keyToFocus.current
+		keyToFocus.current = null
+		if (targetKey !== null) {
+			elementsByKey.current.get(targetKey)?.focus()
 		}
 	})
 	const [focus] = useState(() => ({
-		hold: (key: string) => (element: HTMLElement | null) => {
+		refFor: (key: string) => (element: HTMLElement | null) => {
 			if (element === null) {
-				known.current.delete(key)
+				elementsByKey.current.delete(key)
 			} else {
-				known.current.set(key, element)
+				elementsByKey.current.set(key, element)
 			}
 		},
-		held: (key: string) => known.current.get(key),
-		after: (key: string, from: Element | undefined) => {
-			if (from?.contains(document.activeElement) === true) {
-				next.current = key
+		elementFor: (key: string) => elementsByKey.current.get(key),
+		moveFocus: (key: string, fromElement: Element | undefined) => {
+			if (fromElement?.contains(document.activeElement) === true) {
+				keyToFocus.current = key
 			}
 		},
 	}))
@@ -138,12 +138,12 @@ export function operatorLabel(operator: string): string {
 
 /**
  * Returns the choice standing for a stored value.
- * @param offered - The choices the select holds.
+ * @param choices - The choices the select holds.
  * @param value - The value stored.
  * @returns The matching choice, or the raw value when nothing matches.
  */
-function chosen(offered: Choice[], value: string): Choice {
-	return offered.find((held) => held.value === value) ?? { label: value, value }
+function choiceForValue(choices: Choice[], value: string): Choice {
+	return choices.find((choice) => choice.value === value) ?? { label: value, value }
 }
 
 /**
@@ -166,26 +166,30 @@ function blankRule(sources: SourceChoices[]): Rule | null {
 
 /**
  * Returns the rule sets with one rule replaced.
- * @param held - The rule sets held.
- * @param at - Where the rule sits.
+ * @param ruleSets - The rule sets held.
+ * @param rulePosition - Where the rule sits.
  * @param rule - The rule to store there.
  * @returns The rule sets to hold.
  */
-function withRule(held: Rule[][], at: Spot, rule: Rule): Rule[][] {
-	return held.map((set, index) =>
-		index === at.set ? set.map((stored, spot) => (spot === at.rule ? rule : stored)) : set,
+function withRule(ruleSets: Rule[][], rulePosition: RulePosition, rule: Rule): Rule[][] {
+	return ruleSets.map((set, index) =>
+		index === rulePosition.ruleSetIndex
+			? set.map((currentRule, ruleIndex) => (ruleIndex === rulePosition.ruleIndex ? rule : currentRule))
+			: set,
 	)
 }
 
 /**
  * Returns the rule sets with one rule gone, dropping a set the rule emptied.
- * @param held - The rule sets held.
- * @param at - Where the rule sits.
+ * @param ruleSets - The rule sets held.
+ * @param rulePosition - Where the rule sits.
  * @returns The rule sets to hold.
  */
-function withoutRule(held: Rule[][], at: Spot): Rule[][] {
-	return held
-		.map((set, index) => (index === at.set ? set.filter((_, spot) => spot !== at.rule) : set))
+function withoutRule(ruleSets: Rule[][], rulePosition: RulePosition): Rule[][] {
+	return ruleSets
+		.map((set, index) =>
+			index === rulePosition.ruleSetIndex ? set.filter((_, ruleIndex) => ruleIndex !== rulePosition.ruleIndex) : set,
+		)
 		.filter((set) => set.length > 0)
 }
 
@@ -198,31 +202,34 @@ function withoutRule(held: Rule[][], at: Spot): Rule[][] {
 export function RuleSets(props: RuleSetsProps) {
 	const newRule = blankRule(props.sources)
 	const focus = useRuleFocus()
-	const shared: SpotProps = {
+	const ruleSetProps: RuleSetsPropsWithFocus = {
 		...props,
-		hold: focus.hold,
-		after: focus.after,
-		onRemove: (at) => {
-			focus.after(focusAfter(props.draft, at), focus.held(spotKey(at.set, at.rule)))
-			props.onDraft(withoutRule(props.draft, at))
+		refFor: focus.refFor,
+		moveFocus: focus.moveFocus,
+		onRemove: (rulePosition) => {
+			focus.moveFocus(
+				keyToFocusAfterRemoval(props.draft, rulePosition),
+				focus.elementFor(focusKey(rulePosition.ruleSetIndex, rulePosition.ruleIndex)),
+			)
+			props.onDraft(withoutRule(props.draft, rulePosition))
 		},
 	}
 	return (
 		<Stack direction="column" gap="md">
 			{props.draft.length === 0 && <Text>{props.empty}</Text>}
-			{props.draft.map((set, at) => (
-				<RuleSet key={at} set={set} at={at} {...shared} />
+			{props.draft.map((set, ruleSetIndex) => (
+				<RuleSet key={ruleSetIndex} set={set} ruleSetIndex={ruleSetIndex} {...ruleSetProps} />
 			))}
 			<div>
 				<Button
-					ref={focus.hold(ADD_KEY)}
+					ref={focus.refFor(ADD_KEY)}
 					variant="outline"
 					disabled={newRule === null || props.readOnly}
 					onClick={
 						newRule === null
 							? undefined
 							: (event) => {
-									focus.after(spotKey(props.draft.length), event.currentTarget)
+									focus.moveFocus(focusKey(props.draft.length), event.currentTarget)
 									props.onDraft([...props.draft, [newRule]])
 								}
 					}
@@ -239,22 +246,22 @@ export function RuleSets(props: RuleSetsProps) {
  * @param props - The set, where it sits, the rule sets held, the sources, and what to do.
  * @returns The set element.
  */
-function RuleSet(props: SpotProps & { set: Rule[]; at: number }) {
+function RuleSet(props: RuleSetsPropsWithFocus & { set: Rule[]; ruleSetIndex: number }) {
 	const newRule = blankRule(props.sources)
-	const name = sprintf(__('Rule set %(number)s', 'gophenberg'), { number: formatNumber(props.at + 1) })
+	const ruleSetLabel = sprintf(__('Rule set %(number)s', 'gophenberg'), { number: formatNumber(props.ruleSetIndex + 1) })
 	return (
 		<Stack
-			ref={props.hold(spotKey(props.at))}
+			ref={props.refFor(focusKey(props.ruleSetIndex))}
 			direction="column"
 			gap="sm"
 			role="group"
-			aria-label={name}
+			aria-label={ruleSetLabel}
 			tabIndex={-1}
 			className="godmin-rows__row"
 		>
-			<Text variant="body-sm">{name}</Text>
-			{props.set.map((rule, spot) => (
-				<RuleRow key={spot} rule={rule} spot={spot} {...props} />
+			<Text variant="body-sm">{ruleSetLabel}</Text>
+			{props.set.map((rule, ruleIndex) => (
+				<RuleRow key={ruleIndex} rule={rule} ruleIndex={ruleIndex} {...props} />
 			))}
 			<div>
 				<Button
@@ -265,8 +272,8 @@ function RuleSet(props: SpotProps & { set: Rule[]; at: number }) {
 						newRule === null
 							? undefined
 							: (event) => {
-									props.after(spotKey(props.at, props.set.length), event.currentTarget)
-									props.onDraft(props.draft.map((set, index) => (index === props.at ? [...set, newRule] : set)))
+									props.moveFocus(focusKey(props.ruleSetIndex, props.set.length), event.currentTarget)
+									props.onDraft(props.draft.map((set, index) => (index === props.ruleSetIndex ? [...set, newRule] : set)))
 								}
 					}
 				>
@@ -282,38 +289,38 @@ function RuleSet(props: SpotProps & { set: Rule[]; at: number }) {
  * @param props - The rule, where it sits, the rule sets held, the sources, and what to do.
  * @returns The row element.
  */
-function RuleRow(props: SpotProps & { rule: Rule; at: number; spot: number }) {
+function RuleRow(props: RuleSetsPropsWithFocus & { rule: Rule; ruleSetIndex: number; ruleIndex: number }) {
 	const { rule } = props
-	const where = { set: props.at, rule: props.spot }
-	const place = { number: formatNumber(props.spot + 1), set: formatNumber(props.at + 1) }
-	const held = props.sources.find((source) => source.value === rule.source) ?? NO_CHOICES
+	const rulePosition = { ruleSetIndex: props.ruleSetIndex, ruleIndex: props.ruleIndex }
+	const labelNumbers = { number: formatNumber(props.ruleIndex + 1), set: formatNumber(props.ruleSetIndex + 1) }
+	const sourceChoices = props.sources.find((source) => source.value === rule.source) ?? NO_CHOICES
 	const sources = props.sources.map((source) => ({ value: source.value, label: source.label }))
-	const operators = held.operators.map((operator) => ({ value: operator, label: operatorLabel(operator) }))
+	const operators = sourceChoices.operators.map((operator) => ({ value: operator, label: operatorLabel(operator) }))
 
 	/**
 	 * Stores the rule as one of its controls changed it.
-	 * @param part - The part of the rule that changed.
+	 * @param ruleChange - The part of the rule that changed.
 	 */
-	function edited(part: Partial<Rule>) {
-		props.onDraft(withRule(props.draft, where, { ...rule, ...part }))
+	function editRule(ruleChange: Partial<Rule>) {
+		props.onDraft(withRule(props.draft, rulePosition, { ...rule, ...ruleChange }))
 	}
 
 	/**
 	 * Stores the rule under the source picked, starting its condition and value afresh.
-	 * @param source - The source picked.
+	 * @param sourceValue - The value of the source picked.
 	 */
-	function changeSource(source: string) {
-		const ruleForSource = blankRule(props.sources.filter((offered) => offered.value === source))
+	function changeSource(sourceValue: string) {
+		const ruleForSource = blankRule(props.sources.filter((source) => source.value === sourceValue))
 		if (ruleForSource !== null) {
-			props.onDraft(withRule(props.draft, where, ruleForSource))
+			props.onDraft(withRule(props.draft, rulePosition, ruleForSource))
 		}
 	}
 
 	return (
 		<div
-			ref={props.hold(spotKey(props.at, props.spot))}
+			ref={props.refFor(focusKey(props.ruleSetIndex, props.ruleIndex))}
 			role="group"
-			aria-label={sprintf(__('Rule %(number)s of set %(set)s', 'gophenberg'), place)}
+			aria-label={sprintf(__('Rule %(number)s of set %(set)s', 'gophenberg'), labelNumbers)}
 			tabIndex={-1}
 			className="godmin-rows__row"
 		>
@@ -323,25 +330,25 @@ function RuleRow(props: SpotProps & { rule: Rule; at: number; spot: number }) {
 						<SelectControl
 							label={__('Source', 'gophenberg')}
 							items={sources}
-							value={chosen(sources, rule.source)}
+							value={choiceForValue(sources, rule.source)}
 							readOnly={props.readOnly}
-							onValueChange={(item) => changeSource(chosenOf(item, sources, chosen(sources, rule.source)).value)}
+							onValueChange={(item) => changeSource(chosenOf(item, sources, choiceForValue(sources, rule.source)).value)}
 						/>
 						<SelectControl
 							label={__('Condition', 'gophenberg')}
 							items={operators}
-							value={chosen(operators, rule.operator)}
+							value={choiceForValue(operators, rule.operator)}
 							readOnly={props.readOnly}
 							onValueChange={(item) =>
-								edited({ operator: chosenOf(item, operators, chosen(operators, rule.operator)).value })
+								editRule({ operator: chosenOf(item, operators, choiceForValue(operators, rule.operator)).value })
 							}
 						/>
 						{needsValue(rule.operator) && (
 							<RuleValue
-								held={held}
+								sourceChoices={sourceChoices}
 								value={rule.value}
 								readOnly={props.readOnly}
-								onValue={(value) => edited({ value })}
+								onValue={(value) => editRule({ value })}
 							/>
 						)}
 					</div>
@@ -349,8 +356,8 @@ function RuleRow(props: SpotProps & { rule: Rule; at: number; spot: number }) {
 				<RowControls
 					movable={false}
 					removable={!props.readOnly}
-					labels={{ remove: sprintf(__('Remove rule %(number)s of set %(set)s', 'gophenberg'), place) }}
-					onRemove={() => props.onRemove(where)}
+					labels={{ remove: sprintf(__('Remove rule %(number)s of set %(set)s', 'gophenberg'), labelNumbers) }}
+					onRemove={() => props.onRemove(rulePosition)}
 				/>
 			</div>
 		</div>
@@ -360,7 +367,7 @@ function RuleRow(props: SpotProps & { rule: Rule; at: number; spot: number }) {
 /** What the value control of a rule shows and edits. */
 interface ValueProps {
 	/** The choices of the source the rule reads. */
-	held: SourceChoices
+	sourceChoices: SourceChoices
 	value: string
 	readOnly: boolean
 	onValue: (value: string) => void
@@ -373,12 +380,12 @@ interface ValueProps {
  * @returns The value control, a box while the source offers no value to pick and takes a written one.
  */
 function RuleValue(props: ValueProps) {
-	const { held } = props
-	if (held.values.length === 0 && held.typed !== undefined) {
+	const { sourceChoices } = props
+	if (sourceChoices.values.length === 0 && sourceChoices.typed !== undefined) {
 		return (
 			<InputControl
 				label={__('Value', 'gophenberg')}
-				type={held.typed}
+				type={sourceChoices.typed}
 				autoComplete="off"
 				value={props.value}
 				readOnly={props.readOnly}
@@ -386,14 +393,14 @@ function RuleValue(props: ValueProps) {
 			/>
 		)
 	}
-	const current = chosen(held.values, props.value)
+	const valueChoice = choiceForValue(sourceChoices.values, props.value)
 	return (
 		<SelectControl
 			label={__('Value', 'gophenberg')}
-			items={held.values}
-			value={current}
+			items={sourceChoices.values}
+			value={valueChoice}
 			readOnly={props.readOnly}
-			onValueChange={(item) => props.onValue(chosenOf(item, held.values, current).value)}
+			onValueChange={(item) => props.onValue(chosenOf(item, sourceChoices.values, valueChoice).value)}
 		/>
 	)
 }
