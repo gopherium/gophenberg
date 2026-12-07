@@ -77,60 +77,60 @@ export interface DefinitionsPlan {
 	warnings: PlanWarning[]
 }
 
-/** The path the definitions standing apart from the plugins are listed at. */
-const definitionsDriftPath = '/api/definitions/drift'
+/** The path the definitions that do not match the plugins are listed at. */
+const definitionsMismatchesPath = '/api/definitions/mismatches'
 
 /** The path the site takes a plugin's definition over at. */
 const definitionsAdoptPath = '/api/definitions/adopt'
 
-/** The key the drift is cached under. */
-export const driftQueryKey = ['definitions-drift']
+/** The key the definition mismatches are cached under. */
+export const mismatchesQueryKey = ['definitions-mismatches']
 
-const driftDefinitionSchema = z.object({
+const definitionMismatchSchema = z.object({
 	subject: z.string(),
 	key: z.string(),
 	origin: z.string(),
 	label: z.string(),
 })
 
-const driftSchema = z.object({
-	orphans: z.array(driftDefinitionSchema),
-	collisions: z.array(driftDefinitionSchema),
-	nesting_kept: z.array(driftDefinitionSchema),
+const mismatchesSchema = z.object({
+	orphans: z.array(definitionMismatchSchema),
+	collisions: z.array(definitionMismatchSchema),
+	nesting_kept: z.array(definitionMismatchSchema),
 })
 
-/** One definition standing apart from what the plugins declare. */
-export interface DriftDefinition {
+/** One definition where what the site stores does not match what the plugins declare. */
+export interface DefinitionMismatch {
 	subject: string
 	key: string
 	origin: string
 	label: string
 }
 
-/** What the site holds that no plugin declares, what a plugin wants that the site holds, and what its content keeps. */
-export interface Drift {
-	orphans: DriftDefinition[]
-	collisions: DriftDefinition[]
-	nesting_kept: DriftDefinition[]
+/** What no plugin declares any more, what a plugin wants that the site holds, and what the site's content keeps. */
+export interface Mismatches {
+	orphans: DefinitionMismatch[]
+	collisions: DefinitionMismatch[]
+	nesting_kept: DefinitionMismatch[]
 }
 
 /**
- * Returns the definitions standing apart from what the plugins declared at the last start.
+ * Returns the stored definitions that do not match what the plugins declared at the last start.
  * @returns The orphans, the collisions and the types the site's content keeps nesting.
  */
-export async function readDrift(): Promise<Drift> {
-	const response = await fetch(definitionsDriftPath)
+export async function readMismatches(): Promise<Mismatches> {
+	const response = await fetch(definitionsMismatchesPath)
 	if (!response.ok) {
-		throw new Error(`reading the definitions drift failed with status ${response.status}`)
+		throw new Error(`reading the definition mismatches failed with status ${response.status}`)
 	}
-	return driftSchema.parse(await response.json())
+	return mismatchesSchema.parse(await response.json())
 }
 
 /**
  * Takes a plugin's definition over as the site's own.
  * @param definition - The definition to take over.
  */
-export async function adoptDefinition(definition: DriftDefinition): Promise<void> {
+export async function adoptDefinition(definition: DefinitionMismatch): Promise<void> {
 	await sendDefinitionsWrite(definitionsAdoptPath, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
