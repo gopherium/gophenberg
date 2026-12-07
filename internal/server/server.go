@@ -329,7 +329,7 @@ func (s *server) mountModel(r chi.Router) {
 	r.Get("/api/definitions", s.handleDefinitionsExport())
 	r.Post("/api/definitions/plan", s.handleDefinitionsPlan())
 	r.Post("/api/definitions/apply", s.handleDefinitionsApply())
-	r.Get("/api/definitions/drift", s.handleDefinitionsDrift())
+	r.Get("/api/definitions/mismatches", s.handleDefinitionsMismatches())
 	r.Post("/api/definitions/adopt", s.handleDefinitionsAdopt())
 }
 
