@@ -29,19 +29,20 @@ type RequiredFieldProps = Omit<
 	/** The value the field holds. */
 	value: string
 	/** The server's rejection of the value the field holds, if any, and the ref that ties it to the field. */
-	rejected: RejectedField
-	/** The words the field shows under it while empty. */
-	empty: string
+	rejectedField: RejectedField
+	/** The words the field shows under it while it holds no value or only spaces. */
+	missingValueMessage: string
 }
 
 /**
  * Renders a field the form needs filled, its message under it once the reader leaves it or sends the form.
- * @param props - The value, the server's rejection of it, the words for an empty field and the field's own props.
+ * @param props - The value, the server's rejection of it, the words for a missing value and the field's own props.
  * @returns The field.
  */
-function RequiredField({ rejected: { ref, validity }, empty, ...field }: RequiredFieldProps) {
-	const blank = field.value.trim() === '' ? { type: 'invalid' as const, message: empty } : undefined
-	return <ValidatedInputControl {...field} ref={ref} required customValidity={validity ?? blank} />
+function RequiredField({ rejectedField: { ref, validity }, missingValueMessage, ...fieldProps }: RequiredFieldProps) {
+	const missingValueValidity =
+		fieldProps.value.trim() === '' ? { type: 'invalid' as const, message: missingValueMessage } : undefined
+	return <ValidatedInputControl {...fieldProps} ref={ref} required customValidity={validity ?? missingValueValidity} />
 }
 
 /**
@@ -49,34 +50,34 @@ function RequiredField({ rejected: { ref, validity }, empty, ...field }: Require
  * @param error - The mutation error.
  * @returns The words, empty when the failure has none worth showing.
  */
-function failureWords(error: unknown): string {
-	const about = fieldError(error)
-	if (about !== undefined) {
-		return about.message
+function invitationFailureMessage(error: unknown): string {
+	const fieldRejection = fieldError(error)
+	if (fieldRejection !== undefined) {
+		return fieldRejection.message
 	}
-	const unnamed = error instanceof ValidationError && error.code === undefined ? error.message : ''
-	return addUserErrorMessageOf(error, accountErrorMessages(), unnamed)
+	const fallbackMessage = error instanceof ValidationError && error.code === undefined ? error.message : ''
+	return addUserErrorMessageOf(error, accountErrorMessages(), fallbackMessage)
 }
 
 /**
- * Returns the field of the form a failed invitation is about.
+ * Returns the name of the form field a failed invitation is about.
  * @param error - The mutation error.
- * @returns The field, none when the failure is about no field the form holds.
+ * @returns The field name, none when the failure is about no field the form holds.
  */
-function rejectedField(error: unknown): InviteField | undefined {
-	const field = fieldError(error)?.field
-	return field === 'email' || field === 'name' ? field : undefined
+function rejectedFieldName(error: unknown): InviteField | undefined {
+	const errorFieldName = fieldError(error)?.field
+	return errorFieldName === 'email' || errorFieldName === 'name' ? errorFieldName : undefined
 }
 
 /**
  * Returns the toast of a failed invitation.
- * @param words - What the failure reads as, empty when it has no words worth showing.
+ * @param failureMessage - What the failure reads as, empty when it has no words worth showing.
  * @returns The toast, the words after the failure itself.
  */
-function failureToast(words: string): string {
-	return words === ''
+function failureToast(failureMessage: string): string {
+	return failureMessage === ''
 		? __('Could not send the invitation.', 'gophenberg')
-		: sprintf(__('Could not send the invitation. %s', 'gophenberg'), words)
+		: sprintf(__('Could not send the invitation. %s', 'gophenberg'), failureMessage)
 }
 
 /**
@@ -84,7 +85,7 @@ function failureToast(words: string): string {
  * @param invitation - What the server answered.
  * @returns The toast, where to get an activation link when no mail server delivered it.
  */
-function leftToast(invitation: Invitation): string {
+function toastAfterLeavingPage(invitation: Invitation): string {
 	return invitation.delivered
 		? __('Invitation sent.', 'gophenberg')
 		: __('No mail server is configured. Use Resend invitation in Users to get an activation link.', 'gophenberg')
@@ -94,15 +95,15 @@ function leftToast(invitation: Invitation): string {
  * Returns whether the component calling it left the page, set once it unmounts.
  * @returns The ref, true once the component left.
  */
-function useLeft(): RefObject<boolean> {
-	const left = useRef(false)
+function useHasLeftPageRef(): RefObject<boolean> {
+	const hasLeftPageRef = useRef(false)
 	useEffect(() => {
-		left.current = false
+		hasLeftPageRef.current = false
 		return () => {
-			left.current = true
+			hasLeftPageRef.current = true
 		}
 	}, [])
-	return left
+	return hasLeftPageRef
 }
 
 /**
@@ -110,38 +111,42 @@ function useLeft(): RefObject<boolean> {
  * @param props - What runs with the activation link when no mail server delivered the invitation.
  * @returns The form.
  */
-function InvitationForm({ onUndelivered }: { onUndelivered: (link: string) => void }) {
-	const client = useQueryClient()
+function InvitationForm({ onActivationLink }: { onActivationLink: (activationLink: string) => void }) {
+	const queryClient = useQueryClient()
 	const navigate = useNavigate()
 	const toaster = useToaster()
-	const left = useLeft()
-	const grantable = useSession().data?.grantable ?? []
+	const hasLeftPageRef = useHasLeftPageRef()
+	const grantableRoles = useSession().data?.grantable ?? []
 	const defaultRole = useListSettings().data?.default_role
 	const [email, setEmail] = useState('')
 	const [name, setName] = useState('')
-	const [picked, setPicked] = useState<string>()
-	const rejected: Record<InviteField, RejectedField> = { email: useRejectedField(email), name: useRejectedField(name) }
-	const role = picked ?? startingRole(grantable, defaultRole)
-	const send = useMutation({
-		mutationFn: (sent: NewInvite) => invite({ ...sent, email: sent.email.trim(), name: sent.name.trim() }),
+	const [pickedRole, setPickedRole] = useState<string>()
+	const rejectedFields: Record<InviteField, RejectedField> = {
+		email: useRejectedField(email),
+		name: useRejectedField(name),
+	}
+	const role = pickedRole ?? startingRole(grantableRoles, defaultRole)
+	const invitationMutation = useMutation({
+		mutationFn: (newInvite: NewInvite) =>
+			invite({ ...newInvite, email: newInvite.email.trim(), name: newInvite.name.trim() }),
 		onSuccess: async (invitation) => {
-			await client.invalidateQueries({ queryKey: usersQueryKey })
-			if (left.current) {
-				toaster.show(leftToast(invitation))
+			await queryClient.invalidateQueries({ queryKey: usersQueryKey })
+			if (hasLeftPageRef.current) {
+				toaster.show(toastAfterLeavingPage(invitation))
 				return
 			}
 			if (!invitation.delivered) {
-				onUndelivered(invitation.activation_link)
+				onActivationLink(invitation.activation_link)
 				return
 			}
 			await navigate({ to: '/users' })
 			toaster.show(__('Invitation sent.', 'gophenberg'))
 		},
-		onError: (error, sent) => {
-			const field = rejectedField(error)
-			const words = failureWords(error)
-			if (field === undefined || !rejected[field].reject(words, sent[field])) {
-				toaster.show(failureToast(words))
+		onError: (error, sentInvite) => {
+			const fieldName = rejectedFieldName(error)
+			const failureMessage = invitationFailureMessage(error)
+			if (fieldName === undefined || !rejectedFields[fieldName].reject(failureMessage, sentInvite[fieldName])) {
+				toaster.show(failureToast(failureMessage))
 			}
 		},
 	})
@@ -150,7 +155,7 @@ function InvitationForm({ onUndelivered }: { onUndelivered: (link: string) => vo
 			className="godmin-form"
 			onSubmit={(event) => {
 				event.preventDefault()
-				send.mutate({ email, name, role })
+				invitationMutation.mutate({ email, name, role })
 			}}
 		>
 			<RequiredField
@@ -159,19 +164,19 @@ function InvitationForm({ onUndelivered }: { onUndelivered: (link: string) => vo
 				autoComplete="off"
 				value={email}
 				onValueChange={setEmail}
-				rejected={rejected.email}
-				empty={__('Please enter an email address.', 'gophenberg')}
+				rejectedField={rejectedFields.email}
+				missingValueMessage={__('Please enter an email address.', 'gophenberg')}
 			/>
 			<RequiredField
 				label={_x('Name', 'person', 'gophenberg')}
 				autoComplete="off"
 				value={name}
 				onValueChange={setName}
-				rejected={rejected.name}
-				empty={__('Please provide a name.', 'gophenberg')}
+				rejectedField={rejectedFields.name}
+				missingValueMessage={__('Please provide a name.', 'gophenberg')}
 			/>
-			<RoleSelect grantable={grantable} value={role} onChange={setPicked} roleLabels={roleLabels()} />
-			<Button type="submit" loading={send.isPending}>
+			<RoleSelect grantable={grantableRoles} value={role} onChange={setPickedRole} roleLabels={roleLabels()} />
+			<Button type="submit" loading={invitationMutation.isPending}>
 				{__('Send invitation', 'gophenberg')}
 			</Button>
 		</form>
@@ -212,7 +217,7 @@ function ActivationLink({ link }: { link: string }) {
  * @returns The new user screen element.
  */
 export function NewUserScreen() {
-	const [link, setLink] = useState<string>()
+	const [activationLink, setActivationLink] = useState<string>()
 	return (
 		<Page
 			title={__('Add User', 'gophenberg')}
@@ -226,7 +231,11 @@ export function NewUserScreen() {
 				</PageBreadcrumbs>
 			}
 		>
-			{link === undefined ? <InvitationForm onUndelivered={setLink} /> : <ActivationLink link={link} />}
+			{activationLink === undefined ? (
+				<InvitationForm onActivationLink={setActivationLink} />
+			) : (
+				<ActivationLink link={activationLink} />
+			)}
 		</Page>
 	)
 }
