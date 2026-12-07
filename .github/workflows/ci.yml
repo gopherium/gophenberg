@@ -55,6 +55,40 @@ jobs:
           fail_ci_if_error: true
           version: v11.3.0
 
+  test-app:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: gophenberg
+        ports:
+          - 5435:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: make cover-app GOTESTFLAGS=-race
+        env:
+          GOPHENBERG_TEST_DATABASE_URL: postgres://postgres:gophenberg@localhost:5435/postgres?sslmode=disable
+          GOPHENBERG_TEST_DATABASE_MAX_AGE: 1h
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: .covdata/app/cover.out
+          flags: backend
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
+          version: v11.3.0
+
   test-sqlite:
     runs-on: ubuntu-latest
     steps:
