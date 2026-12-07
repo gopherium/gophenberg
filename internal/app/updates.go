@@ -45,15 +45,17 @@ type updateSettings struct {
 
 // siteUpdates runs the site's checks for a newer Gophenberg, answers what they stored and starts an update.
 type siteUpdates struct {
-	settings        updateSettings
-	store           update.Settings
-	postgresMajor   func(context.Context) (int, error)
-	isUpdateRunning func(context.Context) (bool, error)
-	install         updater.Settings
-	stamp           string
-	databaseURL     string
-	cronStore       cron.Store
-	admin           *adminUpdates
+	settings           updateSettings
+	store              update.Settings
+	postgresMajor      func(context.Context) (int, error)
+	isUpdateRunning    func(context.Context) (bool, error)
+	install            updater.Settings
+	stamp              string
+	databaseURL        string
+	sqliteBackupFolder string
+	sqliteBackupLimit  int
+	cronStore          cron.Store
+	admin              *adminUpdates
 }
 
 // updateSettingsFrom reads the update settings, refusing plain HTTP off loopback and roots beside the official site.
@@ -145,7 +147,7 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 	return u.admin.start(ctx, asked)
 }
 
-// Overview returns what the admin shows: the stored checks, this binary, its server, install, update and next check.
+// Overview returns what the admin shows: checks, this binary, its server, install, SQLite backups, update, next check.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
 	isUpdating, isUpdatingErr := u.isUpdateRunning(ctx)
 	result, resultErr := u.Result(ctx)
@@ -167,8 +169,17 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
 		Overview: withoutReachedFailure(installOverview, runningVersion),
 		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
-		Updating: isUpdating, NextCheck: nextCheck,
+		Updating: isUpdating, NextCheck: nextCheck, SQLiteBackupCount: u.sqliteBackupCount(),
 	}, nil
+}
+
+// sqliteBackupCount returns the count of the SQLite backups in the site's backups folder, nil for a PostgreSQL site.
+func (u siteUpdates) sqliteBackupCount() *updater.SQLiteBackupCount {
+	if u.sqliteBackupFolder == "" {
+		return nil
+	}
+	count := updater.SQLiteBackupCountOf(u.sqliteBackupFolder, u.sqliteBackupLimit)
+	return &count
 }
 
 // isJobBeforeSwitch reports whether installOverview names a job at a step before its switch.
@@ -251,11 +262,12 @@ func (u siteUpdates) nextCheck(ctx context.Context) (*time.Time, error) {
 	return &nextRun, err
 }
 
-// siteUpdatesOf returns the checks and the install of the site openSite built, run by a binary of stamp.
+// siteUpdatesOf returns the checks, the install and the SQLite backups of the site openSite built, run by stamp.
 func siteUpdatesOf(settings runConfig, siteStores site, stamp string) siteUpdates {
 	return siteUpdates{
 		settings: settings.updates, store: siteStores.settings, postgresMajor: siteStores.major, install: settings.install,
 		stamp: stamp, databaseURL: settings.databaseURL, cronStore: siteStores.cronStore,
+		sqliteBackupFolder: settings.backups.request.Folder, sqliteBackupLimit: settings.backups.request.Kept,
 	}
 }
 

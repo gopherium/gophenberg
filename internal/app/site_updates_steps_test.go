@@ -33,14 +33,15 @@ const adminEmail = "admin@example.com"
 
 // updatesBody is what the site answers about its updates, read by the names the admin reads it by.
 type updatesBody struct {
-	Running      string      `json:"running"`
-	CanUpdate    bool        `json:"can_update"`
-	CannotUpdate string      `json:"cannot_update"`
-	Refused      []string    `json:"refused"`
-	Job          *updateBody `json:"job"`
-	Backups      backupsBody `json:"backups"`
-	NextCheck    *time.Time  `json:"next_check"`
-	body         string
+	Running           string                 `json:"running"`
+	CanUpdate         bool                   `json:"can_update"`
+	CannotUpdate      string                 `json:"cannot_update"`
+	Refused           []string               `json:"refused"`
+	Job               *updateBody            `json:"job"`
+	Backups           backupsBody            `json:"backups"`
+	SQLiteBackupCount *sqliteBackupCountBody `json:"sqlite_backups"`
+	NextCheck         *time.Time             `json:"next_check"`
+	body              string
 }
 
 // updateBody is the last update the site names: its step, the versions it went from and to, and its failure.
@@ -74,35 +75,40 @@ type backupsBody struct {
 	Newest *time.Time `json:"newest"`
 }
 
-// initializeSiteUpdates binds the steps of the scenarios where an administrator asks the site for its updates to s.
-func initializeSiteUpdates(sc *godog.ScenarioContext, s *operatorScenario) {
-	sc.Given(`^an earlier update failed at the step "([^"]*)"$`, s.failEarlierUpdate)
-	sc.Given(`^an earlier update from "([^"]*)" to this version failed at the step "([^"]*)"$`, s.failUpdateToThis)
-	sc.Given(`^the last check ran on the build "([^"]*)" and found this version$`, s.checkedOnBuild)
-	sc.Given(`^the operator ran "([^"]*)" and it failed$`, s.ranLineFailing)
-	sc.Given(`^the install root keeps (\d+) database backups, the newest taken at "([^"]*)"$`, s.keepBackups)
-	sc.Given(`^the settings keep (\d+) backups$`, s.keepBackupLimit)
-	sc.Given(`^the check for a newer version ran an hour ago$`, s.checkedAnHourAgo)
-	sc.Given(`^the settings turn the checks for a newer version off$`, s.turnChecksOff)
-	sc.When(`^an administrator asks the site for its updates$`, s.askForUpdates)
-	sc.Then(`^the update status names when the update from this version to "([^"]*)" failed, at the step "([^"]*)", `+
-		`and why: "([^"]*)"$`, s.statusNamesFailure)
-	sc.Then(`^the update status names no failure$`, s.statusNamesNoFailure)
-	sc.Then(`^the site names this version as the one that runs$`, s.namesRunning)
-	sc.Then(`^the site says this install can update itself$`, s.saysItCanUpdate)
-	sc.Then(`^the site says this install cannot update itself, since "([^"]*)"$`, s.saysItCannotUpdate)
-	sc.Then(`^the site names no refused version and no update$`, s.namesNothingRefused)
-	sc.Then(`^the site names no update on offer$`, s.namesNoOffer)
-	sc.Then(`^the site names no failure$`, s.namesNoFailure)
-	sc.Then(`^the site names "([^"]*)" as refused$`, s.namesRefused)
-	sc.Then(`^the site names the update from this version to "([^"]*)" at the step "([^"]*)"$`, s.namesUpdate)
-	sc.Then(`^the site names when the update from this version to "([^"]*)" failed, at the step "([^"]*)", `+
-		`and why: "([^"]*)"$`, s.namesFailure)
-	sc.Then(`^the site counts (\d+) backups kept out of (\d+)(?:, the newest taken at "([^"]*)")?$`, s.countsBackups)
-	sc.Then(`^the site says the next check is due now$`, s.nextCheckDueNow)
-	sc.Then(`^the site says the next check runs in (\d+) hours$`, s.nextCheckIn)
-	sc.Then(`^the site names no next check$`, s.namesNoNextCheck)
-	initializeAdminUpdates(sc, s)
+// initializeSiteUpdates binds to scenario the steps where an administrator asks the site for its updates.
+func initializeSiteUpdates(scenarioContext *godog.ScenarioContext, scenario *operatorScenario) {
+	scenarioContext.Given(`^an earlier update failed at the step "([^"]*)"$`, scenario.failEarlierUpdate)
+	scenarioContext.Given(`^an earlier update from "([^"]*)" to this version failed at the step "([^"]*)"$`,
+		scenario.failUpdateToThis)
+	scenarioContext.Given(`^the last check ran on the build "([^"]*)" and found this version$`, scenario.checkedOnBuild)
+	scenarioContext.Given(`^the operator ran "([^"]*)" and it failed$`, scenario.ranLineFailing)
+	scenarioContext.Given(`^the install root keeps (\d+) database backups, the newest taken at "([^"]*)"$`,
+		scenario.keepBackups)
+	scenarioContext.Given(`^the settings keep (\d+) backups$`, scenario.keepBackupLimit)
+	scenarioContext.Given(`^the check for a newer version ran an hour ago$`, scenario.checkedAnHourAgo)
+	scenarioContext.Given(`^the settings turn the checks for a newer version off$`, scenario.turnChecksOff)
+	scenarioContext.When(`^an administrator asks the site for its updates$`, scenario.askForUpdates)
+	scenarioContext.Then(`^the update status names when the update from this version to "([^"]*)" failed, `+
+		`at the step "([^"]*)", and why: "([^"]*)"$`, scenario.statusNamesFailure)
+	scenarioContext.Then(`^the update status names no failure$`, scenario.statusNamesNoFailure)
+	scenarioContext.Then(`^the site names this version as the one that runs$`, scenario.namesRunning)
+	scenarioContext.Then(`^the site says this install can update itself$`, scenario.saysItCanUpdate)
+	scenarioContext.Then(`^the site says this install cannot update itself, since "([^"]*)"$`, scenario.saysItCannotUpdate)
+	scenarioContext.Then(`^the site names no refused version and no update$`, scenario.namesNothingRefused)
+	scenarioContext.Then(`^the site names no update on offer$`, scenario.namesNoOffer)
+	scenarioContext.Then(`^the site names no failure$`, scenario.namesNoFailure)
+	scenarioContext.Then(`^the site names "([^"]*)" as refused$`, scenario.namesRefused)
+	scenarioContext.Then(`^the site names the update from this version to "([^"]*)" at the step "([^"]*)"$`,
+		scenario.namesUpdate)
+	scenarioContext.Then(`^the site names when the update from this version to "([^"]*)" failed, `+
+		`at the step "([^"]*)", and why: "([^"]*)"$`, scenario.namesFailure)
+	scenarioContext.Then(`^the site counts (\d+) backups kept out of (\d+)(?:, the newest taken at "([^"]*)")?$`,
+		scenario.countsBackups)
+	scenarioContext.Then(`^the site says the next check is due now$`, scenario.nextCheckDueNow)
+	scenarioContext.Then(`^the site says the next check runs in (\d+) hours$`, scenario.nextCheckIn)
+	scenarioContext.Then(`^the site names no next check$`, scenario.namesNoNextCheck)
+	initializeSQLiteBackupCount(scenarioContext, scenario)
+	initializeAdminUpdates(scenarioContext, scenario)
 }
 
 // failEarlierUpdate records that an earlier update failed an hour ago at the step given.
