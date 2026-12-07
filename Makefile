@@ -1,10 +1,15 @@
-.PHONY: peers dev seed test test-race cover cover-sqlite cover-html mutate lint fmt generate outdated db-up db-down pot catalogs \
+.PHONY: peers dev seed test test-race cover cover-app cover-sqlite cover-html mutate lint fmt generate outdated db-up db-down pot catalogs \
 	translations \
 	translations-push translations-retire \
 	e2e e2e-build e2e-theme e2e-serve e2e-serve-mail e2e-db-reset e2e-seed e2e-reset bump bump-kit sdk-compat \
 	brick-link brick-sync brick-pack brick-unlink keygen build-release release-archives
 
-COVERPKGS = $(shell go list ./... | grep -v -e /internal/postgres/db -e /internal/sqlite -e /internal/testdb -e /internal/content/contenttest -e /internal/media/mediatest -e /internal/cron/crontest)
+# The root module packages make cover and make cover-app test, outside generated code, test helpers and SQLite.
+BACKEND_COVERPKGS = $(shell go list ./... | grep -v -e /internal/postgres/db -e /internal/sqlite -e /internal/testdb -e /internal/content/contenttest -e /internal/media/mediatest -e /internal/cron/crontest)
+# The packages make cover-app tests, the program and the feature suite.
+APP_COVERPKGS = $(filter %/cmd/gophenberg %/internal/app %/test/features,$(BACKEND_COVERPKGS))
+# The backend packages make cover tests, all but those of make cover-app.
+COVERPKGS = $(filter-out $(APP_COVERPKGS),$(BACKEND_COVERPKGS))
 SQLITE_COVERPKGS = $(shell go list ./internal/sqlite/... | grep -v -e /internal/sqlite/db)
 
 # Where a linked package's restore point is kept while it is linked.
@@ -200,8 +205,8 @@ GOTESTFLAGS ?=
 cover:
 	rm -rf $(COVERDATA)
 	mkdir -p $(COVERDATA)/bin $(COVERDATA)/counters
-	go build -cover -covermode=atomic -coverpkg=./cmd/...,./internal/app/... -o $(COVERDATA)/bin \
-		./cmd/gophenberg ./cmd/doclint ./cmd/pluginwire ./cmd/releasetool
+	go build -cover -covermode=atomic -coverpkg=./cmd/... -o $(COVERDATA)/bin \
+		./cmd/doclint ./cmd/pluginwire ./cmd/releasetool
 	GOPHENBERG_COVER_BINDIR=$(CURDIR)/$(COVERDATA)/bin \
 	GOPHENBERG_COVER_GOCOVERDIR=$(CURDIR)/$(COVERDATA)/counters \
 	go test -cover -covermode=atomic $(GOTESTFLAGS) $(COVERPKGS) -args -test.gocoverdir=$(CURDIR)/$(COVERDATA)/counters
@@ -211,6 +216,23 @@ cover:
 	@echo
 	@go tool covdata textfmt -i=$(COVERDATA)/counters -o $(COVERDATA)/cover.out
 	@go tool cover -func=$(COVERDATA)/cover.out | tail -1
+
+APP_COVERDATA = $(COVERDATA)/app
+
+cover-app:
+	rm -rf $(APP_COVERDATA)
+	mkdir -p $(APP_COVERDATA)/bin $(APP_COVERDATA)/counters
+	go build -cover -covermode=atomic -coverpkg=./cmd/gophenberg,./internal/app/... -o $(APP_COVERDATA)/bin/ \
+		./cmd/gophenberg
+	GOPHENBERG_COVER_BINDIR=$(CURDIR)/$(APP_COVERDATA)/bin \
+	GOPHENBERG_COVER_GOCOVERDIR=$(CURDIR)/$(APP_COVERDATA)/counters \
+	go test -cover -covermode=atomic $(GOTESTFLAGS) $(APP_COVERPKGS) \
+		-args -test.gocoverdir=$(CURDIR)/$(APP_COVERDATA)/counters
+	@echo "=== app coverage, unit + binary ==="
+	go tool covdata percent -i=$(APP_COVERDATA)/counters
+	@echo
+	@go tool covdata textfmt -i=$(APP_COVERDATA)/counters -o $(APP_COVERDATA)/cover.out
+	@go tool cover -func=$(APP_COVERDATA)/cover.out | tail -1
 
 cover-html: cover
 	go tool cover -html=$(COVERDATA)/cover.out
