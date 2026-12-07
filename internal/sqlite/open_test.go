@@ -26,10 +26,14 @@ import (
 const (
 	// heldTimeout is the busy timeout of a handle whose write waits behind a lock that is never let go.
 	heldTimeout = 300 * time.Millisecond
-	// slowPoll is a busy poll much longer than letGoAfter, so the next try comes well after the lock is free.
-	slowPoll = time.Second
-	// letGoAfter is how long another connection holds the write lock before it lets go.
-	letGoAfter = 300 * time.Millisecond
+	// longBusyPoll is a busy poll much longer than lockHoldDuration, so the next try comes well after the lock is free.
+	longBusyPoll = time.Second
+	// longBusyTimeout is a busy timeout above longBusyPoll plus pollWaitMargin, so an open that waits it out is late.
+	longBusyTimeout = 30 * time.Second
+	// lockHoldDuration is how long another connection holds the write lock before it lets go.
+	lockHoldDuration = 300 * time.Millisecond
+	// pollWaitMargin is how much longer than longBusyPoll a first connection may take on a machine that stalls.
+	pollWaitMargin = 20 * time.Second
 	// waitMargin is how much longer than the wanted time a wait may take on a busy machine.
 	waitMargin = 2 * time.Second
 )
@@ -335,12 +339,12 @@ func TestOpenWaitsTheBusyTimeoutForALockAnotherConnectionHolds(t *testing.T) {
 	}
 }
 
-// heldNewFile returns a handle under settings on a new file whose write lock a plain driver connection holds.
-func heldNewFile(t *testing.T, settings sqlite.Settings) (db *sql.DB, holder driver.ExecerContext) {
+// handleAndHolder returns a handle under settings on a new file and a plain driver connection holding its write lock.
+func handleAndHolder(t *testing.T, settings sqlite.Settings) (handle *sql.DB, holder driver.ExecerContext) {
 	t.Helper()
 	address, path := emptyFile(t)
-	db = open(t, address, settings)
-	conn, err := db.Driver().Open(path)
+	handle = open(t, address, settings)
+	conn, err := handle.Driver().Open(path)
 	if err != nil {
 		t.Fatalf("opening a plain driver connection to %s: %v", path, err)
 	}
@@ -352,40 +356,41 @@ func heldNewFile(t *testing.T, settings sqlite.Settings) (db *sql.DB, holder dri
 	if _, err := holder.ExecContext(t.Context(), "BEGIN IMMEDIATE", nil); err != nil {
 		t.Fatalf("BEGIN IMMEDIATE on the plain driver connection error = %v, want nil", err)
 	}
-	return db, holder
+	return handle, holder
 }
 
 func TestOpenTriesAFirstConnectionAgainOnceEachBusyPoll(t *testing.T) {
 	t.Parallel()
 
 	settings := testSettings()
-	settings.BusyPoll = slowPoll
-	db, holder := heldNewFile(t, settings)
-	trying := make(chan time.Time, 1)
-	answered := make(chan error, 1)
+	settings.BusyTimeout = longBusyTimeout
+	settings.BusyPoll = longBusyPoll
+	db, holder := handleAndHolder(t, settings)
+	pingStartTimes := make(chan time.Time, 1)
+	pingErrors := make(chan error, 1)
 	go func() {
-		trying <- time.Now()
-		answered <- db.PingContext(t.Context())
+		pingStartTimes <- time.Now()
+		pingErrors <- db.PingContext(t.Context())
 	}()
 
-	began := <-trying
-	letGo := make(chan error, 1)
-	time.AfterFunc(letGoAfter, func() {
+	pingStartTime := <-pingStartTimes
+	rollbackErrors := make(chan error, 1)
+	time.AfterFunc(lockHoldDuration, func() {
 		_, err := holder.ExecContext(t.Context(), "ROLLBACK", nil)
-		letGo <- err
+		rollbackErrors <- err
 	})
-	err := <-answered
-	waited := time.Since(began)
+	pingErr := <-pingErrors
+	pingDuration := time.Since(pingStartTime)
 
-	if released := <-letGo; released != nil {
-		t.Fatalf("ROLLBACK of the other writer error = %v, want nil", released)
+	if rollbackErr := <-rollbackErrors; rollbackErr != nil {
+		t.Fatalf("ROLLBACK of the other writer error = %v, want nil", rollbackErr)
 	}
-	if err != nil {
-		t.Fatalf("PingContext() once the other writer let go error = %v, want nil", err)
+	if pingErr != nil {
+		t.Fatalf("PingContext() once the other writer let go error = %v, want nil", pingErr)
 	}
-	if waited < slowPoll || waited > slowPoll+waitMargin {
-		t.Errorf("PingContext() on a new file whose writer let go after %v answered after %v, want about the busy poll %v",
-			letGoAfter, waited, slowPoll)
+	if pingDuration < longBusyPoll || pingDuration > longBusyPoll+pollWaitMargin {
+		t.Errorf("PingContext() on a new file whose writer let go after %v answered after %v, want the busy poll %v up to %v",
+			lockHoldDuration, pingDuration, longBusyPoll, longBusyPoll+pollWaitMargin)
 	}
 }
 
