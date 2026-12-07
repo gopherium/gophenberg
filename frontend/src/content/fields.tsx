@@ -258,17 +258,16 @@ function filterElements(declared: ContentField) {
 
 /**
  * Returns the column showing what a listed field holds.
- * @param declared - The field the column stands for.
+ * @param contentField - The field the column stands for.
  * @returns The column.
  */
-function fieldColumn(declared: ContentField): Field<Post> {
-	const elements = filterElements(declared)
+function fieldColumn(contentField: ContentField): Field<Post> {
+	const elements = filterElements(contentField)
 	return {
-		id: `${fieldColumnPrefix}${declared.key}`,
-		label: declared.label,
+		id: `${fieldColumnPrefix}${contentField.key}`,
+		label: contentField.label,
 		enableSorting: false,
-		getValue: ({ item }: { item: Post }) =>
-			shownValue(declared, item.fields === undefined ? undefined : ownValue(item.fields, declared.key)),
+		getValue: ({ item }: { item: Post }) => shownValue(contentField, ownValue(item.fields ?? {}, contentField.key)),
 		...(elements === undefined ? {} : { elements, filterBy: { operators: ['is' as const] } }),
 	}
 }
