@@ -93,7 +93,7 @@ Feature: A site keeps running when one plugin fails at start
     When the site serves
     And the administrator signs in
     Then the site holds the content type "note" from "notes"
-    And the drift report names no orphan from "notes"
+    And the mismatch report names no orphan from "notes"
 
   Scenario Outline: A plugin whose <method> panics is paused and the site serves
     Given the <method> of "notes" panics with "boom"
