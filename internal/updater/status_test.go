@@ -206,7 +206,7 @@ func TestReadOverviewNamesTheRefusedVersionsTheLastUpdateItsFailureAndTheBackups
 	}
 }
 
-func TestReadOverviewCountsTheSQLiteBackups(t *testing.T) {
+func TestReadOverviewCountsTheDumpsAlone(t *testing.T) {
 	t.Parallel()
 
 	f := newGuardFixture(t, switchedTo)
@@ -216,10 +216,10 @@ func TestReadOverviewCountsTheSQLiteBackups(t *testing.T) {
 
 	overview, err := updater.ReadOverview(settingsOf(t, f.env))
 
-	newest := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	want := updater.BackupCount{Kept: 3, Limit: 3, Newest: &newest}
+	dumpTakenAt := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	want := updater.BackupCount{Kept: 1, Limit: 3, Newest: &dumpTakenAt}
 	if err != nil || !reflect.DeepEqual(overview.Backups, want) {
-		t.Errorf("ReadOverview() counts the backups %+v, %v, want %+v", overview.Backups, err, want)
+		t.Errorf("ReadOverview() counts the backups %+v, %v, want the dump alone %+v", overview.Backups, err, want)
 	}
 }
 
