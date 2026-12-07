@@ -15,7 +15,7 @@ import { dateNarrowing, isMoment, narrowedBy } from '../lists/narrowing'
 import type { Narrowing } from '../lists/narrowing'
 import { postName } from './actionWords'
 import type { Post, PostQuery } from './api'
-import { pairsOf } from './types'
+import { ownValue, pairsOf } from './types'
 import type { ContentField, ContentType } from './types'
 
 /** What a column id carries before the key of the field it shows. */
@@ -258,16 +258,16 @@ function filterElements(declared: ContentField) {
 
 /**
  * Returns the column showing what a listed field holds.
- * @param declared - The field the column stands for.
+ * @param contentField - The field the column stands for.
  * @returns The column.
  */
-function fieldColumn(declared: ContentField): Field<Post> {
-	const elements = filterElements(declared)
+function fieldColumn(contentField: ContentField): Field<Post> {
+	const elements = filterElements(contentField)
 	return {
-		id: `${fieldColumnPrefix}${declared.key}`,
-		label: declared.label,
+		id: `${fieldColumnPrefix}${contentField.key}`,
+		label: contentField.label,
 		enableSorting: false,
-		getValue: ({ item }: { item: Post }) => shownValue(declared, item.fields?.[declared.key]),
+		getValue: ({ item }: { item: Post }) => shownValue(contentField, ownValue(item.fields ?? {}, contentField.key)),
 		...(elements === undefined ? {} : { elements, filterBy: { operators: ['is' as const] } }),
 	}
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { ownValue } from './types'
+
 /** The operator matching a value exactly. */
 const OPERATOR_IS = '=='
 
@@ -233,19 +235,20 @@ export function multipleOf(field: ConditionField): boolean {
 }
 
 /**
- * Returns the scope as the evaluator reads it, where an absent boolean reads as false.
+ * Returns the values the rules read from the scope, where an absent or null boolean reads as false.
  * @param fields - The fields of the scope.
- * @param scope - The values the scope holds.
- * @returns The screen the rules read.
+ * @param values - The values the scope holds.
+ * @returns The values the rules read.
  */
-function screenOf(fields: ConditionField[], scope: Record<string, unknown>): Record<string, unknown> {
-	const screen: Record<string, unknown> = { ...scope }
+function sourceValuesOf(fields: ConditionField[], values: Record<string, unknown>): Record<string, unknown> {
+	const sourceValues: Record<string, unknown> = { ...values }
 	for (const field of fields) {
-		if (field.kind === 'boolean' && (screen[field.key] === undefined || screen[field.key] === null)) {
-			screen[field.key] = false
+		const fieldValue = ownValue(sourceValues, field.key)
+		if (field.kind === 'boolean' && (fieldValue === undefined || fieldValue === null)) {
+			sourceValues[field.key] = false
 		}
 	}
-	return screen
+	return sourceValues
 }
 
 /**
@@ -285,14 +288,14 @@ function dependencyOrder(fields: ConditionField[]): { ordered: ConditionField[];
 }
 
 /**
- * Returns whether one rule holds on the screen, a source no sibling offers failing it.
+ * Returns whether one condition is met by the values the rules read, a source no sibling offers failing it.
  * @param rule - The rule to weigh.
- * @param sources - The sibling fields a rule may read.
- * @param screen - The values the rules read.
- * @returns Whether the rule holds.
+ * @param sourceKeys - The keys of the sibling fields a rule may read.
+ * @param sourceValues - The values the rules read.
+ * @returns Whether the condition is met.
  */
-function ruleHolds(rule: ConditionRule, sources: Set<string>, screen: Record<string, unknown>): boolean {
-	return sources.has(rule.source) && compare(rule.operator, screen[rule.source], rule.value)
+function isConditionMet(rule: ConditionRule, sourceKeys: Set<string>, sourceValues: Record<string, unknown>): boolean {
+	return sourceKeys.has(rule.source) && compare(rule.operator, ownValue(sourceValues, rule.source), rule.value)
 }
 
 /**
@@ -319,26 +322,29 @@ export function shownValues(
 /**
  * Returns the keys of the fields their conditions hide on the scope, a hidden source reading as absent.
  * @param fields - The fields of one scope.
- * @param scope - The values the scope holds.
+ * @param values - The values the scope holds.
  * @returns The hidden keys.
  */
-export function hiddenKeys(fields: ConditionField[], scope: Record<string, unknown>): Set<string> {
-	const sources = new Set(
-		fields.filter((field) => operatorsFor(field.kind, multipleOf(field)).length > 0).map((f) => f.key),
+export function hiddenKeys(fields: ConditionField[], values: Record<string, unknown>): Set<string> {
+	const sourceKeys = new Set(
+		fields.filter((field) => operatorsFor(field.kind, multipleOf(field)).length > 0).map((field) => field.key),
 	)
-	const screen = screenOf(fields, scope)
-	const hidden = new Set<string>()
-	const { ordered, looped } = dependencyOrder(fields)
-	for (const field of ordered) {
-		const rules = conditionsOf(field).filter((group) => group.length > 0)
-		if (rules.length === 0 || rules.some((group) => group.every((rule) => ruleHolds(rule, sources, screen)))) {
+	const sourceValues = sourceValuesOf(fields, values)
+	const hiddenFieldKeys = new Set<string>()
+	const { ordered: orderedFields, looped: loopingKeys } = dependencyOrder(fields)
+	for (const field of orderedFields) {
+		const ruleGroups = conditionsOf(field).filter((group) => group.length > 0)
+		const isShown =
+			ruleGroups.length === 0 ||
+			ruleGroups.some((group) => group.every((rule) => isConditionMet(rule, sourceKeys, sourceValues)))
+		if (isShown) {
 			continue
 		}
-		hidden.add(field.key)
-		delete screen[field.key]
+		hiddenFieldKeys.add(field.key)
+		delete sourceValues[field.key]
 	}
-	for (const key of looped) {
-		hidden.add(key)
+	for (const key of loopingKeys) {
+		hiddenFieldKeys.add(key)
 	}
-	return hidden
+	return hiddenFieldKeys
 }

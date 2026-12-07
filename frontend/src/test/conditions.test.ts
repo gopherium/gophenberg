@@ -11,7 +11,7 @@ import {
 	operatorsFor,
 	shownValues,
 } from '../content/conditions'
-import type { ConditionField } from '../content/conditions'
+import type { ConditionField, ConditionRule } from '../content/conditions'
 
 /**
  * Returns a text field carrying the settings.
@@ -20,6 +20,16 @@ import type { ConditionField } from '../content/conditions'
  */
 function textField(settings: Record<string, unknown>): ConditionField {
 	return { key: 'note', kind: 'text', settings }
+}
+
+/**
+ * Returns a text field shown when the rule is met.
+ * @param key - The key the field is stored under.
+ * @param rule - The rule that shows the field.
+ * @returns The field to read.
+ */
+function textFieldShownWhen(key: string, rule: ConditionRule): ConditionField {
+	return { key, kind: 'text', settings: { conditions: [[rule]] } }
 }
 
 test('names the operators that compare against a value', () => {
@@ -116,4 +126,34 @@ test('reads an object that is nearly a link as any other filled object', () => {
 	]) {
 		expect(compare('empty', nearly, '')).toBe(false)
 	}
+})
+
+test('reads a field keyed constructor that holds nothing as empty', () => {
+	const fields: ConditionField[] = [
+		{ key: 'constructor', kind: 'text', settings: {} },
+		textFieldShownWhen('when-empty', { source: 'constructor', operator: 'empty', value: '' }),
+		textFieldShownWhen('when-filled', { source: 'constructor', operator: 'not_empty', value: '' }),
+	]
+
+	expect([...hiddenKeys(fields, {})]).toEqual(['when-filled'])
+})
+
+test('reads a boolean keyed constructor that holds nothing as false', () => {
+	const fields: ConditionField[] = [
+		{ key: 'constructor', kind: 'boolean', settings: {} },
+		textFieldShownWhen('note', { source: 'constructor', operator: '==', value: 'false' }),
+	]
+
+	expect([...hiddenKeys(fields, {})]).toEqual([])
+	expect([...hiddenKeys(fields, { constructor: null })]).toEqual([])
+})
+
+test('hides a field depending on a hidden field keyed constructor', () => {
+	const fields: ConditionField[] = [
+		{ key: 'on-sale', kind: 'boolean', settings: {} },
+		textFieldShownWhen('constructor', { source: 'on-sale', operator: '==', value: 'true' }),
+		textFieldShownWhen('note', { source: 'constructor', operator: 'not_empty', value: '' }),
+	]
+
+	expect([...hiddenKeys(fields, { constructor: 'Ada' })]).toEqual(['constructor', 'note'])
 })
