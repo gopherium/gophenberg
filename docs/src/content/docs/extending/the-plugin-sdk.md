@@ -926,10 +926,8 @@ Import them from the SDK, so the admin keeps one copy of the icon set:
 import { trash } from '@gophenberg/frontend-sdk'
 ```
 
-The SDK no longer hands out the older names with an `Icon` suffix,
-such as `trashIcon` or `authorIcon`. Import each icon under its
-`@wordpress/icons` name instead, and rename it on import where a
-name of your own already takes it, such as
+Where a name of your own already takes an icon's name, rename the
+icon on import, such as
 `import { upload as uploadIcon } from '@gophenberg/frontend-sdk'`.
 
 A write that fails says why. A dialog that stays open says it inside.
@@ -1221,6 +1219,23 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
   the settings, the account reader and the database share in place of
   fakes that embed `sdk.HostOnly`. See
   [test a plugin](/extending/test-a-plugin/).
+- The frontend SDK hands out each icon under the name
+  `@wordpress/icons` gives it, such as `trash` for `trashIcon`. The
+  names that end in `Icon` are gone, a breaking change. See
+  [admin screens for plugins](#admin-screens-for-plugins).
+
+**To move:**
+
+1. Import each icon from `@gophenberg/frontend-sdk` without its `Icon`
+   suffix, such as `post` for `postIcon`.
+2. Eight icons change more than their suffix: `authorIcon` is
+   `commentAuthorAvatar`, `backIcon` is `chevronLeft`, `closeIcon` is
+   `closeSmall`, `downIcon` is `chevronDown`, `saveIcon` is
+   `cloudUpload`, `sidebarIcon` is `drawerRight`, `sidebarRtlIcon` is
+   `drawerLeft` and `upIcon` is `chevronUp`.
+3. Where a name of your own already takes an icon's name, rename the
+   icon on import, such as
+   `import { upload as uploadIcon } from '@gophenberg/frontend-sdk'`.
 
 ### v0.6.0
 
