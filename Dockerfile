@@ -20,6 +20,7 @@ ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY sdk/go.mod ./sdk/go.mod
+COPY sdk/sdktest/go.mod ./sdk/sdktest/go.mod
 RUN go mod download
 COPY . .
 COPY --from=frontend /app/frontend/dist ./internal/webui/dist

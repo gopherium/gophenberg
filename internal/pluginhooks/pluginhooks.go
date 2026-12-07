@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package pluginhooks builds the hooks the site fires over its started plugins and checks the hooks each one lists.
+// Package pluginhooks builds the hooks the site fires over its started plugins.
 package pluginhooks
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/gopherium/framework/pluginkit"
@@ -34,71 +31,6 @@ type Settings struct {
 	SaveBudget time.Duration
 	// TimedFirings is how many firings after an overrun time each plugin.
 	TimedFirings int
-}
-
-// hook is one hook the site fires: the name a plugin lists, the method it needs and the check that it has it.
-type hook struct {
-	name       string
-	method     string
-	implements func(sdk.Plugin) bool
-}
-
-// known lists every hook the site fires.
-var known = []hook{
-	{name: sdk.HeadTagsHook, method: "HeadTags", implements: implements[sdk.HeadContributor]},
-	{name: sdk.ContentChangedHook, method: "ContentChanged", implements: implements[sdk.ContentListener]},
-}
-
-// implements reports whether plugin implements the interface C.
-func implements[C any](plugin sdk.Plugin) bool {
-	_, ok := plugin.(C)
-	return ok
-}
-
-// Check refuses a listed hook the plugin has no method for or nobody defines, one listed twice, a method not listed.
-func Check(plugin sdk.Plugin, listed, defined []string) error {
-	refused := make([]error, 0, len(listed)+len(known))
-	for i := range listed {
-		refused = append(refused, checkAt(plugin, listed, i, defined))
-	}
-	return errors.Join(append(refused, unlisted(plugin, listed)...)...)
-}
-
-// checkAt refuses the hook the plugin lists at i when it listed it before, lacks its method or nobody defines it.
-func checkAt(plugin sdk.Plugin, listed []string, i int, defined []string) error {
-	name := listed[i]
-	if slices.Contains(listed[:i], name) {
-		return fmt.Errorf("lists %s twice", name)
-	}
-	return checkListed(plugin, name, defined)
-}
-
-// unlisted returns an error for each hook the plugin has the method of but does not list.
-func unlisted(plugin sdk.Plugin, listed []string) []error {
-	var refused []error
-	for _, h := range known {
-		if h.implements(plugin) && !slices.Contains(listed, h.name) {
-			refused = append(refused, fmt.Errorf("has a %s method but does not list %s", h.method, h.name))
-		}
-	}
-	return refused
-}
-
-// checkListed refuses the hook name a plugin lists when the plugin lacks its method or nobody defines it.
-func checkListed(plugin sdk.Plugin, name string, defined []string) error {
-	for _, h := range known {
-		if h.name != name {
-			continue
-		}
-		if h.implements(plugin) {
-			return nil
-		}
-		return fmt.Errorf("lists %s but has no %s method", name, h.method)
-	}
-	if slices.Contains(defined, name) {
-		return nil
-	}
-	return fmt.Errorf("lists %s, a hook neither the site nor a plugin defines", name)
 }
 
 // Set holds the hooks the site fires, each over the started plugins that implement it.

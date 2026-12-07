@@ -188,7 +188,7 @@ func TestMakeCoverLeavesTheCoverAppPackagesToTheirOwnJob(t *testing.T) {
 func TestMakeCoverTargetsPassTheTestFlagsToEveryTestRun(t *testing.T) {
 	t.Parallel()
 
-	for target, wantTestRuns := range map[string]int{"cover": 2, "cover-app": 1, "cover-sqlite": 1} {
+	for target, wantTestRuns := range map[string]int{"cover": 3, "cover-app": 1, "cover-sqlite": 1} {
 		t.Run(target, func(t *testing.T) {
 			t.Parallel()
 

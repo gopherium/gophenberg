@@ -13,6 +13,7 @@ import (
 
 	"github.com/gopherium/gophenberg/internal/server"
 	"github.com/gopherium/gophenberg/sdk"
+	"github.com/gopherium/gophenberg/sdk/sdktest"
 )
 
 // stopGrace is the stop budget the tests hand Start.
@@ -22,7 +23,7 @@ func TestFeedAnswersThroughTheServerWithoutASession(t *testing.T) {
 	t.Parallel()
 
 	posts := &stubPosts{posts: []sdk.Item{samplePost("A Published Post", "<p>Body</p>")}}
-	plugin := mustRegister(t, posts, defaults())
+	plugin := mustRegister(t, posts, sdktest.NewSettings(t, "."))
 	host := pluginkit.NewHost(plugin)
 	handler := server.NewServer(server.Config{
 		Plugins:           host.Routes(),
@@ -44,7 +45,7 @@ func TestFeedAnswersThroughTheServerWithoutASession(t *testing.T) {
 func mountedFeedLink(t *testing.T, trusted []string, peer string) string {
 	t.Helper()
 	posts := &stubPosts{posts: []sdk.Item{samplePost("A Published Post", "<p>Body</p>")}}
-	host := pluginkit.NewHost(mustRegister(t, posts, defaults()))
+	host := pluginkit.NewHost(mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 	handler := server.NewServer(server.Config{
 		Plugins:           host.Routes(),
 		PluginPublicPaths: host.PublicPaths(),
@@ -90,7 +91,7 @@ func TestFeedHonorsAForwardedProtocolFromATrustedProxy(t *testing.T) {
 func TestFeedStartsAndStopsWithItsHost(t *testing.T) {
 	t.Parallel()
 
-	host := pluginkit.NewHost(mustRegister(t, &stubPosts{}, defaults()))
+	host := pluginkit.NewHost(mustRegister(t, &stubPosts{}, sdktest.NewSettings(t, ".")))
 
 	if err := host.Start(t.Context(), stopGrace); err != nil {
 		t.Fatalf("Start() error = %v, want nil", err)
@@ -104,7 +105,7 @@ func TestFeedStartsAndStopsWithItsHost(t *testing.T) {
 func TestServerStillGuardsTheRestOfThePlugin(t *testing.T) {
 	t.Parallel()
 
-	plugin := mustRegister(t, &stubPosts{}, defaults())
+	plugin := mustRegister(t, &stubPosts{}, sdktest.NewSettings(t, "."))
 	host := pluginkit.NewHost(plugin)
 	handler := server.NewServer(server.Config{
 		Plugins:           host.Routes(),

@@ -74,8 +74,8 @@ github.com/gopherium/framework/gonsole/auth/sqlite v0.2.0 h1:oKuUsdcv+rvaDDdka3l
 github.com/gopherium/framework/gonsole/auth/sqlite v0.2.0/go.mod h1:2/v98N1neXVDdJKBVaH7z9HCXRE2PU/Ktwt/V2nO5xE=
 github.com/gopherium/framework/mailkit v0.1.0 h1:A1xm46dpo/zYrzV+Owa2W4Y0QJ1TBDNLkz8qwHF6238=
 github.com/gopherium/framework/mailkit v0.1.0/go.mod h1:iI4n+UOwJPLzczDBhJVmkd69euIIhxeVMhHJi+nRShg=
-github.com/gopherium/framework/pluginkit v0.13.0 h1:V0LD3Gi6KIX+lbUPbbcxXT8JX7P/Fcv8oQNb0Lximjw=
-github.com/gopherium/framework/pluginkit v0.13.0/go.mod h1:8ruHaYkA80It7CN0/UxZxJTrdAds9DUDOwqOB7Td49g=
+github.com/gopherium/framework/pluginkit v0.13.1-0.20261129234023-467ebce264fe h1:kgHazdKsYCjmlfUVvG0zlUNouGihwRorxKAkTsmn/Zo=
+github.com/gopherium/framework/pluginkit v0.13.1-0.20261129234023-467ebce264fe/go.mod h1:8ruHaYkA80It7CN0/UxZxJTrdAds9DUDOwqOB7Td49g=
 github.com/gopherium/gouncer v0.5.0 h1:rHiZfXmwhTgTaEgvFfq5csDmRyfbGtHIk8ySwS+Pyco=
 github.com/gopherium/gouncer v0.5.0/go.mod h1:iSBOmf12rLo9oIsXeDK4qvZ7qpO5MVMvOuHASl2gMdY=
 github.com/gopherium/gouncer/authkit v0.25.0 h1:eTsvvyJjDwkmZFUVaqE1sYptGZsbQeDMF19BxAUyzP8=

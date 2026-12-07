@@ -1,0 +1,7 @@
+{
+	"id": "fmt",
+	"name": "Format",
+	"description": "Takes an id the generated Go wiring uses.",
+	"version": "0.0.1",
+	"backend": "example.com/fmt"
+}

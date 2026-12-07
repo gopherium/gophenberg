@@ -143,6 +143,35 @@ build compiles your plugin in. There is no list to edit by hand.
 Then `gophenberg check` registers your plugin and checks its
 settings and command names without touching the database.
 
+## 4. Test it
+
+The conformance kit checks your plugin against the rules the site
+holds every plugin to. Add a test file beside the plugin:
+
+```go
+package hello_test
+
+import (
+	"testing"
+
+	"github.com/gopherium/gophenberg/plugins/hello"
+	"github.com/gopherium/gophenberg/sdk/sdktest"
+)
+
+func TestTheHelloPluginKeepsThePluginRules(t *testing.T) {
+	sdktest.Check(t, ".", hello.Register)
+}
+```
+
+```sh
+go test ./plugins/hello/
+```
+
+Each rule runs as a subtest named after it. A failure names the rule,
+says what is wrong and how to fix it, and links the rule's part of
+[Test a plugin](/extending/test-a-plugin/). That page also shows the
+fakes the kit lends your other tests.
+
 ## What the host gives you
 
 - **Routes** mount at `/api/plugins/hello`, prefix stripped, and

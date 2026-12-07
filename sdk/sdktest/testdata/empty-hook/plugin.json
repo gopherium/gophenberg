@@ -1,0 +1,8 @@
+{
+	"id": "headlines",
+	"name": "Headlines",
+	"description": "Lists the newest headlines of a site.",
+	"version": "0.0.1",
+	"backend": "example.com/headlines",
+	"hooks": [""]
+}
