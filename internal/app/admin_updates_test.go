@@ -86,6 +86,25 @@ func TestAdminUpdatesEndTheServeRunOnlyOnceTheUpdateUnderWayEnded(t *testing.T) 
 	})
 }
 
+func TestAdminUpdatesSayAnUpdateRunsFromItsStartUntilItEnds(t *testing.T) {
+	t.Parallel()
+
+	updates := idleUpdates(t)
+	if updates.isRunning() {
+		t.Error("isRunning() before any start = true, want false")
+	}
+	if !updates.tryMarkUpdateRunning() {
+		t.Fatal("tryMarkUpdateRunning() = false on a serve run with no update, want the update under way")
+	}
+	if !updates.isRunning() {
+		t.Error("isRunning() while an update runs = false, want true")
+	}
+	updates.markUpdateDone()
+	if updates.isRunning() {
+		t.Error("isRunning() once the update ended = true, want false")
+	}
+}
+
 func TestAdminUpdatesRestartOnlyOnceTheSwitchStands(t *testing.T) {
 	t.Parallel()
 

@@ -28,8 +28,8 @@ const (
 	busyPause = 50 * time.Millisecond
 )
 
-// stoppedSteps are the steps a job that stopped before its switch can have written last.
-var stoppedSteps = []Step{StepDownload, StepStage, StepBackup}
+// StepsBeforeSwitch are the steps a job writes before its switch, in order.
+var StepsBeforeSwitch = []Step{StepDownload, StepStage, StepBackup}
 
 // Job is one update of a server install as update:apply runs it, with what a person asked of it.
 type Job struct {
@@ -409,7 +409,7 @@ func (r *run) interrupted() bool {
 	case r.held.Step == StepSwitched:
 		return r.held.From == r.running()
 	}
-	return slices.Contains(stoppedSteps, r.held.Step)
+	return slices.Contains(StepsBeforeSwitch, r.held.Step)
 }
 
 // removeFiles deletes the download and the build of release and any partial dump, what a job that fails leaves.

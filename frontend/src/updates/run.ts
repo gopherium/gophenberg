@@ -2,13 +2,12 @@
 
 import type { UpdateJob, UpdateStart, UpdatesOverview } from './api'
 
-/** An update the screen follows: its versions, its retry, the failure and backup at its start, and how it stands. */
+/** An update the screen follows: its versions, its retry, the failure at its start, and how it stands. */
 export interface UpdateRun {
 	to: string
 	from: string
 	retry: boolean
 	priorFailure: string | undefined
-	priorBackup: string | null
 	moved: boolean
 	ended: boolean
 }
@@ -61,7 +60,7 @@ const OPEN_PHASES: RunPhase['kind'][] = ['steps', 'not-back']
  * @param asked - The version it updates to and whether it retries it.
  * @param before - The overview the screen held when the update started.
  * @param answered - The overview the start answered with.
- * @returns The update, which has not moved yet.
+ * @returns The update, moved when the start answered that an update runs in the server.
  */
 export function startedRun(asked: UpdateStart, before: UpdatesOverview, answered: UpdatesOverview): UpdateRun {
 	return {
@@ -69,8 +68,7 @@ export function startedRun(asked: UpdateStart, before: UpdatesOverview, answered
 		from: before.running,
 		retry: asked.retry,
 		priorFailure: before.job?.failure?.at,
-		priorBackup: answered.backups.newest,
-		moved: false,
+		moved: answered.updating,
 		ended: false,
 	}
 }
@@ -90,7 +88,6 @@ function foundRun(overview: UpdatesOverview): UpdateRun | undefined {
 		from: job.from,
 		retry: false,
 		priorFailure: undefined,
-		priorBackup: overview.backups.newest,
 		moved: true,
 		ended: job.step === 'failed',
 	}
@@ -149,7 +146,7 @@ export function runView(
 		return undefined
 	}
 	const followed = run ?? foundRun(overview)
-	if (followed === undefined) {
+	if (followed === undefined || isJobStoppedBeforeSwitch(followed, overview)) {
 		return undefined
 	}
 	const seen = { overview, failing }
@@ -175,7 +172,20 @@ export function heldRun(
 		return run
 	}
 	const followed = run ?? foundRun(overview)
-	return followed === undefined ? undefined : withMove(followed, { overview, failing })
+	if (followed === undefined || isJobStoppedBeforeSwitch(followed, overview)) {
+		return undefined
+	}
+	return withMove(followed, { overview, failing })
+}
+
+/**
+ * Reports whether the job of the update stands before its switch while no update runs, as a stopped server leaves it.
+ * @param run - The update followed.
+ * @param overview - The overview last read.
+ * @returns True once nothing runs the job of the update.
+ */
+function isJobStoppedBeforeSwitch(run: UpdateRun, overview: UpdatesOverview): boolean {
+	return !overview.updating && UNDER_WAY.includes(ownStep(run, overview))
 }
 
 /**
@@ -199,23 +209,13 @@ function movedOn(run: UpdateRun, seen: Seen): boolean {
 }
 
 /**
- * Reports whether another version runs, the job of the update is under way, or a backup was taken since it started.
+ * Reports whether another version runs or the job of the update is under way.
  * @param run - The update followed.
  * @param overview - The overview last read.
- * @returns True when the overview shows the update under way or past its backup.
+ * @returns True when the overview shows the update under way.
  */
 function advanced(run: UpdateRun, overview: UpdatesOverview): boolean {
-	return overview.running !== run.from || progressed(run, overview)
-}
-
-/**
- * Reports whether the job of the update is under way, or the install holds a newer backup than at its start.
- * @param run - The update followed.
- * @param overview - The overview last read.
- * @returns True when the job runs or backed up the database.
- */
-function progressed(run: UpdateRun, overview: UpdatesOverview): boolean {
-	return ownJobOpen(run, overview) || overview.backups.newest !== run.priorBackup
+	return overview.running !== run.from || ownJobOpen(run, overview)
 }
 
 /**
@@ -263,7 +263,19 @@ function stepLine(run: UpdateRun, seen: Seen): StepLine {
 	if (seen.overview.running === run.to) {
 		return 'check'
 	}
-	return run.moved ? (LINE_OF_STEP[ownStep(run, seen.overview)] ?? 'download') : 'download'
+	return run.moved ? jobLine(run, seen.overview) : 'download'
+}
+
+/**
+ * Returns the line of the update's own job, or while an update runs and that job is not under way, of a new failure.
+ * @param run - The update followed.
+ * @param overview - The overview last read.
+ * @returns The line under way, the download when neither names a step.
+ */
+function jobLine(run: UpdateRun, overview: UpdatesOverview): StepLine {
+	const isOwnJobShown = !overview.updating || ownJobOpen(run, overview)
+	const step = isOwnJobShown ? ownStep(run, overview) : failureSinceStart(run, overview)?.step
+	return LINE_OF_STEP[step ?? ''] ?? 'download'
 }
 
 /**
@@ -283,7 +295,7 @@ function phaseOf(run: UpdateRun, seen: Seen, line: StepLine, waited: boolean): R
 }
 
 /**
- * Returns the ending the overview shows: the new version kept or failed, a failure before, or the one before it back.
+ * Returns the ending the overview shows: the new version kept or failed, or once nothing runs, a failure or a rollback.
  * @param run - The update followed.
  * @param overview - The overview last read.
  * @returns The ending, or undefined while the update runs.
@@ -292,7 +304,10 @@ function endingOf(run: UpdateRun, overview: UpdatesOverview): Ending | undefined
 	if (overview.running === run.to) {
 		return ENDING_ON_NEW[ownStep(run, overview)]
 	}
-	if (failedBefore(run, overview)) {
+	if (overview.updating) {
+		return undefined
+	}
+	if (failureSinceStart(run, overview) !== undefined) {
 		return 'over'
 	}
 	return ownOutcome(run) && wentBack(run, overview) ? 'rolled-back' : undefined
@@ -328,12 +343,12 @@ function refusedPastSwitch(run: UpdateRun, overview: UpdatesOverview): boolean {
 }
 
 /**
- * Reports whether the overview holds a failure of the update other than the one it held when the update started.
+ * Returns the failure of the update the overview holds, other than the one it held when the update started.
  * @param run - The update followed.
  * @param overview - The overview last read.
- * @returns True once the update failed before its switch.
+ * @returns The failure once the update failed before its switch, or undefined.
  */
-function failedBefore(run: UpdateRun, overview: UpdatesOverview): boolean {
+function failureSinceStart(run: UpdateRun, overview: UpdatesOverview): UpdateJob['failure'] | undefined {
 	const failure = overview.job?.failure
-	return failure?.to === run.to && failure.at !== run.priorFailure
+	return failure?.to === run.to && failure.at !== run.priorFailure ? failure : undefined
 }

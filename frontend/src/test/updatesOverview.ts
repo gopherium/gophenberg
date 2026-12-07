@@ -28,6 +28,7 @@ export async function updatesAnswered(client: QueryClient, status: 'success' | '
 export const upToDate = {
 	running: '0.20.0',
 	can_update: true,
+	updating: false,
 	refused: [] as string[],
 	job: null,
 	backups: { kept: 2, limit: 3, newest: '2026-10-21T14:02:00Z' },
@@ -62,13 +63,25 @@ function patchJob(step: string) {
 	return { step, from: '0.20.0', to: '0.20.1', failure: null }
 }
 
+/** The steps of a job that the server runs before its switch, while it answers that an update runs. */
+const STEPS_BEFORE_SWITCH = ['download', 'stage', 'backup']
+
 /**
- * Returns the overview a site answers while the update to the patch release stands at a step.
+ * Returns the overview while the update to the patch release stands at a step, an update running before its switch.
  * @param step - The step the update stands at.
  * @returns The overview, the version before the update still running.
  */
 export function patchAt(step: string) {
-	return { ...patchWaiting, job: patchJob(step) }
+	return { ...patchWaiting, updating: STEPS_BEFORE_SWITCH.includes(step), job: patchJob(step) }
+}
+
+/**
+ * Returns the overview a site answers once a server stopped with the update to the patch release at a step.
+ * @param step - The step the update stands at.
+ * @returns The overview, which names no update running.
+ */
+export function patchStoppedAt(step: string) {
+	return { ...patchAt(step), updating: false }
 }
 
 /**
@@ -99,15 +112,6 @@ export const patchRetryFailed = {
 			error: 'the checksum of the archive does not match the index',
 		},
 	},
-}
-
-/**
- * Returns the overview a site answers once a retry took its own backup and went back as the try before it did.
- * @param wentBack - The overview the site answered once the try before went back.
- * @returns The overview, which differs from it in its backups alone.
- */
-export function backedUpAgain<T extends object>(wentBack: T): T {
-	return { ...wentBack, backups: { kept: 3, limit: 3, newest: '2026-10-22T09:41:00Z' } }
 }
 
 /** The overview a site answers while the patch release, offered as raising the minimum version, waits. */

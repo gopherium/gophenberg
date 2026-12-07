@@ -23,6 +23,7 @@ import (
 func configOver(settings runConfig, siteStores site) server.Config {
 	siteBoot := boot{
 		settings: settings, siteStores: siteStores, host: pluginkit.NewHost(), logger: testLogger(io.Discard),
+		admin: &adminUpdates{},
 	}
 	return siteBoot.serverConfig(pluginStart{walked: definitions.Walked{}})
 }

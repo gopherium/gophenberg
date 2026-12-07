@@ -68,6 +68,38 @@ func TestLockStopsASecondJobUntilTheFirstLetsGo(t *testing.T) {
 	locked(t, db)()
 }
 
+func TestIsLockedSaysWhetherAJobHoldsTheUpdateLockWithoutTakingIt(t *testing.T) {
+	t.Parallel()
+
+	db := testdb.Open(t, emptyDatabase(t))
+	if isLocked, err := updater.IsLocked(t.Context(), db); err != nil || isLocked {
+		t.Fatalf("IsLocked() with no job = %t, %v, want false, nil", isLocked, err)
+	}
+	release := locked(t, db)
+
+	isLocked, err := updater.IsLocked(t.Context(), db)
+
+	if err != nil || !isLocked {
+		t.Errorf("IsLocked() while a job holds the lock = %t, %v, want true, nil", isLocked, err)
+	}
+	release()
+	if isLocked, err := updater.IsLocked(t.Context(), db); err != nil || isLocked {
+		t.Errorf("IsLocked() once the job let go = %t, %v, want false, nil", isLocked, err)
+	}
+	locked(t, db)()
+}
+
+func TestIsLockedRejectsADatabaseItCannotReach(t *testing.T) {
+	t.Parallel()
+
+	db := testdb.Open(t, emptyDatabase(t))
+	_ = db.Close()
+
+	_, err := updater.IsLocked(t.Context(), db)
+
+	wantRefused(t, err, "updater: read the update lock")
+}
+
 func TestLockRefusesADatabaseItCannotReach(t *testing.T) {
 	t.Parallel()
 

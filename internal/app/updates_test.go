@@ -305,7 +305,7 @@ func officialUpdates(t *testing.T) siteUpdates {
 	settings.checks, settings.every = true, 12*time.Hour
 	return siteUpdates{
 		settings: settings, store: store, postgresMajor: major(18, nil), install: installAt(t, t.TempDir()),
-		stamp: officialStamp, cronStore: crontest.NewMemoryStore(),
+		stamp: officialStamp, cronStore: crontest.NewMemoryStore(), isUpdateRunning: updateRunningCheck(&adminUpdates{}, nil),
 	}
 }
 
@@ -411,6 +411,7 @@ func TestTheOverviewOfASQLiteSiteNamesItUpdatesByHand(t *testing.T) {
 	siteStores := site{settings: &heldSettings{values: map[string]string{}}, major: noMajor,
 		cronStore: crontest.NewMemoryStore()}
 	updates := siteUpdatesOf(settings, siteStores, officialStamp)
+	updates.isUpdateRunning = updateRunningCheck(&adminUpdates{}, nil)
 
 	overview, err := updates.Overview(t.Context())
 

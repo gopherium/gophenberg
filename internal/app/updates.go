@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/gopherium/framework/gonsole"
@@ -44,14 +45,15 @@ type updateSettings struct {
 
 // siteUpdates runs the site's checks for a newer Gophenberg, answers what they stored and starts an update.
 type siteUpdates struct {
-	settings      updateSettings
-	store         update.Settings
-	postgresMajor func(context.Context) (int, error)
-	install       updater.Settings
-	stamp         string
-	databaseURL   string
-	cronStore     cron.Store
-	admin         *adminUpdates
+	settings        updateSettings
+	store           update.Settings
+	postgresMajor   func(context.Context) (int, error)
+	isUpdateRunning func(context.Context) (bool, error)
+	install         updater.Settings
+	stamp           string
+	databaseURL     string
+	cronStore       cron.Store
+	admin           *adminUpdates
 }
 
 // updateSettingsFrom reads the update settings, refusing plain HTTP off loopback and roots beside the official site.
@@ -143,13 +145,20 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 	return u.admin.start(ctx, asked)
 }
 
-// Overview returns what the admin shows: what the checks stored, this binary, its server, install and the next check.
+// Overview returns what the admin shows: the stored checks, this binary, its server, install, update and next check.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
+	isUpdating, isUpdatingErr := u.isUpdateRunning(ctx)
 	result, resultErr := u.Result(ctx)
 	installOverview, installErr := updater.ReadOverview(u.install)
+	if isUpdatingErr == nil && !isUpdating {
+		isUpdating, isUpdatingErr = u.isUpdateRunning(ctx)
+	}
+	if !isUpdating && isJobBeforeSwitch(installOverview) {
+		installOverview, installErr = updater.ReadOverview(u.install)
+	}
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
 	postgresMajor, postgresMajorErr := u.postgresMajor(ctx)
-	if err := errors.Join(resultErr, installErr, nextCheckErr, postgresMajorErr); err != nil {
+	if err := errors.Join(resultErr, installErr, isUpdatingErr, nextCheckErr, postgresMajorErr); err != nil {
 		return server.UpdatesOverview{}, err
 	}
 	reason := cmp.Or(byHandReasonOf(u.databaseURL), updater.CannotUpdate(u.install, u.stamp))
@@ -158,8 +167,26 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
 		Overview: withoutReachedFailure(installOverview, runningVersion),
 		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
-		NextCheck: nextCheck,
+		Updating: isUpdating, NextCheck: nextCheck,
 	}, nil
+}
+
+// isJobBeforeSwitch reports whether installOverview names a job at a step before its switch.
+func isJobBeforeSwitch(installOverview updater.Overview) bool {
+	return installOverview.Job != nil && slices.Contains(updater.StepsBeforeSwitch, installOverview.Job.Step)
+}
+
+// updateRunningCheck returns the check of whether an update runs: one admin started, or one holding the lock on lockDB.
+func updateRunningCheck(admin *adminUpdates, lockDB *sql.DB) func(context.Context) (bool, error) {
+	if lockDB == nil {
+		return func(context.Context) (bool, error) { return admin.isRunning(), nil }
+	}
+	return func(ctx context.Context) (bool, error) {
+		if admin.isRunning() {
+			return true, nil
+		}
+		return updater.IsLocked(ctx, lockDB)
+	}
 }
 
 // byHandReasonOf returns updater.SQLiteSite for a site whose database is a SQLite file at address, empty for any other.

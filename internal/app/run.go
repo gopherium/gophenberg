@@ -148,6 +148,7 @@ type boot struct {
 func (b boot) updates() siteUpdates {
 	updates := siteUpdatesOf(b.settings, b.siteStores, b.stamp)
 	updates.admin = b.admin
+	updates.isUpdateRunning = updateRunningCheck(b.admin, b.admin.job.DB)
 	return updates
 }
 

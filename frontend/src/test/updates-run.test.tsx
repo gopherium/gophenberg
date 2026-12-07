@@ -8,13 +8,13 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { updatesQueryKey } from '../updates/api'
 import { listenAt } from './announcements'
 import { classesOf } from './classes'
 import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
 import { declarations } from './stylesheet'
 import {
-	backedUpAgain,
 	briefUpdateTimings,
 	longJumpWaiting,
 	patchAt,
@@ -24,8 +24,10 @@ import {
 	patchRolledBack,
 	patchRunning,
 	patchStaysFailed,
+	patchStoppedAt,
 	patchWaiting,
 	patchWentBack,
+	updatesAnswered,
 } from './updatesOverview'
 import { warmPostsScreen } from './warm'
 
@@ -266,6 +268,16 @@ test('follows the update one step at a time, marking the step under way', async 
 	await underWay('Checking the new version…')
 })
 
+test('shows the restart line while the job stands at its own switch and the update still runs', async () => {
+	const site = await updateToPatch()
+
+	site(patchAt('backup'))
+	await underWay('Backing up the database…')
+	await readTwice(site, { ...patchAt('switched'), updating: true })
+
+	await underWay('Restarting Gophenberg…')
+})
+
 test('keeps the steps in one live region as the offer goes away at the check of the new version', async () => {
 	const site = await updateToPatch()
 
@@ -309,6 +321,16 @@ test('says the update succeeded once the new version runs and offers to reload t
 	expect(screen.getByText('Current version: 0.20.1')).toBeInTheDocument()
 	expect(within(screen.getByRole('main')).queryByRole('list')).toBeNull()
 	await waitFor(() => expect(polite()).toContain('Gophenberg updated successfully.'))
+})
+
+test('says the update succeeded once the new version runs while another session holds the update lock', async () => {
+	const site = await updateToPatch()
+
+	site('down')
+	await underWay('Restarting Gophenberg…')
+	site({ ...patchRunning('committed'), updating: true })
+
+	expect(await screen.findByText('Gophenberg updated successfully.')).toBeInTheDocument()
 })
 
 test('says the update failed and Gophenberg went back, until the notice is dismissed', async () => {
@@ -396,7 +418,7 @@ test('says a retry of a version the rollback unit took back failed before anythi
 
 test('says the update stays failed once a release past the minimum version fails its start check', async () => {
 	const assertive = listenAt('assertive')
-	const site = await startUpdate(longJumpWaiting, { ...longJumpWaiting, job: patchAt('download').job })
+	const site = await startUpdate(longJumpWaiting, { ...longJumpWaiting, updating: true, job: patchAt('download').job })
 
 	site('down')
 	await underWay('Restarting Gophenberg…')
@@ -441,6 +463,23 @@ test('says the update failed before anything changed, with the reason the server
 	expect(screen.getByRole('button', { name: UPDATE })).toBeInTheDocument()
 	await waitFor(() => expect(assertive()).toContain('The update failed before anything changed.'))
 	noBackupWarningOrLead()
+})
+
+test('shows the line of the step that failed until the server says the update ended', async () => {
+	const site = await updateToPatch()
+	const overviewWithBackupFailure = {
+		...patchFailed,
+		job: { ...patchFailed.job, failure: { ...patchFailed.job.failure, step: 'backup' } },
+	}
+
+	site(patchAt('backup'))
+	await underWay('Backing up the database…')
+	await readTwice(site, { ...overviewWithBackupFailure, updating: true })
+
+	await underWay('Backing up the database…')
+	expect(screen.queryByText('The update failed before anything changed.')).toBeNull()
+	site(overviewWithBackupFailure)
+	expect(await screen.findByText('The update failed before anything changed.')).toBeInTheDocument()
 })
 
 test('speaks nothing of an update that failed before anything changed on an earlier visit', async () => {
@@ -488,18 +527,63 @@ test('keeps following a retry while the overview still names the version it went
 test.each([
 	['the start check', patchWentBack],
 	['the rollback unit', patchRolledBack],
-])('says Gophenberg went back once %s took back a retry no read caught under way', async (_by, wentBack) => {
+])('follows a retry the start answers as running, showing no ending until it stops', async (_by, wentBack) => {
+	const overviewWhileRetryRuns = { ...wentBack, updating: true }
 	const site = siteAnswering(wentBack)
-	acceptStarts(wentBack)
+	acceptStarts(overviewWhileRetryRuns)
 	renderAt('/update-core')
+	await screen.findByRole('button', { name: REINSTALL })
 
+	void site(overviewWhileRetryRuns)
 	await confirmUpdate(REINSTALL)
-	await readTwice(site, wentBack)
-	await underWay('Downloading Gophenberg 0.20.1…')
-	site(backedUpAgain(wentBack))
+	await readTwice(site, overviewWhileRetryRuns)
 
+	await underWay('Downloading Gophenberg 0.20.1…')
+	expect(screen.queryByText(/Gophenberg went back to/)).toBeNull()
+	site(wentBack)
 	expect(await screen.findByText(/Gophenberg went back to 0.20.0/)).toBeInTheDocument()
-	expect(screen.getByRole('button', { name: REINSTALL })).toBeInTheDocument()
+})
+
+test('drops a read of the overview sent before a retry started once the start answers', async () => {
+	const overviewWhileRetryRuns = { ...patchWentBack, updating: true }
+	let servedOverview: object = patchWentBack
+	let nextReadPause: Promise<void> | undefined
+	let signalPauseStart = () => {}
+	let readCount = 0
+	server.use(
+		http.get('/api/updates', async () => {
+			const overviewToServe = servedOverview
+			const readPause = nextReadPause
+			nextReadPause = undefined
+			if (readPause !== undefined) {
+				signalPauseStart()
+				await readPause
+			}
+			readCount += 1
+			return HttpResponse.json(overviewToServe)
+		}),
+	)
+	acceptStarts(overviewWhileRetryRuns)
+	const client = renderAt('/update-core')
+	await screen.findByRole('button', { name: REINSTALL })
+
+	let endReadPause = () => {}
+	nextReadPause = new Promise((resolve) => {
+		endReadPause = resolve
+	})
+	const pauseStart = new Promise<void>((resolve) => {
+		signalPauseStart = resolve
+	})
+	void client.refetchQueries({ queryKey: updatesQueryKey })
+	await pauseStart
+	servedOverview = overviewWhileRetryRuns
+	await confirmUpdate(REINSTALL)
+	const readCountBeforeEnd = readCount
+	endReadPause()
+	await waitFor(() => expect(readCount).toBeGreaterThanOrEqual(readCountBeforeEnd + 2))
+
+	await underWay('Downloading Gophenberg 0.20.1…')
+	expect(screen.queryByText(/Gophenberg went back to/)).toBeNull()
 })
 
 test('says Gophenberg has not come back once the restart outlasts the wait the site sets', async () => {
@@ -580,6 +664,50 @@ test('follows an update already under way when the screen opens', async () => {
 	await underWay('Unpacking the update…')
 	expect(screen.queryByRole('button', { name: 'Update to version 0.20.1' })).toBeNull()
 })
+
+test.each(['download', 'stage', 'backup'])('follows no job a stopped server left at %s', async (step) => {
+	siteAnswering(patchStoppedAt(step))
+	renderAt('/update-core')
+
+	expect(await screen.findByRole('button', { name: UPDATE })).toBeInTheDocument()
+	expect(screen.queryByText('Downloading Gophenberg 0.20.1…')).toBeNull()
+})
+
+test('follows no job a stopped server left once a read of the overview fails', async () => {
+	const site = siteAnswering(patchStoppedAt('download'))
+	const client = renderAt('/update-core')
+	await screen.findByRole('button', { name: UPDATE })
+
+	void site('down')
+	await client.refetchQueries({ queryKey: updatesQueryKey })
+	await updatesAnswered(client, 'error')
+	await new Promise((resolve) => setTimeout(resolve, 50))
+
+	expect(screen.getByRole('button', { name: UPDATE })).toBeInTheDocument()
+	expect(screen.queryByText('Restarting Gophenberg…')).toBeNull()
+})
+
+test.each(['download', 'stage', 'backup'])(
+	'stops following an update once the server answers that none runs and its job stays at %s',
+	async (step) => {
+		const site = await updateToPatch()
+		await underWay('Downloading Gophenberg 0.20.1…')
+
+		await site(patchStoppedAt(step))
+
+		expect(await screen.findByRole('button', { name: UPDATE })).toBeInTheDocument()
+		expect(screen.queryByText('Downloading Gophenberg 0.20.1…')).toBeNull()
+		let readCount = 0
+		server.use(
+			http.get('/api/updates', () => {
+				readCount += 1
+				return HttpResponse.json(patchStoppedAt(step))
+			}),
+		)
+		await new Promise((resolve) => setTimeout(resolve, 100))
+		expect(readCount).toBe(0)
+	},
+)
 
 test('says an update already under way when the screen opens succeeded once the new version runs', async () => {
 	const site = siteAnswering(patchAt('backup'))

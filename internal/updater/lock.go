@@ -14,6 +14,11 @@ const (
 	lockQuery = "SELECT pg_try_advisory_lock(hashtext('core.update'))"
 	// unlockQuery lets go of the update lock the session holds.
 	unlockQuery = "SELECT pg_advisory_unlock(hashtext('core.update'))"
+	// isLockedQuery reads whether a session holds the update lock on the current database, without taking it.
+	isLockedQuery = `SELECT EXISTS (SELECT 1 FROM pg_locks
+		WHERE locktype = 'advisory' AND granted AND objsubid = 1
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+		AND ((classid::bigint << 32) | objid::bigint) = hashtext('core.update')::bigint)`
 )
 
 // ErrUpdateRuns stops a job while another update holds the update lock.
@@ -33,6 +38,15 @@ func Lock(ctx context.Context, db *sql.DB) (func(), error) {
 		_, _ = conn.ExecContext(context.WithoutCancel(ctx), unlockQuery)
 		_ = conn.Close()
 	}, nil
+}
+
+// IsLocked reports whether a session holds the update lock on db, without taking it.
+func IsLocked(ctx context.Context, db *sql.DB) (bool, error) {
+	var isLocked bool
+	if err := db.QueryRowContext(ctx, isLockedQuery).Scan(&isLocked); err != nil {
+		return false, fmt.Errorf("updater: read the update lock: %w", err)
+	}
+	return isLocked, nil
 }
 
 // tryLock takes the update lock on conn, refusing while another session holds it.

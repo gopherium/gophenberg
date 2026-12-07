@@ -111,7 +111,7 @@ export function useUpdatesScreen(): UpdatesScreenState {
 	useHeldRun(client, setRun)
 
 	/**
-	 * Starts the update asked for, then follows it from the overview the start answered, reading it again when refused.
+	 * Starts the update asked for, drops the reads under way, follows the overview it answered, reads again when refused.
 	 * @param asked - The version to update to and whether to retry it.
 	 */
 	async function start(asked: UpdateStart) {
@@ -120,6 +120,7 @@ export function useUpdatesScreen(): UpdatesScreenState {
 			void client.invalidateQueries({ queryKey: updatesQueryKey })
 			throw cause
 		})
+		await client.cancelQueries({ queryKey: updatesQueryKey })
 		setWaited(false)
 		setRun(startedRun(asked, before, answered))
 		client.setQueryData(updatesQueryKey, answered)
