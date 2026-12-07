@@ -12,21 +12,21 @@ import type { ContentField } from './types'
 export interface FieldWork {
 	drafts: FieldDrafts
 	/** The dotted paths of the fields holding a changed draft, in page order. */
-	changed: string[]
+	changedPaths: string[]
 	/** The dotted paths of the fields standing open. */
-	opened: ReadonlySet<string>
+	openPaths: ReadonlySet<string>
 	/** What each field shows of its last save, under its dotted path. */
 	notes: FieldNotes
 	/** Whether the header Save runs. */
-	saving: boolean
+	isSaving: boolean
 	/** Holds a field's draft under its dotted path, or drops it with its note when given none. */
 	onDraft: (path: string, draft: FieldDraft | null) => void
 	/** Opens or closes a field by its dotted path. */
-	onOpen: (path: string, open: boolean) => void
+	onOpen: (path: string, isOpen: boolean) => void
 	/** Drops the draft, the note and the open state of a field and of every field inside it. */
 	onDrop: (path: string) => void
 	/** Holds a field's draft moved onto the saved version, noting the parts where the saved value won. */
-	onRebase: (path: string, moved: RebasedField) => void
+	onRebase: (path: string, rebasedField: RebasedField) => void
 	/** Runs the header Save while it is on. */
 	onSave: () => void
 }

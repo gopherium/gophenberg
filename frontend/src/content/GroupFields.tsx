@@ -394,8 +394,8 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 	const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
 	const toggleRef = useRef<HTMLButtonElement>(null)
 	const detailBodyRef = useRef<HTMLDivElement>(null)
-	const isOpen = work.opened.has(path)
-	const hasDraft = holdsDraft(work.changed, path)
+	const isOpen = work.openPaths.has(path)
+	const hasDraft = holdsDraft(work.changedPaths, path)
 	useFocusBackOnClose(isOpen, detailBodyRef, toggleRef)
 
 	/**
@@ -484,7 +484,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 									path={path}
 									siblings={props.fields}
 									work={work}
-									nested={
+									subFieldsPart={
 										<SubFieldsPart
 											held={props.held}
 											groups={props.groups}

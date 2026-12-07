@@ -54,7 +54,7 @@ interface OpenFieldProps {
 	siblings: ContentField[]
 	work: FieldWork
 	/** The fields it holds and the form declaring another, none for a field holding none. */
-	nested: ReactNode
+	subFieldsPart: ReactNode
 	/** Closes the field, moving the focus to its label when the focus sat inside. */
 	onClose: () => void
 }
@@ -83,16 +83,16 @@ export function OpenField(props: OpenFieldProps) {
 					field={field}
 					draft={draft}
 					note={note}
-					top={!path.includes('.')}
+					isTopLevel={!path.includes('.')}
 					types={props.types}
 					groups={props.groups}
 					siblings={props.siblings}
-					readOnly={work.saving}
-					onDraft={(next) => work.onDraft(path, next)}
+					readOnly={work.isSaving}
+					onDraft={(editedDraft) => work.onDraft(path, editedDraft)}
 				/>
 				<button type="submit" hidden />
 			</form>
-			{props.nested}
+			{props.subFieldsPart}
 			<FieldActions path={path} work={work} hasDraft={pageDraft !== undefined} onClose={props.onClose} />
 		</Stack>
 	)
@@ -115,7 +115,7 @@ function FieldActions(props: Pick<OpenFieldProps, 'path' | 'work' | 'onClose'> &
 					variant="minimal"
 					tone="neutral"
 					size="compact"
-					disabled={work.saving}
+					disabled={work.isSaving}
 					onClick={() => {
 						props.onClose()
 						work.onDraft(path, null)
@@ -219,13 +219,13 @@ interface TabsProps {
 	/** What the field shows of its last save. */
 	note: FieldNote | undefined
 	/** Whether the field stands at the top of its group, where the admin list reaches. */
-	top: boolean
+	isTopLevel: boolean
 	types: ContentType[]
 	groups: FieldGroup[]
 	/** The fields standing beside it, which its rules may read. */
 	siblings: ContentField[]
 	readOnly: boolean
-	onDraft: (next: FieldDraft) => void
+	onDraft: (editedDraft: FieldDraft) => void
 }
 
 /** The tabs of an open field and the settings its kind takes. */
@@ -398,13 +398,13 @@ function PresentationTab(props: TabProps) {
 	return (
 		<>
 			<SettingBoxes {...props} tab="presentation" />
-			{props.top && LISTABLE.includes(draft.base.kind) && (
+			{props.isTopLevel && LISTABLE.includes(draft.base.kind) && (
 				<>
 					<TickBox
 						label={__('Show in the list', 'gophenberg')}
 						checked={draft.settings.listed === true}
 						readOnly={props.readOnly}
-						onChange={(listed) => props.onDraft({ ...draft, settings: listedSettings(draft, listed) })}
+						onChange={(isListed) => props.onDraft({ ...draft, settings: listedSettings(draft, isListed) })}
 					/>
 					<LostLine note={props.note} part={settingPart('listed')} />
 				</>

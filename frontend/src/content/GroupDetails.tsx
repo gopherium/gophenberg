@@ -23,7 +23,7 @@ import type { FieldGroup } from './groups'
 import type { ContentType } from './types'
 
 /** A draft of a group's details and the group as read when the draft began. */
-interface Held {
+interface DraftWithBase {
 	base: FieldGroup
 	draft: GroupDraft
 }
@@ -33,138 +33,142 @@ export interface GroupDetailsState {
 	/** The group the draft stands on, whose stamp a save sends. */
 	base: FieldGroup
 	draft: GroupDraft
-	changed: boolean
-	stale: boolean
-	loading: boolean
-	failure: string
-	lost: DraftPart[]
-	edit: (next: GroupDraft) => void
+	isDirty: boolean
+	isStale: boolean
+	isLoading: boolean
+	failureMessage: string
+	partsChangedElsewhere: DraftPart[]
+	edit: (editedDraft: GroupDraft) => void
 	load: () => void
 	/** Takes the notices of the last save away as the next one starts. */
-	saveStarted: () => void
+	clearSaveNotices: () => void
 	/** Follows the group as read again once a save stored the draft. */
 	saveLanded: () => void
 	/** Keeps the draft and shows why the group was not saved. */
-	saveFailed: (cause: unknown) => void
+	showSaveFailure: (cause: unknown) => void
 }
 
 /**
  * Returns the draft held with only the picks the group as last read still offers, or nothing once it holds no change.
- * @param kept - The draft held and the group it stands on, none while nothing is held.
- * @param held - The group as last read.
+ * @param draftWithBase - The draft held and the group it stands on, none while nothing is held.
+ * @param group - The group as last read.
  * @returns The draft to edit and the group it stands on, or nothing while the details follow the group as read.
  */
-function liveDraft(kept: Held | null, held: FieldGroup): Held | null {
-	if (kept === null) {
+function changedDraftWithBase(draftWithBase: DraftWithBase | null, group: FieldGroup): DraftWithBase | null {
+	if (draftWithBase === null) {
 		return null
 	}
-	const draft = withLivePicks(kept.draft, held)
-	return changedParts(kept.base, draft).length === 0 ? null : { base: kept.base, draft }
+	const draft = withLivePicks(draftWithBase.draft, group)
+	return changedParts(draftWithBase.base, draft).length === 0 ? null : { base: draftWithBase.base, draft }
 }
 
 /**
  * Returns the draft of a group's details, the move onto a saved version, and what a save reports back to.
- * @param held - The group as last read.
+ * @param group - The group as last read.
  * @returns The details state.
  */
-export function useGroupDetails(held: FieldGroup): GroupDetailsState {
+export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 	const client = useQueryClient()
-	const [kept, setKept] = useState<Held | null>(null)
-	const [stale, setStale] = useState(false)
-	const [failure, setFailure] = useState('')
-	const [lost, setLost] = useState<DraftPart[]>([])
-	const live = liveDraft(kept, held)
-	const base = live?.base ?? held
-	const draft = live?.draft ?? draftOf(held)
-	const parts = changedParts(base, draft)
+	const [draftWithBase, setDraftWithBase] = useState<DraftWithBase | null>(null)
+	const [isStale, setIsStale] = useState(false)
+	const [failureMessage, setFailureMessage] = useState('')
+	const [partsChangedElsewhere, setPartsChangedElsewhere] = useState<DraftPart[]>([])
+	const draftWithOfferedPicks = changedDraftWithBase(draftWithBase, group)
+	const base = draftWithOfferedPicks?.base ?? group
+	const draft = draftWithOfferedPicks?.draft ?? draftOf(group)
+	const changedDraftParts = changedParts(base, draft)
 
 	/**
-	 * Holds a draft, or follows the group as read again once the draft holds no change.
-	 * @param from - The group the draft stands on.
-	 * @param next - The draft.
+	 * Keeps a draft on the group it stands on, or follows the group as read again once the draft holds no change.
+	 * @param baseGroup - The group the draft stands on.
+	 * @param editedDraft - The draft.
 	 */
-	function hold(from: FieldGroup, next: GroupDraft) {
-		setKept(changedParts(from, next).length === 0 ? null : { base: from, draft: next })
+	function keepDraft(baseGroup: FieldGroup, editedDraft: GroupDraft) {
+		setDraftWithBase(
+			changedParts(baseGroup, editedDraft).length === 0 ? null : { base: baseGroup, draft: editedDraft },
+		)
 	}
 
 	/**
 	 * Holds the draft as edited, dropping the line on each part the edit touched and the notices once nothing changed.
-	 * @param next - The draft as edited.
+	 * @param editedDraft - The draft as edited.
 	 */
-	function edit(next: GroupDraft) {
-		const touched = editedParts(draft, next)
-		setLost((named) => named.filter((part) => !touched.includes(part)))
-		if (changedParts(base, next).length === 0) {
-			setStale(false)
-			setFailure('')
+	function edit(editedDraft: GroupDraft) {
+		const partsOfEdit = editedParts(draft, editedDraft)
+		setPartsChangedElsewhere((currentPartsChangedElsewhere) =>
+			currentPartsChangedElsewhere.filter((part) => !partsOfEdit.includes(part)),
+		)
+		if (changedParts(base, editedDraft).length === 0) {
+			setIsStale(false)
+			setFailureMessage('')
 		}
-		hold(base, next)
+		keepDraft(base, editedDraft)
 	}
 
 	/** Takes the notices of the last save away as the next one starts. */
-	function saveStarted() {
-		setFailure('')
-		setStale(false)
+	function clearSaveNotices() {
+		setFailureMessage('')
+		setIsStale(false)
 	}
 
 	/** Follows the group as read again once a save stored the draft. */
 	function saveLanded() {
-		setKept(null)
-		setLost([])
+		setDraftWithBase(null)
+		setPartsChangedElsewhere([])
 	}
 
 	/**
 	 * Keeps the draft and shows why the group was not saved: someone saved it first, or the server's words.
 	 * @param cause - What the save of the group failed with.
 	 */
-	function saveFailed(cause: unknown) {
+	function showSaveFailure(cause: unknown) {
 		if (cause instanceof StaleWriteError) {
-			setStale(true)
+			setIsStale(true)
 			return
 		}
-		setFailure(groupErrorMessage(cause))
+		setFailureMessage(groupErrorMessage(cause))
 	}
 
-	const load = useMutation({
+	const loadSavedVersionMutation = useMutation({
 		mutationFn: async () => {
 			await client.refetchQueries({ queryKey: groupsQueryKey }, { throwOnError: true })
-			return client.getQueryData<FieldGroup[]>(groupsQueryKey)?.find((one) => one.id === base.id)
+			return client.getQueryData<FieldGroup[]>(groupsQueryKey)?.find((cachedGroup) => cachedGroup.id === base.id)
 		},
-		onMutate: () => setFailure(''),
-		onSuccess: (saved) => {
-			if (saved === undefined) {
+		onMutate: () => setFailureMessage(''),
+		onSuccess: (groupReadAgain) => {
+			if (groupReadAgain === undefined) {
 				return
 			}
-			const moved = rebased(base, draft, saved)
-			hold(saved, moved.draft)
-			setLost(moved.lost)
-			setStale(false)
+			const rebasedDraft = rebased(base, draft, groupReadAgain)
+			keepDraft(groupReadAgain, rebasedDraft.draft)
+			setPartsChangedElsewhere(rebasedDraft.lost)
+			setIsStale(false)
 		},
 	})
 	return {
 		base,
 		draft,
-		changed: parts.length > 0,
-		stale,
-		loading: load.isPending,
-		failure,
-		lost,
+		isDirty: changedDraftParts.length > 0,
+		isStale,
+		isLoading: loadSavedVersionMutation.isPending,
+		failureMessage,
+		partsChangedElsewhere,
 		edit,
-		load: () => load.mutate(),
-		saveStarted,
+		load: () => loadSavedVersionMutation.mutate(),
+		clearSaveNotices,
 		saveLanded,
-		saveFailed,
+		showSaveFailure,
 	}
 }
 
 /** What the details column of a group's page takes. */
 interface GroupDetailsProps {
-	form: string
-	held: FieldGroup
+	formId: string
+	group: FieldGroup
 	groups: FieldGroup[]
 	types: ContentType[]
 	details: GroupDetailsState
-	saving: boolean
+	isSaving: boolean
 	onSave: () => void
 }
 
@@ -173,12 +177,12 @@ interface GroupDetailsProps {
  * @param props - The group as read and the details state.
  * @returns The notices, or nothing while the last save left none.
  */
-export function SaveNotices(props: { held: FieldGroup; details: GroupDetailsState }) {
+export function SaveNotices(props: { group: FieldGroup; details: GroupDetailsState }) {
 	const { details } = props
 	return (
 		<>
-			{details.stale && <StaleNotice title={props.held.title} loading={details.loading} onLoad={details.load} />}
-			{details.failure !== '' && <ErrorNotice>{details.failure}</ErrorNotice>}
+			{details.isStale && <StaleNotice title={props.group.title} loading={details.isLoading} onLoad={details.load} />}
+			{details.failureMessage !== '' && <ErrorNotice>{details.failureMessage}</ErrorNotice>}
 		</>
 	)
 }
@@ -196,7 +200,7 @@ export function GroupDetails(props: GroupDetailsProps) {
 	return (
 		<>
 			<form
-				id={props.form}
+				id={props.formId}
 				className="godmin-form"
 				onSubmit={(event) => {
 					event.preventDefault()
@@ -207,37 +211,37 @@ export function GroupDetails(props: GroupDetailsProps) {
 					label={__('Title', 'gophenberg')}
 					autoComplete="off"
 					value={draft.title}
-					readOnly={props.saving}
-					description={details.lost.includes('title') ? changedElsewhere() : undefined}
+					readOnly={props.isSaving}
+					description={details.partsChangedElsewhere.includes('title') ? changedElsewhere() : undefined}
 					onValueChange={(title) => details.edit({ ...draft, title })}
 				/>
 				<TickBox
 					label={_x('Active', 'field group', 'gophenberg')}
 					checked={draft.active}
-					readOnly={props.saving}
-					onChange={(active) => details.edit({ ...draft, active })}
+					readOnly={props.isSaving}
+					onChange={(isActive) => details.edit({ ...draft, active: isActive })}
 				/>
 				<SectionTitle>{__('Location rules', 'gophenberg')}</SectionTitle>
-				{details.lost.includes('location') && <Text variant="body-sm">{changedElsewhere()}</Text>}
+				{details.partsChangedElsewhere.includes('location') && <Text variant="body-sm">{changedElsewhere()}</Text>}
 				<LocationRules
 					draft={draft.location}
 					sources={sources.data ?? []}
 					types={props.types}
 					failed={sources.isError}
-					readOnly={props.saving}
+					readOnly={props.isSaving}
 					onDraft={(location) => details.edit({ ...draft, location })}
 				/>
 				<LinkedSources
-					held={props.held}
+					held={props.group}
 					groups={props.groups}
 					picked={draft.links}
-					readOnly={props.saving}
-					lost={details.lost}
+					readOnly={props.isSaving}
+					lost={details.partsChangedElsewhere}
 					onPick={(field, pick) => details.edit(withPick(draft, field, pick))}
 				/>
 			</form>
 			<Text className="gophenberg-field-group__created">
-				{sprintf(__('Created %(date)s', 'gophenberg'), { date: formatDate(props.held.createdAt) })}
+				{sprintf(__('Created %(date)s', 'gophenberg'), { date: formatDate(props.group.createdAt) })}
 			</Text>
 		</>
 	)

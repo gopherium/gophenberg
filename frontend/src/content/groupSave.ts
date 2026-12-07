@@ -281,21 +281,21 @@ export function saveNotes(ran: SaveRun): BulkNotes {
 }
 
 /** What the fields of a group's page hear of a run of the header Save. */
-interface FieldsWatch {
+interface SaveRunCallbacks {
 	/** Runs as the header Save starts. */
-	started: () => void
+	onSaveStart: () => void
 	/** Hands over the dotted paths of the fields the run saved, and the fields it could not save with why. */
-	ran: (saved: string[], failures: FieldFailure[]) => void
+	onSaveEnd: (savedPaths: string[], failures: FieldFailure[]) => void
 }
 
 /** What the header Save of a group's page works on. */
 interface SavePage {
-	held: FieldGroup
+	group: FieldGroup
 	groups: FieldGroup[]
 	details: GroupDetailsState
 	drafts: FieldDrafts
 	/** What the fields hear of each run. */
-	fields: FieldsWatch
+	fieldCallbacks: SaveRunCallbacks
 }
 
 /**
@@ -310,30 +310,30 @@ function withStored(listed: FieldGroup[] | undefined, stored: FieldGroup): Field
 
 /**
  * Returns the fields a run of the header Save could not store, each by its dotted path with what it failed with.
- * @param ran - What the run reached.
+ * @param saveRun - What the run reached.
  * @returns The failed fields, the group's own parts left out.
  */
-function fieldFailures(ran: SaveRun): FieldFailure[] {
-	return ran.outcome.failures
+function fieldFailures(saveRun: SaveRun): FieldFailure[] {
+	return saveRun.outcome.failures
 		.filter((failure) => failure.item.path !== '')
 		.map((failure) => ({ path: failure.item.path, error: failure.error }))
 }
 
 /**
  * Hands the details what the run did to the group: stored it, failed, or left it alone.
- * @param ran - What the run reached.
+ * @param saveRun - What the run reached.
  * @param details - The details of the group.
  * @param client - The query client holding the groups.
  */
-function settleDetails(ran: SaveRun, details: GroupDetailsState, client: QueryClient) {
-	const { stored } = ran
-	if (stored !== undefined) {
-		client.setQueryData<FieldGroup[]>(groupsQueryKey, (listed) => withStored(listed, stored))
+function settleDetails(saveRun: SaveRun, details: GroupDetailsState, client: QueryClient) {
+	const groupAsStored = saveRun.stored
+	if (groupAsStored !== undefined) {
+		client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) => withStored(cachedGroups, groupAsStored))
 		details.saveLanded()
 	}
-	const failed = ran.outcome.failures.find((failure) => failure.item.path === '')
-	if (failed !== undefined) {
-		details.saveFailed(failed.error)
+	const groupFailure = saveRun.outcome.failures.find((failure) => failure.item.path === '')
+	if (groupFailure !== undefined) {
+		details.showSaveFailure(groupFailure.error)
 	}
 }
 
@@ -347,18 +347,20 @@ export function useGroupSave(page: SavePage) {
 	const client = useQueryClient()
 	const toaster = useToaster()
 	const limit = useWriteTimeout()
-	const { held: group, details, drafts } = page
+	const { group, details, drafts } = page
 	const saveMutation = useMutation({
 		mutationFn: () =>
 			runSave({ held: group, groups: page.groups, base: details.base, draft: details.draft, drafts }, limit),
 		onMutate: () => {
-			details.saveStarted()
-			page.fields.started()
+			details.clearSaveNotices()
+			page.fieldCallbacks.onSaveStart()
 		},
 		onSuccess: async (saveRun) => {
-			client.setQueryData<FieldGroup[]>(groupsQueryKey, (cached) => groupsWithSaved(cached, group.id, saveRun.saved))
+			client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) =>
+				groupsWithSaved(cachedGroups, group.id, saveRun.saved),
+			)
 			settleDetails(saveRun, details, client)
-			page.fields.ran(Object.keys(saveRun.saved), fieldFailures(saveRun))
+			page.fieldCallbacks.onSaveEnd(Object.keys(saveRun.saved), fieldFailures(saveRun))
 			const notes = saveNotes(saveRun)
 			toaster.show((notes.notice ?? notes.toast) as string)
 			if (saveRun.outcome.done > 0) {
@@ -370,8 +372,8 @@ export function useGroupSave(page: SavePage) {
 		},
 	})
 	return {
-		changed: details.changed || changedPaths(group.fields, drafts).length > 0,
-		saving: saveMutation.isPending,
+		isDirty: details.isDirty || changedPaths(group.fields, drafts).length > 0,
+		isSaving: saveMutation.isPending,
 		save: () => saveMutation.mutate(),
 	}
 }
