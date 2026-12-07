@@ -39,16 +39,17 @@ type UpdatesScreen struct {
 	RestartWait      time.Duration
 }
 
-// UpdatesOverview is GET /api/updates: what the checks found, this binary, its server, install, update and next check.
+// UpdatesOverview is GET /api/updates: the checks, the binary, its server, install, SQLite backups, update, next check.
 type UpdatesOverview struct {
 	update.Result
 	updater.Overview
-	Running           string         `json:"running"`
-	RunningPostgreSQL int            `json:"running_postgresql,omitempty"`
-	CanUpdate         bool           `json:"can_update"`
-	CannotUpdate      updater.Reason `json:"cannot_update,omitempty"`
-	Updating          bool           `json:"updating"`
-	NextCheck         *time.Time     `json:"next_check"`
+	SQLiteBackupCount *updater.SQLiteBackupCount `json:"sqlite_backups"`
+	Running           string                     `json:"running"`
+	RunningPostgreSQL int                        `json:"running_postgresql,omitempty"`
+	CanUpdate         bool                       `json:"can_update"`
+	CannotUpdate      updater.Reason             `json:"cannot_update,omitempty"`
+	Updating          bool                       `json:"updating"`
+	NextCheck         *time.Time                 `json:"next_check"`
 }
 
 // handleUpdatesGet answers the overview of the updates: what the checks stored beside this binary and its install.

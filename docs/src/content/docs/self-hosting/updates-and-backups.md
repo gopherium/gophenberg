@@ -810,6 +810,14 @@ From top to bottom, the screen shows:
   newer than the one that runs.
 - How many database backups the install root keeps, and when the
   newest was taken.
+- On a SQLite site, how many update and scheduled backups its backups
+  folder keeps out of `GOPHENBERG_SQLITE_BACKUPS_KEEP`, and when the
+  newest was taken, then how many backups `database:backup` took, which
+  stay out of that count. It also says to move each backup off the
+  server. Until the folder holds a backup, the line does not show. When
+  the site's data has not changed, the newest scheduled backup can be
+  about three days old under the defaults, see
+  [backups of the file](/self-hosting/configuration/#backups-of-the-file).
 
 **Update to version** asks before it starts, and says what happens if
 the new version fails. Once you confirm, the warning to back up and
@@ -853,10 +861,11 @@ Two offers show no button. An update that needs a newer PostgreSQL
 names the version it needs and the version your server runs. The
 screen reads your server each time it loads, so the button comes back
 as soon as you upgrade PostgreSQL. An install that updates by hand,
-such as the Docker image or a binary you built yourself, says why and
-links to this page. An update that raised the minimum version keeps
-its button, and says the backup is required and that the site stays
-down if the new version fails after it reaches the database, see
+such as the Docker image, a binary you built yourself or a site on
+SQLite, says why and links to this page. An update that raised the
+minimum version keeps its button, and says the backup is required and
+that the site stays down if the new version fails after it reaches the
+database, see
 [an update that raised the minimum version](#an-update-that-raised-the-minimum-version).
 
 ### The boot guard
@@ -1059,6 +1068,12 @@ That dump sits on the server's own disk, as do the ones `update:apply`
 keeps in `backups/`. A copy on the server is a convenience, not a
 backup, so move each dump off the server, by File Manager download or
 SFTP.
+
+**On a SQLite site**, the database is one file, so `pg_dump` does not
+apply. Take a copy with `database:backup`, see
+[backups of the file](/self-hosting/configuration/#backups-of-the-file).
+The copy lands on the server, so move it off the server too. It holds
+only the database, so back up your `.env` and your media folder as well.
 
 **Your compose file and any `.env` beside it**, the only place
 your configuration and passwords exist.

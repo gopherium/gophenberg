@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/cron"
 	"github.com/gopherium/gophenberg/internal/cron/crontest"
 	"github.com/gopherium/gophenberg/internal/server"
+	"github.com/gopherium/gophenberg/internal/sqlite"
 	"github.com/gopherium/gophenberg/internal/update"
 	"github.com/gopherium/gophenberg/internal/updater"
 	"github.com/gopherium/gophenberg/internal/version"
@@ -418,6 +420,63 @@ func TestTheOverviewOfASQLiteSiteNamesItUpdatesByHand(t *testing.T) {
 	if err != nil || overview.CanUpdate || overview.CannotUpdate != updater.SQLiteSite {
 		t.Errorf("Overview() of a SQLite site with an install root and an official stamp = %+v, %v, want it "+
 			"unable to update itself, since %s", overview, err, updater.SQLiteSite)
+	}
+}
+
+func TestTheOverviewOfASQLiteSiteCountsTheBackupsOfItsBackupsFolder(t *testing.T) {
+	t.Parallel()
+
+	sqliteFile := filepath.Join(t.TempDir(), "site.db")
+	plantBackups(t, sqliteFile, "0.20.0-20261204T091500Z-update.sqlite",
+		"0.21.0-20261206T031500Z-scheduled-0123456789abcdef.sqlite", "0.21.0-20261206T101500Z-manual.sqlite")
+	settings := runConfig{
+		databaseURL: sqlitePrefix + sqliteFile, install: installAt(t, t.TempDir()),
+		backups: backupSchedule{request: sqlite.BackupRequest{Folder: backupsBeside(sqliteFile), Kept: 5}},
+	}
+	siteStores := site{settings: &heldSettings{values: map[string]string{}}, major: noMajor,
+		cronStore: crontest.NewMemoryStore()}
+	updates := siteUpdatesOf(settings, siteStores, officialStamp)
+	updates.isUpdateRunning = updateRunningCheck(&adminUpdates{}, nil)
+
+	overview, err := updates.Overview(t.Context())
+
+	newestUpdateOrScheduledAt := time.Date(2026, 12, 6, 3, 15, 0, 0, time.UTC)
+	newestManualAt := time.Date(2026, 12, 6, 10, 15, 0, 0, time.UTC)
+	want := &updater.SQLiteBackupCount{
+		UpdateAndScheduledCount: 2, Limit: 5, NewestUpdateOrScheduledAt: &newestUpdateOrScheduledAt,
+		ManualCount: 1, NewestManualAt: &newestManualAt,
+	}
+	if err != nil || !reflect.DeepEqual(overview.SQLiteBackupCount, want) {
+		t.Errorf("Overview() of a SQLite site counts its SQLite backups as %+v, %v, want %+v",
+			overview.SQLiteBackupCount, err, want)
+	}
+}
+
+func TestSiteUpdatesOverviewNamesNoSQLiteBackupCountOnPostgreSQL(t *testing.T) {
+	t.Parallel()
+
+	installRoot := t.TempDir()
+	sqliteBackup := filepath.Join(installRoot, "backups", "0.20.0-20261206T101500Z-manual.sqlite")
+	err := errors.Join(os.Mkdir(filepath.Dir(sqliteBackup), 0o700), os.WriteFile(sqliteBackup, nil, 0o600))
+	if err != nil {
+		t.Fatalf("planting a SQLite backup under the install root: %v", err)
+	}
+	settings, err := loadRunConfig(testkit.Getenv(map[string]string{
+		"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL, installRootSetting: installRoot,
+	}))
+	if err != nil {
+		t.Fatalf("loadRunConfig() error = %v, want nil", err)
+	}
+	siteStores := site{settings: &heldSettings{values: map[string]string{}}, major: major(18, nil),
+		cronStore: crontest.NewMemoryStore()}
+	updates := siteUpdatesOf(settings, siteStores, officialStamp)
+	updates.isUpdateRunning = updateRunningCheck(&adminUpdates{}, nil)
+
+	overview, err := updates.Overview(t.Context())
+
+	if err != nil || overview.SQLiteBackupCount != nil {
+		t.Errorf("Overview() of a PostgreSQL site whose install root holds a SQLite backup counts %+v, %v, want no "+
+			"SQLite backup count", overview.SQLiteBackupCount, err)
 	}
 }
 

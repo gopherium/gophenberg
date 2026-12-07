@@ -17,6 +17,12 @@ export const backupAdvice = `${updatingPage}#what-to-back-up`
 /** The part of that page showing how a server install restores a backup of the database. */
 export const restoreSteps = `${updatingPage}#restoring-on-a-server-install`
 
+/** The documentation page that lists the settings of Gophenberg. */
+const configurationPage = 'https://docs.gophenberg.org/self-hosting/configuration/'
+
+/** The part of that page on the backups of a SQLite file. */
+export const sqliteBackupAdvice = `${configurationPage}#backups-of-the-file`
+
 /** The class that keeps the name and the number of a version on one line. */
 const versionClass = 'gophenberg-updates__version'
 

@@ -42,6 +42,11 @@ const (
 	Manual Kind = "manual"
 )
 
+// IsPrunable reports whether a prune may delete a backup of the kind: every kind but Manual.
+func (k Kind) IsPrunable() bool {
+	return k != Manual
+}
+
 // Backup is one backup of a SQLite file as its name tells it: the version that last migrated the file, when and why.
 type Backup struct {
 	Version     string
@@ -168,18 +173,20 @@ func newestFirst(a, b Backup) int {
 	return cmp.Or(b.At.Compare(a.At), strings.Compare(b.Name(), a.Name()))
 }
 
-// Prune deletes the oldest update and scheduled backups past kept in all, sparing taken, newer and manual backups.
-func (f Folder) Prune(kept int, taken Backup) error {
+// Prune deletes the oldest update and scheduled backups past limit in all, sparing newBackup, newer and manual backups.
+func (f Folder) Prune(limit int, newBackup Backup) error {
 	backups, err := f.List()
 	if err != nil {
 		return err
 	}
-	counted := slices.DeleteFunc(backups, func(b Backup) bool { return b.Kind == Manual })
-	others := slices.DeleteFunc(slices.Clone(counted), func(b Backup) bool { return b.sparedBy(taken) })
-	room := max(kept-(len(counted)-len(others)), 0)
-	var failed []error
-	for _, old := range others[min(room, len(others)):] {
-		failed = append(failed, os.Remove(filepath.Join(string(f), old.Name())))
+	prunableBackups := slices.DeleteFunc(backups, func(b Backup) bool { return !b.Kind.IsPrunable() })
+	deletionCandidates := slices.DeleteFunc(
+		slices.Clone(prunableBackups), func(b Backup) bool { return b.sparedBy(newBackup) },
+	)
+	candidatesToKeep := max(limit-(len(prunableBackups)-len(deletionCandidates)), 0)
+	var removeErrors []error
+	for _, backupToDelete := range deletionCandidates[min(candidatesToKeep, len(deletionCandidates)):] {
+		removeErrors = append(removeErrors, os.Remove(filepath.Join(string(f), backupToDelete.Name())))
 	}
-	return errors.Join(failed...)
+	return errors.Join(removeErrors...)
 }

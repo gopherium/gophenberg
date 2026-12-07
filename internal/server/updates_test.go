@@ -112,13 +112,13 @@ func answeredFields(t *testing.T, recorder *httptest.ResponseRecorder) map[strin
 func TestUpdatesGetAnswersTheStoredResultBesideTheInstall(t *testing.T) {
 	t.Parallel()
 
-	next := time.Date(2026, 10, 22, 21, 12, 0, 0, time.UTC)
-	held := &storedUpdates{overview: server.UpdatesOverview{
+	nextCheck := time.Date(2026, 10, 22, 21, 12, 0, 0, time.UTC)
+	updates := &storedUpdates{overview: server.UpdatesOverview{
 		Result:  update.Result{CheckedAt: at(time.Hour), Offer: &update.Found{Version: "0.21.0"}},
-		Running: "0.20.0", RunningPostgreSQL: 15, CanUpdate: true, NextCheck: &next,
+		Running: "0.20.0", RunningPostgreSQL: 15, CanUpdate: true, NextCheck: &nextCheck,
 		Overview: updater.Overview{Refused: []string{"0.20.5"}, Backups: updater.BackupCount{Kept: 1, Limit: 3}},
 	}}
-	handler, cookie := updatesServer(t, held)
+	handler, cookie := updatesServer(t, updates)
 
 	recorder := ask(handler, cookie, call{http.MethodGet, "/api/updates", ""})
 
@@ -129,15 +129,37 @@ func TestUpdatesGetAnswersTheStoredResultBesideTheInstall(t *testing.T) {
 	want := map[string]any{
 		"running": "0.20.0", "running_postgresql": 15.0, "can_update": true, "refused": []any{"0.20.5"}, "job": nil,
 		"backups": map[string]any{"kept": 1.0, "limit": 3.0, "newest": nil}, "next_check": "2026-10-22T21:12:00Z",
-		"failed_at": nil, "error": "", "updating": false,
+		"failed_at": nil, "error": "", "updating": false, "sqlite_backups": nil,
 	}
 	for name, value := range want {
-		if held, found := fields[name]; !found || !reflect.DeepEqual(held, value) {
-			t.Errorf("GET /api/updates answers %s = %#v (%v), want %#v", name, held, found, value)
+		if got, ok := fields[name]; !ok || !reflect.DeepEqual(got, value) {
+			t.Errorf("GET /api/updates answers %s = %#v (%v), want %#v", name, got, ok, value)
 		}
 	}
-	if _, found := fields["cannot_update"]; found {
+	if _, ok := fields["cannot_update"]; ok {
 		t.Errorf("GET /api/updates = %s, want no cannot_update for an install that updates itself", recorder.Body)
+	}
+}
+
+func TestUpdatesGetAnswersTheSQLiteBackupCountByItsNames(t *testing.T) {
+	t.Parallel()
+
+	newestUpdateOrScheduledAt := time.Date(2026, 12, 6, 3, 15, 0, 0, time.UTC)
+	newestManualAt := time.Date(2026, 12, 6, 10, 15, 0, 0, time.UTC)
+	updates := &storedUpdates{overview: server.UpdatesOverview{SQLiteBackupCount: &updater.SQLiteBackupCount{
+		UpdateAndScheduledCount: 3, Limit: 5, NewestUpdateOrScheduledAt: &newestUpdateOrScheduledAt,
+		ManualCount: 2, NewestManualAt: &newestManualAt,
+	}}}
+	handler, cookie := updatesServer(t, updates)
+
+	recorder := ask(handler, cookie, call{http.MethodGet, "/api/updates", ""})
+
+	want := map[string]any{
+		"update_and_scheduled_count": 3.0, "limit": 5.0, "newest_update_or_scheduled_at": "2026-12-06T03:15:00Z",
+		"manual_count": 2.0, "newest_manual_at": "2026-12-06T10:15:00Z",
+	}
+	if got := answeredFields(t, recorder)["sqlite_backups"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("GET /api/updates answers sqlite_backups = %#v, want %#v", got, want)
 	}
 }
 

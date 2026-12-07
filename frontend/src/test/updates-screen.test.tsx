@@ -159,6 +159,30 @@ test.each([
 	expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
 })
 
+test('gives the empty offer block no box before the first check, so it leaves no gap above the backups', async () => {
+	await openUpdates({ ...upToDate, checked_at: null })
+
+	const automaticUpdatesLine = await paragraph(
+		'This site will not receive automatic updates for new versions of Gophenberg.',
+	)
+	const offerBlock = automaticUpdatesLine.nextElementSibling
+
+	expect(offerBlock).toBeEmptyDOMElement()
+	expect(offerBlock).toHaveClass('gophenberg-updates__offer')
+	expect(declarations('.gophenberg-updates__offer:empty')).toEqual({ display: 'none' })
+})
+
+test('keeps the heading inside the offer block once a check ran, so the block keeps its box', async () => {
+	await openUpdates(upToDate)
+
+	const heading = await screen.findByRole('heading', {
+		level: 3,
+		name: 'You have the latest version of Gophenberg.',
+	})
+
+	expect(heading.closest('.gophenberg-updates__offer')).not.toBeNull()
+})
+
 test('offers the patch release with its release notes and the button that updates', async () => {
 	await openUpdates(patchWaiting)
 

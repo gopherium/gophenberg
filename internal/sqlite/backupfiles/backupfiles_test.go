@@ -315,6 +315,18 @@ func TestAFolderWithNoScheduledBackupHasNoNewestScheduledBackup(t *testing.T) {
 	}
 }
 
+func TestOnlyUpdateAndScheduledBackupsArePrunable(t *testing.T) {
+	t.Parallel()
+
+	for kind, isPrunable := range map[backupfiles.Kind]bool{
+		backupfiles.Update: true, backupfiles.Scheduled: true, backupfiles.Manual: false,
+	} {
+		if got := kind.IsPrunable(); got != isPrunable {
+			t.Errorf("Kind(%q).IsPrunable() = %v, want %v", kind, got, isPrunable)
+		}
+	}
+}
+
 func TestPruningCountsScheduledBackupsThatCarryAFingerprint(t *testing.T) {
 	t.Parallel()
 

@@ -24,7 +24,7 @@ const (
 	SQLiteSite Reason = "sqlite_site"
 )
 
-// Overview is what the admin shows of an install root: the versions it refuses, its last update and its backups.
+// Overview is what the admin shows of an install root: the versions it rejects, its last update and its dumps.
 type Overview struct {
 	Refused []string    `json:"refused"`
 	Job     *LastUpdate `json:"job"`
@@ -39,14 +39,14 @@ type LastUpdate struct {
 	Failure *JobFailure `json:"failure"`
 }
 
-// BackupCount is how many backups the install root keeps, how many it may keep, and when the newest was taken.
+// BackupCount is how many dumps the install root keeps, how many it may keep, and when the newest was taken.
 type BackupCount struct {
 	Kept   int        `json:"kept"`
 	Limit  int        `json:"limit"`
 	Newest *time.Time `json:"newest"`
 }
 
-// ReadOverview returns what the admin shows of the install root the settings name, read as update:status reads it.
+// ReadOverview returns what the admin shows of the install root the settings name, counting its dumps alone.
 func ReadOverview(settings Settings) (Overview, error) {
 	status, err := ReadStatus(settings)
 	if err != nil {
@@ -78,16 +78,16 @@ func (s Status) lastUpdate() *LastUpdate {
 	return &LastUpdate{Step: held.Step, From: held.From, To: held.To, Failure: held.Failure}
 }
 
-// backupCount returns how many backups the backups folder keeps, the limit given and when the newest was taken.
+// backupCount returns how many dumps the backups folder keeps, the limit given and when the newest was taken.
 func (l Layout) backupCount(limit int) BackupCount {
 	count := BackupCount{Limit: limit}
 	if l.Root == "" {
 		return count
 	}
-	backups := listedBackups(l.Backups())
-	count.Kept = len(backups)
-	if len(backups) > 0 {
-		count.Newest = &backups[0].at
+	dumps := datedBackups(l.Backups())
+	count.Kept = len(dumps)
+	if len(dumps) > 0 {
+		count.Newest = &dumps[0].at
 	}
 	return count
 }
