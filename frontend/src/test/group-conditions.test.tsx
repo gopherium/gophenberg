@@ -164,7 +164,7 @@ beforeEach(() => {
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE] })))
 	serve(DETAILS.fields)
 	server.use(
-		http.get('/api/definitions/drift', () => HttpResponse.json({ orphans: [], collisions: [], nesting_kept: [] })),
+		http.get('/api/definitions/mismatches', () => HttpResponse.json({ orphans: [], collisions: [], nesting_kept: [] })),
 	)
 })
 

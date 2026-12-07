@@ -145,7 +145,7 @@ test.each([
 	const SOLE = { ...DETAILS, id: 5, key: 'sole', title: 'Sole', position: 3, fields: [SUBTITLE] }
 	listing([SOLE, EXTRAS, DETAILS])
 	server.use(
-		http.get('/api/definitions/drift', () => HttpResponse.json({ orphans: [], collisions: [], nesting_kept: [] })),
+		http.get('/api/definitions/mismatches', () => HttpResponse.json({ orphans: [], collisions: [], nesting_kept: [] })),
 	)
 	setLocaleData(await catalogFor(texts.locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
@@ -153,11 +153,11 @@ test.each([
 
 	const table = await screen.findByRole('region', { name: texts.list })
 
-	const written = [SOLE, EXTRAS, DETAILS].map(
+	const fieldCounts = [SOLE, EXTRAS, DETAILS].map(
 		(group) =>
 			(within(table).getByRole('row', { name: new RegExp(group.title) }) as HTMLTableRowElement).cells[2].textContent,
 	)
-	expect(written).toEqual(texts.counts)
+	expect(fieldCounts).toEqual(texts.counts)
 })
 
 test.each(READERS)('heads the fields table with Label, Kind, API name and Actions in $locale', async (texts) => {
