@@ -585,8 +585,8 @@ test('drops a filter the type it moves to declares under another kind', async ()
 	expect(asked.at(-1)).not.toContain('field%5Bshared%5D')
 })
 
-test('shows nothing for a field keyed constructor that a post leaves empty', () => {
-	const declared = {
+test('shows a field keyed constructor as the text a post holds, and nothing when the post holds none', () => {
+	const constructorField = {
 		key: 'constructor',
 		label: 'Constructor',
 		kind: 'text',
@@ -597,9 +597,10 @@ test('shows nothing for a field keyed constructor that a post leaves empty', () 
 		fields: [],
 		updatedAt: STAMP,
 	}
-	const listed = { ...placeholderType('post'), fields: [declared] }
-	const column = postFields(listed).find((one) => one.id === 'field.constructor')
+	const postType = { ...placeholderType('post'), fields: [constructorField] }
+	const constructorColumn = postFields(postType).find((column) => column.id === 'field.constructor')
 
-	expect(column?.getValue?.({ item: { ...listedPost(), fields: {} } })).toBe('')
-	expect(column?.getValue?.({ item: { ...listedPost(), fields: { constructor: 'Ada' } } })).toBe('Ada')
+	expect(constructorColumn?.getValue?.({ item: listedPost() })).toBe('')
+	expect(constructorColumn?.getValue?.({ item: { ...listedPost(), fields: {} } })).toBe('')
+	expect(constructorColumn?.getValue?.({ item: { ...listedPost(), fields: { constructor: 'Ada' } } })).toBe('Ada')
 })
