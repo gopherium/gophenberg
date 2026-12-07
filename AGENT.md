@@ -52,7 +52,7 @@ command and `gophenberg serve` to run the server.
 1. Keep changes small and focused: one behavior per change.
 2. Every change ships with tests, written before the implementation.
 3. Every function carries a doc comment: Go in canonical form, TypeScript following tsdoc standard. Tests are the exception: a Go `Test`, `Benchmark` or `Fuzz` function and a TypeScript test callback carry none, because their name says what they verify. Helpers in test files still carry one. Lines wrap at 120 columns.
-4. Run `make test` and `make lint` before submitting. The database tests need `make db-up` and the two `GOPHENBERG_TEST_` settings of `.env.example`, in the environment or `.env`. On a small or busy machine, `GOFLAGS=-p=1 make test` tests one package at a time. CI enforces both, plus the race detector. It refuses a change that breaks the SDK API. While the SDK is below 1.0, a maintainer can allow the break with the `sdk-break` label. `make cover` leaves `internal/sqlite` out, and `make cover-sqlite`, which needs no database server, covers it.
+4. Run `make test` and `make lint` before submitting. The database tests need `make db-up` and the two `GOPHENBERG_TEST_` settings of `.env.example`, in the environment or `.env`. On a small or busy machine, `GOFLAGS=-p=1 make test` tests one package at a time. CI enforces both, plus the race detector. It refuses a change that breaks the SDK API. While the SDK is below 1.0, a maintainer can allow the break with the `sdk-break` label. `make cover` leaves `internal/sqlite` out, and `make cover-sqlite`, which needs no database server, covers it. `make cover` also leaves `cmd/gophenberg`, `internal/app` and `test/features` to `make cover-app`, which CI runs as a job of its own.
 
 ## License
 
