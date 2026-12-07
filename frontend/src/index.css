@@ -103,6 +103,10 @@
 	text-wrap: wrap;
 }
 
+.gophenberg-updates__offer:empty {
+	display: none;
+}
+
 .gophenberg-updates__version {
 	white-space: nowrap;
 }

@@ -312,13 +312,13 @@ function offerHeading(overview: UpdatesOverview, moving: boolean): string | unde
 export function CoreOffer(props: OfferProps) {
 	const { overview, view } = props
 	const offer = overview.offer
-	const phase = view?.phase.kind
+	const phaseKind = view?.phase.kind
 	const heading = offerHeading(overview, mayMoveOn(view))
 	return (
-		<Stack direction="column" gap="md">
+		<Stack direction="column" gap="md" className="gophenberg-updates__offer">
 			{heading === undefined ? null : <SectionTitle>{heading}</SectionTitle>}
 			{view === undefined ? null : <RunEnding view={view} onDismiss={props.onDismiss} />}
-			{phase === 'steps' ? null : <FailedBefore job={overview.job} live={phase === 'over'} />}
+			{phaseKind === 'steps' ? null : <FailedBefore job={overview.job} live={phaseKind === 'over'} />}
 			{offer === null ? null : <OfferDetails {...props} offer={offer} />}
 			<RunSteps view={view} />
 		</Stack>
