@@ -107,6 +107,16 @@ func binaryNames(t *testing.T, root string, folder ...string) []string {
 	return names
 }
 
+// goTestLine returns the line of the dry run that runs go test on the root module, empty when it has none.
+func goTestLine(dryRun string) string {
+	for line := range strings.Lines(dryRun) {
+		if strings.HasPrefix(line, "go test ") {
+			return line
+		}
+	}
+	return ""
+}
+
 // testedPackages returns the packages a dry run of the target names on its go test line.
 func testedPackages(t *testing.T, root, target string) []string {
 	t.Helper()
@@ -114,18 +124,9 @@ func testedPackages(t *testing.T, root, target string) []string {
 	if err != nil {
 		t.Fatalf("make -n %s = %v with output %q, want the commands printed", target, err, out)
 	}
-	var packages []string
-	for line := range strings.Lines(out) {
-		if !strings.HasPrefix(line, "go test ") {
-			continue
-		}
-		for _, word := range strings.Fields(line) {
-			if strings.HasPrefix(word, "example.com/site") {
-				packages = append(packages, word)
-			}
-		}
-	}
-	return packages
+	return slices.DeleteFunc(strings.Fields(goTestLine(out)), func(word string) bool {
+		return !strings.HasPrefix(word, "example.com/site")
+	})
 }
 
 func TestMakeCoverAppMeasuresTheProgramThroughItsTestsAndItsBinary(t *testing.T) {
