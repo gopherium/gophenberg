@@ -2597,6 +2597,24 @@ msgstr[1] "Sauvegardes conservées : %(kept)s sur %(limit)s, la plus récente le
 msgstr[2] "Sauvegardes conservées : %(kept)s sur %(limit)s, la plus récente le %(date)s à %(time)s."
 
 #, fuzzy
+msgid "Update and scheduled backups kept: %(count)s of %(limit)s, taken on %(date)s at %(time)s."
+msgid_plural "Update and scheduled backups kept: %(count)s of %(limit)s, the newest on %(date)s at %(time)s."
+msgstr[0] "Sauvegardes de mise à jour et programmées conservées : %(count)s sur %(limit)s, faite le %(date)s à %(time)s."
+msgstr[1] "Sauvegardes de mise à jour et programmées conservées : %(count)s sur %(limit)s, la plus récente le %(date)s à %(time)s."
+msgstr[2] "Sauvegardes de mise à jour et programmées conservées : %(count)s sur %(limit)s, la plus récente le %(date)s à %(time)s."
+
+#, fuzzy
+msgid "Backups taken with <code>database:backup</code>: %(count)s, taken on %(date)s at %(time)s. It stays out of the count of update and scheduled backups, and nothing deletes it."
+msgid_plural "Backups taken with <code>database:backup</code>: %(count)s, the newest on %(date)s at %(time)s. They stay out of the count of update and scheduled backups, and nothing deletes them."
+msgstr[0] "Sauvegardes faites avec <code>database:backup</code> : %(count)s, faite le %(date)s à %(time)s. Elle reste hors du décompte des sauvegardes de mise à jour et programmées, et rien ne la supprime."
+msgstr[1] "Sauvegardes faites avec <code>database:backup</code> : %(count)s, la plus récente le %(date)s à %(time)s. Elles restent hors du décompte des sauvegardes de mise à jour et programmées, et rien ne les supprime."
+msgstr[2] "Sauvegardes faites avec <code>database:backup</code> : %(count)s, la plus récente le %(date)s à %(time)s. Elles restent hors du décompte des sauvegardes de mise à jour et programmées, et rien ne les supprime."
+
+#, fuzzy
+msgid "A copy on the server is a convenience, not a backup, so <docs>move each backup off the server</docs>, then delete it there."
+msgstr "Une copie sur le serveur est une commodité, pas une sauvegarde, donc <docs>déplacez chaque sauvegarde hors du serveur</docs>, puis supprimez-la sur le serveur."
+
+#, fuzzy
 msgid "Breadcrumbs"
 msgstr "Fil d’Ariane"
 

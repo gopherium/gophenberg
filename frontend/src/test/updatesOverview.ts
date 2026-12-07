@@ -32,6 +32,7 @@ export const upToDate = {
 	refused: [] as string[],
 	job: null,
 	backups: { kept: 2, limit: 3, newest: '2026-10-21T14:02:00Z' },
+	sqlite_backups: null,
 	next_check: '2026-10-22T21:12:00Z',
 	checked_at: '2026-10-22T09:12:00Z',
 	offer: null,
@@ -53,6 +54,24 @@ export const patchOffer = {
 
 /** The overview a site answers while the patch release waits. */
 export const patchWaiting = { ...upToDate, offer: patchOffer }
+
+/** The overview a SQLite site answers while no update is on offer, with backups in the folder beside its file. */
+export const sqliteUpToDate = {
+	...upToDate,
+	can_update: false,
+	cannot_update: 'sqlite_site',
+	backups: { kept: 0, limit: 3, newest: null },
+	sqlite_backups: {
+		update_and_scheduled_count: 3,
+		limit: 3,
+		newest_update_or_scheduled_at: '2026-12-06T03:15:00Z',
+		manual_count: 2,
+		newest_manual_at: '2026-12-06T10:15:00Z',
+	},
+}
+
+/** The overview that SQLite site answers while the patch release waits. */
+export const sqlitePatchWaiting = { ...sqliteUpToDate, offer: patchOffer }
 
 /**
  * Returns the job of the update from the version that runs to the patch release, standing at a step.

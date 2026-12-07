@@ -2002,6 +2002,24 @@ msgstr[1] "Copias de seguridad guardadas: %(kept)s de %(limit)s, la más recient
 msgstr[2] "Copias de seguridad guardadas: %(kept)s de %(limit)s, la más reciente del %(date)s a las %(time)s."
 
 #, fuzzy
+msgid "Update and scheduled backups kept: %(count)s of %(limit)s, taken on %(date)s at %(time)s."
+msgid_plural "Update and scheduled backups kept: %(count)s of %(limit)s, the newest on %(date)s at %(time)s."
+msgstr[0] "Copias de seguridad de actualización y programadas guardadas: %(count)s de %(limit)s, hecha el %(date)s a las %(time)s."
+msgstr[1] "Copias de seguridad de actualización y programadas guardadas: %(count)s de %(limit)s, la más reciente del %(date)s a las %(time)s."
+msgstr[2] "Copias de seguridad de actualización y programadas guardadas: %(count)s de %(limit)s, la más reciente del %(date)s a las %(time)s."
+
+#, fuzzy
+msgid "Backups taken with <code>database:backup</code>: %(count)s, taken on %(date)s at %(time)s. It stays out of the count of update and scheduled backups, and nothing deletes it."
+msgid_plural "Backups taken with <code>database:backup</code>: %(count)s, the newest on %(date)s at %(time)s. They stay out of the count of update and scheduled backups, and nothing deletes them."
+msgstr[0] "Copias de seguridad hechas con <code>database:backup</code>: %(count)s, hecha el %(date)s a las %(time)s. Queda fuera del recuento de las copias de actualización y programadas, y nada la borra."
+msgstr[1] "Copias de seguridad hechas con <code>database:backup</code>: %(count)s, la más reciente del %(date)s a las %(time)s. Quedan fuera del recuento de las copias de actualización y programadas, y nada las borra."
+msgstr[2] "Copias de seguridad hechas con <code>database:backup</code>: %(count)s, la más reciente del %(date)s a las %(time)s. Quedan fuera del recuento de las copias de actualización y programadas, y nada las borra."
+
+#, fuzzy
+msgid "A copy on the server is a convenience, not a backup, so <docs>move each backup off the server</docs>, then delete it there."
+msgstr "Una copia en el servidor es una comodidad, no una copia de seguridad, así que <docs>saca cada copia de seguridad del servidor</docs> y luego bórrala allí."
+
+#, fuzzy
 msgid "Check again."
 msgstr "Comprobar de nuevo."
 

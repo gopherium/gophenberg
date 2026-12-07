@@ -310,6 +310,9 @@ msgstr ""
 msgid "A content type needs a singular and a plural name, like Guide and Guides. Fill both in and try again."
 msgstr ""
 
+msgid "A copy on the server is a convenience, not a backup, so <docs>move each backup off the server</docs>, then delete it there."
+msgstr ""
+
 msgid "A descriptive summary of the content type."
 msgstr ""
 
@@ -534,6 +537,11 @@ msgstr ""
 
 msgid "Backups kept: %(kept)s of %(limit)s, taken on %(date)s at %(time)s."
 msgid_plural "Backups kept: %(kept)s of %(limit)s, the newest on %(date)s at %(time)s."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Backups taken with <code>database:backup</code>: %(count)s, taken on %(date)s at %(time)s. It stays out of the count of update and scheduled backups, and nothing deletes it."
+msgid_plural "Backups taken with <code>database:backup</code>: %(count)s, the newest on %(date)s at %(time)s. They stay out of the count of update and scheduled backups, and nothing deletes them."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2158,6 +2166,11 @@ msgstr ""
 
 msgid "Update"
 msgstr ""
+
+msgid "Update and scheduled backups kept: %(count)s of %(limit)s, taken on %(date)s at %(time)s."
+msgid_plural "Update and scheduled backups kept: %(count)s of %(limit)s, the newest on %(date)s at %(time)s."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Update to Gophenberg %(version)s?"
 msgstr ""

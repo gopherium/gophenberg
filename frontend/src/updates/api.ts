@@ -42,6 +42,14 @@ const backupsSchema = z.object({
 	newest: z.string().nullable(),
 })
 
+const sqliteBackupCountSchema = z.object({
+	update_and_scheduled_count: z.number(),
+	limit: z.number(),
+	newest_update_or_scheduled_at: z.string().nullable(),
+	manual_count: z.number(),
+	newest_manual_at: z.string().nullable(),
+})
+
 const overviewSchema = resultSchema.extend({
 	running: z.string(),
 	running_postgresql: z.number().optional(),
@@ -51,6 +59,7 @@ const overviewSchema = resultSchema.extend({
 	refused: z.array(z.string()),
 	job: jobSchema.nullable(),
 	backups: backupsSchema,
+	sqlite_backups: sqliteBackupCountSchema.nullable().default(null),
 	next_check: z.string().nullable(),
 })
 
@@ -60,7 +69,7 @@ const errorSchema = z.object({
 	meta: z.record(z.string(), z.unknown()).optional(),
 })
 
-/** What GET /api/updates answers: the checks, the version that runs, its install, its last update and if one runs. */
+/** What GET /api/updates answers: the checks, the running version, its install, backups, last update, if one runs. */
 export type UpdatesOverview = z.infer<typeof overviewSchema>
 
 /** The update a check found for this site. */
@@ -72,8 +81,11 @@ export type UpdateJob = z.infer<typeof jobSchema>
 /** What POST /api/updates/check answers: the last good check and the failure of any check since it. */
 export type CheckResult = z.infer<typeof resultSchema>
 
-/** How many backups the install keeps, how many it may keep, and when the newest was taken. */
+/** How many PostgreSQL dumps the install root keeps, how many it may keep, and when the newest was taken. */
 export type BackupCount = z.infer<typeof backupsSchema>
+
+/** How many update and scheduled backups a SQLite site keeps of its limit, and how many database:backup took. */
+export type SQLiteBackupCount = z.infer<typeof sqliteBackupCountSchema>
 
 /** What an administrator asks of the start of an update: the version to update to, and whether to retry it. */
 export interface UpdateStart {

@@ -6,6 +6,7 @@ import { __, sprintf } from '@wordpress/i18n'
 
 import { CheckLines } from './CheckLines'
 import { BackupsLine, CoreOffer } from './CoreOffer'
+import { SQLiteBackupsLine } from './SQLiteBackupsLine'
 import { useUpdatesScreen } from './useUpdatesScreen'
 import type { UpdatesScreenState } from './useUpdatesScreen'
 
@@ -34,6 +35,7 @@ function updatesBody(state: UpdatesScreenState) {
 			</Text>
 			<CoreOffer overview={overview} view={state.view} onStart={state.start} onDismiss={state.dismiss} />
 			<BackupsLine backups={overview.backups} />
+			<SQLiteBackupsLine sqliteBackups={overview.sqlite_backups} />
 		</Stack>
 	)
 }
