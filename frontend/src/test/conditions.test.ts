@@ -121,8 +121,16 @@ test('reads an object that is nearly a link as any other filled object', () => {
 test('reads a field keyed constructor that holds nothing as empty', () => {
 	const fields: ConditionField[] = [
 		{ key: 'constructor', kind: 'text', settings: {} },
-		{ key: 'when-empty', kind: 'text', settings: { conditions: [[{ source: 'constructor', operator: 'empty', value: '' }]] } },
-		{ key: 'when-filled', kind: 'text', settings: { conditions: [[{ source: 'constructor', operator: 'not_empty', value: '' }]] } },
+		{
+			key: 'when-empty',
+			kind: 'text',
+			settings: { conditions: [[{ source: 'constructor', operator: 'empty', value: '' }]] },
+		},
+		{
+			key: 'when-filled',
+			kind: 'text',
+			settings: { conditions: [[{ source: 'constructor', operator: 'not_empty', value: '' }]] },
+		},
 	]
 
 	expect([...hiddenKeys(fields, {})]).toEqual(['when-filled'])
@@ -131,17 +139,30 @@ test('reads a field keyed constructor that holds nothing as empty', () => {
 test('reads a boolean keyed constructor that holds nothing as false', () => {
 	const fields: ConditionField[] = [
 		{ key: 'constructor', kind: 'boolean', settings: {} },
-		{ key: 'note', kind: 'text', settings: { conditions: [[{ source: 'constructor', operator: '==', value: 'false' }]] } },
+		{
+			key: 'note',
+			kind: 'text',
+			settings: { conditions: [[{ source: 'constructor', operator: '==', value: 'false' }]] },
+		},
 	]
 
 	expect([...hiddenKeys(fields, {})]).toEqual([])
+	expect([...hiddenKeys(fields, { constructor: null })]).toEqual([])
 })
 
 test('hides a field depending on a hidden field keyed constructor', () => {
 	const fields: ConditionField[] = [
 		{ key: 'on-sale', kind: 'boolean', settings: {} },
-		{ key: 'constructor', kind: 'text', settings: { conditions: [[{ source: 'on-sale', operator: '==', value: 'true' }]] } },
-		{ key: 'note', kind: 'text', settings: { conditions: [[{ source: 'constructor', operator: 'not_empty', value: '' }]] } },
+		{
+			key: 'constructor',
+			kind: 'text',
+			settings: { conditions: [[{ source: 'on-sale', operator: '==', value: 'true' }]] },
+		},
+		{
+			key: 'note',
+			kind: 'text',
+			settings: { conditions: [[{ source: 'constructor', operator: 'not_empty', value: '' }]] },
+		},
 	]
 
 	expect([...hiddenKeys(fields, { constructor: 'Ada' })]).toEqual(['constructor', 'note'])
