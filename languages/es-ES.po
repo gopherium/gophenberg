@@ -264,10 +264,6 @@ msgstr "Cargando los temas."
 msgid "Loading…"
 msgstr "Cargando…"
 
-#, fuzzy
-msgid "Make \"%(type)s\" the default?"
-msgstr "¿Establecer «%(type)s» como predeterminado?"
-
 msgid "Make default"
 msgstr "Establecer como predeterminado"
 
@@ -748,10 +744,6 @@ msgstr "Vaciar %(field)s"
 msgid "Deactivate %(theme)s"
 msgstr "Desactivar %(theme)s"
 
-#, fuzzy
-msgid "Delete \"%(field)s\"?"
-msgstr "¿Borrar «%(field)s»?"
-
 msgid "Delete %(field)s"
 msgstr "Borrar %(field)s"
 
@@ -816,13 +808,6 @@ msgid " or "
 msgstr " o "
 
 #, fuzzy
-msgid "%(count)s field"
-msgid_plural "%(count)s fields"
-msgstr[0] "%(count)s campo"
-msgstr[1] "%(count)s de campos"
-msgstr[2] "%(count)s campos"
-
-#, fuzzy
 msgid "%(field)s does not match the format its field asks for. Check it and save again."
 msgstr "%(field)s no tiene el formato que su campo requiere. Revísalo y guarda de nuevo."
 
@@ -849,10 +834,6 @@ msgstr "%(field)s solo admite una de las opciones de su lista. Elige una y guard
 #, fuzzy
 msgid "%(field)s takes at most %(limit)s letters. Shorten what you wrote and save again."
 msgstr "%(field)s acepta como mucho %(limit)s letras. Acorta lo que has escrito y guarda de nuevo."
-
-#, fuzzy
-msgid "%(group)s comes from %(plugin)s, so it is read only. Its fields show from the Field Groups list."
-msgstr "%(group)s viene de %(plugin)s, así que es de solo lectura. Sus campos se muestran desde la lista Grupos de campos."
 
 #, fuzzy
 msgid "%(group)s created."
@@ -895,26 +876,6 @@ msgid "A rule matching any %(source)s cannot be turned into an exclusion. Leave 
 msgstr "Una regla que vale para cualquier %(source)s no se puede convertir en exclusión. Déjala como está, o nombra los que quieras dejar fuera."
 
 #, fuzzy
-msgid "A type that still holds items, even in the trash, is not deleted."
-msgstr "Un tipo que aún tenga elementos, incluso en la papelera, no se borrará."
-
-#, fuzzy
-msgid "API name"
-msgstr "Nombre de API"
-
-#, fuzzy
-msgid "Add a field"
-msgstr "Añadir un campo"
-
-#, fuzzy
-msgid "Add a field to store more about the items this group shows on."
-msgstr "Añade un campo para guardar más datos de los elementos en los que aparece este grupo."
-
-#, fuzzy
-msgid "Add a layout"
-msgstr "Añadir un diseño"
-
-#, fuzzy
 msgid "Add choice"
 msgstr "Añadir opción"
 
@@ -951,40 +912,20 @@ msgid "Button group"
 msgstr "Grupo de botones"
 
 #, fuzzy
-msgid "Changed elsewhere too. Your edit was not kept."
-msgstr "También se cambió en otro sitio. Tu cambio no se ha conservado."
-
-#, fuzzy
 msgid "Checkbox group"
 msgstr "Grupo de casillas"
-
-#, fuzzy
-msgid "Choice %(number)s"
-msgstr "Opción %(number)s"
 
 #, fuzzy
 msgid "Choices"
 msgstr "Opciones"
 
 #, fuzzy
-msgid "Close field"
-msgstr "Cerrar campo"
-
-#, fuzzy
 msgid "Condition"
 msgstr "Condición"
 
 #, fuzzy
-msgid "Conditional logic"
-msgstr "Lógica condicional"
-
-#, fuzzy
 msgid "Content type"
 msgstr "Tipo de contenido"
-
-#, fuzzy
-msgid "Could not save %(names)s."
-msgstr "Error al guardar %(names)s."
 
 #, fuzzy
 msgid "Create"
@@ -995,28 +936,8 @@ msgid "Create a field group"
 msgstr "Crear un grupo de campos"
 
 #, fuzzy
-msgid "Created %(date)s"
-msgstr "Creado el %(date)s"
-
-#, fuzzy
-msgid "Delete \"%(group)s\"?"
-msgstr "¿Eliminar «%(group)s»?"
-
-#, fuzzy
 msgid "Delete the group"
 msgstr "Eliminar el grupo"
-
-#, fuzzy
-msgid "Discard"
-msgstr "Descartar"
-
-#, fuzzy
-msgid "Discard changes"
-msgstr "Descartar los cambios"
-
-#, fuzzy
-msgid "Discard changes?"
-msgstr "¿Descartar los cambios?"
 
 #, fuzzy
 msgid "Every content type"
@@ -1031,24 +952,12 @@ msgid "Every value stored under this field goes with it, in every item the group
 msgstr "Todos los valores guardados en este campo se van con él, en cada elemento que el grupo alcanza y en las revisiones que hay detrás."
 
 #, fuzzy
-msgid "Field Group"
-msgstr "Grupo de campos"
-
-#, fuzzy
 msgid "Field Groups"
 msgstr "Grupos de campos"
 
 #, fuzzy
-msgid "Field group settings"
-msgstr "Ajustes del grupo de campos"
-
-#, fuzzy
 msgid "Fields of %(group)s"
 msgstr "Campos de %(group)s"
-
-#, fuzzy
-msgid "General"
-msgstr "General"
 
 #, fuzzy
 msgid "Group"
@@ -1071,32 +980,12 @@ msgid "It starts on %(type)s, and the rules may be edited afterwards."
 msgstr "Empieza en %(type)s, y las reglas se pueden editar después."
 
 #, fuzzy
-msgid "Keep editing"
-msgstr "Seguir editando"
-
-#, fuzzy
 msgid "Label"
 msgstr "Etiqueta"
 
 #, fuzzy
-msgid "Layouts"
-msgstr "Diseños"
-
-#, fuzzy
-msgid "Layouts of %(field)s"
-msgstr "Diseños de %(field)s"
-
-#, fuzzy
-msgid "Load saved version"
-msgstr "Cargar la versión guardada"
-
-#, fuzzy
 msgid "Loading field groups."
 msgstr "Cargando los grupos de campos."
-
-#, fuzzy
-msgid "Location rules"
-msgstr "Reglas de ubicación"
 
 #, fuzzy
 msgid "Longest"
@@ -1127,32 +1016,8 @@ msgid "Move %(group)s up"
 msgstr "Subir %(group)s"
 
 #, fuzzy
-msgid "Move choice down"
-msgstr "Bajar la opción"
-
-#, fuzzy
-msgid "Move choice up"
-msgstr "Subir la opción"
-
-#, fuzzy
 msgid "Move the field"
 msgstr "Mover el campo"
-
-#, fuzzy
-msgid "No choices yet."
-msgstr "Todavía no hay opciones."
-
-#, fuzzy
-msgid "No fields yet"
-msgstr "Todavía no hay campos"
-
-#, fuzzy
-msgid "No layouts yet."
-msgstr "Todavía no hay diseños."
-
-#, fuzzy
-msgid "No sub fields yet."
-msgstr "Todavía no hay subcampos."
 
 #, fuzzy
 msgid "Not %(type)s"
@@ -1167,27 +1032,8 @@ msgid "Placeholder"
 msgstr "Texto de ejemplo"
 
 #, fuzzy
-msgid "Presentation"
-msgstr "Presentación"
-
-#, fuzzy
 msgid "Radio group"
 msgstr "Grupo de botones de radio"
-
-#, fuzzy
-msgid "Remove choice"
-msgstr "Quitar la opción"
-
-#, fuzzy
-msgid "Remove rule %(number)s of set %(set)s"
-msgstr "Quitar la regla %(number)s del conjunto %(set)s"
-
-#, fuzzy
-msgid "Saved %(done)s of %(asked)s change."
-msgid_plural "Saved %(done)s of %(asked)s changes."
-msgstr[0] "Cambios guardados: %(done)s de %(asked)s."
-msgstr[1] "Cambios guardados: %(done)s de %(asked)s."
-msgstr[2] "Cambios guardados: %(done)s de %(asked)s."
 
 #, fuzzy
 msgid "Settings"
@@ -1198,32 +1044,12 @@ msgid "Shadowed"
 msgstr "Eclipsado"
 
 #, fuzzy
-msgid "Show in the list"
-msgstr "Mostrar en la lista"
-
-#, fuzzy
-msgid "Someone saved %(field)s after you opened it."
-msgstr "Alguien guardó el campo %(field)s después de que lo abrieras."
-
-#, fuzzy
-msgid "Someone saved %(group)s after you opened it."
-msgstr "Alguien guardó %(group)s después de que lo abrieras."
-
-#, fuzzy
 msgid "Source"
 msgstr "Origen"
 
 #, fuzzy
 msgid "Steps of"
 msgstr "Pasos de"
-
-#, fuzzy
-msgid "Sub fields"
-msgstr "Subcampos"
-
-#, fuzzy
-msgid "Sub fields of %(field)s"
-msgstr "Subcampos de %(field)s"
 
 #, fuzzy
 msgid "Text area"
@@ -1234,32 +1060,12 @@ msgid "That field group no longer exists. Reload the page to see the groups your
 msgstr "Ese grupo de campos ya no existe. Recarga la página para ver los grupos que tiene ahora tu sitio."
 
 #, fuzzy
-msgid "The changes to this field group are not saved."
-msgstr "Los cambios de este grupo de campos no se han guardado."
-
-#, fuzzy
-msgid "The content types could not be loaded, so the group has no content type to start on."
-msgstr "No se han podido cargar los tipos de contenido, así que el grupo no tiene ningún tipo de contenido en el que empezar."
-
-#, fuzzy
 msgid "The content types could not be loaded, so where these groups appear and which fields they shadow are not shown."
 msgstr "No se han podido cargar los tipos de contenido, así que no se muestra dónde aparecen estos grupos ni qué campos eclipsan."
 
 #, fuzzy
-msgid "The content types could not be loaded, so where this group appears, which fields it shadows and what a relation can point at are not shown."
-msgstr "No se han podido cargar los tipos de contenido, así que no se muestra dónde aparece este grupo, qué campos eclipsa ni a qué puede apuntar una relación."
-
-#, fuzzy
 msgid "The content types could not be refreshed, so where these groups appear and what they shadow may be out of date."
 msgstr "No se han podido actualizar los tipos de contenido, así que dónde aparecen estos grupos y qué eclipsan puede estar desactualizado."
-
-#, fuzzy
-msgid "The content types could not be refreshed, so where this group appears, which fields it shadows and what a relation can point at may be out of date."
-msgstr "No se han podido actualizar los tipos de contenido, así que dónde aparece este grupo, qué campos eclipsa y a qué puede apuntar una relación puede estar desactualizado."
-
-#, fuzzy
-msgid "The database was busy with another change, so nothing was saved. Try again."
-msgstr "La base de datos estaba ocupada con otro cambio, así que no se ha guardado nada. Inténtalo de nuevo."
 
 #, fuzzy
 msgid "The field %(field)s in %(group)s still points at this content type. Delete that field first, then delete this type."
@@ -1270,12 +1076,8 @@ msgid "The field groups could not be loaded."
 msgstr "No se han podido cargar los grupos de campos."
 
 #, fuzzy
-msgid "The definitions could not be reached."
-msgstr "No se ha podido acceder a las definiciones."
-
-#, fuzzy
 msgid "The field groups could not be reached."
-msgstr "No se ha podido acceder a los grupos de campos."
+msgstr "No se ha podido contactar con los grupos de campos."
 
 #, fuzzy
 msgid "The fields this group holds go with it, and so do the values every item stored in them."
@@ -1310,24 +1112,12 @@ msgid "The source %(source)s does not offer %(operator)s. Pick one of the compar
 msgstr "La fuente %(source)s no ofrece %(operator)s. Elige una de las comparaciones que sí ofrece."
 
 #, fuzzy
-msgid "This field group does not exist, and it may have been deleted. Go back to the list to see what is there."
-msgstr "Este grupo de campos no existe, y puede que se haya borrado. Vuelve a la lista para ver qué hay."
-
-#, fuzzy
 msgid "This rule reads a source called %(source)s, and nothing on your site declares one. A plugin that added it may have been removed."
 msgstr "Esta regla lee una fuente llamada %(source)s, y nada en tu sitio declara ninguna. Puede que se haya quitado un plugin que la añadía."
 
 #, fuzzy
 msgid "Two rule sources are registered under the name %(param)s. A plugin is declaring a source your site already holds."
 msgstr "Hay dos fuentes de reglas registradas con el nombre %(param)s. Un plugin declara una fuente que tu sitio ya tiene."
-
-#, fuzzy
-msgid "Unsaved changes inside %(field)s are lost too."
-msgstr "También se pierden los cambios sin guardar dentro de %(field)s."
-
-#, fuzzy
-msgid "Validation"
-msgstr "Validación"
 
 #, fuzzy
 msgid "Value"
@@ -1594,10 +1384,6 @@ msgid "Two field groups in this file share the key %(key)s. Give one of them a d
 msgstr "Dos grupos de campos de este archivo comparten la clave %(key)s. Dale una clave distinta a uno de ellos e importa de nuevo."
 
 #, fuzzy
-msgid "Type a whole number."
-msgstr "Escribe un número entero."
-
-#, fuzzy
 msgid "What it points at changed, so its stored values go with it."
 msgstr "Aquello a lo que apunta ha cambiado, así que sus valores guardados se van con él."
 
@@ -1726,10 +1512,6 @@ msgid "%(type)s keeps nesting, because some of its items sit inside another."
 msgstr "%(type)s sigue anidando, porque algunos de sus elementos están dentro de otro."
 
 #, fuzzy
-msgid "%(type)s keeps the route word /%(word)s while %(items)s of its items sit outside it, such as /%(path)s, the ones in the trash included. Change and save each one, restoring it from the trash first if needed, or delete it permanently. Then try again."
-msgstr "%(type)s conserva la palabra de ruta de URL /%(word)s mientras %(items)s de sus elementos están fuera de ella, como /%(path)s, incluidos los de la papelera. Cambia y guarda cada uno, restaurándolo antes desde la papelera si hace falta, o bórralo permanentemente. Después vuelve a intentarlo."
-
-#, fuzzy
 msgid "Destination"
 msgstr "Destino"
 
@@ -1792,10 +1574,6 @@ msgstr "«%s» borrado permanentemente."
 
 msgid "\"%s\" successfully created."
 msgstr "«%s» creado correctamente."
-
-#, fuzzy
-msgid "\"%s\" was not moved to the trash, because its changes could not be saved."
-msgstr "«%s» no se ha trasladado a la papelera, porque sus cambios no se han podido guardar."
 
 #, fuzzy
 msgid "%s item could not be moved to the trash."
@@ -1866,21 +1644,6 @@ msgid "Content nests at most %(max)s levels deep, and this item would sit deeper
 msgstr "El contenido se anida como mucho %(max)s niveles, y este elemento quedaría más abajo. Elige un nivel superior más cercano al inicio."
 
 #, fuzzy
-msgid "Delete \"%(title)s\"?"
-msgstr "¿Borrar «%(title)s»?"
-
-#, fuzzy
-msgid "Delete %s item?"
-msgid_plural "Delete %s items?"
-msgstr[0] "¿Borrar %s elemento?"
-msgstr[1] "¿Borrar %s de elementos?"
-msgstr[2] "¿Borrar %s elementos?"
-
-#, fuzzy
-msgid "Empty the trash?"
-msgstr "¿Vaciar la papelera?"
-
-#, fuzzy
 msgid "Empty trash"
 msgstr "Vaciar papelera"
 
@@ -1917,10 +1680,6 @@ msgid "Pending Review"
 msgstr "Pendiente de revisión"
 
 #, fuzzy
-msgid "Permanently delete"
-msgstr "Eliminar permanentemente"
-
-#, fuzzy
 msgid "Picture quality runs from 1 to %(max)s, so %(value)s is not a quality Gophenberg stores at. Pick a number inside that range."
 msgstr "La calidad de imagen va de 1 a %(max)s, así que %(value)s no es una calidad con la que Gophenberg guarde. Elige un número dentro de ese rango."
 
@@ -1949,40 +1708,8 @@ msgid "Showing %(held)s of %(total)s."
 msgstr "Mostrando %(held)s de %(total)s."
 
 #, fuzzy
-msgid "The %(count)s item in the trash is deleted for good."
-msgid_plural "The %(count)s items in the trash are deleted for good."
-msgstr[0] "%(count)s elemento de la papelera se borrará permanentemente."
-msgstr[1] "%(count)s de elementos de la papelera se borrarán permanentemente."
-msgstr[2] "Los %(count)s elementos de la papelera se borrarán permanentemente."
-
-#, fuzzy
-msgid "The %s file is deleted from your site, with every size made from it."
-msgid_plural "The %s files are deleted from your site, with every size made from them."
-msgstr[0] "%s archivo se borrará de tu sitio, con todos sus tamaños."
-msgstr[1] "%s de archivos se borrarán de tu sitio, con todos sus tamaños."
-msgstr[2] "Los %s archivos se borrarán de tu sitio, con todos sus tamaños."
-
-#, fuzzy
-msgid "The %s item is deleted for good, with its revisions and autosaves."
-msgid_plural "The %s items are deleted for good, with their revisions and autosaves."
-msgstr[0] "%s elemento se borrará permanentemente, con sus revisiones y guardados automáticos."
-msgstr[1] "%s de elementos se borrarán permanentemente, con sus revisiones y guardados automáticos."
-msgstr[2] "Los %s elementos se borrarán permanentemente, con sus revisiones y guardados automáticos."
-
-#, fuzzy
-msgid "The %s type and its address are deleted, and its field groups stay."
-msgid_plural "The %s types and their addresses are deleted, and their field groups stay."
-msgstr[0] "%s tipo y su dirección se borrarán, y sus grupos de campos se conservarán."
-msgstr[1] "%s de tipos y sus direcciones se borrarán, y sus grupos de campos se conservarán."
-msgstr[2] "Los %s tipos y sus direcciones se borrarán, y sus grupos de campos se conservarán."
-
-#, fuzzy
 msgid "The draft could not be created."
 msgstr "No se ha podido crear el borrador."
-
-#, fuzzy
-msgid "The file is deleted from your site, with every size made from it."
-msgstr "El archivo se borrará de tu sitio, con todos sus tamaños."
 
 #, fuzzy
 msgid "The item could not be duplicated."
@@ -2001,24 +1728,12 @@ msgid "The item could not be restored."
 msgstr "No se ha podido restaurar el elemento."
 
 #, fuzzy
-msgid "The item is deleted for good, with its revisions and autosaves."
-msgstr "El elemento se borrará permanentemente, con sus revisiones y guardados automáticos."
-
-#, fuzzy
 msgid "The name could not be updated."
 msgstr "No se ha podido actualizar el nombre."
 
 #, fuzzy
 msgid "The trash could not be emptied."
 msgstr "No se ha podido vaciar la papelera."
-
-#, fuzzy
-msgid "The type and its address are deleted, and its field groups stay."
-msgstr "El tipo y su dirección se borrarán, y sus grupos de campos se conservarán."
-
-#, fuzzy
-msgid "This action cannot be undone."
-msgstr "Esta acción no se puede deshacer."
 
 #, fuzzy
 msgid "This definitions file is larger than the %(max)s bytes Gophenberg reads in one request. Split it, or raise the limit your site runs with."
@@ -2056,19 +1771,6 @@ msgid "%(file)s: %(reason)s"
 msgstr "%(file)s: %(reason)s"
 
 #, fuzzy
-msgid "%s upload error"
-msgid_plural "%s upload errors"
-msgstr[0] "%s error al subir el archivo"
-msgstr[1] "%s de errores de subida"
-msgstr[2] "%s errores de subida"
-
-msgid "Sorry, this file type is not supported here."
-msgstr "Lo siento, este tipo de archivo no es compatible aquí."
-
-msgid "This file is empty."
-msgstr "Este archivo está vacío."
-
-#, fuzzy
 msgid "Drop files to upload"
 msgstr "Arrastra los archivos para subirlos"
 
@@ -2088,28 +1790,9 @@ msgstr "Gestiona las páginas de este sitio."
 msgid "Manage the posts on this site."
 msgstr "Gestiona las entradas de este sitio."
 
-msgid "Media items"
-msgstr "Elementos de medios"
-
-msgid "Select Media"
-msgstr "Seleccionar medios"
-
-#, fuzzy
-msgid "The selected media is no longer in the library."
-msgstr "Los medios seleccionados ya no están en la biblioteca."
-
 #, fuzzy
 msgid "There is nothing at this address. Check the link and try again."
 msgstr "No hay nada en esta dirección. Comprueba el enlace e inténtalo de nuevo."
-
-msgid "Upload complete"
-msgstr "Subida completada"
-
-msgid "Upload errors"
-msgstr "Errores de carga"
-
-msgid "Upload media"
-msgstr "Subir medios"
 
 #, fuzzy
 msgid "Upload theme"
@@ -2121,16 +1804,6 @@ msgid_plural "Uploaded %s files."
 msgstr[0] "%s archivo subido."
 msgstr[1] "%s de archivos subidos."
 msgstr[2] "%s archivos subidos."
-
-msgid "Uploading"
-msgstr "Subiendo"
-
-#, fuzzy
-msgid "Uploading %s file"
-msgid_plural "Uploading %s files"
-msgstr[0] "Subiendo %s archivo"
-msgstr[1] "Subiendo %s de archivos"
-msgstr[2] "Subiendo %s archivos"
 
 #, fuzzy
 msgid "Close Settings"
@@ -2242,13 +1915,6 @@ msgid "Default content type updated."
 msgstr "Tipo de contenido predeterminado actualizado."
 
 #, fuzzy
-msgid "Delete %s content type?"
-msgid_plural "Delete %s content types?"
-msgstr[0] "¿Borrar %s tipo de contenido?"
-msgstr[1] "¿Borrar %s de tipos de contenido?"
-msgstr[2] "¿Borrar %s tipos de contenido?"
-
-#, fuzzy
 msgid "Description updated."
 msgstr "Descripción actualizada."
 
@@ -2271,10 +1937,6 @@ msgstr "Esta instalación de Gophenberg no tiene raíz de instalación, así que
 #, fuzzy
 msgid "This is a custom build of Gophenberg, so it updates by hand."
 msgstr "Esta es una compilación propia de Gophenberg, así que se actualiza a mano."
-
-#, fuzzy
-msgid "This site keeps its data in a SQLite file, so it updates by hand."
-msgstr "Este sitio guarda sus datos en un archivo SQLite, así que se actualiza a mano."
 
 #, fuzzy
 msgid "%(name)s would move to /%(word)s, which Gophenberg keeps for itself. Change its plural name and try again."
@@ -2325,10 +1987,6 @@ msgid "A backup of the database is taken first, and Gophenberg goes back to %(ru
 msgstr "Primero se hace una copia de seguridad de la base de datos, y Gophenberg vuelve a %(running)s por su cuenta si la nueva versión no arranca."
 
 #, fuzzy
-msgid "A backup of the database is taken first. If the new version fails after it reaches the database, the site stays down until you restore the backup, or fix what failed and start Gophenberg again."
-msgstr "Primero se hace una copia de seguridad de la base de datos. Si la nueva versión falla después de acceder a la base de datos, el sitio dejará de funcionar hasta que restaures la copia de seguridad, o corrijas lo que ha fallado y vuelvas a arrancar Gophenberg."
-
-#, fuzzy
 msgid "An updated version of Gophenberg is available."
 msgstr "Hay disponible una versión actualizada de Gophenberg."
 
@@ -2344,10 +2002,6 @@ msgstr[1] "Copias de seguridad guardadas: %(kept)s de %(limit)s, la más recient
 msgstr[2] "Copias de seguridad guardadas: %(kept)s de %(limit)s, la más reciente del %(date)s a las %(time)s."
 
 #, fuzzy
-msgid "Breadcrumbs"
-msgstr "Migas de pan"
-
-#, fuzzy
 msgid "Check again."
 msgstr "Comprobar de nuevo."
 
@@ -2360,64 +2014,12 @@ msgid "Checking the new version…"
 msgstr "Comprobando la nueva versión…"
 
 #, fuzzy
-msgid "Could not activate the theme. %s"
-msgstr "No se ha podido activar el tema. %s"
-
-#, fuzzy
-msgid "Could not add the field. %s"
-msgstr "No se ha podido añadir el campo. %s"
-
-#, fuzzy
-msgid "Could not deactivate the theme. %s"
-msgstr "No se ha podido desactivar el tema. %s"
-
-#, fuzzy
-msgid "Could not delete the field. %s"
-msgstr "No se ha podido borrar el campo. %s"
-
-#, fuzzy
-msgid "Could not install the theme. %s"
-msgstr "No se ha podido instalar el tema. %s"
-
-#, fuzzy
-msgid "Could not order the fields. %s"
-msgstr "No se han podido ordenar los campos. %s"
-
-#, fuzzy
-msgid "Could not roll back the theme. %s"
-msgstr "No se ha podido revertir el tema. %s"
-
-#, fuzzy
 msgid "Could not save image. %s"
 msgstr "No se ha podido guardar la imagen. %s"
 
 #, fuzzy
 msgid "Could not save media. %s"
 msgstr "No se ha podido guardar el archivo multimedia. %s"
-
-#, fuzzy
-msgid "Could not save the change. %s"
-msgstr "No se ha podido guardar el cambio. %s"
-
-#, fuzzy
-msgid "Could not save the field group. %s"
-msgstr "No se ha podido guardar el grupo de campos. %s"
-
-#, fuzzy
-msgid "Could not save the field. %s"
-msgstr "No se ha podido guardar el campo. %s"
-
-#, fuzzy
-msgid "Could not save the settings. %s"
-msgstr "No se han podido guardar los ajustes. %s"
-
-#, fuzzy
-msgid "Could not save the site default. %s"
-msgstr "No se ha podido guardar el idioma por defecto del sitio. %s"
-
-#, fuzzy
-msgid "Could not save your language. %s"
-msgstr "No se ha podido guardar tu idioma. %s"
 
 #, fuzzy
 msgid "Current version: %(version)s"
@@ -2442,10 +2044,6 @@ msgstr "Documentos"
 #, fuzzy
 msgid "Downloading Gophenberg %(version)s…"
 msgstr "Descargando Gophenberg %(version)s…"
-
-#, fuzzy
-msgid "Edit"
-msgstr "Editar"
 
 #, fuzzy
 msgid "Edit media"
@@ -2556,10 +2154,6 @@ msgid "This site will not receive automatic updates for new versions of Gophenbe
 msgstr "Este sitio no recibirá actualizaciones automáticas de nuevas versiones de Gophenberg."
 
 #, fuzzy
-msgid "This update needs a backup of the database. The site stays down if the new version fails after it reaches the database."
-msgstr "Esta actualización necesita una copia de seguridad de la base de datos. El sitio dejará de funcionar si la nueva versión falla después de acceder a la base de datos."
-
-#, fuzzy
 msgid "Unpacking the update…"
 msgstr "Descomprimiendo la actualización…"
 
@@ -2588,10 +2182,6 @@ msgid "You can update from Gophenberg %(running)s to <notes>Gophenberg %(version
 msgstr "Puedes actualizar desde Gophenberg %(running)s a <notes>Gophenberg %(version)s</notes> manualmente:"
 
 #, fuzzy
-msgid "You cannot update because <notes>Gophenberg %(version)s</notes> requires PostgreSQL version %(postgresql)s or higher. You are running version %(running)s."
-msgstr "No puedes actualizar porque <notes>Gophenberg %(version)s</notes> necesita la versión %(postgresql)s o superior de PostgreSQL. Actualmente tienes la versión %(running)s."
-
-#, fuzzy
 msgid "You have the latest version of Gophenberg."
 msgstr "Tienes la última versión de Gophenberg."
 
@@ -2605,31 +2195,12 @@ msgstr[0] "%s entrada de este autor"
 msgstr[1] "%s de entradas de este autor"
 msgstr[2] "%s entradas de este autor"
 
-#, fuzzy
-msgid "Activation link"
-msgstr "Enlace de activación"
-
-#, fuzzy
-msgid "Could not send the invitation."
-msgstr "No se ha podido enviar la invitación."
-
-#, fuzzy
-msgid "Could not send the invitation. %s"
-msgstr "No se ha podido enviar la invitación. %s"
-
 msgid "Create a brand new user and add them to this site."
 msgstr "Crea un nuevo usuario y añádelo a este sitio."
 
 #, fuzzy
 msgid "Dismiss this notice"
 msgstr "Descartar este aviso"
-
-msgid "Done"
-msgstr "Hecho"
-
-#, fuzzy
-msgid "Invitation sent."
-msgstr "Invitación enviada."
 
 #, fuzzy
 msgid "Loading the settings."
@@ -2640,24 +2211,12 @@ msgid "Loading the updates."
 msgstr "Cargando las actualizaciones."
 
 #, fuzzy
-msgid "No mail server is configured. Deliver the activation link by hand."
-msgstr "No hay servidor de correo configurado. Entrega el enlace de activación a mano."
-
-#, fuzzy
-msgid "No mail server is configured. Use Resend invitation in Users to get an activation link."
-msgstr "No hay servidor de correo configurado. Usa Reenviar invitación en Usuarios para obtener un enlace de activación."
-
-#, fuzzy
 msgid "Please enter an email address."
 msgstr "Por favor, introduce una dirección de correo electrónico."
 
 #, fuzzy
 msgid "Please provide a name."
 msgstr "Por favor, facilita un nombre."
-
-#, fuzzy
-msgid "Send invitation"
-msgstr "Enviar invitación"
 
 #, fuzzy
 msgid "%(name)s (%(type)s) would use /%(word)s, which another content type already uses. Change its plural name and try again."
@@ -2696,20 +2255,286 @@ msgid "Trash is empty"
 msgstr "La papelera está vacía"
 
 #, fuzzy
+msgid "Breadcrumbs"
+msgstr "Migas de pan"
+
+#, fuzzy
+msgid "Could not activate the theme. %s"
+msgstr "No se ha podido activar el tema. %s"
+
+#, fuzzy
+msgid "Could not deactivate the theme. %s"
+msgstr "No se ha podido desactivar el tema. %s"
+
+#, fuzzy
+msgid "Could not install the theme. %s"
+msgstr "No se ha podido instalar el tema. %s"
+
+#, fuzzy
+msgid "Could not roll back the theme. %s"
+msgstr "No se ha podido revertir el tema. %s"
+
+#, fuzzy
+msgid "Could not save the change. %s"
+msgstr "No se ha podido guardar el cambio. %s"
+
+#, fuzzy
+msgid "Could not save the settings. %s"
+msgstr "No se han podido guardar los ajustes. %s"
+
+#, fuzzy
+msgid "Could not save the site default. %s"
+msgstr "No se ha podido guardar el idioma por defecto del sitio. %s"
+
+#, fuzzy
+msgid "Could not save your language. %s"
+msgstr "No se ha podido guardar tu idioma. %s"
+
+#, fuzzy
+msgid "Type a whole number."
+msgstr "Escribe un número entero."
+
+#, fuzzy
+msgid "You cannot update because <notes>Gophenberg %(version)s</notes> requires PostgreSQL version %(postgresql)s or higher. You are running version %(running)s."
+msgstr "No puedes actualizar porque <notes>Gophenberg %(version)s</notes> necesita la versión %(postgresql)s o superior de PostgreSQL. Actualmente tienes la versión %(running)s."
+
+#, fuzzy
+msgid "%s upload error"
+msgid_plural "%s upload errors"
+msgstr[0] "%s error al subir el archivo"
+msgstr[1] "%s de errores de subida"
+msgstr[2] "%s errores de subida"
+
+#, fuzzy
+msgid "A backup of the database is taken first. If the new version fails after it reaches the database, the site stays down until you restore the backup, or fix what failed and start Gophenberg again."
+msgstr "Primero se hace una copia de seguridad de la base de datos. Si la nueva versión falla después de acceder a la base de datos, el sitio dejará de funcionar hasta que restaures la copia de seguridad, o corrijas lo que ha fallado y vuelvas a arrancar Gophenberg."
+
+#, fuzzy
+msgid "A type that still holds items, even in the trash, is not deleted."
+msgstr "Un tipo que aún tenga elementos, incluso en la papelera, no se borrará."
+
+#, fuzzy
+msgid "Delete \"%(field)s\"?"
+msgstr "¿Borrar «%(field)s»?"
+
+#, fuzzy
+msgid "Delete \"%(group)s\"?"
+msgstr "¿Eliminar «%(group)s»?"
+
+#, fuzzy
+msgid "Delete \"%(title)s\"?"
+msgstr "¿Borrar «%(title)s»?"
+
+#, fuzzy
+msgid "Delete %s content type?"
+msgid_plural "Delete %s content types?"
+msgstr[0] "¿Borrar %s tipo de contenido?"
+msgstr[1] "¿Borrar %s de tipos de contenido?"
+msgstr[2] "¿Borrar %s tipos de contenido?"
+
+#, fuzzy
+msgid "Delete %s item?"
+msgid_plural "Delete %s items?"
+msgstr[0] "¿Borrar %s elemento?"
+msgstr[1] "¿Borrar %s de elementos?"
+msgstr[2] "¿Borrar %s elementos?"
+
+#, fuzzy
+msgid "Empty the trash?"
+msgstr "¿Vaciar la papelera?"
+
+#, fuzzy
+msgid "Make \"%(type)s\" the default?"
+msgstr "¿Establecer «%(type)s» como predeterminado?"
+
+msgid "Media items"
+msgstr "Elementos de medios"
+
+msgid "Select Media"
+msgstr "Seleccionar medios"
+
+msgid "Sorry, this file type is not supported here."
+msgstr "Lo siento, este tipo de archivo no es compatible aquí."
+
+#, fuzzy
+msgid "The %(count)s item in the trash is deleted for good."
+msgid_plural "The %(count)s items in the trash are deleted for good."
+msgstr[0] "%(count)s elemento de la papelera se borrará permanentemente."
+msgstr[1] "%(count)s de elementos de la papelera se borrarán permanentemente."
+msgstr[2] "Los %(count)s elementos de la papelera se borrarán permanentemente."
+
+#, fuzzy
+msgid "The %s file is deleted from your site, with every size made from it."
+msgid_plural "The %s files are deleted from your site, with every size made from them."
+msgstr[0] "%s archivo se borrará de tu sitio, con todos sus tamaños."
+msgstr[1] "%s de archivos se borrarán de tu sitio, con todos sus tamaños."
+msgstr[2] "Los %s archivos se borrarán de tu sitio, con todos sus tamaños."
+
+#, fuzzy
+msgid "The %s item is deleted for good, with its revisions and autosaves."
+msgid_plural "The %s items are deleted for good, with their revisions and autosaves."
+msgstr[0] "%s elemento se borrará permanentemente, con sus revisiones y guardados automáticos."
+msgstr[1] "%s de elementos se borrarán permanentemente, con sus revisiones y guardados automáticos."
+msgstr[2] "Los %s elementos se borrarán permanentemente, con sus revisiones y guardados automáticos."
+
+#, fuzzy
+msgid "The %s type and its address are deleted, and its field groups stay."
+msgid_plural "The %s types and their addresses are deleted, and their field groups stay."
+msgstr[0] "%s tipo y su dirección se borrarán, y sus grupos de campos se conservarán."
+msgstr[1] "%s de tipos y sus direcciones se borrarán, y sus grupos de campos se conservarán."
+msgstr[2] "Los %s tipos y sus direcciones se borrarán, y sus grupos de campos se conservarán."
+
+#, fuzzy
+msgid "The file is deleted from your site, with every size made from it."
+msgstr "El archivo se borrará de tu sitio, con todos sus tamaños."
+
+#, fuzzy
+msgid "The item is deleted for good, with its revisions and autosaves."
+msgstr "El elemento se borrará permanentemente, con sus revisiones y guardados automáticos."
+
+#, fuzzy
+msgid "The selected media is no longer in the library."
+msgstr "Los medios seleccionados ya no están en la biblioteca."
+
+#, fuzzy
+msgid "The type and its address are deleted, and its field groups stay."
+msgstr "El tipo y su dirección se borrarán, y sus grupos de campos se conservarán."
+
+#, fuzzy
+msgid "This action cannot be undone."
+msgstr "Esta acción no se puede deshacer."
+
+msgid "This file is empty."
+msgstr "Este archivo está vacío."
+
+#, fuzzy
+msgid "This update needs a backup of the database. The site stays down if the new version fails after it reaches the database."
+msgstr "Esta actualización necesita una copia de seguridad de la base de datos. El sitio dejará de funcionar si la nueva versión falla después de acceder a la base de datos."
+
+msgid "Upload complete"
+msgstr "Subida completada"
+
+msgid "Upload errors"
+msgstr "Errores de carga"
+
+msgid "Upload media"
+msgstr "Subir medios"
+
+msgid "Uploading"
+msgstr "Subiendo"
+
+#, fuzzy
+msgid "Uploading %s file"
+msgid_plural "Uploading %s files"
+msgstr[0] "Subiendo %s archivo"
+msgstr[1] "Subiendo %s de archivos"
+msgstr[2] "Subiendo %s archivos"
+
+#, fuzzy
+msgid "\"%s\" was not moved to the trash, because its changes could not be saved."
+msgstr "«%s» no se ha trasladado a la papelera, porque sus cambios no se han podido guardar."
+
+#, fuzzy
+msgid "The database was busy with another change, so nothing was saved. Try again."
+msgstr "La base de datos estaba ocupada con otro cambio, así que no se ha guardado nada. Inténtalo de nuevo."
+
+#, fuzzy
+msgid "%(group)s comes from %(plugin)s, so it is read only. Its fields show from the Field Groups list."
+msgstr "%(group)s viene de %(plugin)s, así que es de solo lectura. Sus campos se muestran desde la lista Grupos de campos."
+
+#, fuzzy
+msgid "%(type)s keeps the route word /%(word)s while %(items)s of its items sit outside it, such as /%(path)s, the ones in the trash included. Change and save each one, restoring it from the trash first if needed, or delete it permanently. Then try again."
+msgstr "%(type)s conserva la palabra de ruta de URL /%(word)s mientras %(items)s de sus elementos están fuera de ella, como /%(path)s, incluidos los de la papelera. Cambia y guarda cada uno, restaurándolo antes desde la papelera si hace falta, o bórralo permanentemente. Después vuelve a intentarlo."
+
+#, fuzzy
+msgid "Activation link"
+msgstr "Enlace de activación"
+
+#, fuzzy
+msgid "Add a field"
+msgstr "Añadir un campo"
+
+#, fuzzy
+msgid "Changed elsewhere too. Your edit was not kept."
+msgstr "También se cambió en otro sitio. Tu cambio no se ha conservado."
+
+#, fuzzy
+msgid "Could not add the field. %s"
+msgstr "No se ha podido añadir el campo. %s"
+
+#, fuzzy
+msgid "Could not delete the field. %s"
+msgstr "No se ha podido borrar el campo. %s"
+
+#, fuzzy
+msgid "Could not order the fields. %s"
+msgstr "No se han podido ordenar los campos. %s"
+
+#, fuzzy
+msgid "Could not save the field group. %s"
+msgstr "No se ha podido guardar el grupo de campos. %s"
+
+#, fuzzy
+msgid "Could not save the field. %s"
+msgstr "No se ha podido guardar el campo. %s"
+
+#, fuzzy
+msgid "Could not send the invitation."
+msgstr "No se ha podido enviar la invitación."
+
+#, fuzzy
+msgid "Could not send the invitation. %s"
+msgstr "No se ha podido enviar la invitación. %s"
+
+#, fuzzy
+msgid "Created %(date)s"
+msgstr "Creado el %(date)s"
+
+#, fuzzy
+msgid "Discard"
+msgstr "Descartar"
+
+#, fuzzy
+msgid "Discard changes?"
+msgstr "¿Descartar los cambios?"
+
+msgid "Done"
+msgstr "Hecho"
+
+#, fuzzy
+msgid "Edit"
+msgstr "Editar"
+
+#, fuzzy
 msgid "Every plugin this site holds, and whether it runs."
 msgstr "Todos los plugins que hay en este sitio, y si cada uno está en marcha."
 
+#: plugins/feed/plugin.json
 #, fuzzy
 msgid "Feed"
 msgstr "Feed"
 
+#: plugins/feed/plugin.json
 #, fuzzy
 msgid "Feed title"
 msgstr "Título del feed"
 
 #, fuzzy
+msgid "Field Group"
+msgstr "Grupo de campos"
+
+#, fuzzy
+msgid "Field group settings"
+msgstr "Ajustes del grupo de campos"
+
+#: plugins/feed/plugin.json
+#, fuzzy
 msgid "How many posts the feed carries"
 msgstr "Cuántas entradas incluye el feed"
+
+#, fuzzy
+msgid "Invitation sent."
+msgstr "Invitación enviada."
 
 #, fuzzy
 msgid "It failed while it declared its content types. Error message: %s"
@@ -2744,8 +2569,28 @@ msgid "It failed. Error message: %s"
 msgstr "Falló. Mensaje de error: %s"
 
 #, fuzzy
+msgid "Keep editing"
+msgstr "Seguir editando"
+
+#, fuzzy
+msgid "Load saved version"
+msgstr "Cargar la versión guardada"
+
+#, fuzzy
+msgid "Location rules"
+msgstr "Reglas de ubicación"
+
+#, fuzzy
 msgid "No active plugins"
 msgstr "No hay plugins activos"
+
+#, fuzzy
+msgid "No mail server is configured. Deliver the activation link by hand."
+msgstr "No hay servidor de correo configurado. Entrega el enlace de activación a mano."
+
+#, fuzzy
+msgid "No mail server is configured. Use Resend invitation in Users to get an activation link."
+msgstr "No hay servidor de correo configurado. Usa Reenviar invitación en Usuarios para obtener un enlace de activación."
 
 #, fuzzy
 msgid "No paused plugins"
@@ -2756,24 +2601,185 @@ msgid "No plugins yet"
 msgstr "Todavía no hay plugins"
 
 #, fuzzy
+msgid "Permanently delete"
+msgstr "Eliminar permanentemente"
+
+#, fuzzy
 msgid "Plugin"
 msgstr "Plugin"
 
+#: plugins/feed/plugin.json
 #, fuzzy
 msgid "Posts in the feed"
 msgstr "Entradas en el feed"
 
 #, fuzzy
+msgid "Send invitation"
+msgstr "Enviar invitación"
+
+#: plugins/feed/plugin.json
+#, fuzzy
 msgid "Serves your published posts as an RSS feed."
 msgstr "Ofrece tus entradas publicadas como un feed RSS."
 
+#, fuzzy
+msgid "Someone saved %(group)s after you opened it."
+msgstr "Alguien guardó %(group)s después de que lo abrieras."
+
+#, fuzzy
+msgid "The changes to this field group are not saved."
+msgstr "Los cambios de este grupo de campos no se han guardado."
+
+#: plugins/feed/plugin.json
 #, fuzzy
 msgid "The channel title feed readers display"
 msgstr "El título del canal que muestran los lectores de feeds"
 
 #, fuzzy
+msgid "The content types could not be loaded, so the group has no content type to start on."
+msgstr "No se han podido cargar los tipos de contenido, así que el grupo no tiene ningún tipo de contenido en el que empezar."
+
+#, fuzzy
+msgid "The content types could not be loaded, so where this group appears, which fields it shadows and what a relation can point at are not shown."
+msgstr "No se han podido cargar los tipos de contenido, así que no se muestra dónde aparece este grupo, qué campos eclipsa ni a qué puede apuntar una relación."
+
+#, fuzzy
+msgid "The content types could not be refreshed, so where this group appears, which fields it shadows and what a relation can point at may be out of date."
+msgstr "No se han podido actualizar los tipos de contenido, así que dónde aparece este grupo, qué campos eclipsa y a qué puede apuntar una relación puede estar desactualizado."
+
+#, fuzzy
 msgid "The plugins could not be loaded."
 msgstr "No se han podido cargar los plugins."
+
+#, fuzzy
+msgid "This field group does not exist, and it may have been deleted. Go back to the list to see what is there."
+msgstr "Este grupo de campos no existe, y puede que se haya borrado. Vuelve a la lista para ver qué hay."
+
+#, fuzzy
+msgid "%(count)s field"
+msgid_plural "%(count)s fields"
+msgstr[0] "%(count)s campo"
+msgstr[1] "%(count)s de campos"
+msgstr[2] "%(count)s campos"
+
+#, fuzzy
+msgid "API name"
+msgstr "Nombre de API"
+
+#, fuzzy
+msgid "Add a field to store more about the items this group shows on."
+msgstr "Añade un campo para guardar más datos de los elementos en los que aparece este grupo."
+
+#, fuzzy
+msgid "Add a layout"
+msgstr "Añadir un diseño"
+
+#, fuzzy
+msgid "Choice %(number)s"
+msgstr "Opción %(number)s"
+
+#, fuzzy
+msgid "Close field"
+msgstr "Cerrar campo"
+
+#, fuzzy
+msgid "Conditional logic"
+msgstr "Lógica condicional"
+
+#, fuzzy
+msgid "Could not save %(names)s."
+msgstr "Error al guardar %(names)s."
+
+#, fuzzy
+msgid "Discard changes"
+msgstr "Descartar los cambios"
+
+#, fuzzy
+msgid "General"
+msgstr "General"
+
+#, fuzzy
+msgid "Layouts"
+msgstr "Diseños"
+
+#, fuzzy
+msgid "Layouts of %(field)s"
+msgstr "Diseños de %(field)s"
+
+#, fuzzy
+msgid "Move choice down"
+msgstr "Bajar la opción"
+
+#, fuzzy
+msgid "Move choice up"
+msgstr "Subir la opción"
+
+#, fuzzy
+msgid "No choices yet."
+msgstr "Todavía no hay opciones."
+
+#, fuzzy
+msgid "No fields yet"
+msgstr "Todavía no hay campos"
+
+#, fuzzy
+msgid "No layouts yet."
+msgstr "Todavía no hay diseños."
+
+#, fuzzy
+msgid "No sub fields yet."
+msgstr "Todavía no hay subcampos."
+
+#, fuzzy
+msgid "Presentation"
+msgstr "Presentación"
+
+#, fuzzy
+msgid "Remove choice"
+msgstr "Quitar la opción"
+
+#, fuzzy
+msgid "Remove rule %(number)s of set %(set)s"
+msgstr "Quitar la regla %(number)s del conjunto %(set)s"
+
+#, fuzzy
+msgid "Saved %(done)s of %(asked)s change."
+msgid_plural "Saved %(done)s of %(asked)s changes."
+msgstr[0] "Cambios guardados: %(done)s de %(asked)s."
+msgstr[1] "Cambios guardados: %(done)s de %(asked)s."
+msgstr[2] "Cambios guardados: %(done)s de %(asked)s."
+
+#, fuzzy
+msgid "Show in the list"
+msgstr "Mostrar en la lista"
+
+#, fuzzy
+msgid "Someone saved %(field)s after you opened it."
+msgstr "Alguien guardó el campo %(field)s después de que lo abrieras."
+
+#, fuzzy
+msgid "Sub fields"
+msgstr "Subcampos"
+
+#, fuzzy
+msgid "Sub fields of %(field)s"
+msgstr "Subcampos de %(field)s"
+
+#, fuzzy
+msgid "Unsaved changes inside %(field)s are lost too."
+msgstr "También se pierden los cambios sin guardar dentro de %(field)s."
+
+#, fuzzy
+msgid "Validation"
+msgstr "Validación"
+
+#, fuzzy
+msgid "The definitions could not be reached."
+msgstr "No se ha podido acceder a las definiciones."
+
+#, fuzzy
+msgid "This site keeps its data in a SQLite file, so it updates by hand."
+msgstr "Este sitio guarda sus datos en un archivo SQLite, así que se actualiza a mano."
 
 msgctxt "admin section"
 msgid "Media"
@@ -2890,31 +2896,6 @@ msgctxt "person"
 msgid "Name"
 msgstr "Nombre"
 
-#, fuzzy
-msgctxt "plugin"
-msgid "Reason"
-msgstr "Motivo"
-
-#, fuzzy
-msgctxt "plugin"
-msgid "Status"
-msgstr "Estado"
-
-#, fuzzy
-msgctxt "plugin status"
-msgid "Active"
-msgstr "Activo"
-
-#, fuzzy
-msgctxt "plugin status"
-msgid "Inactive"
-msgstr "Inactivo"
-
-#, fuzzy
-msgctxt "plugin status"
-msgid "Paused"
-msgstr "En pausa"
-
 msgctxt "post"
 msgid "Status"
 msgstr "Estado"
@@ -2967,18 +2948,13 @@ msgstr "Miembro"
 
 #, fuzzy
 msgctxt "field group"
-msgid "Active"
-msgstr "Activo"
-
-#, fuzzy
-msgctxt "field group"
 msgid "Status"
 msgstr "Estado"
 
 #, fuzzy
-msgctxt "conditional logic"
+msgctxt "field group"
 msgid "Active"
-msgstr "Activa"
+msgstr "Activo"
 
 #, fuzzy
 msgctxt "action label"
@@ -2992,13 +2968,13 @@ msgstr "Ninguno"
 
 #, fuzzy
 msgctxt "verb"
-msgid "Trash"
-msgstr "Papelera"
+msgid "View"
+msgstr "Ver"
 
 #, fuzzy
 msgctxt "verb"
-msgid "View"
-msgstr "Ver"
+msgid "Trash"
+msgstr "Papelera"
 
 #, fuzzy
 msgctxt "post type general name"
@@ -3104,3 +3080,33 @@ msgstr "YB"
 msgctxt "unit symbol"
 msgid "ZB"
 msgstr "ZB"
+
+#, fuzzy
+msgctxt "plugin"
+msgid "Reason"
+msgstr "Motivo"
+
+#, fuzzy
+msgctxt "plugin"
+msgid "Status"
+msgstr "Estado"
+
+#, fuzzy
+msgctxt "plugin status"
+msgid "Active"
+msgstr "Activo"
+
+#, fuzzy
+msgctxt "plugin status"
+msgid "Inactive"
+msgstr "Inactivo"
+
+#, fuzzy
+msgctxt "plugin status"
+msgid "Paused"
+msgstr "En pausa"
+
+#, fuzzy
+msgctxt "conditional logic"
+msgid "Active"
+msgstr "Activa"
