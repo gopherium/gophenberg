@@ -10,29 +10,29 @@ import type { ChoicePair } from './types'
 
 /**
  * Reports whether two lists hold the same value and label at each place.
- * @param shown - The list the editor shows.
- * @param held - The pairs held.
+ * @param shownPairs - The list the editor shows.
+ * @param draftPairs - The pairs the field's draft holds.
  * @returns Whether both hold the same pairs.
  */
-function samePairs(shown: ChoicePair[], held: ChoicePair[]): boolean {
+function arePairListsEqual(shownPairs: ChoicePair[], draftPairs: ChoicePair[]): boolean {
 	return (
-		shown.length === held.length &&
-		shown.every((pair, at) => pair.value === held[at].value && pair.label === held[at].label)
+		shownPairs.length === draftPairs.length &&
+		shownPairs.every((pair, index) => pair.value === draftPairs[index].value && pair.label === draftPairs[index].label)
 	)
 }
 
 /**
- * Returns the rows the editor shows, the very list it last showed or handed on while the pairs held match it.
- * @param held - The pairs held.
- * @returns The rows and what records a list the editor hands on.
+ * Returns the rows the editor shows, the very list it last showed or handed on while the draft's pairs match it.
+ * @param draftPairs - The pairs the field's draft holds.
+ * @returns The pairs the editor shows and the setter that records a list the editor hands on.
  */
-function useShownPairs(held: ChoicePair[]) {
-	const [shown, setShown] = useState(held)
-	const same = samePairs(shown, held)
-	if (!same) {
-		setShown(held)
+function useShownPairs(draftPairs: ChoicePair[]) {
+	const [lastShownPairs, setLastShownPairs] = useState(draftPairs)
+	const areLastShownPairsCurrent = arePairListsEqual(lastShownPairs, draftPairs)
+	if (!areLastShownPairsCurrent) {
+		setLastShownPairs(draftPairs)
 	}
-	return { rows: same ? shown : held, keep: setShown }
+	return { shownPairs: areLastShownPairsCurrent ? lastShownPairs : draftPairs, setShownPairs: setLastShownPairs }
 }
 
 /**
@@ -46,18 +46,17 @@ export function ChoicesEditor(props: {
 	onChange: (pairs: ChoicePair[]) => void
 }) {
 	const { readOnly } = props
-	const shown = useShownPairs(props.pairs)
-	const pairs = shown.rows
-	const bound = readOnly ? pairs.length : undefined
+	const { shownPairs, setShownPairs } = useShownPairs(props.pairs)
+	const readOnlyRowCount = readOnly ? shownPairs.length : undefined
 	return (
 		<Fieldset.Root>
 			<Fieldset.Legend>{__('Choices', 'gophenberg')}</Fieldset.Legend>
 			<RepeatRows
-				rows={pairs}
-				onChange={(next) => {
+				rows={shownPairs}
+				onChange={(editedPairs) => {
 					if (!readOnly) {
-						shown.keep(next)
-						props.onChange(next)
+						setShownPairs(editedPairs)
+						props.onChange(editedPairs)
 					}
 				}}
 				blank={(): ChoicePair => ({ value: '', label: '' })}
@@ -80,7 +79,7 @@ export function ChoicesEditor(props: {
 						/>
 					</div>
 				)}
-				rowLabel={(at) => sprintf(__('Choice %(number)s', 'gophenberg'), { number: formatNumber(at + 1) })}
+				rowLabel={(index) => sprintf(__('Choice %(number)s', 'gophenberg'), { number: formatNumber(index + 1) })}
 				labels={{
 					add: __('Add choice', 'gophenberg'),
 					empty: __('No choices yet.', 'gophenberg'),
@@ -88,8 +87,8 @@ export function ChoicesEditor(props: {
 					moveDown: __('Move choice down', 'gophenberg'),
 					remove: __('Remove choice', 'gophenberg'),
 				}}
-				min={bound}
-				max={bound}
+				min={readOnlyRowCount}
+				max={readOnlyRowCount}
 			/>
 		</Fieldset.Root>
 	)
