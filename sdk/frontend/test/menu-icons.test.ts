@@ -27,8 +27,8 @@ test('hands a media card the glyph WordPress draws for each kind of file', () =>
 	expect(sdk.file).toBe(icons.file)
 })
 
-test('hands out every icon under the name @wordpress/icons gives it', () => {
-	const names = [
+test('hands out exactly the icons it names, each under the name @wordpress/icons gives it', () => {
+	const iconNames = [
 		'audio',
 		'backup',
 		'brush',
@@ -61,10 +61,12 @@ test('hands out every icon under the name @wordpress/icons gives it', () => {
 		'upload',
 		'video',
 	] as const
-	for (const name of names) {
-		expect(sdk[name]).toBe(icons[name])
+	const wordpressIconExports = new Set<unknown>(Object.values(icons))
+	const sdkIconNames = Object.keys(sdk).filter((name) => wordpressIconExports.has(sdk[name as keyof typeof sdk]))
+	expect(new Set(sdkIconNames)).toEqual(new Set(iconNames))
+	for (const name of iconNames) {
+		expect(sdk[name], name).toBe(icons[name])
 	}
-	expect(Object.keys(sdk).filter((name) => /^[a-z]\w*Icon$/.test(name))).toEqual([])
 })
 
 test('hands out the tooltip WordPress shows a cut file name in', () => {
