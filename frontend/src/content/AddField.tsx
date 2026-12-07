@@ -42,44 +42,44 @@ export interface FieldPlace {
 const LABEL_CODES = new Set(['field_taken', 'field_key_malformed'])
 
 /** A new field as its controls hold it, and the write declaring it. */
-interface FieldDraft {
+interface NewFieldForm {
 	controls: ReactNode
-	blocked: boolean
-	pending: boolean
+	isMissingAnswer: boolean
+	isPending: boolean
 	declare: () => Promise<unknown>
-	said: string
+	successMessage: string
 	clear: () => void
 	/** The label as the controls hold it. */
 	label: string
 	/** What puts the server's words about the label under its box. */
-	rejected: RejectedField
+	labelRejection: RejectedField
 }
 
-/** The words of the button declaring a field, and the name that tells it from the other add buttons. */
-interface AddWords {
-	words: string
-	/** The name of the form and its button, none at the top of the group, where the words name the button. */
+/** The text of the button declaring a field, and the name that tells it from the other add buttons. */
+interface ButtonLabels {
+	text: string
+	/** The name of the form and its button, none at the top of the group, where the text names the button. */
 	name: string | undefined
 }
 
 /**
- * Returns the words of the button declaring a field and its name, which names the container it stands in.
+ * Returns the text of the button declaring a field and its name, which names the container it stands in.
  * @param place - Where the field is declared.
  * @returns Add layout inside a flexible content field and Add field elsewhere, and the name.
  */
-function addWords(place: FieldPlace): AddWords {
+function buttonLabelsOf(place: FieldPlace): ButtonLabels {
 	const { container } = place
 	if (container === undefined) {
-		return { words: __('Add field', 'gophenberg'), name: undefined }
+		return { text: __('Add field', 'gophenberg'), name: undefined }
 	}
 	if (holdsLayouts(place.parent)) {
 		return {
-			words: __('Add layout', 'gophenberg'),
+			text: __('Add layout', 'gophenberg'),
 			name: sprintf(__('Add layout to %(field)s', 'gophenberg'), { field: container }),
 		}
 	}
 	return {
-		words: __('Add field', 'gophenberg'),
+		text: __('Add field', 'gophenberg'),
 		name: sprintf(__('Add field to %(field)s', 'gophenberg'), { field: container }),
 	}
 }
@@ -89,7 +89,7 @@ function addWords(place: FieldPlace): AddWords {
  * @param cause - What the write failed with.
  * @returns Whether the server's words belong under the Label box.
  */
-function aboutLabel(cause: unknown): boolean {
+function isLabelRejection(cause: unknown): boolean {
 	return cause instanceof RejectedWriteError && LABEL_CODES.has(cause.code)
 }
 
@@ -98,7 +98,7 @@ function aboutLabel(cause: unknown): boolean {
  * @param form - The form, null once it left the page.
  * @returns Whether a reader sees it.
  */
-function shown(form: HTMLFormElement | null): boolean {
+function isFormShown(form: HTMLFormElement | null): boolean {
 	return form !== null && form.closest('[hidden], [data-closed]') === null
 }
 
@@ -108,53 +108,57 @@ function shown(form: HTMLFormElement | null): boolean {
  * @returns The form, named after its container inside one, its button reading Add layout in a flexible content field.
  */
 export function AddField(props: Reporter & FieldPlace) {
-	const draft = useFieldDraft(props)
-	const words = addWords(props)
-	const form = useRef<HTMLFormElement>(null)
+	const newFieldForm = useNewFieldForm(props)
+	const buttonLabels = buttonLabelsOf(props)
+	const formRef = useRef<HTMLFormElement>(null)
 
 	/**
 	 * Puts the server's words about the label under its box while the form shows.
 	 * @param cause - What the write failed with.
-	 * @param sent - The label the write sent.
+	 * @param sentLabel - The label the write sent.
 	 * @returns Whether the words stand under the box.
 	 */
-	function rejectLabel(cause: unknown, sent: string): boolean {
-		return aboutLabel(cause) && shown(form.current) && draft.rejected.reject(groupErrorMessage(cause), sent)
+	function rejectLabel(cause: unknown, sentLabel: string): boolean {
+		return (
+			isLabelRejection(cause) &&
+			isFormShown(formRef.current) &&
+			newFieldForm.labelRejection.reject(groupErrorMessage(cause), sentLabel)
+		)
 	}
 
 	/** Declares the field, empties its name once it landed, and reports how the write went. */
 	function declare() {
-		const said = draft.said
-		const sent = draft.label
-		void draft.declare().then(
+		const successMessage = newFieldForm.successMessage
+		const sentLabel = newFieldForm.label
+		void newFieldForm.declare().then(
 			async () => {
-				draft.clear()
-				await props.onDone(said)
+				newFieldForm.clear()
+				await props.onDone(successMessage)
 			},
 			async (cause: unknown) => {
-				await (rejectLabel(cause, sent) ? props.onDone() : props.onRefused(cause, 'add'))
+				await (rejectLabel(cause, sentLabel) ? props.onDone() : props.onRefused(cause, 'add'))
 			},
 		)
 	}
 
 	return (
 		<form
-			ref={form}
+			ref={formRef}
 			className="godmin-form godmin-form--inline"
-			aria-label={words.name}
+			aria-label={buttonLabels.name}
 			onSubmit={(event) => {
 				event.preventDefault()
 				declare()
 			}}
 		>
-			<div className="godmin-form__row">{draft.controls}</div>
+			<div className="godmin-form__row">{newFieldForm.controls}</div>
 			<Button
 				type="submit"
-				aria-label={words.name}
-				loading={draft.pending}
-				disabled={draft.blocked || draft.pending}
+				aria-label={buttonLabels.name}
+				loading={newFieldForm.isPending}
+				disabled={newFieldForm.isMissingAnswer || newFieldForm.isPending}
 			>
-				{words.words}
+				{buttonLabels.text}
 			</Button>
 		</form>
 	)
@@ -164,9 +168,9 @@ export function AddField(props: Reporter & FieldPlace) {
 interface DraftAnswers {
 	label: string
 	kind: Choice
-	picked: PickedKind
+	kindDeclaration: PickedKind
 	target: Choice | undefined
-	holding: Choice
+	targetCountChoice: Choice
 	sources: BacklinkSources
 }
 
@@ -174,7 +178,7 @@ interface DraftAnswers {
 interface DraftOffers {
 	kinds: Choice[]
 	targets: Choice[]
-	holdings: Choice[]
+	targetCountChoices: Choice[]
 }
 
 /** What changes each answer the controls of a new field hold. */
@@ -182,7 +186,7 @@ interface DraftChanges {
 	label: (label: string) => void
 	kind: (kind: Choice) => void
 	target: (key: string) => void
-	holding: (holding: Choice) => void
+	targetCountChoice: (targetCountChoice: Choice) => void
 	sourceGroup: (key: string) => void
 	sourceField: (key: string) => void
 }
@@ -192,36 +196,36 @@ interface DraftChanges {
  * @param props - Where the field is declared.
  * @returns The controls, read only while the write runs, whether they may be sent yet, and the timed write.
  */
-function useFieldDraft(props: FieldPlace): FieldDraft {
+function useNewFieldForm(props: FieldPlace): NewFieldForm {
 	const limit = useWriteTimeout()
 	const [kinds] = useState(() => kindsInside(props.parent))
-	const targets = props.types.map((listed) => ({ label: pluralOf(listed), value: listed.key }))
-	const [holdings] = useState<Choice[]>([
+	const targets = props.types.map((contentType) => ({ label: pluralOf(contentType), value: contentType.key }))
+	const [targetCountChoices] = useState<Choice[]>([
 		{ label: __('Many targets', 'gophenberg'), value: 'many' },
 		{ label: __('One target', 'gophenberg'), value: 'one' },
 	])
 	const [label, setLabel] = useState('')
-	const rejected = useRejectedField(label)
+	const labelRejection = useRejectedField(label)
 	const [kind, setKind] = useState(kinds[0])
 	const [targetKey, setTargetKey] = useState('')
-	const [holding, setHolding] = useState(holdings[0])
-	const [sourceKey, setSourceKey] = useState('')
-	const [throughKey, setThroughKey] = useState('')
+	const [targetCountChoice, setTargetCountChoice] = useState(targetCountChoices[0])
+	const [sourceGroupKey, setSourceGroupKey] = useState('')
+	const [sourceFieldKey, setSourceFieldKey] = useState('')
 	const draft: DraftAnswers = {
 		label,
 		kind,
-		picked: pickedKind(kind.value),
-		target: targets.find((held) => held.value === targetKey) ?? targets[0],
-		holding,
-		sources: backlinkSources(props.groups ?? [], sourceKey, throughKey),
+		kindDeclaration: pickedKind(kind.value),
+		target: targets.find((targetChoice) => targetChoice.value === targetKey) ?? targets[0],
+		targetCountChoice,
+		sources: backlinkSources(props.groups ?? [], sourceGroupKey, sourceFieldKey),
 	}
-	const add = useMutation({
+	const addFieldMutation = useMutation({
 		mutationFn: () => {
-			const asked = askedField(draft)
+			const fieldToDeclare = newFieldOf(draft)
 			return underLimit(limit, (signal) =>
 				props.path === undefined
-					? createFieldInGroup(props.group, asked, signal)
-					: createSubField(props.group, props.path, asked, signal),
+					? createFieldInGroup(props.group, fieldToDeclare, signal)
+					: createSubField(props.group, props.path, fieldToDeclare, signal),
 			)
 		},
 	})
@@ -229,27 +233,27 @@ function useFieldDraft(props: FieldPlace): FieldDraft {
 		label: setLabel,
 		kind: setKind,
 		target: setTargetKey,
-		holding: setHolding,
-		sourceGroup: setSourceKey,
-		sourceField: setThroughKey,
+		targetCountChoice: setTargetCountChoice,
+		sourceGroup: setSourceGroupKey,
+		sourceField: setSourceFieldKey,
 	}
 	return {
 		controls: (
 			<DraftControls
 				draft={draft}
-				offers={{ kinds, targets, holdings }}
+				offers={{ kinds, targets, targetCountChoices }}
 				change={change}
-				rejected={rejected}
-				readOnly={add.isPending}
+				labelRejection={labelRejection}
+				readOnly={addFieldMutation.isPending}
 			/>
 		),
-		blocked: draftBlocked(draft),
-		pending: add.isPending,
-		declare: () => add.mutateAsync(),
-		said: sprintf(__('%(field)s declared.', 'gophenberg'), { field: label }),
+		isMissingAnswer: isMissingAnswer(draft),
+		isPending: addFieldMutation.isPending,
+		declare: () => addFieldMutation.mutateAsync(),
+		successMessage: sprintf(__('%(field)s declared.', 'gophenberg'), { field: label }),
 		clear: () => setLabel(''),
 		label,
-		rejected,
+		labelRejection,
 	}
 }
 
@@ -258,11 +262,11 @@ function useFieldDraft(props: FieldPlace): FieldDraft {
  * @param draft - What the controls hold.
  * @returns Whether sending waits.
  */
-function draftBlocked(draft: DraftAnswers): boolean {
-	if (draft.picked.kind === 'relation') {
+function isMissingAnswer(draft: DraftAnswers): boolean {
+	if (draft.kindDeclaration.kind === 'relation') {
 		return draft.target === undefined
 	}
-	return draft.picked.kind === 'backlinks' && draft.sources.field.value === ''
+	return draft.kindDeclaration.kind === 'backlinks' && draft.sources.field.value === ''
 }
 
 /**
@@ -270,17 +274,17 @@ function draftBlocked(draft: DraftAnswers): boolean {
  * @param draft - What the controls hold.
  * @returns The field to declare.
  */
-function askedField(draft: DraftAnswers): NewField {
-	const { label, picked } = draft
-	const relating = picked.kind === 'relation'
+function newFieldOf(draft: DraftAnswers): NewField {
+	const { label, kindDeclaration } = draft
+	const isRelation = kindDeclaration.kind === 'relation'
 	return {
 		key: keyOfLabel(label),
 		label,
-		kind: picked.kind,
-		relatesTo: relating ? draft.target?.value : undefined,
-		many: relating ? draft.holding.value === 'many' : picked.many,
+		kind: kindDeclaration.kind,
+		relatesTo: isRelation ? draft.target?.value : undefined,
+		many: isRelation ? draft.targetCountChoice.value === 'many' : kindDeclaration.many,
 		required: false,
-		settings: picked.kind === 'backlinks' ? backlinkSettings(draft.sources) : picked.settings,
+		settings: kindDeclaration.kind === 'backlinks' ? backlinkSettings(draft.sources) : kindDeclaration.settings,
 	}
 }
 
@@ -289,7 +293,7 @@ interface DraftControlsProps {
 	draft: DraftAnswers
 	offers: DraftOffers
 	change: DraftChanges
-	rejected: RejectedField
+	labelRejection: RejectedField
 	readOnly: boolean
 }
 
@@ -301,9 +305,9 @@ interface DraftControlsProps {
  */
 function DraftControls(props: DraftControlsProps) {
 	const { draft, offers, change, readOnly } = props
-	const { ref, validity } = props.rejected
-	const { kind, target, holding } = draft
-	const relating = draft.picked.kind === 'relation'
+	const { ref, validity } = props.labelRejection
+	const { kind, target, targetCountChoice } = draft
+	const isRelation = draft.kindDeclaration.kind === 'relation'
 	return (
 		<>
 			<div className="godmin-form__grow">
@@ -326,7 +330,7 @@ function DraftControls(props: DraftControlsProps) {
 					onValueChange={(item) => change.kind(chosenOf(item, offers.kinds, kind))}
 				/>
 			)}
-			{relating && target !== undefined && (
+			{isRelation && target !== undefined && (
 				<SelectControl
 					label={__('Points at', 'gophenberg')}
 					items={offers.targets}
@@ -335,16 +339,16 @@ function DraftControls(props: DraftControlsProps) {
 					onValueChange={(item) => change.target(chosenOf(item, offers.targets, target).value)}
 				/>
 			)}
-			{relating && (
+			{isRelation && (
 				<SelectControl
 					label={__('Holds', 'gophenberg')}
-					items={offers.holdings}
-					value={holding}
+					items={offers.targetCountChoices}
+					value={targetCountChoice}
 					readOnly={readOnly}
-					onValueChange={(item) => change.holding(chosenOf(item, offers.holdings, holding))}
+					onValueChange={(item) => change.targetCountChoice(chosenOf(item, offers.targetCountChoices, targetCountChoice))}
 				/>
 			)}
-			{draft.picked.kind === 'backlinks' && (
+			{draft.kindDeclaration.kind === 'backlinks' && (
 				<SourceOfLinks
 					sources={draft.sources}
 					readOnly={readOnly}
