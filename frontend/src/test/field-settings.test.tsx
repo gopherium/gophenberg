@@ -82,7 +82,7 @@ async function turnedBusy(main: HTMLElement, step: () => Promise<void>): Promise
  * @returns The state of the button.
  */
 function saveState(main: HTMLElement): 'off' | 'on' | 'absent' {
-	const save = within(main).queryByRole('button', { name: 'Save' })
+	const save = within(main).queryByRole('button', { name: 'Save changes' })
 	if (save === null) {
 		return 'absent'
 	}
@@ -294,6 +294,22 @@ test('runs the header Save from Enter in a box of an open field', async () => {
 	expect(await findToast('Article details updated.')).toBeInTheDocument()
 })
 
+test('sends nothing from Enter in an open field while the title is blank, the words showing under it', async () => {
+	const sent = recordingEdits()
+	renderAt('/field-groups')
+	const main = await openFields()
+	const part = await openField(main, 'Subtitle')
+	const details = within(main).getByRole('region', { name: 'Field group settings' })
+	const titleBox = within(details).getByRole('textbox', { name: 'Title (Required)' })
+	await userEvent.clear(titleBox)
+
+	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line{Enter}')
+
+	await waitFor(() => expect(titleBox).toHaveAccessibleDescription('Please enter a title.'))
+	expect(sent).toEqual([])
+	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
+})
+
 test('closes a field once its save landed, the focus back on its label', async () => {
 	recordingEdits()
 	renderAt('/field-groups')
@@ -332,7 +348,7 @@ test('closes every open field once the header Save ends, though the group detail
 	const main = await openFields()
 	await openField(main, 'Reading time')
 	const details = within(main).getByRole('region', { name: 'Field group settings' })
-	await userEvent.type(within(details).getByRole('textbox', { name: 'Title' }), ' here')
+	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 
 	await userEvent.click(saveOf(main))
 
@@ -439,7 +455,7 @@ test(
 		await userEvent.type(instructions, 'Say who wrote it')
 
 		await userEvent.click(saveOf(main))
-		await waitBusy(main, 'Save')
+		await waitBusy(main, 'Save changes')
 
 		for (const box of within(part).getAllByRole('textbox')) {
 			expect(box).not.toHaveAttribute('readonly')
@@ -478,7 +494,7 @@ test("leaves the server's words off a setting changed while the header Save ran"
 	await userEvent.type(placeholder, 'Maria Perez')
 
 	await userEvent.click(saveOf(main))
-	await waitBusy(main, 'Save')
+	await waitBusy(main, 'Save changes')
 	await userEvent.type(placeholder, '!')
 	answer.release()
 

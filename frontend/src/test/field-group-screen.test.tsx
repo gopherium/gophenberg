@@ -9,6 +9,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { adminBasepath } from '../basepath'
 import { catalogFor } from '../i18n/catalog'
+import { listenAt } from './announcements'
 import { gate } from './gate'
 import {
 	DETAILS,
@@ -109,12 +110,12 @@ async function saveNotice(main: HTMLElement) {
 }
 
 /**
- * Returns the Save button in the header of the page.
+ * Returns the Save changes button in the header of the page.
  * @param main - The main region of the page.
- * @returns The Save button.
+ * @returns The Save changes button.
  */
 function saveOf(main: HTMLElement) {
-	return within(main).getByRole('button', { name: 'Save' })
+	return within(main).getByRole('button', { name: 'Save changes' })
 }
 
 /**
@@ -416,7 +417,7 @@ test('holds the title, the active flag, the rules and the day the group was made
 	const main = await pageTitled('Article details')
 	const details = detailsOf(main)
 
-	expect(within(details).getByRole('textbox', { name: 'Title' })).toHaveValue('Article details')
+	expect(within(details).getByRole('textbox', { name: 'Title (Required)' })).toHaveValue('Article details')
 	expect(within(details).getByRole('checkbox', { name: 'Active' })).toBeChecked()
 	expect(within(details).getByRole('heading', { level: 3, name: 'Location rules' })).toBeInTheDocument()
 	expect(within(details).getByRole('group', { name: 'Rule 1 of set 1' })).toBeInTheDocument()
@@ -427,7 +428,7 @@ test('holds the title, the active flag, the rules and the day the group was made
 test('keeps Save off until a part of the group changes, and off again once the change is undone', async () => {
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
 
 	await userEvent.type(title, ' here')
@@ -438,18 +439,17 @@ test('keeps Save off until a part of the group changes, and off again once the c
 	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
 })
 
-test('keeps Save off while the title is blank, and still asks before that draft is left', async () => {
+test('keeps Save changes on with a blank title, sends nothing, and asks before the draft is left', async () => {
 	const sent: unknown[] = []
 	storing(sent, DETAILS)
 	const { router } = renderRoutedAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.clear(title)
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
-	await userEvent.type(title, '   ')
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
 	await userEvent.click(saveOf(main))
+	await waitFor(() => expect(title).toHaveAccessibleDescription('Please enter a title.'))
 	await userEvent.click(backToList(main))
 
 	expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument()
@@ -457,10 +457,47 @@ test('keeps Save off while the title is blank, and still asks before that draft 
 	expect(sent).toEqual([])
 })
 
+test('takes a title of spaces only for an empty one, sending nothing and showing the words under it', async () => {
+	const sent: unknown[] = []
+	storing(sent, DETAILS)
+	renderAt('/field-groups/3')
+	const main = await pageTitled('Article details')
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
+
+	await userEvent.clear(title)
+	await userEvent.type(title, '   ')
+	await userEvent.click(saveOf(main))
+
+	await waitFor(() => expect(title).toHaveAccessibleDescription('Please enter a title.'))
+	expect(sent).toEqual([])
+})
+
+test('names the header button Save changes and says Saving changes to a screen reader while it runs', async () => {
+	const answer = gate()
+	const storedGroup = { ...DETAILS, title: 'Article details here', updated_at: OTHER_SAVE_STAMP }
+	server.use(
+		http.patch('/api/groups/3', async () => {
+			await answer.held
+			listing([storedGroup, EXTRAS, PLUGIN_GROUP])
+			return HttpResponse.json(storedGroup)
+		}),
+	)
+	renderAt('/field-groups/3')
+	const main = await pageTitled('Article details')
+	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
+	const politeMessages = listenAt('polite')
+
+	await userEvent.click(within(main).getByRole('button', { name: 'Save changes' }))
+
+	await waitFor(() => expect(politeMessages()).toEqual(['Saving changes']))
+	answer.release()
+	expect(await findToast('Article details here updated.')).toBeInTheDocument()
+})
+
 test('titles the page with the title as it is typed, and Field Group while it is empty or only spaces', async () => {
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.clear(title)
 	expect(within(main).getByRole('heading', { level: 2, name: 'Field Group' })).toBeInTheDocument()
@@ -478,7 +515,7 @@ test('sends the title alone with the stamp the page read, then says so and turns
 	storing(sent, { ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP })
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Car details')
@@ -507,12 +544,12 @@ test(
 		)
 		renderAt('/field-groups/3')
 		const main = await pageTitled('Article details')
-		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 		await userEvent.clear(title)
 		await userEvent.type(title, 'Car details')
 
 		await userEvent.click(saveOf(main))
-		await waitBusy(main, 'Save')
+		await waitBusy(main, 'Save changes')
 		await userEvent.type(title, ' and vans')
 		answer.release()
 
@@ -560,7 +597,7 @@ test('sends the rules alone once a rule changes', async () => {
 test('asks before the breadcrumb leaves a draft, stays on Keep editing and leaves on Discard', async () => {
 	const { router } = renderRoutedAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 
 	await userEvent.click(backToList(main))
@@ -597,7 +634,7 @@ test('keeps the draft and names why above the fields and in a toast when the sav
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.type(title, ' here')
 	await userEvent.click(saveOf(main))
@@ -628,7 +665,7 @@ test('keeps the draft on a save someone else beat, then moves it onto theirs wit
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const details = detailsOf(main)
-	const title = within(details).getByRole('textbox', { name: 'Title' })
+	const title = within(details).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Car details')
 	const rule = within(details).getByRole('group', { name: 'Rule 1 of set 1' })
@@ -828,7 +865,7 @@ test('draws no Save and no details on the page of a group a plugin declared', as
 
 	const main = await pageTitled('Event details')
 
-	expect(within(main).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+	expect(within(main).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 	expect(within(main).queryByRole('region', { name: 'Field group settings' })).not.toBeInTheDocument()
 })
 
@@ -849,7 +886,7 @@ test('keeps the fields in view after a save that answers the group without them'
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Car details')
@@ -887,7 +924,7 @@ test('forgets a Linked from pick once its field leaves the group, and saves the 
 	expect(await within(main).findByRole('heading', { name: NO_FIELDS })).toBeInTheDocument()
 
 	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
-	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title' }), ' here')
+	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(saveOf(main))
 
 	await waitFor(() => expect(sent).toEqual([{ title: 'Article details here', updated_at: DETAILS.updated_at }]))
@@ -904,7 +941,7 @@ test('keeps the stale notice and names the failed read when the saved version ca
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const details = detailsOf(main)
-	await userEvent.type(within(details).getByRole('textbox', { name: 'Title' }), ' here')
+	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(saveOf(main))
 
 	await userEvent.click(within(await saveNotice(main)).getByRole('button', { name: 'Load saved version' }))
@@ -913,7 +950,7 @@ test('keeps the stale notice and names the failed read when the saved version ca
 	expect(within(main).getAllByText('The field groups could not be loaded.')).toHaveLength(1)
 	expect(within(main).getByText('Someone saved Article details after you opened it.')).toBeInTheDocument()
 	expect(within(details).queryByRole('alert')).not.toBeInTheDocument()
-	expect(within(details).getByRole('textbox', { name: 'Title' })).toHaveValue('Article details here')
+	expect(within(details).getByRole('textbox', { name: 'Title (Required)' })).toHaveValue('Article details here')
 })
 
 test('says only that the group does not exist once the saved version shows someone deleted it', async () => {
@@ -928,7 +965,7 @@ test('says only that the group does not exist once the saved version shows someo
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const details = detailsOf(main)
-	await userEvent.type(within(details).getByRole('textbox', { name: 'Title' }), ' here')
+	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(saveOf(main))
 	let failed = false
 	const watching = new MutationObserver(() => {
@@ -941,7 +978,7 @@ test('says only that the group does not exist once the saved version shows someo
 
 	expect(await within(main).findByText(/^This field group does not exist/)).toBeInTheDocument()
 	expect(within(main).getByRole('heading', { level: 2, name: 'Field Group' })).toBeInTheDocument()
-	expect(within(main).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+	expect(within(main).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 	expect(failed).toBe(false)
 })
 
@@ -957,7 +994,7 @@ test('drops the line saying a part changed elsewhere once that part is edited ag
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const details = detailsOf(main)
-	const title = within(details).getByRole('textbox', { name: 'Title' })
+	const title = within(details).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 	await userEvent.click(saveOf(main))
 	await userEvent.click(await within(main).findByRole('button', { name: 'Load saved version' }))
@@ -975,7 +1012,7 @@ test('takes the notice of a rejected save away once the draft is undone', async 
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 	await userEvent.click(saveOf(main))
 	expect(await within(main).findByRole('alert')).toHaveTextContent(said)
@@ -994,7 +1031,7 @@ test('takes the stale notice away once the draft is undone', async () => {
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 	await userEvent.click(saveOf(main))
 	expect(await within(main).findByRole('alert')).toHaveTextContent('Someone saved Article details')
@@ -1129,14 +1166,14 @@ const STALE_READERS = [
 	{
 		locale: 'es-ES',
 		settings: 'Ajustes del grupo de campos',
-		save: 'Guardar',
+		save: 'Guardar cambios',
 		load: 'Cargar la versión guardada',
 		lost: 'También se cambió en otro sitio. Tu cambio no se ha conservado.',
 	},
 	{
 		locale: 'fr-FR',
 		settings: 'Réglages du groupe de champs',
-		save: 'Enregistrer',
+		save: 'Enregistrer les modifications',
 		load: 'Charger la version enregistrée',
 		lost: "Modifié ailleurs aussi. Votre modification n'a pas été conservée.",
 	},

@@ -202,12 +202,12 @@ export function addFormOf(part: HTMLElement, label: string, words = 'Add field')
 }
 
 /**
- * Returns the Save button in the header of a group's page.
+ * Returns the Save changes button in the header of a group's page.
  * @param main - The main work of the page.
- * @returns The Save button.
+ * @returns The Save changes button.
  */
 export function saveOf(main: HTMLElement) {
-	return within(main).getByRole('button', { name: 'Save' })
+	return within(main).getByRole('button', { name: 'Save changes' })
 }
 
 /** Serves the post type and the article details and extras groups before each test of the calling file. */

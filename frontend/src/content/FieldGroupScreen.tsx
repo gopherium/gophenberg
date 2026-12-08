@@ -224,11 +224,15 @@ function SiteGroupPage(props: SiteGroupProps) {
 	const shadowedKeys = new Set(
 		overlaps.filter((overlap) => overlap.loserID === props.group.id).map((overlap) => overlap.key),
 	)
-	const canSave = groupSave.isDirty && details.draft.title.trim() !== '' && !groupSave.isSaving
-	const submit = () => {
+	const canSave = groupSave.isDirty && !groupSave.isSaving
+	const saveChanges = () => {
 		if (canSave) {
 			groupSave.save()
 		}
+	}
+	const submitDetailsForm = () => {
+		const detailsForm = document.getElementById(detailsFormId) as HTMLFormElement | null
+		detailsForm?.requestSubmit()
 	}
 	const work: FieldWork = {
 		drafts: edits.drafts,
@@ -240,14 +244,21 @@ function SiteGroupPage(props: SiteGroupProps) {
 		onOpen: edits.onOpen,
 		onDrop: edits.onDrop,
 		onRebase: edits.onRebase,
-		onSave: submit,
+		onSave: submitDetailsForm,
 	}
 	return (
 		<GroupPage
 			title={titleOf(details.draft.title)}
 			actions={
-				<Button type="submit" form={detailsFormId} size="compact" disabled={!canSave} loading={groupSave.isSaving}>
-					{__('Save', 'gophenberg')}
+				<Button
+					type="submit"
+					form={detailsFormId}
+					size="compact"
+					disabled={!canSave}
+					loading={groupSave.isSaving}
+					loadingAnnouncement={__('Saving changes', 'gophenberg')}
+				>
+					{__('Save changes', 'gophenberg')}
 				</Button>
 			}
 			aside={
@@ -257,7 +268,7 @@ function SiteGroupPage(props: SiteGroupProps) {
 					groups={props.groups}
 					types={types}
 					details={details}
-					onSave={submit}
+					onSave={saveChanges}
 				/>
 			}
 		>

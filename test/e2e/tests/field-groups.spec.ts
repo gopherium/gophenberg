@@ -302,7 +302,7 @@ test('renames a group in its details, saves it from the header and reads the new
 
 	await details.getByRole('textbox', { name: 'Title' }).fill(newTitle)
 	await expect(main.getByRole('heading', { level: 2, name: newTitle })).toBeVisible()
-	await main.getByRole('button', { name: 'Save', exact: true }).click()
+	await main.getByRole('button', { name: 'Save changes', exact: true }).click()
 	await expect(page.locator('.godmin-toast', { hasText: `${newTitle} updated.` })).toBeVisible()
 	await page.reload()
 
@@ -382,7 +382,7 @@ test('opens a field in place, saves it from Enter and from the header, and reads
 	await textFieldIn(page, group, 'Phone')
 	await page.goto(`/admin/field-groups/${group.id}`)
 	const main = page.getByRole('main')
-	const saveButton = main.getByRole('button', { name: 'Save', exact: true })
+	const saveButton = main.getByRole('button', { name: 'Save changes', exact: true })
 
 	const detailRow = await openField(page, 'Phone')
 	await expect(fieldRow(page, 'Phone').getByRole('button', { name: 'Phone', exact: true })).toBeFocused()
@@ -420,7 +420,7 @@ test('keeps a field whose save was rejected open, the server words under the set
 	await detailRow.getByRole('textbox', { name: 'Default' }).fill('Maria Perez')
 	await detailRow.getByRole('tab', { name: 'Validation' }).click()
 	await detailRow.getByRole('spinbutton', { name: 'Longest' }).fill('5')
-	await main.getByRole('button', { name: 'Save', exact: true }).click()
+	await main.getByRole('button', { name: 'Save changes', exact: true }).click()
 
 	const rejectionMessage =
 		'The setting default falls outside the others. Keep min below max and the default inside the bounds.'

@@ -500,7 +500,7 @@ test('keeps every rule of a field editable while the header Save runs', async ()
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 
 	await userEvent.click(saveOf(main))
-	await waitBusy(main, 'Save')
+	await waitBusy(main, 'Save changes')
 
 	for (const select of within(panel).getAllByRole('combobox')) {
 		expect(select).not.toHaveAttribute('aria-readonly', 'true')

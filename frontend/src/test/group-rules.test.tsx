@@ -77,9 +77,9 @@ async function openRules() {
 	return screen.findByRole('region', { name: 'Field group settings' })
 }
 
-/** Returns the Save button in the header of the group's page. */
+/** Returns the Save changes button in the header of the group's page. */
 function saveButton() {
-	return within(screen.getByRole('main')).getByRole('button', { name: 'Save' })
+	return within(screen.getByRole('main')).getByRole('button', { name: 'Save changes' })
 }
 
 /** Presses the Save button in the header of the group's page. */
@@ -359,7 +359,7 @@ test.each([
 test('leaves the focus where it sits as an add button or a trash that never took it is pressed', async () => {
 	renderAt('/field-groups')
 	const details = await openRules()
-	const title = within(details).getByRole('textbox', { name: 'Title' })
+	const title = within(details).getByRole('textbox', { name: 'Title (Required)' })
 	act(() => title.focus())
 
 	fireEvent.click(within(details).getByRole('button', { name: 'Add condition' }))
@@ -815,9 +815,9 @@ test('keeps every rule, Linked from picker, the title and Active editable while 
 
 	await userEvent.click(within(details).getByRole('button', { name: 'Add rule set' }))
 	await save()
-	await waitBusy(screen.getByRole('main'), 'Save')
+	await waitBusy(screen.getByRole('main'), 'Save changes')
 
-	expect(within(details).getByRole('textbox', { name: 'Title' })).not.toHaveAttribute('readonly')
+	expect(within(details).getByRole('textbox', { name: 'Title (Required)' })).not.toHaveAttribute('readonly')
 	expect(within(details).getByRole('checkbox', { name: 'Active' })).not.toHaveAttribute('aria-readonly', 'true')
 	expect(within(details).getByRole('combobox', { name: 'Through' })).toBeInTheDocument()
 	for (const select of within(details).getAllByRole('combobox')) {

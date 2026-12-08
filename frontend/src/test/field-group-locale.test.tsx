@@ -64,7 +64,7 @@ const READERS = [
 		choice: 'Opción 1',
 		choiceButtons: ['Subir la opción', 'Bajar la opción', 'Quitar la opción'],
 		noChoices: 'Todavía no hay opciones.',
-		save: 'Guardar',
+		save: 'Guardar cambios',
 		ran: [
 			'Cambios guardados: 1 de 2.',
 			'Error al guardar Subtitle.',
@@ -99,7 +99,7 @@ const READERS = [
 		choice: 'Choix 1',
 		choiceButtons: ['Monter le choix', 'Descendre le choix', 'Retirer le choix'],
 		noChoices: "Aucun choix pour l'instant.",
-		save: 'Enregistrer',
+		save: 'Enregistrer les modifications',
 		ran: [
 			'Modifications enregistrées : 1 sur 2.',
 			"Impossible d'enregistrer Subtitle.",

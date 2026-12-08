@@ -27,7 +27,7 @@ export interface FieldWork {
 	onDrop: (path: string) => void
 	/** Holds a field's draft moved onto the saved version, noting the parts where the saved value won. */
 	onRebase: (path: string, rebasedField: RebasedField) => void
-	/** Runs the header Save while it is on. */
+	/** Submits the group's details form, so the header Save runs once its checks pass. */
 	onSave: () => void
 }
 

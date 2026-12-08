@@ -233,7 +233,7 @@ test(
 		await userEvent.type(boxOf(part, 1, 'Label'), ' Ale')
 
 		await userEvent.click(saveOf(main))
-		await waitBusy(main, 'Save')
+		await waitBusy(main, 'Save changes')
 
 		STORED_PAIRS.forEach((_, index) => {
 			expect(boxOf(part, index + 1, 'Value')).not.toHaveAttribute('readonly')

@@ -617,7 +617,7 @@ test('drops the draft of a deleted field, so a field added later under its key s
 
 	const row = await fieldRow(main, 'Summary')
 	expect(within(labelCell(row)).queryByText('Unsaved changes')).toBeNull()
-	expect(within(main).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
+	expect(within(main).getByRole('button', { name: 'Save changes' })).toHaveAttribute('aria-disabled', 'true')
 	expect(toggleOf(row, 'Summary')).toHaveAttribute('aria-expanded', 'false')
 })
 

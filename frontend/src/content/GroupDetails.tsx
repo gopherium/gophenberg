@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { InputControl, Notice, Text } from '@gophenberg/frontend-sdk'
+import { Notice, Text } from '@gophenberg/frontend-sdk'
 import { ErrorNotice, SectionTitle } from '@gopherium/godmin'
 import { formatDate } from '@gopherium/gottext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { useState } from 'react'
 
+import { RequiredField } from '../RequiredField'
 import { TickBox } from './fieldControls'
 import {
 	changedElsewhereSentence,
@@ -219,10 +220,11 @@ export function GroupDetails(props: GroupDetailsProps) {
 					props.onSave()
 				}}
 			>
-				<InputControl
+				<RequiredField
 					label={__('Title', 'gophenberg')}
 					autoComplete="off"
 					value={draft.title}
+					missingValueMessage={__('Please enter a title.', 'gophenberg')}
 					description={details.partsChangedElsewhere.includes('title') ? changedElsewhereSentence() : undefined}
 					onValueChange={(title) => details.edit({ ...draft, title })}
 				/>
