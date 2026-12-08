@@ -54,26 +54,33 @@ func MismatchesOf(ctx context.Context, registry *content.Registry, declarationsB
 	if err != nil {
 		return Mismatches{}, err
 	}
-	mismatches := Mismatches{
-		Orphans: []DefinitionMismatch{}, Collisions: []DefinitionMismatch{}, NestingKept: []DefinitionMismatch{},
-	}
+	return Mismatches{
+		Orphans:     orphansFrom(declarationsByPlugin, types, groups),
+		Collisions:  collisionsFrom(declarationsByPlugin, types, groups),
+		NestingKept: nestingKeptFrom(declarationsByPlugin, types, groups),
+	}, nil
+}
+
+// orphansFrom returns the stored types and groups whose plugin no longer declares them, a paused plugin aside.
+func orphansFrom(declarationsByPlugin Walked, types []content.Type, groups []content.Group) []DefinitionMismatch {
+	storedDefinitions := make([]DefinitionMismatch, 0, len(types)+len(groups))
 	for _, storedType := range types {
-		if orphaned(declarationsByPlugin, SubjectType, storedType.Key, storedType.Origin) {
-			mismatches.Orphans = append(mismatches.Orphans, DefinitionMismatch{
-				Subject: SubjectType, Key: storedType.Key, Origin: storedType.Origin, Label: storedType.SingularLabel,
-			})
-		}
+		storedDefinitions = append(storedDefinitions, DefinitionMismatch{
+			Subject: SubjectType, Key: storedType.Key, Origin: storedType.Origin, Label: storedType.SingularLabel,
+		})
 	}
 	for _, storedGroup := range groups {
-		if orphaned(declarationsByPlugin, SubjectGroup, storedGroup.Key, storedGroup.Origin) {
-			mismatches.Orphans = append(mismatches.Orphans, DefinitionMismatch{
-				Subject: SubjectGroup, Key: storedGroup.Key, Origin: storedGroup.Origin, Label: storedGroup.Title,
-			})
+		storedDefinitions = append(storedDefinitions, DefinitionMismatch{
+			Subject: SubjectGroup, Key: storedGroup.Key, Origin: storedGroup.Origin, Label: storedGroup.Title,
+		})
+	}
+	orphans := []DefinitionMismatch{}
+	for _, definition := range storedDefinitions {
+		if orphaned(declarationsByPlugin, definition.Subject, definition.Key, definition.Origin) {
+			orphans = append(orphans, definition)
 		}
 	}
-	mismatches.Collisions = collisionsFrom(declarationsByPlugin, types, groups)
-	mismatches.NestingKept = nestingKeptFrom(declarationsByPlugin, types, groups)
-	return mismatches, nil
+	return orphans
 }
 
 // Adopt takes the definition the naming points at over as the site's own.
@@ -104,30 +111,34 @@ func orphaned(walked Walked, subject, key, origin string) bool {
 
 // collisionsFrom returns the site's own definitions a plugin declares and cannot have.
 func collisionsFrom(declarationsByPlugin Walked, types []content.Type, groups []content.Group) []DefinitionMismatch {
-	collisions := make([]DefinitionMismatch, 0, len(declarationsByPlugin))
+	collisions := []DefinitionMismatch{}
 	for pluginID, declarations := range declarationsByPlugin {
-		for _, definition := range declarations.Skipped {
-			collisions = append(collisions, DefinitionMismatch{
-				Subject: definition.Subject, Key: definition.Key, Origin: pluginID,
-				Label: labelOf(definition, types, groups),
-			})
-		}
+		collisions = append(collisions, pluginMismatches(pluginID, declarations.Skipped, types, groups)...)
 	}
 	return collisions
 }
 
 // nestingKeptFrom returns the types a plugin declared flat that the site's nested items keep nesting.
 func nestingKeptFrom(declarationsByPlugin Walked, types []content.Type, groups []content.Group) []DefinitionMismatch {
-	nestingTypes := make([]DefinitionMismatch, 0, len(declarationsByPlugin))
+	nestingTypes := []DefinitionMismatch{}
 	for pluginID, declarations := range declarationsByPlugin {
-		for _, definition := range declarations.Kept {
-			nestingTypes = append(nestingTypes, DefinitionMismatch{
-				Subject: definition.Subject, Key: definition.Key, Origin: pluginID,
-				Label: labelOf(definition, types, groups),
-			})
-		}
+		nestingTypes = append(nestingTypes, pluginMismatches(pluginID, declarations.Kept, types, groups)...)
 	}
 	return nestingTypes
+}
+
+// pluginMismatches returns the plugin's definitions, each with the plugin and the name the site lists it under.
+func pluginMismatches(
+	pluginID string, pluginDefinitions []Held, types []content.Type, groups []content.Group,
+) []DefinitionMismatch {
+	mismatches := make([]DefinitionMismatch, 0, len(pluginDefinitions))
+	for _, definition := range pluginDefinitions {
+		mismatches = append(mismatches, DefinitionMismatch{
+			Subject: definition.Subject, Key: definition.Key, Origin: pluginID,
+			Label: labelOf(definition, types, groups),
+		})
+	}
+	return mismatches
 }
 
 // labelOf returns the name the site lists the definition the plugin could not claim under.
