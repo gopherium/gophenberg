@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, InputControl, Text, ValidatedInputControl } from '@gophenberg/frontend-sdk'
+import { Button, InputControl, Text } from '@gophenberg/frontend-sdk'
 import { Page, PageBreadcrumb, PageBreadcrumbs, useRejectedField, useToaster } from '@gopherium/godmin'
 import type { RejectedField } from '@gopherium/godmin'
 import { useSession } from '@gopherium/react-auth'
@@ -12,38 +12,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ComponentProps, ReactNode, RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
+import { RequiredField } from '../RequiredField'
 import { useListSettings } from '../settings/useListSettings'
 import { accountErrorMessages } from './errorMessages'
 import { roleLabels, startingRole } from './roles'
 
 /** The fields of the form a server's rejection can stand under. */
 type InviteField = 'email' | 'name'
-
-/** What a field the form needs filled takes beside the props of the WPDS field. */
-type RequiredFieldProps = Omit<
-	ComponentProps<typeof ValidatedInputControl>,
-	'value' | 'required' | 'customValidity' | 'ref'
-> & {
-	/** The value the field holds. */
-	value: string
-	/** The server's rejection of the value the field holds, if any, and the ref that ties it to the field. */
-	rejectedField: RejectedField
-	/** The words the field shows under it while it holds no value or only spaces. */
-	missingValueMessage: string
-}
-
-/**
- * Renders a field the form needs filled, its message under it once the reader leaves it or sends the form.
- * @param props - The value, the server's rejection of it, the words for a missing value and the field's own props.
- * @returns The field.
- */
-function RequiredField({ rejectedField: { ref, validity }, missingValueMessage, ...fieldProps }: RequiredFieldProps) {
-	const missingValueValidity =
-		fieldProps.value.trim() === '' ? { type: 'invalid' as const, message: missingValueMessage } : undefined
-	return <ValidatedInputControl {...fieldProps} ref={ref} required customValidity={validity ?? missingValueValidity} />
-}
 
 /**
  * Returns the words a failed invitation reads as, the server's own only for a rejection it named no code for.
