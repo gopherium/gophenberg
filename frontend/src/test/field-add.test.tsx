@@ -450,23 +450,30 @@ test('stops a field declared into the group at the page limit while the site set
 	expect(within(main).getByRole('textbox', { name: 'Label' })).toHaveValue('Summary')
 })
 
-test('keeps the label and the kind of a new field read only while it is declared', async () => {
+test('keeps the label and kind of a new field live while it is declared, keeping what is typed meanwhile', async () => {
 	const answer = gate()
+	const sent: unknown[] = []
 	server.use(
-		http.post('/api/groups/3/fields', async () => {
+		http.post('/api/groups/3/fields', async ({ request }) => {
+			sent.push(await request.json())
 			await answer.held
 			return HttpResponse.json({ ...SUBTITLE, key: 'summary', label: 'Summary' }, { status: 201 })
 		}),
 	)
 	renderAt('/field-groups')
 	const dialog = await openFields()
+	const label = within(dialog).getByRole('textbox', { name: 'Label' })
 
-	await userEvent.type(within(dialog).getByRole('textbox', { name: 'Label' }), 'Summary')
+	await userEvent.type(label, 'Summary')
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Add field' }))
 	await waitBusy(dialog, 'Add field')
 
-	expect(within(dialog).getByRole('textbox', { name: 'Label' })).toHaveAttribute('readonly')
-	expect(within(dialog).getByRole('combobox', { name: 'Kind' })).toHaveAttribute('aria-readonly', 'true')
+	expect(label).not.toHaveAttribute('readonly')
+	expect(within(dialog).getByRole('combobox', { name: 'Kind' })).not.toHaveAttribute('aria-readonly', 'true')
+	await userEvent.type(label, ' line{Enter}')
 	answer.release()
-	await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Label' })).not.toHaveAttribute('readonly'))
+
+	expect(await findToast('Summary declared.')).toBeInTheDocument()
+	expect(sent).toEqual([expect.objectContaining({ key: 'summary', label: 'Summary' })])
+	expect(label).toHaveValue('Summary line')
 })

@@ -26,7 +26,7 @@ import {
 } from './groupFieldsFixtures'
 import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
-import { expectReadOnly, findToast, waitBusy } from './typeFixtures'
+import { findToast, waitBusy } from './typeFixtures'
 
 /** A time limit far shorter than any test. */
 const SHORT_LIMIT = 20
@@ -766,7 +766,7 @@ test("stops a field declared into a container past the site's time limit, keepin
 	expect(within(addForm).getByRole('textbox', { name: 'Label' })).not.toHaveAttribute('readonly')
 })
 
-test('keeps the controls of the form inside a container read only while its field is declared', async () => {
+test('keeps the form inside a container live while its field is declared, then empties the sent label', async () => {
 	const answerGate = gate()
 	listing([{ ...DETAILS, fields: [EMPTY_AUTHOR] }, EXTRAS])
 	server.use(
@@ -784,8 +784,12 @@ test('keeps the controls of the form inside a container read only while its fiel
 	await userEvent.click(within(addForm).getByRole('button', { name: 'Add field to Author' }))
 	await waitBusy(addForm, 'Add field to Author')
 
-	expectReadOnly(addForm)
+	for (const box of within(addForm).getAllByRole('textbox')) {
+		expect(box).not.toHaveAttribute('readonly')
+	}
+	for (const select of within(addForm).getAllByRole('combobox')) {
+		expect(select).not.toHaveAttribute('aria-readonly', 'true')
+	}
 	answerGate.release()
 	await waitFor(() => expect(within(addForm).getByRole('textbox', { name: 'Label' })).toHaveValue(''))
-	expect(within(addForm).getByRole('textbox', { name: 'Label' })).not.toHaveAttribute('readonly')
 })

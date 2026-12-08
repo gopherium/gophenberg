@@ -48,7 +48,8 @@ interface NewFieldForm {
 	isPending: boolean
 	declare: () => Promise<unknown>
 	successMessage: string
-	clear: () => void
+	/** Empties the label while it still reads the label a declaration sent. */
+	clearSentLabel: (sentLabel: string) => void
 	/** The label as the controls hold it. */
 	label: string
 	/** What puts the server's words about the label under its box. */
@@ -126,13 +127,13 @@ export function AddField(props: Reporter & FieldPlace) {
 		)
 	}
 
-	/** Declares the field, empties its name once it landed, and reports how the write went. */
+	/** Declares the field, empties its name once it landed while it still reads what was sent, and reports the write. */
 	function declare() {
 		const successMessage = newFieldForm.successMessage
 		const sentLabel = newFieldForm.label
 		void newFieldForm.declare().then(
 			async () => {
-				newFieldForm.clear()
+				newFieldForm.clearSentLabel(sentLabel)
 				await props.onDone(successMessage)
 			},
 			async (cause: unknown) => {
@@ -194,10 +195,10 @@ interface DraftChanges {
 /**
  * Holds the controls declaring a new field and the write that stores what they hold.
  * @param props - Where the field is declared.
- * @returns The controls, read only while the write runs, whether they may be sent yet, and the timed write.
+ * @returns The controls, whether they may be sent yet, and the timed write.
  */
 function useNewFieldForm(props: FieldPlace): NewFieldForm {
-	const limit = useWriteTimeout()
+	const writeTimeout = useWriteTimeout()
 	const [kinds] = useState(() => kindsInside(props.parent))
 	const targets = props.types.map((contentType) => ({ label: pluralOf(contentType), value: contentType.key }))
 	const [targetCountChoices] = useState<Choice[]>([
@@ -222,14 +223,14 @@ function useNewFieldForm(props: FieldPlace): NewFieldForm {
 	const addFieldMutation = useMutation({
 		mutationFn: () => {
 			const fieldToDeclare = newFieldOf(draft)
-			return underLimit(limit, (signal) =>
+			return underLimit(writeTimeout, (signal) =>
 				props.path === undefined
 					? createFieldInGroup(props.group, fieldToDeclare, signal)
 					: createSubField(props.group, props.path, fieldToDeclare, signal),
 			)
 		},
 	})
-	const change: DraftChanges = {
+	const draftChanges: DraftChanges = {
 		label: setLabel,
 		kind: setKind,
 		target: setTargetKey,
@@ -242,16 +243,16 @@ function useNewFieldForm(props: FieldPlace): NewFieldForm {
 			<DraftControls
 				draft={draft}
 				offers={{ kinds, targets, targetCountChoices }}
-				change={change}
+				draftChanges={draftChanges}
 				labelRejection={labelRejection}
-				readOnly={addFieldMutation.isPending}
 			/>
 		),
 		isMissingAnswer: isMissingAnswer(draft),
 		isPending: addFieldMutation.isPending,
 		declare: () => addFieldMutation.mutateAsync(),
 		successMessage: sprintf(__('%(field)s declared.', 'gophenberg'), { field: label }),
-		clear: () => setLabel(''),
+		clearSentLabel: (sentLabel: string) =>
+			setLabel((currentLabel) => (currentLabel === sentLabel ? '' : currentLabel)),
 		label,
 		labelRejection,
 	}
@@ -288,23 +289,22 @@ function newFieldOf(draft: DraftAnswers): NewField {
 	}
 }
 
-/** What the controls of a new field hold, offer and change, the server's words on its label, and whether they wait. */
+/** What the controls of a new field hold, offer and change, and the server's words on its label. */
 interface DraftControlsProps {
 	draft: DraftAnswers
 	offers: DraftOffers
-	change: DraftChanges
+	draftChanges: DraftChanges
 	labelRejection: RejectedField
-	readOnly: boolean
 }
 
 /**
  * Renders the controls of a new field: its name, its kind when there is a choice, and what that kind asks for.
- * @param props - What the controls hold, the choices they offer, what changes each, the server's words on the label,
- * and whether they are read only.
+ * @param props - What the controls hold, the choices they offer, what changes each, and the server's words on the
+ * label.
  * @returns The controls, the server's words on a rejected label under its box.
  */
 function DraftControls(props: DraftControlsProps) {
-	const { draft, offers, change, readOnly } = props
+	const { draft, offers, draftChanges } = props
 	const { ref, validity } = props.labelRejection
 	const { kind, target, targetCountChoice } = draft
 	const isRelation = draft.kindDeclaration.kind === 'relation'
@@ -317,8 +317,7 @@ function DraftControls(props: DraftControlsProps) {
 					label={__('Label', 'gophenberg')}
 					autoComplete="off"
 					value={draft.label}
-					readOnly={readOnly}
-					onValueChange={change.label}
+					onValueChange={draftChanges.label}
 				/>
 			</div>
 			{offers.kinds.length > 1 && (
@@ -326,8 +325,7 @@ function DraftControls(props: DraftControlsProps) {
 					label={_x('Kind', 'field type', 'gophenberg')}
 					items={offers.kinds}
 					value={kind}
-					readOnly={readOnly}
-					onValueChange={(item) => change.kind(chosenOf(item, offers.kinds, kind))}
+					onValueChange={(item) => draftChanges.kind(chosenOf(item, offers.kinds, kind))}
 				/>
 			)}
 			{isRelation && target !== undefined && (
@@ -335,8 +333,7 @@ function DraftControls(props: DraftControlsProps) {
 					label={__('Points at', 'gophenberg')}
 					items={offers.targets}
 					value={target}
-					readOnly={readOnly}
-					onValueChange={(item) => change.target(chosenOf(item, offers.targets, target).value)}
+					onValueChange={(item) => draftChanges.target(chosenOf(item, offers.targets, target).value)}
 				/>
 			)}
 			{isRelation && (
@@ -344,16 +341,16 @@ function DraftControls(props: DraftControlsProps) {
 					label={__('Holds', 'gophenberg')}
 					items={offers.targetCountChoices}
 					value={targetCountChoice}
-					readOnly={readOnly}
-					onValueChange={(item) => change.targetCountChoice(chosenOf(item, offers.targetCountChoices, targetCountChoice))}
+					onValueChange={(item) =>
+						draftChanges.targetCountChoice(chosenOf(item, offers.targetCountChoices, targetCountChoice))
+					}
 				/>
 			)}
 			{draft.kindDeclaration.kind === 'backlinks' && (
 				<SourceOfLinks
 					sources={draft.sources}
-					readOnly={readOnly}
-					onGroup={change.sourceGroup}
-					onField={change.sourceField}
+					onGroup={draftChanges.sourceGroup}
+					onField={draftChanges.sourceField}
 				/>
 			)}
 		</>
