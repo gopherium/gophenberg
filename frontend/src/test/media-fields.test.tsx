@@ -78,7 +78,7 @@ function renderCell(id: string, held: MediaItem, sizes?: string): HTMLElement {
  * @param icon - The icon.
  * @returns The markup inside its svg.
  */
-function drawnIcon(icon: typeof file): string {
+function iconMarkup(icon: typeof file): string {
 	const { container, unmount } = render(<Icon icon={icon} />)
 	const markup = container.querySelector('svg')?.innerHTML
 	unmount()
@@ -91,10 +91,10 @@ function drawnIcon(icon: typeof file): string {
  * @param icon - The icon it should draw.
  */
 function expectKindIcon(cell: HTMLElement, icon: typeof file) {
-	const drawn = cell.querySelector('svg.gophenberg-media__icon')
+	const iconSvg = cell.querySelector('svg.gophenberg-media__icon')
 
-	expect(drawn?.innerHTML).toBe(drawnIcon(icon))
-	expect(drawn).toHaveAttribute('width', '24')
+	expect(iconSvg?.innerHTML).toBe(iconMarkup(icon))
+	expect(iconSvg).toHaveAttribute('width', '24')
 }
 
 /**

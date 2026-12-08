@@ -88,7 +88,7 @@ test('draws each sidebar row with the glyph WordPress draws for it, other types 
 	const sidebar = within(await screen.findByRole('region', { name: 'Navigation' }))
 	await sidebar.findByRole('link', { name: 'Guides' })
 
-	const glyphs: [string, ReactElement][] = [
+	const rowGlyphs: [string, ReactElement][] = [
 		['Posts', post],
 		['Pages', page],
 		['Categories', category],
@@ -103,7 +103,7 @@ test('draws each sidebar row with the glyph WordPress draws for it, other types 
 		['Settings', settings],
 		['Updates', update],
 	]
-	for (const [name, glyph] of glyphs) {
+	for (const [name, glyph] of rowGlyphs) {
 		expect(drawingOf(sidebar.getByRole('link', { name })), name).toBe(drawingOf(glyph))
 	}
 })

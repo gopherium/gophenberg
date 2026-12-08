@@ -91,11 +91,11 @@ function rowOf(file: File): HTMLElement {
  * Returns the outline of the check icon, drawn apart from the picker.
  * @returns The markup inside the icon's svg.
  */
-function checkOutline(): string {
+function markupOfCheckIcon(): string {
 	const { container, unmount } = render(<Icon icon={check} />)
-	const outline = (container.querySelector('svg') as SVGSVGElement).innerHTML
+	const markup = (container.querySelector('svg') as SVGSVGElement).innerHTML
 	unmount()
-	return outline
+	return markup
 }
 
 /**
@@ -253,7 +253,7 @@ test('reopens no closed panel on a later error', async () => {
 })
 
 test('lists a spinner while uploading and a check once stored, with the name, its title and a heading', async () => {
-	const check = checkOutline()
+	const check = markupOfCheckIcon()
 	const { held, panel } = await panelOverHeldPick()
 	expect(within(panel).getByRole('heading', { level: 3, name: 'Uploading' })).toBeInTheDocument()
 	expect(rowOf(PHOTO).querySelector('svg')).toHaveAttribute('role', 'presentation')

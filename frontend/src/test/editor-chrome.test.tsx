@@ -186,9 +186,9 @@ test('hides the settings when asked and says so on the button', async () => {
 test('draws the settings drawer on the right for a left to right reader', async () => {
 	renderAt(EDITOR_PATH)
 
-	const settings = await screen.findByRole('button', { name: 'Settings' })
+	const settingsButton = await screen.findByRole('button', { name: 'Settings' })
 
-	expect(outlineOf(settings)).toBe(outlineOf(drawerRight))
+	expect(outlineOf(settingsButton)).toBe(outlineOf(drawerRight))
 })
 
 test('draws the settings drawer on the left for a right to left reader', async () => {
@@ -196,9 +196,9 @@ test('draws the settings drawer on the left for a right to left reader', async (
 	onTestFinished(() => resetLocaleData({}))
 	renderAt(EDITOR_PATH)
 
-	const settings = await screen.findByRole('button', { name: 'Settings' })
+	const settingsButton = await screen.findByRole('button', { name: 'Settings' })
 
-	expect(outlineOf(settings)).toBe(outlineOf(drawerLeft))
+	expect(outlineOf(settingsButton)).toBe(outlineOf(drawerLeft))
 	expect(outlineOf(drawerLeft)).not.toBe(outlineOf(drawerRight))
 })
 

@@ -423,10 +423,10 @@ test('draws the avatar picture the server sent at 16px before the author name, a
 
 test('draws the author icon and no avatar before the name on a site showing no avatars, as WordPress does', () => {
 	const cell = renderAuthorCell('')
-	const { container: drawn } = render(<Icon icon={commentAuthorAvatar} />)
+	const { container: iconContainer } = render(<Icon icon={commentAuthorAvatar} />)
 
 	expect(cell.querySelector('.godmin-avatar')).toBeNull()
-	expect(cell.querySelector('.gophenberg-author__icon')?.innerHTML).toBe(drawn.innerHTML)
+	expect(cell.querySelector('.gophenberg-author__icon')?.innerHTML).toBe(iconContainer.innerHTML)
 	expect(cell).toHaveTextContent('Maria Perez')
 })
 

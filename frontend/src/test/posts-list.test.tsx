@@ -348,11 +348,11 @@ test.each([
 test('draws the trash icon above an empty trash', async () => {
 	serveRows([], 0, 20)
 	renderAt('/content/post?status=trash')
-	const empty = (await screen.findByText('Trash is empty')).closest('.godmin-empty') as HTMLElement
+	const emptyStateElement = (await screen.findByText('Trash is empty')).closest('.godmin-empty') as HTMLElement
 
 	const { container } = render(<Icon icon={trash} />)
 
-	expect(empty.querySelector('svg')?.innerHTML).toBe(container.querySelector('svg')?.innerHTML)
+	expect(emptyStateElement.querySelector('svg')?.innerHTML).toBe(container.querySelector('svg')?.innerHTML)
 })
 
 test('says a search found nothing in the Spanish godmin ships for a Spanish reader', async () => {
