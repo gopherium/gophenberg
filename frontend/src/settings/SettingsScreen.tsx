@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, Text, ValidatedInputControl, speak } from '@gophenberg/frontend-sdk'
-import { __, sprintf } from '@wordpress/i18n'
+import { Button, Stack, Text, ValidatedInputControl, speak } from '@gophenberg/frontend-sdk'
+import { __, _x, sprintf } from '@wordpress/i18n'
 import { ErrorNotice, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Card } from '@wordpress/ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
@@ -189,43 +190,67 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 			<form
 				id={formId}
 				ref={formRef}
-				className="godmin-form"
+				className="gophenberg-settings"
 				noValidate
 				onSubmit={(event) => {
 					event.preventDefault()
 					submitSettings()
 				}}
 			>
-				<NumberBox
-					label={__('Posts per page', 'gophenberg')}
-					type="number"
-					min={minPerPage}
-					max={maxPerPage}
-					step={1}
-					autoComplete="off"
-					value={perPage}
-					onValueChange={setPerPage}
-					rejectionMessage={rejectionMessageOf('content_per_page')}
-				/>
-				<Text variant="body-sm">
-					{__('A theme naming its own page size uses that instead.', 'gophenberg')}
-				</Text>
-				<NumberBox
-					label={__('Picture quality', 'gophenberg')}
-					type="number"
-					min={minQuality}
-					max={maxQuality}
-					step={1}
-					autoComplete="off"
-					value={quality}
-					onValueChange={setQuality}
-					rejectionMessage={rejectionMessageOf('jpeg_quality')}
-				/>
-				<Text variant="body-sm">
-					{__('A higher quality stores larger files, and it applies to pictures uploaded from now on.', 'gophenberg')}
-				</Text>
+				<SettingsCard title={__('Reading', 'gophenberg')}>
+					<NumberBox
+						label={__('Posts per page', 'gophenberg')}
+						type="number"
+						min={minPerPage}
+						max={maxPerPage}
+						step={1}
+						autoComplete="off"
+						value={perPage}
+						onValueChange={setPerPage}
+						rejectionMessage={rejectionMessageOf('content_per_page')}
+					/>
+					<Text variant="body-sm">
+						{__('A theme naming its own page size uses that instead.', 'gophenberg')}
+					</Text>
+				</SettingsCard>
+				<SettingsCard title={_x('Media', 'admin section', 'gophenberg')}>
+					<NumberBox
+						label={__('Picture quality', 'gophenberg')}
+						type="number"
+						min={minQuality}
+						max={maxQuality}
+						step={1}
+						autoComplete="off"
+						value={quality}
+						onValueChange={setQuality}
+						rejectionMessage={rejectionMessageOf('jpeg_quality')}
+					/>
+					<Text variant="body-sm">
+						{__('A higher quality stores larger files, and it applies to pictures uploaded from now on.', 'gophenberg')}
+					</Text>
+				</SettingsCard>
 			</form>
 		</SettingsPage>
+	)
+}
+
+/**
+ * Renders a card of the Settings page, its title at the third level over the boxes it holds.
+ * @param props - The title and the boxes.
+ * @returns The card.
+ */
+function SettingsCard(props: { title: string; children: ReactNode }) {
+	return (
+		<Card.Root>
+			<Card.Header>
+				<Card.Title render={<h3 />}>{props.title}</Card.Title>
+			</Card.Header>
+			<Card.Content>
+				<Stack direction="column" gap="md">
+					{props.children}
+				</Stack>
+			</Card.Content>
+		</Card.Root>
 	)
 }
 

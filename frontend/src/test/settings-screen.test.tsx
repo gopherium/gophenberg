@@ -11,6 +11,7 @@ import { listenAt } from './announcements'
 import { gate } from './gate'
 import { adminUser, renderAt, renderRoutedAt } from './render'
 import { siteSettings } from './siteSettings'
+import { declarations } from './stylesheet'
 import { findToast } from './typeFixtures'
 
 const PATH = '/settings'
@@ -174,6 +175,38 @@ test('shows what the site chose for itself', async () => {
 
 	expect(await screen.findByLabelText(SIZE_BOX)).toHaveValue(20)
 	expect(await screen.findByLabelText(QUALITY_BOX)).toHaveValue(82)
+})
+
+test('puts the page size in a Reading card and the picture quality in a Media card, titled at level 3', async () => {
+	renderAt(PATH, adminUser)
+
+	const sizeBox = await screen.findByLabelText(SIZE_BOX)
+	const main = screen.getByRole('main')
+	const reading = within(main).getByRole('heading', { level: 3, name: 'Reading' })
+	const media = within(main).getByRole('heading', { level: 3, name: 'Media' })
+	const elementsInPageOrder = [reading, sizeBox, media, screen.getByLabelText(QUALITY_BOX)]
+
+	for (const [index, element] of elementsInPageOrder.slice(1).entries()) {
+		const elementBefore = elementsInPageOrder[index]
+		expect(elementBefore.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+	}
+	expect(reading.parentElement?.parentElement).not.toContainElement(media)
+})
+
+test('caps the settings column at the WPDS surface-width-xl, the cards stacked in it', async () => {
+	renderAt(PATH, adminUser)
+
+	const form = (await screen.findByLabelText(SIZE_BOX)).closest('form') as HTMLFormElement
+
+	expect(form).toHaveClass('gophenberg-settings')
+	expect(declarations('.gophenberg-settings')).toEqual({
+		display: 'flex',
+		'flex-direction': 'column',
+		gap: expect.stringMatching(/^var\(--wpds-dimension-gap-lg[,)]/),
+		'inline-size': '100%',
+		'max-inline-size': expect.stringMatching(/^var\(--wpds-dimension-surface-width-xl[,)]/),
+		'margin-inline': 'auto',
+	})
 })
 
 test('puts Save changes in the page header, naming the settings form', async () => {
