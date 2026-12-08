@@ -746,31 +746,37 @@ test('fits the users table to its card at 1280 beside a long name, every default
 	}
 })
 
-test('lays Add User out in one column on a phone, each field as wide as the form and Send invitation under them', async ({
+test('lays Add User out in one column on a phone, each field as wide as the form and Send invitation in the header above them', async ({
 	page,
 }) => {
 	await page.goto('/admin/users/new')
 	const form = page.locator('form.godmin-form')
-	const role = page.getByRole('combobox', { name: 'Role' })
-	await expect(role).toBeVisible()
+	const roleSelect = page.getByRole('combobox', { name: 'Role' })
+	await expect(roleSelect).toBeVisible()
 
-	const edges = await edgesOf(form)
-	const email = page.getByRole('textbox', { name: /^Email/ })
-	const name = page.getByRole('textbox', { name: /^Name/ })
-	const rows = [
-		{ label: 'Email', starts: email, ends: email },
-		{ label: 'Name', starts: name, ends: name },
-		{ label: 'Role', starts: role, ends: role },
+	const formEdges = await edgesOf(form)
+	const emailBox = page.getByRole('textbox', { name: /^Email/ })
+	const nameBox = page.getByRole('textbox', { name: /^Name/ })
+	const fields = [
+		{ label: 'Email', control: emailBox },
+		{ label: 'Name', control: nameBox },
+		{ label: 'Role', control: roleSelect },
 	]
-	for (const { label, starts, ends } of rows) {
-		const left = (await edgesOf(starts)).left - edges.left
-		const right = edges.right - (await edgesOf(ends)).right
-		expect(Math.abs(left), `${label} starts at the left of the form`).toBeLessThanOrEqual(1)
-		expect(Math.abs(right), `${label} ends at the right of the form`).toBeLessThanOrEqual(1)
+	for (const { label, control } of fields) {
+		const controlEdges = await edgesOf(control)
+		const leftGap = controlEdges.left - formEdges.left
+		const rightGap = formEdges.right - controlEdges.right
+		expect(Math.abs(leftGap), `${label} starts at the left of the form`).toBeLessThanOrEqual(1)
+		expect(Math.abs(rightGap), `${label} ends at the right of the form`).toBeLessThanOrEqual(1)
 	}
-	const roleBox = await role.boundingBox()
-	const submit = await page.getByRole('button', { name: 'Send invitation', exact: true }).boundingBox()
-	expect(submit?.y ?? 0).toBeGreaterThanOrEqual((roleBox?.y ?? 0) + (roleBox?.height ?? 0))
+	const header = page.getByRole('main').locator('header', {
+		has: page.getByRole('heading', { name: 'Add User', exact: true }),
+	})
+	const sendButton = header.getByRole('button', { name: 'Send invitation', exact: true })
+	await expect(sendButton).toBeVisible()
+	const sendButtonBounds = await sendButton.boundingBox()
+	const emailBounds = await emailBox.boundingBox()
+	expect((sendButtonBounds?.y ?? 0) + (sendButtonBounds?.height ?? 0)).toBeLessThanOrEqual(emailBounds?.y ?? 0)
 })
 
 for (const { reads, condition, name } of LONG_NAMES) {

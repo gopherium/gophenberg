@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
+import { buttonClasses } from '@gopherium/godmin/testing'
 import { DOMAIN as AUTH_DOMAIN, catalogFor as authCatalogFor } from '@gopherium/react-auth'
 import { accountWithRole, inviteDelivered, inviteFailure, inviteUndelivered } from '@gopherium/react-auth/testing'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
@@ -198,9 +199,19 @@ async function fillInAnyLanguage() {
 	return router
 }
 
-/** Presses Send invitation at the foot of the form. */
+/** Presses Send invitation in the page header. */
 async function send() {
 	await userEvent.click(screen.getByRole('button', { name: 'Send invitation' }))
+}
+
+/** Presses Enter in the box holding the focus and clicks the first submit button of its form, wherever it sits. */
+async function pressEnter() {
+	const box = document.activeElement as HTMLInputElement
+	await userEvent.keyboard('{Enter}')
+	const firstSubmitButton = Array.from((box.form as HTMLFormElement).elements).find(
+		(element) => element instanceof HTMLButtonElement && element.type === 'submit',
+	)
+	fireEvent.click(firstSubmitButton as HTMLButtonElement)
 }
 
 /**
@@ -318,6 +329,20 @@ test('leaves Send invitation on before anything is typed', async () => {
 	expect(button).not.toHaveAttribute('aria-disabled', 'true')
 })
 
+test('puts Send invitation in the page header, naming the invitation form', async () => {
+	renderAt('/users/new')
+
+	const button = (await screen.findByRole('button', { name: 'Send invitation' })) as HTMLButtonElement
+	const title = within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Add User' })
+	const form = screen.getByLabelText('Email (Required)').closest('form') as HTMLFormElement
+
+	expect(title.closest('header')).toContainElement(button)
+	expect(button).toHaveAttribute('type', 'submit')
+	expect(button).toHaveAttribute('form', form.id)
+	expect(button.form).toBe(form)
+	expect([...button.classList]).toEqual(buttonClasses('solid', 'compact'))
+})
+
 test('starts a new account on the role the settings name', async () => {
 	serveDefaultRole('editor')
 	renderAt('/users/new')
@@ -426,9 +451,9 @@ test('sends the invitation once when Enter is pressed again while the first send
 	const sent = recordUnanswered()
 	await fillIn()
 
-	await userEvent.keyboard('{Enter}')
+	await pressEnter()
 	await waitFor(() => expect(sent).toHaveLength(1))
-	await userEvent.keyboard('{Enter}')
+	await pressEnter()
 
 	expect(sent).toHaveLength(1)
 })
@@ -559,7 +584,7 @@ test.each([
 	await userEvent.type(await screen.findByLabelText(first), TYPED_IN[first])
 	await userEvent.type(screen.getByLabelText(field), TYPED_IN[field])
 
-	await userEvent.keyboard('{Enter}')
+	await pressEnter()
 
 	await waitFor(() => expect(screen.getByLabelText(field)).toHaveAccessibleDescription(words))
 })

@@ -12,7 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ComponentProps, RefObject } from 'react'
+import type { ComponentProps, ReactNode, RefObject } from 'react'
 
 import { useListSettings } from '../settings/useListSettings'
 import { accountErrorMessages } from './errorMessages'
@@ -106,10 +106,43 @@ function useHasLeftPageRef(): RefObject<boolean> {
 	return hasLeftPageRef
 }
 
+/** What the frame of Add User holds beside its content. */
+interface AddUserPageProps {
+	/** The buttons of the page header, absent while the page has nothing to send. */
+	actions?: ReactNode
+	/** What the page shows under its header. */
+	children: ReactNode
+}
+
 /**
- * Renders the invitation form.
+ * Renders the frame of Add User: the breadcrumb back to the list, the title, the line under it and the header actions.
+ * @param props - The header actions and what the page shows under its header.
+ * @returns The page element.
+ */
+function AddUserPage({ actions, children }: AddUserPageProps) {
+	return (
+		<Page
+			title={__('Add User', 'gophenberg')}
+			subtitle={__('Create a brand new user and add them to this site.', 'gophenberg')}
+			headingLevel={2}
+			breadcrumbs={
+				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
+					<PageBreadcrumb render={<Link to="/users" activeOptions={{ exact: true }} />}>
+						{usersMenuItem.label}
+					</PageBreadcrumb>
+				</PageBreadcrumbs>
+			}
+			actions={actions}
+		>
+			{children}
+		</Page>
+	)
+}
+
+/**
+ * Renders Add User around the invitation form, Send invitation in the page header.
  * @param props - What runs with the activation link when no mail server delivered the invitation.
- * @returns The form.
+ * @returns The page element.
  */
 function InvitationForm({ onActivationLink }: { onActivationLink: (activationLink: string) => void }) {
 	const queryClient = useQueryClient()
@@ -126,6 +159,7 @@ function InvitationForm({ onActivationLink }: { onActivationLink: (activationLin
 		name: useRejectedField(name),
 	}
 	const role = pickedRole ?? startingRole(grantableRoles, defaultRole)
+	const formId = useId()
 	const invitationMutation = useMutation({
 		mutationFn: (newInvite: NewInvite) =>
 			invite({ ...newInvite, email: newInvite.email.trim(), name: newInvite.name.trim() }),
@@ -151,35 +185,41 @@ function InvitationForm({ onActivationLink }: { onActivationLink: (activationLin
 		},
 	})
 	return (
-		<form
-			className="godmin-form"
-			onSubmit={(event) => {
-				event.preventDefault()
-				invitationMutation.mutate({ email, name, role })
-			}}
+		<AddUserPage
+			actions={
+				<Button type="submit" form={formId} size="compact" loading={invitationMutation.isPending}>
+					{__('Send invitation', 'gophenberg')}
+				</Button>
+			}
 		>
-			<RequiredField
-				label={__('Email', 'gophenberg')}
-				type="email"
-				autoComplete="off"
-				value={email}
-				onValueChange={setEmail}
-				rejectedField={rejectedFields.email}
-				missingValueMessage={__('Please enter an email address.', 'gophenberg')}
-			/>
-			<RequiredField
-				label={_x('Name', 'person', 'gophenberg')}
-				autoComplete="off"
-				value={name}
-				onValueChange={setName}
-				rejectedField={rejectedFields.name}
-				missingValueMessage={__('Please provide a name.', 'gophenberg')}
-			/>
-			<RoleSelect grantable={grantableRoles} value={role} onChange={setPickedRole} roleLabels={roleLabels()} />
-			<Button type="submit" loading={invitationMutation.isPending}>
-				{__('Send invitation', 'gophenberg')}
-			</Button>
-		</form>
+			<form
+				id={formId}
+				className="godmin-form"
+				onSubmit={(event) => {
+					event.preventDefault()
+					invitationMutation.mutate({ email, name, role })
+				}}
+			>
+				<RequiredField
+					label={__('Email', 'gophenberg')}
+					type="email"
+					autoComplete="off"
+					value={email}
+					onValueChange={setEmail}
+					rejectedField={rejectedFields.email}
+					missingValueMessage={__('Please enter an email address.', 'gophenberg')}
+				/>
+				<RequiredField
+					label={_x('Name', 'person', 'gophenberg')}
+					autoComplete="off"
+					value={name}
+					onValueChange={setName}
+					rejectedField={rejectedFields.name}
+					missingValueMessage={__('Please provide a name.', 'gophenberg')}
+				/>
+				<RoleSelect grantable={grantableRoles} value={role} onChange={setPickedRole} roleLabels={roleLabels()} />
+			</form>
+		</AddUserPage>
 	)
 }
 
@@ -218,24 +258,12 @@ function ActivationLink({ link }: { link: string }) {
  */
 export function NewUserScreen() {
 	const [activationLink, setActivationLink] = useState<string>()
+	if (activationLink === undefined) {
+		return <InvitationForm onActivationLink={setActivationLink} />
+	}
 	return (
-		<Page
-			title={__('Add User', 'gophenberg')}
-			subtitle={__('Create a brand new user and add them to this site.', 'gophenberg')}
-			headingLevel={2}
-			breadcrumbs={
-				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
-					<PageBreadcrumb render={<Link to="/users" activeOptions={{ exact: true }} />}>
-						{usersMenuItem.label}
-					</PageBreadcrumb>
-				</PageBreadcrumbs>
-			}
-		>
-			{activationLink === undefined ? (
-				<InvitationForm onActivationLink={setActivationLink} />
-			) : (
-				<ActivationLink link={activationLink} />
-			)}
-		</Page>
+		<AddUserPage>
+			<ActivationLink link={activationLink} />
+		</AddUserPage>
 	)
 }
