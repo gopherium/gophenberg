@@ -75,200 +75,200 @@ func addingEnvelope(t *testing.T, registry *content.Registry) definitions.Import
 	return importing(envelope)
 }
 
-func TestApplyReportsEveryWriteTheStoreRefuses(t *testing.T) {
+func TestApplyReportsEveryWriteTheStoreRejects(t *testing.T) {
 	t.Parallel()
 
-	for name, run := range map[string]func(t *testing.T, pool *pgxpool.Pool, r *content.Registry) definitions.Import{
+	for name, prepareImport := range map[string]func(*testing.T, *pgxpool.Pool, *content.Registry) definitions.Import{
 		"a sub field it cannot store": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			asked := addingEnvelope(t, r)
+			request := addingEnvelope(t, registry)
 			raiseOn(t, pool, "core.content_fields", "INSERT", "NEW.parent_field_id IS NOT NULL")
-			return asked
+			return request
 		},
 		"a field label it cannot carry": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			groupNamed(t, envelope, "recipe-details").Fields[0].Label = "Time in the oven"
 			raiseOn(t, pool, "core.content_fields", "UPDATE", "true")
 			return importing(envelope)
 		},
 		"a sub field label it cannot carry": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			groupNamed(t, envelope, "recipe-details").Fields[1].Fields[0].Label = "Remark"
 			raiseOn(t, pool, "core.content_fields", "UPDATE", "NEW.parent_field_id IS NOT NULL")
 			return importing(envelope)
 		},
 		"a field it cannot take away": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
-			recipe := groupNamed(t, envelope, "recipe-details")
-			recipe.Fields = recipe.Fields[1:]
+			envelope := exported(t, registry)
+			recipeDetails := groupNamed(t, envelope, "recipe-details")
+			recipeDetails.Fields = recipeDetails.Fields[1:]
 			raiseOn(t, pool, "core.content_fields", "DELETE", "true")
 			return definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
 			}
 		},
 		"a sub field it cannot take away": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			withoutNote(t, envelope)
 			raiseOn(t, pool, "core.content_fields", "DELETE", "OLD.parent_field_id IS NOT NULL")
 			return definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "field", Key: "steps.note", Group: "recipe-details"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "steps.note", Group: "recipe-details"}},
 			}
 		},
 		"a field whose kind it cannot replace": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			groupNamed(t, envelope, "recipe-details").Fields[0].Kind = "number"
 			raiseOn(t, pool, "core.content_fields", "DELETE", "true")
 			return definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
 			}
 		},
 		"a field it cannot move out": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
-			recipe := groupNamed(t, envelope, "recipe-details")
-			moved := recipe.Fields[0]
-			recipe.Fields = recipe.Fields[1:]
-			loose := groupNamed(t, envelope, "loose-ends")
-			loose.Fields = append(loose.Fields, moved)
+			envelope := exported(t, registry)
+			recipeDetails := groupNamed(t, envelope, "recipe-details")
+			movedField := recipeDetails.Fields[0]
+			recipeDetails.Fields = recipeDetails.Fields[1:]
+			looseEnds := groupNamed(t, envelope, "loose-ends")
+			looseEnds.Fields = append(looseEnds.Fields, movedField)
 			raiseOn(t, pool, "core.content_fields", "DELETE", "true")
 			return definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
 			}
 		},
 		"a group it cannot take away": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			envelope.Groups = envelope.Groups[:1]
 			raiseOn(t, pool, "core.field_groups", "DELETE", "true")
 			return definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "group", Key: "loose-ends"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: "loose-ends"}},
 			}
 		},
 		"a field it cannot take away from a group handing the others on": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			rebuilt(t, &envelope)
 			leftOut(groupNamed(t, envelope, "recipe-facts"), "steps")
 			raiseOn(t, pool, "core.content_fields", "DELETE", "true")
-			return confirmingGroup(envelope, "recipe-details")
+			return importConfirmingGroup(envelope, "recipe-details")
 		},
 		"a field it cannot move on with its values": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			rebuilt(t, &envelope)
 			raiseOn(t, pool, "core.content_fields", "UPDATE", "true")
-			return confirmingGroup(envelope, "recipe-details")
+			return importConfirmingGroup(envelope, "recipe-details")
 		},
 		"a group it cannot take away once its fields moved on": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			rebuilt(t, &envelope)
 			raiseOn(t, pool, "core.field_groups", "DELETE", "true")
-			return confirmingGroup(envelope, "recipe-details")
+			return importConfirmingGroup(envelope, "recipe-details")
 		},
 		"a type it cannot take away": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			envelope.Groups = envelope.Groups[:0]
-			kept := make([]definitions.TypeDefinition, 0, len(envelope.Types))
-			for _, held := range envelope.Types {
-				if held.Key != "recipe" {
-					kept = append(kept, held)
+			remainingTypes := make([]definitions.TypeDefinition, 0, len(envelope.Types))
+			for _, typeDefinition := range envelope.Types {
+				if typeDefinition.Key != "recipe" {
+					remainingTypes = append(remainingTypes, typeDefinition)
 				}
 			}
-			envelope.Types = kept
+			envelope.Types = remainingTypes
 			raiseOn(t, pool, "core.content_types", "DELETE", "true")
-			return definitions.Import{Envelope: envelope, Confirm: []definitions.Confirmed{
+			return definitions.Import{Envelope: envelope, Confirm: []definitions.DefinitionKey{
 				{Subject: "type", Key: "recipe"},
 				{Subject: "group", Key: "recipe-details"},
 				{Subject: "group", Key: "loose-ends"},
 			}}
 		},
 		"a group order it cannot store": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			envelope.Groups[0], envelope.Groups[1] = envelope.Groups[1], envelope.Groups[0]
 			raiseOn(t, pool, "core.field_groups", "UPDATE", "true")
 			return importing(envelope)
 		},
 		"a field order it cannot store": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
-			recipe := groupNamed(t, envelope, "recipe-details")
-			recipe.Fields[0], recipe.Fields[1] = recipe.Fields[1], recipe.Fields[0]
+			envelope := exported(t, registry)
+			recipeDetails := groupNamed(t, envelope, "recipe-details")
+			recipeDetails.Fields[0], recipeDetails.Fields[1] = recipeDetails.Fields[1], recipeDetails.Fields[0]
 			raiseOn(t, pool, "core.content_fields", "UPDATE", "true")
 			return importing(envelope)
 		},
 		"an order inside a section it cannot store": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			steps, found := storedField(t, r, "recipe-details", "steps")
-			if !found {
+			steps, isStored := storedField(t, registry, "recipe-details", "steps")
+			if !isStored {
 				t.Fatalf("the steps section is missing from the site")
 			}
-			if _, err := r.CreateSubField(t.Context(), steps.ID, content.Field{
+			if _, err := registry.CreateSubField(t.Context(), steps.ID, content.Field{
 				Key: "timing", Label: "Timing", Kind: content.FieldKindText,
 			}); err != nil {
 				t.Fatalf("CreateSubField() error = %v, want nil", err)
 			}
-			envelope := exported(t, r)
-			inside := groupNamed(t, envelope, "recipe-details")
-			inside.Fields[1].Fields[0], inside.Fields[1].Fields[1] =
-				inside.Fields[1].Fields[1], inside.Fields[1].Fields[0]
+			envelope := exported(t, registry)
+			recipeDetails := groupNamed(t, envelope, "recipe-details")
+			recipeDetails.Fields[1].Fields[0], recipeDetails.Fields[1].Fields[1] =
+				recipeDetails.Fields[1].Fields[1], recipeDetails.Fields[1].Fields[0]
 			raiseOn(t, pool, "core.content_fields", "UPDATE", "NEW.parent_field_id IS NOT NULL")
 			return importing(envelope)
 		},
 		"a registry it cannot read at all": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			asked := importing(exported(t, r))
+			request := importing(exported(t, registry))
 			sabotage(t, pool, "ALTER TABLE core.content_types RENAME COLUMN singular_label TO retired")
-			return asked
+			return request
 		},
 		"a store that moves while it works": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			asked := addingEnvelope(t, r)
+			request := addingEnvelope(t, registry)
 			renameOn(t, pool, "core.content_types", "INSERT", "core.field_groups")
-			return asked
+			return request
 		},
 		"a condition it cannot write": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
-			recipe := groupNamed(t, envelope, "recipe-details")
-			recipe.Fields = append(recipe.Fields, conditioned("note", "cook-time"))
+			envelope := exported(t, registry)
+			recipeDetails := groupNamed(t, envelope, "recipe-details")
+			recipeDetails.Fields = append(recipeDetails.Fields, conditioned("note", "cook-time"))
 			raiseOn(t, pool, "core.content_fields", "UPDATE", "true")
 			return importing(envelope)
 		},
 		"a condition inside a container it cannot write": func(
-			t *testing.T, pool *pgxpool.Pool, r *content.Registry,
+			t *testing.T, pool *pgxpool.Pool, registry *content.Registry,
 		) definitions.Import {
-			envelope := exported(t, r)
+			envelope := exported(t, registry)
 			steps := &groupNamed(t, envelope, "recipe-details").Fields[1]
 			steps.Fields = append(steps.Fields, conditioned("timing", steps.Fields[0].Key))
 			raiseOn(t, pool, "core.content_fields", "UPDATE", "NEW.parent_field_id IS NOT NULL")
@@ -279,12 +279,12 @@ func TestApplyReportsEveryWriteTheStoreRefuses(t *testing.T) {
 			t.Parallel()
 
 			pool, registry := definedSite(t)
-			asked := run(t, pool, registry)
+			request := prepareImport(t, pool, registry)
 
-			_, err := definitions.Apply(t.Context(), content.NewRegistry(postgres.NewTypeStore(pool)), asked)
+			_, err := definitions.Apply(t.Context(), content.NewRegistry(postgres.NewTypeStore(pool)), request)
 
 			if err == nil {
-				t.Errorf("%s: Apply() error = nil, want the refused write reported", name)
+				t.Errorf("%s: Apply() error = nil, want the rejected write reported", name)
 			}
 		})
 	}

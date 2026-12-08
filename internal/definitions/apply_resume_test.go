@@ -121,73 +121,73 @@ func linked(t *testing.T, registry *content.Registry) {
 func resumableImports() map[string]resumable {
 	return map[string]resumable{
 		"adding a type, a group and a section": addingEnvelope,
-		"carrying a title and labels": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := exported(t, r)
+		"carrying a title and labels": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := exported(t, registry)
 			group := groupNamed(t, envelope, "recipe-details")
 			group.Title, group.Fields[0].Label, group.Fields[1].Fields[0].Label = "Recipe facts", "Time in the oven", "Remark"
 			return importing(envelope)
 		},
-		"moving a field to another group": func(t *testing.T, r *content.Registry) definitions.Import {
-			return confirmingFields(carriedFile(t, r, recipeRules()), "recipe-details", "cook-time")
+		"moving a field to another group": func(t *testing.T, registry *content.Registry) definitions.Import {
+			return importConfirmingFields(carriedFile(t, registry, recipeRules()), "recipe-details", "cook-time")
 		},
-		"moving a field onto other content": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := carriedFile(t, r, wineRules())
+		"moving a field onto other content": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := carriedFile(t, registry, wineRules())
 			envelope.Types = append(envelope.Types, wineDefinition())
-			return confirmingFields(envelope, "recipe-details", "cook-time")
+			return importConfirmingFields(envelope, "recipe-details", "cook-time")
 		},
-		"rebuilding a group": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := exported(t, r)
+		"rebuilding a group": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := exported(t, registry)
 			rebuilt(t, &envelope)
-			return confirmingGroup(envelope, "recipe-details")
+			return importConfirmingGroup(envelope, "recipe-details")
 		},
-		"rebuilding a group without its section": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := exported(t, r)
+		"rebuilding a group without its section": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := exported(t, registry)
 			rebuilt(t, &envelope)
 			leftOut(groupNamed(t, envelope, "recipe-facts"), "steps")
-			return confirmingGroup(envelope, "recipe-details")
+			return importConfirmingGroup(envelope, "recipe-details")
 		},
-		"replacing a field whose kind changed": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := exported(t, r)
+		"replacing a field whose kind changed": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := exported(t, registry)
 			groupNamed(t, envelope, "recipe-details").Fields[0].Kind = "number"
-			return confirmingFields(envelope, "recipe-details", "cook-time")
+			return importConfirmingFields(envelope, "recipe-details", "cook-time")
 		},
-		"taking away a field": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := exported(t, r)
+		"taking away a field": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := exported(t, registry)
 			leftOut(groupNamed(t, envelope, "recipe-details"), "cook-time")
-			return confirmingFields(envelope, "recipe-details", "cook-time")
+			return importConfirmingFields(envelope, "recipe-details", "cook-time")
 		},
-		"reordering the groups and the fields": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := exported(t, r)
+		"reordering the groups and the fields": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := exported(t, registry)
 			envelope.Groups[0], envelope.Groups[1] = envelope.Groups[1], envelope.Groups[0]
-			recipe := groupNamed(t, envelope, "recipe-details")
-			recipe.Fields[0], recipe.Fields[1] = recipe.Fields[1], recipe.Fields[0]
+			recipeDetails := groupNamed(t, envelope, "recipe-details")
+			recipeDetails.Fields[0], recipeDetails.Fields[1] = recipeDetails.Fields[1], recipeDetails.Fields[0]
 			return importing(envelope)
 		},
-		"adding a field shown on a condition": func(t *testing.T, r *content.Registry) definitions.Import {
-			envelope := exported(t, r)
-			recipe := groupNamed(t, envelope, "recipe-details")
-			recipe.Fields = append(recipe.Fields, conditioned("serving", "cook-time"))
+		"adding a field shown on a condition": func(t *testing.T, registry *content.Registry) definitions.Import {
+			envelope := exported(t, registry)
+			recipeDetails := groupNamed(t, envelope, "recipe-details")
+			recipeDetails.Fields = append(recipeDetails.Fields, conditioned("serving", "cook-time"))
 			return importing(envelope)
 		},
 		"moving a backlinks group to the type its relation now points at": func(
-			t *testing.T, r *content.Registry,
+			t *testing.T, registry *content.Registry,
 		) definitions.Import {
-			linked(t, r)
-			envelope := exported(t, r)
+			linked(t, registry)
+			envelope := exported(t, registry)
 			envelope.Types = append(envelope.Types, wineDefinition())
 			groupNamed(t, envelope, "recipe-backlinks").Location = wineRules()
 			declaredIn(t, groupNamed(t, envelope, "recipe-links"), "pairs-with").RelatesTo = "wine"
-			return confirmingFields(envelope, "recipe-links", "pairs-with")
+			return importConfirmingFields(envelope, "recipe-links", "pairs-with")
 		},
 		"pointing a moved backlinks group at a relation on its new type": func(
-			t *testing.T, r *content.Registry,
+			t *testing.T, registry *content.Registry,
 		) definitions.Import {
-			linked(t, r)
-			envelope := exported(t, r)
+			linked(t, registry)
+			envelope := exported(t, registry)
 			envelope.Types = append(envelope.Types, wineDefinition())
-			backlinks := groupNamed(t, envelope, "recipe-backlinks")
-			backlinks.Location = wineRules()
-			declaredIn(t, backlinks, "linked-from").Settings = map[string]any{
+			recipeBacklinks := groupNamed(t, envelope, "recipe-backlinks")
+			recipeBacklinks.Location = wineRules()
+			declaredIn(t, recipeBacklinks, "linked-from").Settings = map[string]any{
 				content.SettingSourceGroup: "wine-links", content.SettingSourceField: []any{"goes-with"},
 			}
 			envelope.Groups = append(envelope.Groups, definitions.GroupDefinition{

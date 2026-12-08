@@ -225,7 +225,7 @@ func TestApplyLeavesBehindADeleteNobodyConfirmed(t *testing.T) {
 	if !named(outcome.Skipped, "group", "recipe-details") {
 		t.Errorf("skipped = %+v, want the unconfirmed delete named there", outcome.Skipped)
 	}
-	if _, found := storedGroup(t, registry, "recipe-details"); !found {
+	if _, isStored := storedGroup(t, registry, "recipe-details"); !isStored {
 		t.Errorf("the recipe group is gone, want an import to take nothing away unasked")
 	}
 }
@@ -239,7 +239,7 @@ func TestApplyTakesAwayWhatTheAdminConfirmed(t *testing.T) {
 
 	outcome := applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm: []definitions.Confirmed{
+		Confirm: []definitions.DefinitionKey{
 			{Subject: "group", Key: "recipe-details"},
 			{Subject: "group", Key: "loose-ends"},
 		},
@@ -248,7 +248,7 @@ func TestApplyTakesAwayWhatTheAdminConfirmed(t *testing.T) {
 	if len(outcome.Skipped) != 0 {
 		t.Errorf("skipped = %+v, want both confirmed deletes done", outcome.Skipped)
 	}
-	if _, found := storedGroup(t, registry, "recipe-details"); found {
+	if _, isStored := storedGroup(t, registry, "recipe-details"); isStored {
 		t.Errorf("the recipe group stands, want the confirmed delete to have taken it")
 	}
 }
@@ -260,12 +260,12 @@ func TestApplyTakesAwayAConfirmedGroupListedAfterADeleteNobodyConfirmed(t *testi
 	envelope := exported(t, registry)
 	envelope.Groups = envelope.Groups[:0]
 
-	outcome := applied(t, registry, confirmingGroup(envelope, "loose-ends"))
+	outcome := applied(t, registry, importConfirmingGroup(envelope, "loose-ends"))
 
-	if _, found := storedGroup(t, registry, "loose-ends"); found {
+	if _, isStored := storedGroup(t, registry, "loose-ends"); isStored {
 		t.Errorf("the loose ends group stands, want the confirmed delete to have taken it")
 	}
-	if _, found := storedGroup(t, registry, "recipe-details"); !found {
+	if _, isStored := storedGroup(t, registry, "recipe-details"); !isStored {
 		t.Errorf("the recipe group is gone, want the unconfirmed delete left undone")
 	}
 	if !named(outcome.Applied, "group", "loose-ends") {
@@ -278,17 +278,17 @@ func TestApplyTakesAwayAConfirmedFieldListedAfterARemovalNobodyConfirmed(t *test
 
 	registry := planningSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	recipe.Fields = recipe.Fields[:0]
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	recipeDetails.Fields = recipeDetails.Fields[:0]
 
 	outcome := applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "field", Key: "steps", Group: "recipe-details"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "steps", Group: "recipe-details"}},
 	})
 
-	stored, _ := storedGroup(t, registry, "recipe-details")
-	if kept := keysOfFields(stored.Fields); !slices.Equal(kept, []string{"cook-time"}) {
-		t.Errorf("recipe-details holds %v, want only cook-time once the confirmed steps is taken away", kept)
+	storedRecipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	if fieldKeys := keysOfFields(storedRecipeDetails.Fields); !slices.Equal(fieldKeys, []string{"cook-time"}) {
+		t.Errorf("recipe-details holds %v, want only cook-time once the confirmed steps is taken away", fieldKeys)
 	}
 	if !named(outcome.Applied, "field", "steps") {
 		t.Errorf("applied = %+v, want the confirmed removal named there", outcome.Applied)
@@ -300,21 +300,21 @@ func TestApplyTakesAwayAConfirmedFieldOthersStandAfter(t *testing.T) {
 
 	registry := planningSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	recipe.Fields = recipe.Fields[1:]
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	recipeDetails.Fields = recipeDetails.Fields[1:]
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
 	})
 
-	stored, _ := storedGroup(t, registry, "recipe-details")
-	kept := make([]string, 0, len(stored.Fields))
-	for _, held := range stored.Fields {
-		kept = append(kept, held.Key)
+	storedRecipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	fieldKeys := make([]string, 0, len(storedRecipeDetails.Fields))
+	for _, field := range storedRecipeDetails.Fields {
+		fieldKeys = append(fieldKeys, field.Key)
 	}
-	if !slices.Equal(kept, []string{"steps"}) {
-		t.Errorf("recipe-details holds %v, want only steps once cook-time is taken away", kept)
+	if !slices.Equal(fieldKeys, []string{"steps"}) {
+		t.Errorf("recipe-details holds %v, want only steps once cook-time is taken away", fieldKeys)
 	}
 }
 
@@ -327,12 +327,12 @@ func TestApplyReplacesAFieldWhoseKindChanged(t *testing.T) {
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
 	})
 
-	held, found := storedField(t, registry, "recipe-details", "cook-time")
-	if !found || held.Kind != content.FieldKindNumber {
-		t.Errorf("the cook time field = %+v, %v, want it standing under its new kind", held, found)
+	storedCookTime, isStored := storedField(t, registry, "recipe-details", "cook-time")
+	if !isStored || storedCookTime.Kind != content.FieldKindNumber {
+		t.Errorf("the cook time field = %+v, %v, want it standing under its new kind", storedCookTime, isStored)
 	}
 }
 
@@ -345,9 +345,9 @@ func TestApplyLeavesAReplacementNobodyConfirmed(t *testing.T) {
 
 	outcome := applied(t, registry, importing(envelope))
 
-	held, found := storedField(t, registry, "recipe-details", "cook-time")
-	if !found || held.Kind != content.FieldKindText {
-		t.Errorf("the cook time field = %+v, %v, want the stored kind kept", held, found)
+	storedCookTime, isStored := storedField(t, registry, "recipe-details", "cook-time")
+	if !isStored || storedCookTime.Kind != content.FieldKindText {
+		t.Errorf("the cook time field = %+v, %v, want the stored kind kept", storedCookTime, isStored)
 	}
 	if !named(outcome.Skipped, "field", "cook-time") {
 		t.Errorf("skipped = %+v, want the unconfirmed replacement named there", outcome.Skipped)

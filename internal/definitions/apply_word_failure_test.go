@@ -67,15 +67,15 @@ func TestApplyKeepsConfirmedGroupsWhenATypeCannotTakeItsWord(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		name string
-		key  string
-		word string
-		site func(t *testing.T, pool *pgxpool.Pool, registry *content.Registry)
-		want error
+		name        string
+		key         string
+		word        string
+		prepareSite func(t *testing.T, pool *pgxpool.Pool, registry *content.Registry)
+		wantErr     error
 	}{
 		{
 			name: "address another type's item holds", key: "recipe", word: "meals",
-			site: func(t *testing.T, pool *pgxpool.Pool, registry *content.Registry) {
+			prepareSite: func(t *testing.T, pool *pgxpool.Pool, registry *content.Registry) {
 				t.Helper()
 				nested(t, pool, rootOn(t, registry, ""), "Meals", "Soup")
 				recipe, err := registry.ByKey(t.Context(), "recipe")
@@ -84,37 +84,37 @@ func TestApplyKeepsConfirmedGroupsWhenATypeCannotTakeItsWord(t *testing.T) {
 				}
 				filed(t, postgres.NewContentStore(pool), recipe, nil, "Soup", authorOn(t, pool))
 			},
-			want: content.ErrSlugTaken,
+			wantErr: content.ErrSlugTaken,
 		},
 		{
 			name: "address a listing keeps", key: content.TypePost, word: "",
-			site: func(t *testing.T, pool *pgxpool.Pool, registry *content.Registry) {
+			prepareSite: func(t *testing.T, pool *pgxpool.Pool, registry *content.Registry) {
 				t.Helper()
 				nested(t, pool, rootOn(t, registry, "home"), "Page", "2")
 			},
-			want: content.ErrReservedAddress,
+			wantErr: content.ErrReservedAddress,
 		},
 		{
 			name: "word too long to index", key: "recipe", word: wordTooLongToIndex(),
-			site: func(*testing.T, *pgxpool.Pool, *content.Registry) {},
+			prepareSite: func(*testing.T, *pgxpool.Pool, *content.Registry) {},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			pool, registry := definedSite(t)
-			test.site(t, pool, registry)
+			test.prepareSite(t, pool, registry)
 			envelope := movesWord(t, registry, test.key, test.word)
 			compared(t, registry, envelope)
 
 			_, err := definitions.Apply(t.Context(), registry, definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "group", Key: "recipe-details"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: "recipe-details"}},
 			})
 
-			if err == nil || (test.want != nil && !errors.Is(err, test.want)) {
-				t.Errorf("Apply() error = %v, want %v", err, test.want)
+			if err == nil || (test.wantErr != nil && !errors.Is(err, test.wantErr)) {
+				t.Errorf("Apply() error = %v, want %v", err, test.wantErr)
 			}
-			if _, found := storedGroup(t, registry, "recipe-details"); !found {
+			if _, isStored := storedGroup(t, registry, "recipe-details"); !isStored {
 				t.Errorf("the recipe group is gone, want it kept while no type took its word")
 			}
 		})
@@ -125,7 +125,7 @@ func TestApplyLandsAGroupWhereAConfirmedGroupLeft(t *testing.T) {
 	t.Parallel()
 
 	registry := planningSite(t)
-	side, err := registry.CreateGroup(t.Context(), content.Group{
+	sideNotes, err := registry.CreateGroup(t.Context(), content.Group{
 		Title: "Side notes",
 		Location: content.Rules{{{
 			Source: content.ScreenContentType, Operator: content.OperatorIs, Value: content.TypePost,
@@ -134,27 +134,27 @@ func TestApplyLandsAGroupWhereAConfirmedGroupLeft(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGroup() error = %v, want nil", err)
 	}
-	if _, err := registry.CreateFieldInGroup(t.Context(), side.ID, content.Field{
+	if _, err := registry.CreateFieldInGroup(t.Context(), sideNotes.ID, content.Field{
 		Key: "cook-time", Label: "Cook time", Kind: content.FieldKindText,
 	}); err != nil {
 		t.Fatalf("CreateFieldInGroup() error = %v, want nil", err)
 	}
 	envelope := exported(t, registry)
-	groupNamed(t, envelope, side.Key).Location = recipeRules()
+	groupNamed(t, envelope, sideNotes.Key).Location = recipeRules()
 	envelope.Groups = slices.DeleteFunc(envelope.Groups, func(g definitions.GroupDefinition) bool {
 		return g.Key == "recipe-details"
 	})
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "group", Key: "recipe-details"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: "recipe-details"}},
 	})
 
-	if _, found := storedGroup(t, registry, "recipe-details"); found {
+	if _, isStored := storedGroup(t, registry, "recipe-details"); isStored {
 		t.Errorf("the recipe group stands, want it gone once the import finished")
 	}
-	landed, found := storedGroup(t, registry, side.Key)
-	if !found || !landed.Location.Equal(recipeRules()) {
-		t.Errorf("the side notes group sits at %v, want it moved to the recipe rules", landed.Location)
+	storedSideNotes, isStored := storedGroup(t, registry, sideNotes.Key)
+	if !isStored || !storedSideNotes.Location.Equal(recipeRules()) {
+		t.Errorf("the side notes group sits at %v, want it moved to the recipe rules", storedSideNotes.Location)
 	}
 }

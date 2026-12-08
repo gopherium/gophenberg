@@ -42,21 +42,21 @@ func TestApplyPointsABacklinksAtARelationTheFileMovesLater(t *testing.T) {
 
 	registry := linkingSite(t)
 	envelope := exported(t, registry)
-	links := groupNamed(t, envelope, "recipe-links")
-	moved := *declaredIn(t, links, "pairs-with")
-	leftOut(links, "pairs-with")
+	recipeLinks := groupNamed(t, envelope, "recipe-links")
+	movedField := *declaredIn(t, recipeLinks, "pairs-with")
+	leftOut(recipeLinks, "pairs-with")
 	declaredIn(t, groupNamed(t, envelope, "recipe-backlinks"), "linked-from").Settings = map[string]any{
 		content.SettingSourceGroup: "recipe-pairs", content.SettingSourceField: []any{"pairs-with"},
 	}
 	envelope.Groups = append(envelope.Groups, definitions.GroupDefinition{
 		Key: "recipe-pairs", Title: "Recipe pairs", Active: true, Location: recipeRules(),
-		Fields: []definitions.FieldDefinition{moved},
+		Fields: []definitions.FieldDefinition{movedField},
 	})
 
-	applied(t, registry, confirmingFields(envelope, "recipe-links", "pairs-with"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-links", "pairs-with"))
 
 	reader, _ := storedField(t, registry, "recipe-backlinks", "linked-from")
-	if got := content.SourceGroupOf(reader); got != "recipe-pairs" {
-		t.Errorf("the backlinks reads the group %q, want the one the relation moved to", got)
+	if sourceGroup := content.SourceGroupOf(reader); sourceGroup != "recipe-pairs" {
+		t.Errorf("the backlinks reads the group %q, want the one the relation moved to", sourceGroup)
 	}
 }

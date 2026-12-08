@@ -159,13 +159,13 @@ func TestApplyKeepsConfirmedGroupsWhenAKeyHasSpacesAroundIt(t *testing.T) {
 
 			_, err := definitions.Apply(t.Context(), registry, definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "group", Key: "loose-ends"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: "loose-ends"}},
 			})
 
 			if !errors.Is(err, test.want) {
 				t.Errorf("Apply() error = %v, want %v", err, test.want)
 			}
-			if _, found := storedGroup(t, registry, "loose-ends"); !found {
+			if _, isStored := storedGroup(t, registry, "loose-ends"); !isStored {
 				t.Errorf("the group the file gave up is gone, want it kept while the import stops")
 			}
 		})

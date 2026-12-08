@@ -134,10 +134,10 @@ func rebuilt(t *testing.T, envelope *definitions.Envelope) {
 	group.Key, group.Title = "recipe-facts", "Recipe facts"
 }
 
-// confirmingGroup returns the import confirming the loss of the group.
-func confirmingGroup(envelope definitions.Envelope, key string) definitions.Import {
+// importConfirmingGroup returns the import confirming the loss of the group.
+func importConfirmingGroup(envelope definitions.Envelope, key string) definitions.Import {
 	return definitions.Import{
-		Envelope: envelope, Confirm: []definitions.Confirmed{{Subject: "group", Key: key}},
+		Envelope: envelope, Confirm: []definitions.DefinitionKey{{Subject: "group", Key: key}},
 	}
 }
 
@@ -338,16 +338,16 @@ func TestApplyKeepsTheValuesOfAFieldItMovesToAnotherGroup(t *testing.T) {
 
 	registry, pool, id := valuedSite(t)
 	envelope := carriedFile(t, registry, recipeRules())
-	before, _ := storedField(t, registry, "recipe-details", "cook-time")
+	originalCookTime, _ := storedField(t, registry, "recipe-details", "cook-time")
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "cook-time"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "cook-time"))
 
 	keepsCookTime(t, pool, id)
-	moved, found := storedField(t, registry, "recipe-facts", "cook-time")
-	if !found || moved.ID != before.ID {
-		t.Errorf("the recipe facts group holds %+v, want the same cook time row moved in", moved)
+	movedCookTime, isInRecipeFacts := storedField(t, registry, "recipe-facts", "cook-time")
+	if !isInRecipeFacts || movedCookTime.ID != originalCookTime.ID {
+		t.Errorf("the recipe facts group holds %+v, want the same cook time row moved in", movedCookTime)
 	}
-	if _, still := storedField(t, registry, "recipe-details", "cook-time"); still {
+	if _, isInRecipeDetails := storedField(t, registry, "recipe-details", "cook-time"); isInRecipeDetails {
 		t.Errorf("the recipe details group still holds the cook time, want it moved out")
 	}
 }
@@ -359,17 +359,17 @@ func TestApplyKeepsTheValuesARebuiltGroupHandsOn(t *testing.T) {
 	envelope := exported(t, registry)
 	rebuilt(t, &envelope)
 
-	outcome := applied(t, registry, confirmingGroup(envelope, "recipe-details"))
+	outcome := applied(t, registry, importConfirmingGroup(envelope, "recipe-details"))
 
 	keepsCookTime(t, pool, id)
 	item, revisions := heldValues(t, pool, id)
 	if noteOf(item) != "Stir well" || noteOf(revisions[0]) != "Stir well" {
 		t.Errorf("the note = %v, %v, want the values inside the section kept", noteOf(item), noteOf(revisions[0]))
 	}
-	if _, found := storedGroup(t, registry, "recipe-details"); found {
+	if _, isStored := storedGroup(t, registry, "recipe-details"); isStored {
 		t.Errorf("the old group stands, want the confirmed removal to have taken it")
 	}
-	if _, found := storedField(t, registry, "recipe-facts", "steps"); !found {
+	if _, isStored := storedField(t, registry, "recipe-facts", "steps"); !isStored {
 		t.Errorf("the rebuilt group holds no steps section, want it handed on")
 	}
 	if !named(outcome.Applied, "group", "recipe-details") {
@@ -387,16 +387,16 @@ func TestApplyTakesAwayAConfirmedGroupListedAfterOneThatHandsItsFieldsOn(t *test
 
 	outcome := applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm: []definitions.Confirmed{
+		Confirm: []definitions.DefinitionKey{
 			{Subject: "group", Key: "recipe-details"},
 			{Subject: "group", Key: "loose-ends"},
 		},
 	})
 
-	if _, found := storedGroup(t, registry, "loose-ends"); found {
+	if _, isStored := storedGroup(t, registry, "loose-ends"); isStored {
 		t.Errorf("the loose ends group stands, want the confirmed delete after the handing group done")
 	}
-	if _, found := storedField(t, registry, "recipe-facts", "cook-time"); !found {
+	if _, isStored := storedField(t, registry, "recipe-facts", "cook-time"); !isStored {
 		t.Errorf("the rebuilt group holds no cook time, want it handed on")
 	}
 	for _, key := range []string{"recipe-details", "loose-ends"} {
@@ -406,26 +406,26 @@ func TestApplyTakesAwayAConfirmedGroupListedAfterOneThatHandsItsFieldsOn(t *test
 	}
 }
 
-func TestApplyRefusesARebuildWhoseOldGroupNobodyConfirmedBeforeWritingAnything(t *testing.T) {
+func TestApplyRejectsARebuildWhoseOldGroupNobodyConfirmedBeforeWritingAnything(t *testing.T) {
 	t.Parallel()
 
-	registry, pool, id := valuedSite(t)
+	registry, pool, itemID := valuedSite(t)
 	envelope := exported(t, registry)
 	rebuilt(t, &envelope)
-	landed := changeIn(compared(t, registry, envelope), "create", "recipe-facts", "cook-time")
-	if landed.Reason != "carried" {
-		t.Fatalf("the create = %+v, want the rebuild planned as carried", landed)
+	cookTimeChange := changeIn(compared(t, registry, envelope), "create", "recipe-facts", "cook-time")
+	if cookTimeChange.Reason != "carried" {
+		t.Fatalf("the create = %+v, want the rebuild planned as carried", cookTimeChange)
 	}
 
 	_, err := definitions.Apply(t.Context(), registry, importing(envelope))
 
-	if !refusedWith(err, "field_taken", "cook-time", "Recipe details") {
-		t.Errorf("Apply() error = %v, want the rebuild refused while the unticked group still holds the key", err)
+	if !isRejectedWithCode(err, "field_taken", "cook-time", "Recipe details") {
+		t.Errorf("Apply() error = %v, want the rebuild rejected while the unticked group still holds the key", err)
 	}
-	if _, found := storedGroup(t, registry, "recipe-facts"); found {
-		t.Errorf("the rebuilt group stands, want the refused import to have written nothing")
+	if _, isStored := storedGroup(t, registry, "recipe-facts"); isStored {
+		t.Errorf("the rebuilt group stands, want the rejected import to have written nothing")
 	}
-	keepsCookTime(t, pool, id)
+	keepsCookTime(t, pool, itemID)
 }
 
 func TestApplyLetsGoTheValuesOfAFieldMovedOntoOtherContent(t *testing.T) {
@@ -435,13 +435,13 @@ func TestApplyLetsGoTheValuesOfAFieldMovedOntoOtherContent(t *testing.T) {
 	envelope := carriedFile(t, registry, wineRules())
 	envelope.Types = append(envelope.Types, wineDefinition())
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "cook-time"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "cook-time"))
 
 	item, revisions := heldValues(t, pool, id)
-	if _, held := item["cook-time"]; held {
+	if _, hasCookTime := item["cook-time"]; hasCookTime {
 		t.Errorf("the item holds %v, want the cook time gone with the move onto wines", item)
 	}
-	if _, held := revisions[0]["cook-time"]; held {
+	if _, hasCookTime := revisions[0]["cook-time"]; hasCookTime {
 		t.Errorf("the revision holds %v, want the cook time gone with the move onto wines", revisions[0])
 	}
 }
@@ -453,21 +453,21 @@ func TestApplyCarriesTheLabelOntoAFieldItMoves(t *testing.T) {
 	envelope := carriedFile(t, registry, recipeRules())
 	declaredIn(t, groupNamed(t, envelope, "recipe-facts"), "cook-time").Label = "Cooking time"
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "cook-time"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "cook-time"))
 
 	keepsCookTime(t, pool, id)
-	moved, _ := storedField(t, registry, "recipe-facts", "cook-time")
-	if moved.Label != "Cooking time" {
-		t.Errorf("the moved field is labeled %q, want the file's label carried onto it", moved.Label)
+	movedCookTime, _ := storedField(t, registry, "recipe-facts", "cook-time")
+	if movedCookTime.Label != "Cooking time" {
+		t.Errorf("the moved field is labeled %q, want the file's label carried onto it", movedCookTime.Label)
 	}
 }
 
 func TestApplyMovesARuleJoinedPairWithTheirRules(t *testing.T) {
 	t.Parallel()
 
-	registry, pool, id := valuedSite(t)
-	details, _ := storedGroup(t, registry, "recipe-details")
-	if _, err := registry.CreateFieldInGroup(t.Context(), details.ID, content.Field{
+	registry, pool, itemID := valuedSite(t)
+	recipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	if _, err := registry.CreateFieldInGroup(t.Context(), recipeDetails.ID, content.Field{
 		Key: "serving", Label: "Serving", Kind: content.FieldKindText, Settings: readingWhenSet("cook-time"),
 	}); err != nil {
 		t.Fatalf("CreateFieldInGroup(serving) error = %v, want nil", err)
@@ -475,9 +475,9 @@ func TestApplyMovesARuleJoinedPairWithTheirRules(t *testing.T) {
 	envelope := exported(t, registry)
 	rebuilt(t, &envelope)
 
-	applied(t, registry, confirmingGroup(envelope, "recipe-details"))
+	applied(t, registry, importConfirmingGroup(envelope, "recipe-details"))
 
-	keepsCookTime(t, pool, id)
+	keepsCookTime(t, pool, itemID)
 	reader, _ := storedField(t, registry, "recipe-facts", "serving")
 	if rules := content.ConditionsOf(reader); len(rules) != 1 || rules[0][0].Source != "cook-time" {
 		t.Errorf("ConditionsOf(serving) = %v, want the rule reading the cook time kept", rules)
@@ -487,20 +487,20 @@ func TestApplyMovesARuleJoinedPairWithTheirRules(t *testing.T) {
 func TestApplyTakesAwayWhatARebuiltGroupKeepsToItself(t *testing.T) {
 	t.Parallel()
 
-	registry, pool, id := valuedSite(t)
+	registry, pool, itemID := valuedSite(t)
 	envelope := exported(t, registry)
 	rebuilt(t, &envelope)
 	leftOut(groupNamed(t, envelope, "recipe-facts"), "steps")
 
-	applied(t, registry, confirmingGroup(envelope, "recipe-details"))
+	applied(t, registry, importConfirmingGroup(envelope, "recipe-details"))
 
-	keepsCookTime(t, pool, id)
-	item, _ := heldValues(t, pool, id)
-	if _, held := item["steps"]; held {
+	keepsCookTime(t, pool, itemID)
+	item, _ := heldValues(t, pool, itemID)
+	if _, hasSteps := item["steps"]; hasSteps {
 		t.Errorf("the item holds %v, want the section the rebuilt group left behind gone with its values", item)
 	}
-	rebuilt, _ := storedGroup(t, registry, "recipe-facts")
-	if keys := keysOfFields(rebuilt.Fields); len(keys) != 1 || keys[0] != "cook-time" {
+	storedRecipeFacts, _ := storedGroup(t, registry, "recipe-facts")
+	if keys := keysOfFields(storedRecipeFacts.Fields); len(keys) != 1 || keys[0] != "cook-time" {
 		t.Errorf("the rebuilt group holds %v, want the cook time alone", keys)
 	}
 }
@@ -516,18 +516,18 @@ func TestApplySweepsWhatARebuiltGroupKeepsToItselfFromContentItNoLongerReaches(t
 	if _, err := registry.Create(t.Context(), wine); err != nil {
 		t.Fatalf("Create(wine) error = %v, want nil", err)
 	}
-	stale := plantedOn(t, pool, registry, "wine", content.Values{"steps": map[string]any{"note": "Left over"}})
+	wineItemID := plantedOn(t, pool, registry, "wine", content.Values{"steps": map[string]any{"note": "Left over"}})
 	envelope := exported(t, registry)
 	rebuilt(t, &envelope)
 	leftOut(groupNamed(t, envelope, "recipe-facts"), "steps")
 
-	applied(t, registry, confirmingGroup(envelope, "recipe-details"))
+	applied(t, registry, importConfirmingGroup(envelope, "recipe-details"))
 
-	item, revisions := heldValues(t, pool, stale)
-	if _, held := item["steps"]; held {
+	item, revisions := heldValues(t, pool, wineItemID)
+	if _, hasSteps := item["steps"]; hasSteps {
 		t.Errorf("the wine item holds %v, want the section the group gave up swept as a group removal sweeps", item)
 	}
-	if _, held := revisions[0]["steps"]; held {
+	if _, hasSteps := revisions[0]["steps"]; hasSteps {
 		t.Errorf("the wine revision holds %v, want the section the group gave up swept", revisions[0])
 	}
 }
@@ -541,7 +541,7 @@ func TestApplyLeavesACarriedMoveNobodyConfirmed(t *testing.T) {
 	outcome := applied(t, registry, importing(envelope))
 
 	keepsCookTime(t, pool, id)
-	if _, still := storedField(t, registry, "recipe-details", "cook-time"); !still {
+	if _, isInRecipeDetails := storedField(t, registry, "recipe-details", "cook-time"); !isInRecipeDetails {
 		t.Errorf("the cook time left the recipe group, want the unconfirmed move left undone")
 	}
 	if !named(outcome.Skipped, "field", "cook-time") {

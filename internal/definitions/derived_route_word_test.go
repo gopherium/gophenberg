@@ -12,55 +12,61 @@ import (
 	"github.com/gopherium/gophenberg/internal/definitions"
 )
 
-func TestImportRefusesADerivedWordBeforeRemovingGroups(t *testing.T) {
+func TestImportRejectsADerivedWordBeforeRemovingGroups(t *testing.T) {
 	t.Parallel()
 
-	book := []definitions.TypeDefinition{{
+	bookTypes := []definitions.TypeDefinition{{
 		Key: "book", SingularLabel: "Book", PluralLabel: "Books", RouteWord: "books",
 		PageKind: "single", Active: true,
 	}}
 	for _, test := range []struct {
-		name   string
-		label  string
-		word   string
-		before []definitions.TypeDefinition
-		after  []definitions.TypeDefinition
+		name               string
+		label              string
+		word               string
+		typesBeforeChapter []definitions.TypeDefinition
+		typesAfterChapter  []definitions.TypeDefinition
 	}{
 		{name: "site", label: "Recipes", word: "recipes"},
-		{name: "file before", label: "Books", word: "books", before: book},
-		{name: "file after", label: "Books", word: "books", after: book},
+		{name: "file before", label: "Books", word: "books", typesBeforeChapter: bookTypes},
+		{name: "file after", label: "Books", word: "books", typesAfterChapter: bookTypes},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			registry := planningSite(t)
-			before := exported(t, registry)
+			storedDefinitionsBefore := exported(t, registry)
 			envelope := exported(t, registry)
 			for i := range envelope.Types {
 				if envelope.Types[i].Key == content.TypePost {
 					envelope.Types[i].Default, envelope.Types[i].RouteWord = false, "posts"
 				}
 			}
-			derived := definitions.TypeDefinition{
+			chapterType := definitions.TypeDefinition{
 				Key: "chapter", SingularLabel: "Chapter", PluralLabel: test.label,
 				PageKind: "single", Default: true, Active: true,
 			}
-			envelope.Types = slices.Concat(envelope.Types, test.before, []definitions.TypeDefinition{derived}, test.after)
+			envelope.Types = slices.Concat(
+				envelope.Types, test.typesBeforeChapter, []definitions.TypeDefinition{chapterType}, test.typesAfterChapter,
+			)
 			envelope.Groups = nil
-			asked := definitions.Import{
+			request := definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "group", Key: "recipe-details"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: "recipe-details"}},
 			}
 
 			_, compareErr := definitions.Compare(t.Context(), registry, envelope)
-			_, applyErr := definitions.Apply(t.Context(), registry, asked)
+			_, applyErr := definitions.Apply(t.Context(), registry, request)
 			for call, err := range map[string]error{"Compare": compareErr, "Apply": applyErr} {
 				if !errors.Is(err, content.ErrRouteWordTaken) {
 					t.Errorf("%s() error = %v, want %v", call, err, content.ErrRouteWordTaken)
 				}
 				namesTheDerivedWord(t, call, err, "derived_route_word_taken", test.label, test.word)
 			}
-			if after := exported(t, registry); !reflect.DeepEqual(before, after) {
-				t.Errorf("refused import changed stored definitions: before=%+v after=%+v", before, after)
+			storedDefinitionsAfter := exported(t, registry)
+			if !reflect.DeepEqual(storedDefinitionsBefore, storedDefinitionsAfter) {
+				t.Errorf(
+					"rejected import changed stored definitions: before=%+v after=%+v",
+					storedDefinitionsBefore, storedDefinitionsAfter,
+				)
 			}
 		})
 	}

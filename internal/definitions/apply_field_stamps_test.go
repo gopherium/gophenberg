@@ -30,25 +30,25 @@ func stampedSince(t *testing.T, before time.Time, fields ...content.Field) {
 func TestApplyStampsTheFieldsItCreates(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		group  string
-		key    string
-		inside []string
-		asked  func(t *testing.T, envelope definitions.Envelope) definitions.Import
+	for name, test := range map[string]struct {
+		group         string
+		key           string
+		subFieldKeys  []string
+		importRequest func(t *testing.T, envelope definitions.Envelope) definitions.Import
 	}{
 		"a field added to a stored group": {
 			group: "recipe-details", key: "serves",
-			asked: func(t *testing.T, envelope definitions.Envelope) definitions.Import {
-				details := groupNamed(t, envelope, "recipe-details")
-				details.Fields = append(details.Fields, definitions.FieldDefinition{
+			importRequest: func(t *testing.T, envelope definitions.Envelope) definitions.Import {
+				recipeDetails := groupNamed(t, envelope, "recipe-details")
+				recipeDetails.Fields = append(recipeDetails.Fields, definitions.FieldDefinition{
 					Key: "serves", Label: "Serves", Kind: "text",
 				})
 				return importing(envelope)
 			},
 		},
 		"a section in a group the file brings": {
-			group: "wine-details", key: "tasting", inside: []string{"nose"},
-			asked: func(_ *testing.T, envelope definitions.Envelope) definitions.Import {
+			group: "wine-details", key: "tasting", subFieldKeys: []string{"nose"},
+			importRequest: func(_ *testing.T, envelope definitions.Envelope) definitions.Import {
 				envelope.Groups = append(envelope.Groups, definitions.GroupDefinition{
 					Key: "wine-details", Title: "Wine details", Location: recipeRules(), Active: true,
 					Fields: []definitions.FieldDefinition{{
@@ -61,9 +61,9 @@ func TestApplyStampsTheFieldsItCreates(t *testing.T) {
 		},
 		"a field the file stands anew under another kind": {
 			group: "recipe-details", key: "cook-time",
-			asked: func(t *testing.T, envelope definitions.Envelope) definitions.Import {
+			importRequest: func(t *testing.T, envelope definitions.Envelope) definitions.Import {
 				declaredIn(t, groupNamed(t, envelope, "recipe-details"), "cook-time").Kind = "number"
-				return confirmingFields(envelope, "recipe-details", "cook-time")
+				return importConfirmingFields(envelope, "recipe-details", "cook-time")
 			},
 		},
 	} {
@@ -71,19 +71,19 @@ func TestApplyStampsTheFieldsItCreates(t *testing.T) {
 			t.Parallel()
 
 			registry := planningSite(t)
-			asked := tc.asked(t, exported(t, registry))
-			before := postgresNow()
+			request := test.importRequest(t, exported(t, registry))
+			timeBeforeApply := postgresNow()
 
-			applied(t, registry, asked)
+			applied(t, registry, request)
 
-			held, found := storedField(t, registry, tc.group, tc.key)
-			if !found {
-				t.Fatalf("the %s field is missing, want the one the file brought", tc.key)
+			createdField, isStored := storedField(t, registry, test.group, test.key)
+			if !isStored {
+				t.Fatalf("the %s field is missing, want the one the file brought", test.key)
 			}
-			if inside := keysOfFields(held.Fields); !slices.Equal(inside, tc.inside) {
-				t.Fatalf("the %s field holds %v, want %v", tc.key, inside, tc.inside)
+			if keys := keysOfFields(createdField.Fields); !slices.Equal(keys, test.subFieldKeys) {
+				t.Fatalf("the %s field holds %v, want %v", test.key, keys, test.subFieldKeys)
 			}
-			stampedSince(t, before, append([]content.Field{held}, held.Fields...)...)
+			stampedSince(t, timeBeforeApply, append([]content.Field{createdField}, createdField.Fields...)...)
 		})
 	}
 }
