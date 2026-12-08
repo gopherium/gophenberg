@@ -234,7 +234,7 @@ function emptyTabTitles(): Record<string, string> {
  * @param props - The view and the status the list shows, and its add button, if any.
  * @returns The empty state: no results for a search or a filter, the words of a tab, else the add button.
  */
-function PostsEmpty({ view, status, adding }: { view: OfferedView<View>, status: string, adding: ReactNode }) {
+function PostsEmpty({ view, status, addButton }: { view: OfferedView<View>, status: string, addButton: ReactNode }) {
 	if (viewNarrows(view)) {
 		return <ListNoResults />
 	}
@@ -244,7 +244,7 @@ function PostsEmpty({ view, status, adding }: { view: OfferedView<View>, status:
 	if (status !== '') {
 		return <ListEmpty icon={post} title={emptyTabTitles()[status]} />
 	}
-	return <ListEmpty icon={post} title={__('No items yet', 'gophenberg')} actions={adding} />
+	return <ListEmpty icon={post} title={__('No items yet', 'gophenberg')} actions={addButton} />
 }
 
 /**
@@ -276,7 +276,7 @@ function PostsTable(props: {
 		<DataViews
 			key={listed.key}
 			{...pageProps(listed, posts.data, props.settings)}
-			empty={<PostsEmpty view={props.view} status={props.status} adding={props.adding} />}
+			empty={<PostsEmpty view={props.view} status={props.status} addButton={props.adding} />}
 			fields={columnsOn(props.columns, props.status)}
 			actions={props.actions}
 			view={props.view}

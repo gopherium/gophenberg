@@ -140,31 +140,31 @@ function StateAndPreview({ buffer, views }: { buffer: EditorBuffer, views: Edito
  * @returns The save control, in words or, below 600 pixels, as an icon.
  */
 function SaveDraft({ buffer, width }: { buffer: EditorBuffer, width: EditorWidth }) {
-	const disabled = !buffer.dirty || buffer.saving
+	const isSaveDisabled = !buffer.dirty || buffer.saving
 	if (!width.narrow) {
 		return (
-			<Button variant="outline" disabled={disabled} loading={buffer.saving} onClick={buffer.save}>
+			<Button variant="outline" disabled={isSaveDisabled} loading={buffer.saving} onClick={buffer.save}>
 				{__('Save draft', 'gophenberg')}
 			</Button>
 		)
 	}
-	const name = saveStateName(buffer.dirty, buffer.saving)
-	const pulse = buffer.saving ? SAVING_PULSE : undefined
+	const saveButtonLabel = saveStateName(buffer.dirty, buffer.saving)
+	const pulseClass = buffer.saving ? SAVING_PULSE : undefined
 	if (width.iconSave) {
 		return (
 			<IconButton
-				label={name}
+				label={saveButtonLabel}
 				icon={cloudUpload}
 				variant="minimal"
-				disabled={disabled}
-				className={pulse}
+				disabled={isSaveDisabled}
+				className={pulseClass}
 				onClick={buffer.save}
 			/>
 		)
 	}
 	return (
-		<Button variant="outline" disabled={disabled} className={pulse} onClick={buffer.save}>
-			{name}
+		<Button variant="outline" disabled={isSaveDisabled} className={pulseClass} onClick={buffer.save}>
+			{saveButtonLabel}
 		</Button>
 	)
 }
@@ -204,14 +204,14 @@ export function EditorHeader(
 		settingsRef: Ref<HTMLButtonElement>,
 	},
 ) {
-	const primary = primaryControl(buffer)
-	const listed = useContentType()
-	const draftable = buffer.savedStatus !== 'published'
+	const primaryButton = primaryControl(buffer)
+	const contentType = useContentType()
+	const canSaveDraft = buffer.savedStatus !== 'published'
 	return (
 		<div className="gophenberg-editor__header">
 			<Stack direction="row" gap="xs" align="center" className="gophenberg-editor__tools">
 				<IconButton
-					label={sprintf(__('Back to %(type)s', 'gophenberg'), { type: pluralOf(listed).toLowerCase() })}
+					label={sprintf(__('Back to %(type)s', 'gophenberg'), { type: pluralOf(contentType).toLowerCase() })}
 					icon={chevronLeft}
 					variant="minimal"
 					tone="neutral"
@@ -231,10 +231,10 @@ export function EditorHeader(
 			{width.noPill ? null : <DocumentBar title={buffer.title} type={type} short={width.shortPill} />}
 			<Stack direction="row" gap="sm" align="center" className="gophenberg-editor__actions">
 				{width.narrow ? null : <StateAndPreview buffer={buffer} views={views} />}
-				{draftable && <SaveDraft buffer={buffer} width={width} />}
+				{canSaveDraft && <SaveDraft buffer={buffer} width={width} />}
 				<SettingsToggle views={views} settingsRef={settingsRef} />
-				<Button loading={buffer.saving} onClick={primary.write}>
-					{primary.label}
+				<Button loading={buffer.saving} onClick={primaryButton.write}>
+					{primaryButton.label}
 				</Button>
 			</Stack>
 		</div>

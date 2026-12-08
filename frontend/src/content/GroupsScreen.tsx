@@ -426,7 +426,7 @@ function GroupRow(
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
 					<Stack direction="row" gap="xs" className="gophenberg-groups__actions">
-						<MoveGroup held={held} order={props.order} at={props.at} pending={move.isPending} onMove={move.mutate} />
+						<MoveGroup group={held} order={props.order} index={props.at} isPending={move.isPending} onMove={move.mutate} />
 						{declared && <PluginFieldsDialog held={held} origin={origin} />}
 						<Button variant="outline" size="compact" onClick={() => edit.mutate({ active: !held.active })}>
 							{held.active ? __('Deactivate', 'gophenberg') : __('Activate', 'gophenberg')}
@@ -486,40 +486,40 @@ function GroupTitle(props: { held: FieldGroup; declared: boolean }) {
  * @returns The move controls.
  */
 function MoveGroup(props: {
-	held: FieldGroup
+	group: FieldGroup
 	order: number[]
-	at: number
-	pending: boolean
+	index: number
+	isPending: boolean
 	onMove: (ids: number[]) => void
 }) {
 	/**
 	 * Returns the order with the group carried one place in the given direction.
-	 * @param by - How far to carry the group.
+	 * @param offset - How far to carry the group.
 	 * @returns The order to store.
 	 */
-	function carried(by: number): number[] {
-		const moved = [...props.order]
-		const landing = props.at + by
-		;[moved[props.at], moved[landing]] = [moved[landing], moved[props.at]]
-		return moved
+	function orderMovedBy(offset: number): number[] {
+		const nextOrder = [...props.order]
+		const targetIndex = props.index + offset
+		;[nextOrder[props.index], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[props.index]]
+		return nextOrder
 	}
 	return (
 		<>
 			<IconButton
-				label={sprintf(__('Move %(group)s up', 'gophenberg'), { group: props.held.title })}
+				label={sprintf(__('Move %(group)s up', 'gophenberg'), { group: props.group.title })}
 				icon={chevronUp}
 				variant="outline"
 				size="compact"
-				disabled={props.pending || props.at === 0}
-				onClick={() => props.onMove(carried(-1))}
+				disabled={props.isPending || props.index === 0}
+				onClick={() => props.onMove(orderMovedBy(-1))}
 			/>
 			<IconButton
-				label={sprintf(__('Move %(group)s down', 'gophenberg'), { group: props.held.title })}
+				label={sprintf(__('Move %(group)s down', 'gophenberg'), { group: props.group.title })}
 				icon={chevronDown}
 				variant="outline"
 				size="compact"
-				disabled={props.pending || props.at === props.order.length - 1}
-				onClick={() => props.onMove(carried(1))}
+				disabled={props.isPending || props.index === props.order.length - 1}
+				onClick={() => props.onMove(orderMovedBy(1))}
 			/>
 		</>
 	)

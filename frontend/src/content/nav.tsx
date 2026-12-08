@@ -38,12 +38,12 @@ const TYPE_GLYPHS = new Map([
 
 /**
  * Returns the glyph of a type's row: WordPress's own for a built-in type no plugin declared, the Posts glyph otherwise.
- * @param registered - The type the row stands for.
+ * @param contentType - The type the row stands for.
  * @returns The glyph the row draws.
  */
-function glyphOf(registered: ContentType): MenuItem['icon'] {
-	const shipped = (registered.origin ?? '') === '' ? TYPE_GLYPHS.get(registered.key) : undefined
-	return shipped ?? post
+function glyphOf(contentType: ContentType): MenuItem['icon'] {
+	const builtInGlyph = (contentType.origin ?? '') === '' ? TYPE_GLYPHS.get(contentType.key) : undefined
+	return builtInGlyph ?? post
 }
 
 /**

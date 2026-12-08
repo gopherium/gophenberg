@@ -114,17 +114,17 @@ export function OpenPostDialog({ opened, tools, onClose, onBack }: {
 
 /**
  * Returns the actions offered on the rows of a trash view.
- * @param mine - Whether the session may change a post.
+ * @param mayChangePost - Whether the session may change a post.
  * @param run - Runs one call over the picked posts.
  * @param type - The content type the list shows.
  * @param open - Opens the permanent delete on the picked posts in a confirm the screen holds.
  * @returns The restore first, a primary action DataViews also draws on the row, then the permanent delete.
  */
 function trashViewActions(
-	mine: (post: Post) => boolean,
+	mayChangePost: (post: Post) => boolean,
 	run: BulkRun<Post>,
 	type: string,
-	open: (opened: OpenedPosts) => void,
+	open: (dialog: OpenedPosts) => void,
 ): Action<Post>[] {
 	return [
 		{
@@ -133,7 +133,7 @@ function trashViewActions(
 			icon: backup,
 			isPrimary: true,
 			supportsBulk: true,
-			isEligible: mine,
+			isEligible: mayChangePost,
 			callback: (items) => run(items, (post) => restorePost(post.id), restoreWords(type)),
 		},
 		{
@@ -141,7 +141,7 @@ function trashViewActions(
 			label: __('Permanently delete', 'gophenberg'),
 			icon: trash,
 			supportsBulk: true,
-			isEligible: mine,
+			isEligible: mayChangePost,
 			callback: (items) => open({ action: 'delete', items, trigger: focusedTrigger() }),
 		},
 	]
@@ -182,25 +182,25 @@ function trashing(tools: PostTools, type: string): (posts: Post[]) => Promise<vo
 
 /**
  * Returns the actions offered on the rows of a list outside the trash, the view first and the trash last.
- * @param mine - Whether the session may change a post.
+ * @param mayChangePost - Whether the session may change a post.
  * @param tools - What the actions need from the screen.
  * @param type - The content type the list shows.
- * @param served - Whether the site serves the type the list shows.
+ * @param isTypeServed - Whether the site serves the type the list shows.
  * @param open - Opens the duplicate or the rename on a post in a dialog the screen holds.
  * @returns The view, a primary action DataViews also draws on the row, then the duplicate, offered on every post not
  *   in the trash since every role may create, then the rename and the trash, offered on a post the session may change
  *   that is not in the trash yet.
  */
 function listActions(
-	mine: (post: Post) => boolean,
+	mayChangePost: (post: Post) => boolean,
 	tools: PostTools,
 	type: string,
-	served: boolean,
-	open: (opened: OpenedPosts) => void,
+	isTypeServed: boolean,
+	open: (dialog: OpenedPosts) => void,
 ): Action<Post>[] {
-	const changeable = (post: Post) => post.status !== 'trash' && mine(post)
+	const mayChangeOutsideTrash = (post: Post) => post.status !== 'trash' && mayChangePost(post)
 	return [
-		viewAction(served),
+		viewAction(isTypeServed),
 		{
 			id: 'duplicate',
 			label: _x('Duplicate', 'action label', 'gophenberg'),
@@ -210,7 +210,7 @@ function listActions(
 		{
 			id: 'rename',
 			label: __('Rename', 'gophenberg'),
-			isEligible: changeable,
+			isEligible: mayChangeOutsideTrash,
 			callback: (items) => open({ action: 'rename', items, trigger: focusedTrigger() }),
 		},
 		{
@@ -218,7 +218,7 @@ function listActions(
 			label: _x('Trash', 'verb', 'gophenberg'),
 			icon: trash,
 			supportsBulk: true,
-			isEligible: changeable,
+			isEligible: mayChangeOutsideTrash,
 			callback: trashing(tools, type),
 		},
 	]

@@ -738,7 +738,7 @@ function useRowHandles(rows: FieldValues[], onChange: (held: unknown) => void): 
  */
 function RowControls(props: {
 	count: number
-	at: number
+	index: number
 	onMove: (offset: number) => void
 	onRemove: () => void
 }) {
@@ -750,7 +750,7 @@ function RowControls(props: {
 				size="compact"
 				variant="minimal"
 				tone="neutral"
-				disabled={props.at === 0}
+				disabled={props.index === 0}
 				onClick={() => props.onMove(-1)}
 			/>
 			<IconButton
@@ -759,7 +759,7 @@ function RowControls(props: {
 				size="compact"
 				variant="minimal"
 				tone="neutral"
-				disabled={props.at === props.count - 1}
+				disabled={props.index === props.count - 1}
 				onClick={() => props.onMove(1)}
 			/>
 			<Button variant="outline" size="compact" onClick={props.onRemove}>
@@ -797,7 +797,7 @@ function RepeaterRows(props: {
 					/>
 					<RowControls
 						count={props.rows.length}
-						at={at}
+						index={at}
 						onMove={(offset) => handles.moved(at, offset)}
 						onRemove={() => handles.removed(at)}
 					/>
@@ -905,7 +905,7 @@ function LayoutRow(props: {
 			)}
 			<RowControls
 				count={props.count}
-				at={props.at}
+				index={props.at}
 				onMove={props.onMove}
 				onRemove={props.onRemove}
 			/>
