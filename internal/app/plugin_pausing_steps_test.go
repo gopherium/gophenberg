@@ -65,7 +65,7 @@ type pausingPlugin struct {
 	heard        []sdk.ContentChange
 }
 
-// initializePluginPausing binds the steps of the scenarios where a start pauses a plugin that fails to s.
+// initializePluginPausing binds the steps of the scenarios where a start pauses a plugin that fails to start.
 func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operatorScenario) {
 	scenario := &pausingScenario{operatorScenario: s, plugins: map[string]*pausingPlugin{}, posts: map[string]heldPost{}}
 	scenarioContext.Given(`^the compiled plugins "([^"]*)" and "([^"]*)"$`, scenario.compile)
@@ -91,7 +91,7 @@ func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operator
 	scenarioContext.When(`^the site serves$`, scenario.serve)
 	scenarioContext.When(`^the administrator signs in$`, scenario.signIn)
 	scenarioContext.Then(`^the site holds the content type "([^"]*)" from "([^"]*)"$`, scenario.holdsType)
-	scenarioContext.Then(`^the drift report names no orphan from "([^"]*)"$`, scenario.noOrphanFrom)
+	scenarioContext.Then(`^the mismatch report names no orphan from "([^"]*)"$`, scenario.noOrphanFrom)
 	scenarioContext.Then(`^the route of "([^"]*)" answers (\d+)$`, scenario.routeAnswers)
 	scenarioContext.Then(`^the plugin records hold "([^"]*)" as (active|inactive|not installed) with no error$`,
 		scenario.holdsClean)
@@ -212,19 +212,19 @@ func (p *pausingScenario) holdsType(ctx context.Context, key, id string) error {
 	return nil
 }
 
-// noOrphanFrom fails unless the drift report the administrator reads names no orphan from the plugin id.
-func (p *pausingScenario) noOrphanFrom(id string) error {
-	response, err := p.backgroundSite.get("/api/definitions/drift")
+// noOrphanFrom fails unless the mismatch report the administrator reads names no orphan from the plugin id.
+func (p *pausingScenario) noOrphanFrom(pluginID string) error {
+	response, err := p.backgroundSite.get("/api/definitions/mismatches")
 	if err != nil || response.status != http.StatusOK {
-		return fmt.Errorf("the drift report answered %d (%v), want 200", response.status, err)
+		return fmt.Errorf("the mismatch report answered %d (%v), want 200", response.status, err)
 	}
-	var drift definitions.Drift
-	if err := json.Unmarshal(response.body, &drift); err != nil {
+	var mismatches definitions.Mismatches
+	if err := json.Unmarshal(response.body, &mismatches); err != nil {
 		return err
 	}
-	for _, orphan := range drift.Orphans {
-		if orphan.Origin == id {
-			return fmt.Errorf("the drift report names %+v, want no orphan from %s", orphan, id)
+	for _, orphan := range mismatches.Orphans {
+		if orphan.Origin == pluginID {
+			return fmt.Errorf("the mismatch report names %+v, want no orphan from %s", orphan, pluginID)
 		}
 	}
 	return nil

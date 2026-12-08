@@ -21,10 +21,10 @@ func heldAmong(list []definitions.Held, subject, key string) bool {
 	return false
 }
 
-// strayAmong reports whether the list names a stray of the subject and key.
-func strayAmong(list []definitions.Stray, subject, key string) bool {
-	for _, one := range list {
-		if one.Subject == subject && one.Key == key {
+// hasDefinition reports whether the mismatches name a definition of the subject and key.
+func hasDefinition(mismatches []definitions.DefinitionMismatch, subject, key string) bool {
+	for _, definition := range mismatches {
+		if definition.Subject == subject && definition.Key == key {
 			return true
 		}
 	}
@@ -72,96 +72,96 @@ func TestRegistrarNamesWhatAnotherOwnerAlreadyHeld(t *testing.T) {
 	}
 }
 
-func TestAdriftNamesNothingWhenEveryPluginRowIsStillDeclared(t *testing.T) {
+func TestMismatchesOfNamesNothingWhenEveryPluginRowIsStillDeclared(t *testing.T) {
 	t.Parallel()
 
 	pool, registrar := declaringPool(t)
 	declared(t, registrar)
 	registry := content.NewRegistry(postgres.NewTypeStore(pool))
 
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{
 		"events": {Declared: registrar.Declared()},
 	})
 
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if len(drift.Orphans) != 0 || len(drift.Collisions) != 0 {
-		t.Errorf("drift = %+v, want nothing standing apart", drift)
+	if len(mismatches.Orphans) != 0 || len(mismatches.Collisions) != 0 {
+		t.Errorf("mismatches = %+v, want none", mismatches)
 	}
 }
 
-func TestAdriftNamesTheRowsNoPluginDeclaresAnyMore(t *testing.T) {
+func TestMismatchesOfNamesTheRowsNoPluginDeclaresAnyMore(t *testing.T) {
 	t.Parallel()
 
 	pool, registrar := declaringPool(t)
 	declared(t, registrar)
 	registry := content.NewRegistry(postgres.NewTypeStore(pool))
 
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{})
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{})
 
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if !strayAmong(drift.Orphans, "type", "event") {
-		t.Errorf("orphans = %+v, want the type the plugin no longer declares", drift.Orphans)
+	if !hasDefinition(mismatches.Orphans, "type", "event") {
+		t.Errorf("orphans = %+v, want the type the plugin no longer declares", mismatches.Orphans)
 	}
-	if !strayAmong(drift.Orphans, "group", "event-details") {
-		t.Errorf("orphans = %+v, want the group the plugin no longer declares", drift.Orphans)
+	if !hasDefinition(mismatches.Orphans, "group", "event-details") {
+		t.Errorf("orphans = %+v, want the group the plugin no longer declares", mismatches.Orphans)
 	}
-	for _, one := range drift.Orphans {
-		if one.Origin != "events" {
-			t.Errorf("orphan = %+v, want the plugin it belonged to named", one)
+	for _, orphan := range mismatches.Orphans {
+		if orphan.Origin != "events" {
+			t.Errorf("orphan = %+v, want the plugin it belonged to named", orphan)
 		}
 	}
 }
 
-func TestAdriftNamesNoOrphanOfAPausedPlugin(t *testing.T) {
+func TestMismatchesOfNamesNoOrphanOfAPausedPlugin(t *testing.T) {
 	t.Parallel()
 
 	pool, registrar := declaringPool(t)
 	declared(t, registrar)
 	registry := content.NewRegistry(postgres.NewTypeStore(pool))
 
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{"events": {Paused: true}})
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{"events": {Paused: true}})
 
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if len(drift.Orphans) != 0 {
-		t.Errorf("orphans = %+v, want none of a plugin the start paused", drift.Orphans)
+	if len(mismatches.Orphans) != 0 {
+		t.Errorf("orphans = %+v, want none of a plugin the start paused", mismatches.Orphans)
 	}
 }
 
-func TestAdriftNamesTheKeysAPluginCouldNotClaim(t *testing.T) {
+func TestMismatchesOfNamesTheKeysAPluginCouldNotClaim(t *testing.T) {
 	t.Parallel()
 
 	pool, _ := declaringPool(t)
 	registry := content.NewRegistry(postgres.NewTypeStore(pool))
-	site, err := content.NewType("event", "Meetup", "Meetups", "meetups")
+	siteType, err := content.NewType("event", "Meetup", "Meetups", "meetups")
 	if err != nil {
 		t.Fatalf("NewType() error = %v, want nil", err)
 	}
-	if _, err := registry.Create(t.Context(), site); err != nil {
+	if _, err := registry.Create(t.Context(), siteType); err != nil {
 		t.Fatalf("Create() error = %v, want nil", err)
 	}
 
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{
 		"events": {Skipped: []definitions.Held{{Subject: "type", Key: "event"}}},
 	})
 
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if !strayAmong(drift.Collisions, "type", "event") {
-		t.Fatalf("collisions = %+v, want the key the plugin could not claim", drift.Collisions)
+	if !hasDefinition(mismatches.Collisions, "type", "event") {
+		t.Fatalf("collisions = %+v, want the key the plugin could not claim", mismatches.Collisions)
 	}
-	if drift.Collisions[0].Origin != "events" || drift.Collisions[0].Label != "Meetup" {
-		t.Errorf("collision = %+v, want the rival plugin and the site's own label named", drift.Collisions[0])
+	if mismatches.Collisions[0].Origin != "events" || mismatches.Collisions[0].Label != "Meetup" {
+		t.Errorf("collision = %+v, want the rival plugin and the site's own label named", mismatches.Collisions[0])
 	}
 }
 
-func TestAdriftNamesTheGroupKeyAPluginCouldNotClaim(t *testing.T) {
+func TestMismatchesOfNamesTheGroupKeyAPluginCouldNotClaim(t *testing.T) {
 	t.Parallel()
 
 	pool, _ := declaringPool(t)
@@ -170,30 +170,30 @@ func TestAdriftNamesTheGroupKeyAPluginCouldNotClaim(t *testing.T) {
 		t.Fatalf("CreateGroup() error = %v, want nil", err)
 	}
 
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{
 		"events": {Skipped: []definitions.Held{{Subject: "group", Key: "extras"}}},
 	})
 
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if len(drift.Collisions) != 1 || drift.Collisions[0].Label != "Extras" {
-		t.Errorf("collisions = %+v, want the site's own group named", drift.Collisions)
+	if len(mismatches.Collisions) != 1 || mismatches.Collisions[0].Label != "Extras" {
+		t.Errorf("collisions = %+v, want the site's own group named", mismatches.Collisions)
 	}
 }
 
-func TestAdriftNamesTheTypeAPluginCouldNotFlatten(t *testing.T) {
+func TestMismatchesOfNamesTheTypeAPluginCouldNotFlatten(t *testing.T) {
 	t.Parallel()
 
 	pool, registrar := declaringPool(t)
-	nesting := eventType()
-	nesting.Hierarchical = true
-	if err := registrar.DeclareType(t.Context(), nesting); err != nil {
+	hierarchicalType := eventType()
+	hierarchicalType.Hierarchical = true
+	if err := registrar.DeclareType(t.Context(), hierarchicalType); err != nil {
 		t.Fatalf("DeclareType() error = %v, want nil", err)
 	}
 	registry := content.NewRegistry(postgres.NewTypeStore(pool))
 
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{
 		"events": {
 			Declared: []definitions.Held{{Subject: "type", Key: "event"}},
 			Kept:     []definitions.Held{{Subject: "type", Key: "event"}},
@@ -201,13 +201,13 @@ func TestAdriftNamesTheTypeAPluginCouldNotFlatten(t *testing.T) {
 	})
 
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if !strayAmong(drift.NestingKept, "type", "event") {
-		t.Fatalf("nesting kept = %+v, want the type the plugin could not flatten", drift.NestingKept)
+	if !hasDefinition(mismatches.NestingKept, "type", "event") {
+		t.Fatalf("nesting kept = %+v, want the type the plugin could not flatten", mismatches.NestingKept)
 	}
-	if drift.NestingKept[0].Origin != "events" || drift.NestingKept[0].Label != "Event" {
-		t.Errorf("nesting kept = %+v, want the plugin and the stored label named", drift.NestingKept[0])
+	if mismatches.NestingKept[0].Origin != "events" || mismatches.NestingKept[0].Label != "Event" {
+		t.Errorf("nesting kept = %+v, want the plugin and the stored label named", mismatches.NestingKept[0])
 	}
 }
 
@@ -227,12 +227,12 @@ func TestAdoptTakesEitherKindOfDefinitionOver(t *testing.T) {
 		t.Fatalf("Adopt(group) error = %v, want nil", err)
 	}
 
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{})
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{})
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if len(drift.Orphans) != 0 {
-		t.Errorf("orphans = %+v, want the site owning what it took over", drift.Orphans)
+	if len(mismatches.Orphans) != 0 {
+		t.Errorf("orphans = %+v, want the site owning what it took over", mismatches.Orphans)
 	}
 }
 
@@ -247,7 +247,7 @@ func TestDeclareTypeReportsAStoreThatWillNotHoldTheType(t *testing.T) {
 	}
 }
 
-func TestAdoptRefusesASubjectNoDefinitionAnswersTo(t *testing.T) {
+func TestAdoptRejectsASubjectNoDefinitionAnswersTo(t *testing.T) {
 	t.Parallel()
 
 	pool, registrar := declaringPool(t)
@@ -260,16 +260,16 @@ func TestAdoptRefusesASubjectNoDefinitionAnswersTo(t *testing.T) {
 	if !errors.Is(err, definitions.ErrSubjectUnknown) {
 		t.Fatalf("Adopt(banana) error = %v, want %v", err, definitions.ErrSubjectUnknown)
 	}
-	drift, err := definitions.Adrift(t.Context(), registry, definitions.Walked{})
+	mismatches, err := definitions.MismatchesOf(t.Context(), registry, definitions.Walked{})
 	if err != nil {
-		t.Fatalf("Adrift() error = %v, want nil", err)
+		t.Fatalf("MismatchesOf() error = %v, want nil", err)
 	}
-	if !strayAmong(drift.Orphans, "group", "event-details") {
-		t.Errorf("orphans = %+v, want the group left where it was", drift.Orphans)
+	if !hasDefinition(mismatches.Orphans, "group", "event-details") {
+		t.Errorf("orphans = %+v, want the group left where it was", mismatches.Orphans)
 	}
 }
 
-func TestAdriftReportsARegistryItCannotRead(t *testing.T) {
+func TestMismatchesOfReportsARegistryItCannotRead(t *testing.T) {
 	t.Parallel()
 
 	for name, statement := range map[string]string{
@@ -282,7 +282,7 @@ func TestAdriftReportsARegistryItCannotRead(t *testing.T) {
 			pool, _ := declaringPool(t)
 			sabotage(t, pool, statement)
 
-			_, err := definitions.Adrift(t.Context(), content.NewRegistry(postgres.NewTypeStore(pool)),
+			_, err := definitions.MismatchesOf(t.Context(), content.NewRegistry(postgres.NewTypeStore(pool)),
 				definitions.Walked{})
 
 			if err == nil {

@@ -10,10 +10,10 @@ import { catalogFor } from '../i18n/catalog'
 import { renderAt } from './render'
 import { findToast } from './typeFixtures'
 
-/** Serves the given drift from the drift endpoint. */
-function drifting(orphans: unknown[], collisions: unknown[], nestingKept: unknown[] = []) {
+/** Serves the given definition mismatches from the mismatches endpoint. */
+function serveMismatches(orphans: unknown[], collisions: unknown[], nestingKept: unknown[] = []) {
 	server.use(
-		http.get('/api/definitions/drift', () =>
+		http.get('/api/definitions/mismatches', () =>
 			HttpResponse.json({ orphans, collisions, nesting_kept: nestingKept }),
 		),
 	)
@@ -24,7 +24,7 @@ const COLLISION = { subject: 'group', key: 'extras', origin: 'events', label: 'E
 const NESTING_KEPT = { subject: 'type', key: 'event', origin: 'events', label: 'Event' }
 
 test('names a type a plugin declared flat that the site keeps nesting', async () => {
-	drifting([], [], [NESTING_KEPT])
+	serveMismatches([], [], [NESTING_KEPT])
 
 	renderAt('/field-groups')
 
@@ -36,7 +36,7 @@ test('names a type a plugin declared flat that the site keeps nesting', async ()
 })
 
 test('names a group whose plugin no longer declares it', async () => {
-	drifting([ORPHAN], [])
+	serveMismatches([ORPHAN], [])
 
 	renderAt('/field-groups')
 
@@ -46,7 +46,7 @@ test('names a group whose plugin no longer declares it', async () => {
 })
 
 test('names a key a plugin wanted and the site keeps', async () => {
-	drifting([], [COLLISION])
+	serveMismatches([], [COLLISION])
 
 	renderAt('/field-groups')
 
@@ -56,11 +56,11 @@ test('names a key a plugin wanted and the site keeps', async () => {
 })
 
 test('takes an orphan over as the site own', async () => {
-	let sent = ''
-	drifting([ORPHAN], [])
+	let adoptRequestBody = ''
+	serveMismatches([ORPHAN], [])
 	server.use(
 		http.post('/api/definitions/adopt', async ({ request }) => {
-			sent = await request.text()
+			adoptRequestBody = await request.text()
 			return new HttpResponse(null, { status: 204 })
 		}),
 	)
@@ -69,11 +69,11 @@ test('takes an orphan over as the site own', async () => {
 	await userEvent.click(await screen.findByRole('button', { name: 'Adopt' }))
 
 	await screen.findByText('Event details belongs to the site now.')
-	expect(JSON.parse(sent)).toEqual({ subject: 'group', key: 'event-details' })
+	expect(JSON.parse(adoptRequestBody)).toEqual({ subject: 'group', key: 'event-details' })
 })
 
 test('says why taking an orphan over was turned away', async () => {
-	drifting([ORPHAN], [])
+	serveMismatches([ORPHAN], [])
 	server.use(
 		http.post('/api/definitions/adopt', () =>
 			HttpResponse.json({ error: 'gone', code: 'group_not_found' }, { status: 404 }),
@@ -87,7 +87,7 @@ test('says why taking an orphan over was turned away', async () => {
 })
 
 test('says taking an orphan over was turned away even with no reason given', async () => {
-	drifting([ORPHAN], [])
+	serveMismatches([ORPHAN], [])
 	server.use(
 		http.post('/api/definitions/adopt', () => new HttpResponse('gateway said no', { status: 502 })),
 	)
@@ -99,7 +99,7 @@ test('says taking an orphan over was turned away even with no reason given', asy
 })
 
 test('says the definitions could not be reached when the network drops an adopt', async () => {
-	drifting([ORPHAN], [])
+	serveMismatches([ORPHAN], [])
 	server.use(http.post('/api/definitions/adopt', () => HttpResponse.error()))
 
 	renderAt('/field-groups')
@@ -111,7 +111,7 @@ test('says the definitions could not be reached when the network drops an adopt'
 test('says the definitions could not be reached for a Spanish reader when the network drops an adopt', async () => {
 	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
-	drifting([ORPHAN], [])
+	serveMismatches([ORPHAN], [])
 	server.use(http.post('/api/definitions/adopt', () => HttpResponse.error()))
 
 	renderAt('/field-groups')
@@ -122,8 +122,8 @@ test('says the definitions could not be reached for a Spanish reader when the ne
 	).toBeInTheDocument()
 })
 
-test('shows no drift when the site cannot be asked for it', async () => {
-	server.use(http.get('/api/definitions/drift', () => new HttpResponse(null, { status: 500 })))
+test('shows no mismatch when the site cannot be asked for it', async () => {
+	server.use(http.get('/api/definitions/mismatches', () => new HttpResponse(null, { status: 500 })))
 
 	renderAt('/field-groups')
 
@@ -131,8 +131,8 @@ test('shows no drift when the site cannot be asked for it', async () => {
 	expect(screen.queryByRole('button', { name: 'Adopt' })).not.toBeInTheDocument()
 })
 
-test('shows nothing when no definition stands apart', async () => {
-	drifting([], [])
+test('shows nothing when every definition matches what the plugins declare', async () => {
+	serveMismatches([], [])
 
 	renderAt('/field-groups')
 

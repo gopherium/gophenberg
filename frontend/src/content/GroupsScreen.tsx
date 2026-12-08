@@ -24,7 +24,7 @@ import {
 	updateGroup,
 } from './groups'
 import { definitionsDownloadPath } from './definitions'
-import { DriftNotices } from './DriftNotices'
+import { MismatchNotices } from './MismatchNotices'
 import { typesQueryKey } from './nav'
 import { ImportDefinitions } from './ImportDefinitions'
 import { PluginFieldsDialog } from './PluginFieldsDialog'
@@ -216,24 +216,24 @@ export function GroupsScreen() {
 	const client = useQueryClient()
 	const navigate = useNavigate()
 	const toaster = useToaster()
-	const groups = useQuery({ queryKey: groupsQueryKey, queryFn: listGroups })
-	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	const overlaps = shadowings(groups.data ?? [], types.data ?? [])
-	const typesLost = __(
+	const groupsQuery = useQuery({ queryKey: groupsQueryKey, queryFn: listGroups })
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const overlaps = shadowings(groupsQuery.data ?? [], typesQuery.data ?? [])
+	const typesLoadErrorText = __(
 		'The content types could not be loaded, so where these groups appear and which fields they shadow are not shown.',
 		'gophenberg',
 	)
-	const typesStale = __(
+	const typesRefreshErrorText = __(
 		'The content types could not be refreshed, so where these groups appear and what they shadow may be out of date.',
 		'gophenberg',
 	)
 
 	/**
 	 * Reports what a group write did, and refreshes what the admin holds.
-	 * @param said - The sentence naming what was done.
+	 * @param message - The sentence naming what was done.
 	 */
-	async function done(said: string) {
-		toaster.show(said)
+	async function reportWrite(message: string) {
+		toaster.show(message)
 		await client.invalidateQueries({ queryKey: groupsQueryKey })
 		await client.invalidateQueries({ queryKey: typesQueryKey })
 	}
@@ -242,21 +242,21 @@ export function GroupsScreen() {
 	 * Reports why a group write was turned away.
 	 * @param cause - What the write failed with.
 	 */
-	function refused(cause: unknown) {
+	function reportWriteError(cause: unknown) {
 		toaster.show(sprintf(__('Could not save the change. %s', 'gophenberg'), groupErrorMessage(cause)))
 	}
 
 	/**
 	 * Opens the page of a group the server just stored, reads the lists again behind it and says it was created.
-	 * @param created - The group the server stored.
-	 * @param said - The sentence naming what was done.
+	 * @param group - The group the server stored.
+	 * @param message - The sentence naming what was done.
 	 */
-	function opened(created: FieldGroup, said: string) {
-		client.setQueryData<FieldGroup[]>(groupsQueryKey, (listed) => listed?.concat(created))
+	function openGroupPage(group: FieldGroup, message: string) {
+		client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) => cachedGroups?.concat(group))
 		void client.invalidateQueries({ queryKey: groupsQueryKey })
 		void client.invalidateQueries({ queryKey: typesQueryKey })
-		void navigate({ to: '/field-groups/$groupId', params: { groupId: String(created.id) } })
-		toaster.show(said)
+		void navigate({ to: '/field-groups/$groupId', params: { groupId: String(group.id) } })
+		toaster.show(message)
 	}
 
 	return (
@@ -268,31 +268,35 @@ export function GroupsScreen() {
 				<>
 					<ExportDefinitions />
 					<ImportDefinitions />
-					<AddGroup types={types.data} lost={types.isError && types.data === undefined} onCreated={opened} />
+					<AddGroup
+						types={typesQuery.data}
+						lost={typesQuery.isError && typesQuery.data === undefined}
+						onCreated={openGroupPage}
+					/>
 				</>
 			}
 		>
 			<Stack direction="column" gap="md">
-				<DriftNotices onDone={done} onRefused={refused} />
-				{types.isError && (
-					<ErrorNotice>{types.data === undefined ? typesLost : typesStale}</ErrorNotice>
+				<MismatchNotices onDone={reportWrite} onRefused={reportWriteError} />
+				{typesQuery.isError && (
+					<ErrorNotice>{typesQuery.data === undefined ? typesLoadErrorText : typesRefreshErrorText}</ErrorNotice>
 				)}
-				{overlaps.map((held) => {
-					const said = shadowingSentence(held)
+				{overlaps.map((overlap) => {
+					const sentence = shadowingSentence(overlap)
 					return (
-						<Notice.Root key={`${held.key}:${held.winner}:${held.loserID}`} intent="warning">
-							<Notice.Description>{said}</Notice.Description>
+						<Notice.Root key={`${overlap.key}:${overlap.winner}:${overlap.loserID}`} intent="warning">
+							<Notice.Description>{sentence}</Notice.Description>
 						</Notice.Root>
 					)
 				})}
 				<GroupsBody
-					groups={groups.data ?? []}
-					types={types.data ?? []}
-					shadowed={new Set(overlaps.map((held) => held.loserID))}
-					loading={groups.isPending}
-					failed={groups.isError}
-					onDone={done}
-					onRefused={refused}
+					groups={groupsQuery.data ?? []}
+					types={typesQuery.data ?? []}
+					shadowed={new Set(overlaps.map((overlap) => overlap.loserID))}
+					loading={groupsQuery.isPending}
+					failed={groupsQuery.isError}
+					onDone={reportWrite}
+					onRefused={reportWriteError}
 				/>
 			</Stack>
 		</Page>

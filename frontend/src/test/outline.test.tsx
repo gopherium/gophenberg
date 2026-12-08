@@ -54,7 +54,7 @@ beforeEach(() => {
 		http.get('/api/plugin-admin', () => HttpResponse.json({ plugins: [] })),
 		http.get('/api/media', () => HttpResponse.json({ items: [], total: 0, per_page: siteSettings.list_page_size })),
 		http.get('/api/locale', () => HttpResponse.json({ locale: 'en-US', supported: ['en-US'] })),
-		http.get('/api/definitions/drift', () => HttpResponse.json({ orphans: [], collisions: [], nesting_kept: [] })),
+		http.get('/api/definitions/mismatches', () => HttpResponse.json({ orphans: [], collisions: [], nesting_kept: [] })),
 		http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(storedPost)),
 		http.get(`/api/content/${storedPost.id}/autosave`, () =>
 			HttpResponse.json({}, { status: 404 }),

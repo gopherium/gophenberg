@@ -5,6 +5,7 @@ package server_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/gopherium/gophenberg/internal/content"
@@ -12,8 +13,8 @@ import (
 	"github.com/gopherium/gophenberg/internal/server"
 )
 
-// driftPath is where the definitions standing apart from the plugins are listed.
-const driftPath = "/api/definitions/drift"
+// mismatchesPath is where the definitions that do not match the plugins are listed.
+const mismatchesPath = "/api/definitions/mismatches"
 
 // adoptPath is where the site takes a plugin's definition over.
 const adoptPath = "/api/definitions/adopt"
@@ -34,8 +35,8 @@ func walkedServer(t *testing.T, walked definitions.Walked) (http.Handler, *fakeT
 	}), types
 }
 
-// driftHeld is the drift listing as the admin API answers it.
-type driftHeld struct {
+// mismatchesResponse is the mismatch listing as the admin API answers it.
+type mismatchesResponse struct {
 	Orphans []struct {
 		Subject string `json:"subject"`
 		Key     string `json:"key"`
@@ -48,61 +49,79 @@ type driftHeld struct {
 	} `json:"collisions"`
 }
 
-func TestDriftNamesTheGroupNoPluginDeclaresAnyMore(t *testing.T) {
+func TestMismatchesNameTheGroupNoPluginDeclaresAnyMore(t *testing.T) {
 	t.Parallel()
 
-	handler, types := walkedServer(t, definitions.Walked{})
-	if _, err := types.CreateGroup(t.Context(), content.Group{
+	handler, typeStore := walkedServer(t, definitions.Walked{})
+	if _, err := typeStore.CreateGroup(t.Context(), content.Group{
 		Key: "event-details", Title: "Event details", Origin: "events",
 	}); err != nil {
 		t.Fatalf("CreateGroup() error = %v, want nil", err)
 	}
 
-	recorder := doRequest(t, handler, http.MethodGet, driftPath, "")
+	recorder := doRequest(t, handler, http.MethodGet, mismatchesPath, "")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d, body %s", recorder.Code, http.StatusOK, recorder.Body)
 	}
-	var held driftHeld
-	if err := json.Unmarshal(recorder.Body.Bytes(), &held); err != nil {
-		t.Fatalf("decoding the drift: %v", err)
+	var mismatches mismatchesResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &mismatches); err != nil {
+		t.Fatalf("decoding the mismatches: %v", err)
 	}
-	if len(held.Orphans) != 1 || held.Orphans[0].Key != "event-details" || held.Orphans[0].Origin != "events" {
-		t.Errorf("orphans = %+v, want the group the events plugin left behind", held.Orphans)
+	if len(mismatches.Orphans) != 1 || mismatches.Orphans[0].Key != "event-details" ||
+		mismatches.Orphans[0].Origin != "events" {
+		t.Errorf("orphans = %+v, want the group the events plugin left behind", mismatches.Orphans)
 	}
 }
 
-func TestDriftNamesTheKeyAPluginCouldNotClaim(t *testing.T) {
+func TestMismatchesNameTheKeyAPluginCouldNotClaim(t *testing.T) {
 	t.Parallel()
 
-	handler, types := walkedServer(t, definitions.Walked{
+	handler, typeStore := walkedServer(t, definitions.Walked{
 		"events": {Skipped: []definitions.Held{{Subject: "group", Key: "extras"}}},
 	})
-	if _, err := types.CreateGroup(t.Context(), content.Group{Key: "extras", Title: "Extras"}); err != nil {
+	if _, err := typeStore.CreateGroup(t.Context(), content.Group{Key: "extras", Title: "Extras"}); err != nil {
 		t.Fatalf("CreateGroup() error = %v, want nil", err)
 	}
 
-	recorder := doRequest(t, handler, http.MethodGet, driftPath, "")
+	recorder := doRequest(t, handler, http.MethodGet, mismatchesPath, "")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d, body %s", recorder.Code, http.StatusOK, recorder.Body)
 	}
-	var held driftHeld
-	if err := json.Unmarshal(recorder.Body.Bytes(), &held); err != nil {
-		t.Fatalf("decoding the drift: %v", err)
+	var mismatches mismatchesResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &mismatches); err != nil {
+		t.Fatalf("decoding the mismatches: %v", err)
 	}
-	if len(held.Collisions) != 1 || held.Collisions[0].Key != "extras" {
-		t.Errorf("collisions = %+v, want the key the events plugin could not claim", held.Collisions)
+	if len(mismatches.Collisions) != 1 || mismatches.Collisions[0].Key != "extras" {
+		t.Errorf("collisions = %+v, want the key the events plugin could not claim", mismatches.Collisions)
 	}
 }
 
-func TestDriftReportsARegistryItCannotRead(t *testing.T) {
+func TestMismatchesListEachKindAsAnArrayOnASiteWithNone(t *testing.T) {
 	t.Parallel()
 
-	handler, types := walkedServer(t, definitions.Walked{})
-	types.listErr = errRegistryDown
+	handler, _ := walkedServer(t, definitions.Walked{})
 
-	recorder := doRequest(t, handler, http.MethodGet, driftPath, "")
+	recorder := doRequest(t, handler, http.MethodGet, mismatchesPath, "")
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body %s", recorder.Code, http.StatusOK, recorder.Body)
+	}
+	for _, emptyList := range []string{`"orphans":[]`, `"collisions":[]`, `"nesting_kept":[]`} {
+		if !strings.Contains(recorder.Body.String(), emptyList) {
+			t.Errorf("body = %s, want %s", recorder.Body, emptyList)
+		}
+	}
+}
+
+func TestMismatchesReportARegistryItCannotRead(t *testing.T) {
+	t.Parallel()
+
+	handler, typeStore := walkedServer(t, definitions.Walked{})
+	typeStore.listErr = errRegistryDown
+
+	recorder := doRequest(t, handler, http.MethodGet, mismatchesPath, "")
 
 	if recorder.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)

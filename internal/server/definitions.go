@@ -75,15 +75,15 @@ func (s *server) handleDefinitionsApply() http.HandlerFunc {
 	}
 }
 
-// handleDefinitionsDrift returns an http.HandlerFunc listing what stands apart from the plugins' declarations.
-func (s *server) handleDefinitionsDrift() http.HandlerFunc {
+// handleDefinitionsMismatches returns an http.HandlerFunc listing the definitions that do not match the plugins.
+func (s *server) handleDefinitionsMismatches() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		drift, err := definitions.Adrift(r.Context(), s.types, s.declarations)
+		mismatches, err := definitions.MismatchesOf(r.Context(), s.types, s.declarations)
 		if err != nil {
 			respondDomainError(w, err)
 			return
 		}
-		authkit.Respond(w, http.StatusOK, drift)
+		authkit.Respond(w, http.StatusOK, mismatches)
 	}
 }
 
