@@ -8,11 +8,11 @@ import (
 	"github.com/gopherium/gophenberg/internal/content"
 )
 
-// standing refuses, before any write, a file whose leftovers point at a taken type, read no relation or collide.
-func (r *run) standing(ctx context.Context) error {
+// remainingDefinitionsValid rejects a file whose leftovers point at a type it takes away, read no relation or collide.
+func (r *run) remainingDefinitionsValid(ctx context.Context) error {
 	types, groups := r.typesAfter(), r.groupsAfter()
 	for _, c := range r.plan.Changes {
-		if c.Subject != SubjectType || c.Action != ActionDelete || !r.allows(c) {
+		if c.Subject != SubjectType || c.Action != ActionDelete || !r.isConfirmed(c) {
 			continue
 		}
 		if err := content.Untargeted(groups, c.Key); err != nil {
@@ -27,71 +27,76 @@ func (r *run) standing(ctx context.Context) error {
 
 // typesAfter returns the types the import leaves standing, the ones the admin gave up left out.
 func (r *run) typesAfter() []content.Type {
-	held := make([]content.Type, 0, len(r.registered)+len(r.envelope.Types))
+	types := make([]content.Type, 0, len(r.registered)+len(r.envelope.Types))
 	for _, t := range typesJoined(r.envelope.Types, r.registered) {
-		if !r.taken[Confirmed{Subject: SubjectType, Key: t.Key}] {
-			held = append(held, t)
+		if !r.confirmedDeletes[DefinitionKey{Subject: SubjectType, Key: t.Key}] {
+			types = append(types, t)
 		}
 	}
-	return held
+	return types
 }
 
 // groupsAfter returns the groups the import leaves standing, in its order, each holding the fields it leaves inside.
 func (r *run) groupsAfter() []content.Group {
-	held := make([]content.Group, 0, len(r.stored)+len(r.envelope.Groups))
+	groups := make([]content.Group, 0, len(r.stored)+len(r.envelope.Groups))
 	for _, d := range r.envelope.Groups {
-		stored, _ := groupAmongStored(r.stored, d.Key)
-		held = append(held, r.groupAfter(d, stored))
+		storedGroup, _ := groupAmongStored(r.stored, d.Key)
+		groups = append(groups, r.groupAfter(d, storedGroup))
 	}
 	for _, g := range r.stored {
-		if !groupDeclared(r.envelope.Groups, g.Key) && !r.taken[Confirmed{Subject: SubjectGroup, Key: g.Key}] {
-			held = append(held, g)
+		if !groupDeclared(r.envelope.Groups, g.Key) && !r.confirmedDeletes[DefinitionKey{Subject: SubjectGroup, Key: g.Key}] {
+			groups = append(groups, g)
 		}
 	}
-	for i := range held {
-		held[i].ID = i + 1
+	for i := range groups {
+		groups[i].ID = i + 1
 	}
-	return held
+	return groups
 }
 
 // groupAfter returns the declared group as the import leaves it over what the site stores under its key.
-func (r *run) groupAfter(d GroupDefinition, stored content.Group) content.Group {
+func (r *run) groupAfter(declaredGroup GroupDefinition, storedGroup content.Group) content.Group {
 	return content.Group{
-		Key: d.Key, Title: d.Title, Location: d.Location.Normalize(), Active: d.Active,
-		Origin: stored.Origin, Fields: r.fieldsAfter(d.Key, "", d.Fields, stored.Fields),
+		Key: declaredGroup.Key, Title: declaredGroup.Title, Location: declaredGroup.Location.Normalize(),
+		Active: declaredGroup.Active, Origin: storedGroup.Origin,
+		Fields: r.fieldsAfter(declaredGroup.Key, "", declaredGroup.Fields, storedGroup.Fields),
 	}
 }
 
 // fieldsAfter returns the fields one level keeps once the import ran, the declared ones first.
-func (r *run) fieldsAfter(group, path string, declared []FieldDefinition, stored []content.Field) []content.Field {
-	held := make([]content.Field, 0, len(declared)+len(stored))
-	for _, d := range declared {
-		if f, stands := r.fieldAfter(group, path, d, stored); stands {
-			held = append(held, f)
+func (r *run) fieldsAfter(
+	group, path string, declaredFields []FieldDefinition, storedFields []content.Field,
+) []content.Field {
+	fields := make([]content.Field, 0, len(declaredFields)+len(storedFields))
+	for _, d := range declaredFields {
+		if f, isKept := r.fieldAfter(group, path, d, storedFields); isKept {
+			fields = append(fields, f)
 		}
 	}
-	for _, f := range stored {
-		if !fieldDeclared(declared, f.Key) && !r.takes(group, path+f.Key) {
-			held = append(held, f)
+	for _, f := range storedFields {
+		if !fieldDeclared(declaredFields, f.Key) && !r.isFieldDeleted(group, path+f.Key) {
+			fields = append(fields, f)
 		}
 	}
-	return held
+	return fields
 }
 
-// fieldAfter returns the declared field as the import leaves it, or reports that the import holds it back.
-func (r *run) fieldAfter(group, path string, d FieldDefinition, stored []content.Field) (content.Field, bool) {
-	key := path + d.Key
-	if r.declined[Confirmed{Subject: SubjectField, Key: key, Group: group}] {
+// fieldAfter returns the declared field as the import leaves it, or reports that it arrives by a move nobody confirmed.
+func (r *run) fieldAfter(
+	group, path string, declaredField FieldDefinition, storedFields []content.Field,
+) (content.Field, bool) {
+	key := path + declaredField.Key
+	if r.unconfirmedArrivals[DefinitionKey{Subject: SubjectField, Key: key, Group: group}] {
 		return content.Field{}, false
 	}
-	kept, found := fieldByKey(stored, d.Key)
-	if found && replacedFor(d, kept) != "" {
-		if !r.takes(group, key) {
-			return kept, true
+	storedField, isStored := fieldByKey(storedFields, declaredField.Key)
+	if isStored && replacedFor(declaredField, storedField) != "" {
+		if !r.isFieldDeleted(group, key) {
+			return storedField, true
 		}
-		kept = content.Field{}
+		storedField = content.Field{}
 	}
-	f := fieldFrom(d)
-	f.Fields = r.fieldsAfter(group, key+".", d.Fields, kept.Fields)
+	f := fieldFrom(declaredField)
+	f.Fields = r.fieldsAfter(group, key+".", declaredField.Fields, storedField.Fields)
 	return f, true
 }
