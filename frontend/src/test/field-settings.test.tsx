@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { groupsQueryKey } from '../content/groups'
+import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
 import {
 	DETAILS,
@@ -352,7 +353,7 @@ test('closes every open field once the header Save ends, though the group detail
 
 	await userEvent.click(saveOf(main))
 
-	expect(await findToast(`Could not save the field group. ${said}`)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, `Could not save the field group. ${said}`)).toBeInTheDocument()
 	const toggle = toggleOf(await fieldRow(main, 'Reading time'), 'Reading time')
 	await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'))
 })
@@ -397,10 +398,10 @@ test('stops a field save past the time limit the site serves, naming the field g
 
 	await tick(SERVED_TIME_LIMIT - TIME_BEFORE_LIMIT)
 	expect(saveOf(main)).toHaveClass(/__is-loading\b/)
-	expect(screen.queryByText(unreachedMessage, { selector: '.godmin-toast' })).toBeNull()
+	expect(within(main).queryByText(unreachedMessage)).toBeNull()
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
 	await tick(TIME_BEFORE_LIMIT)
-	expect(await findToast(unreachedMessage)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, unreachedMessage)).toBeInTheDocument()
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
 })
 
@@ -430,7 +431,7 @@ test('stops a field save at the page limit while the site settings cannot be rea
 	await tick(SERVED_TIME_LIMIT - TIME_BEFORE_LIMIT)
 	expect(saveOf(main)).toHaveClass(/__is-loading\b/)
 	await tick(TIME_BEFORE_LIMIT)
-	expect(await findToast(unreachedMessage)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, unreachedMessage)).toBeInTheDocument()
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
 })
 
@@ -473,7 +474,7 @@ test(
 	},
 )
 
-test("leaves the server's words off a setting changed while the header Save ran", async () => {
+test("names the server's words of a setting changed while the header Save ran in the notice at the top", async () => {
 	const shapeMessage =
 		'The setting placeholder cannot hold the value it was given. Check what this setting takes and try again.'
 	const answer = gate()
@@ -498,7 +499,9 @@ test("leaves the server's words off a setting changed while the header Save ran"
 	await userEvent.type(placeholder, '!')
 	answer.release()
 
-	expect(await findToast(`Could not save Subtitle. ${shapeMessage}`)).toBeInTheDocument()
+	const words = `Could not save Subtitle. ${shapeMessage}`
+	expect(await findSaveFailedNotice(main, words)).toBeInTheDocument()
+	expect(screen.queryByText(words, { selector: '.godmin-toast' })).toBeNull()
 	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
 	expect(placeholder).toHaveValue('Maria Perez!')
 	expect(placeholder).toHaveAccessibleDescription('')
@@ -548,7 +551,7 @@ test('saves the same field twice in one sitting, the second time on the stamp th
 	expect(sent[1]).toEqual({ label: 'Subtitle line again', required: false, settings: {}, updated_at: OTHER_SAVE_STAMP })
 })
 
-test('keeps a field open on what was typed when its save is rejected, naming why in the toast', async () => {
+test('keeps a field open on what was typed when its save is rejected, naming why at the top too', async () => {
 	server.use(
 		http.patch('/api/groups/3/fields/subtitle', () =>
 			HttpResponse.json(
@@ -566,14 +569,14 @@ test('keeps a field open on what was typed when its save is rejected, naming why
 	await userEvent.click(saveOf(main))
 
 	const said = 'The setting min falls outside the others. Keep min below max and the default inside the bounds.'
-	expect(await findToast(`Could not save Subtitle. ${said}`)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, `Could not save Subtitle. ${said}`)).toBeInTheDocument()
 	expect(toggleOf(await fieldRow(main, 'Subtitle'), 'Subtitle')).toHaveAttribute('aria-expanded', 'true')
 	expect(within(part).getByRole('textbox', { name: 'Instructions' })).toHaveValue('Say who wrote it.')
 	expect(within(part).getByRole('alert')).toHaveTextContent(said)
 	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
 })
 
-test('keeps a failed field open with the words under the setting named, closing the one that saved', async () => {
+test('names a partial save in one notice at the top with no toast, the failed field open on its words', async () => {
 	const said = 'The setting placeholder cannot hold the value it was given. Check what this setting takes and try again.'
 	server.use(
 		http.patch('/api/groups/3/fields/subtitle', () =>
@@ -595,7 +598,8 @@ test('keeps a failed field open with the words under the setting named, closing 
 
 	await userEvent.click(saveOf(main))
 
-	expect(await findToast(`Saved 1 of 2 changes. Could not save Subtitle. ${said}`)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, `Saved 1 of 2 changes. Could not save Subtitle. ${said}`)).toBeInTheDocument()
+	expect(document.querySelector('.godmin-toast')).toBeNull()
 	expect(toggleOf(await fieldRow(main, 'Reading time'), 'Reading time')).toHaveAttribute('aria-expanded', 'false')
 	expect(toggleOf(await fieldRow(main, 'Subtitle'), 'Subtitle')).toHaveAttribute('aria-expanded', 'true')
 	expect(within(failing).getByRole('tab', { name: 'Presentation' })).toHaveAttribute('aria-selected', 'true')
@@ -643,7 +647,7 @@ test('keeps the draft of a field someone else saved first, with Load saved versi
 	await userEvent.click(saveOf(main))
 
 	const said = 'Someone saved Subtitle after you opened it.'
-	expect(await findToast(`Could not save Subtitle. ${said}`)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, `Could not save Subtitle. ${said}`)).toBeInTheDocument()
 	expect(within(part).getByRole('alert')).toHaveTextContent(said)
 	expect(within(part).getByRole('button', { name: 'Load saved version' })).toBeInTheDocument()
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')

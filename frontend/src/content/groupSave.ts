@@ -6,6 +6,7 @@ import { formatList, formatNumber } from '@gopherium/gottext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { __, _n, sprintf } from '@wordpress/i18n'
+import { useState } from 'react'
 
 import { useWriteTimeout } from '../settings/useListSettings'
 import { changedPaths, fieldEditOf } from './fieldDraft'
@@ -320,7 +321,7 @@ function fieldFailures(saveRun: SaveRun): FieldFailure[] {
 }
 
 /**
- * Hands the details what the run did to the group: stored it, failed, or left it alone.
+ * Hands the details what the run did to the group: stored it, found that someone saved it first, or neither.
  * @param saveRun - What the run reached.
  * @param sentDraft - The details draft the run sent.
  * @param details - The details of the group.
@@ -333,26 +334,33 @@ function settleDetails(saveRun: SaveRun, sentDraft: GroupDraft, details: GroupDe
 		details.keepUnsentEdits(sentDraft, groupAsStored)
 	}
 	const groupFailure = saveRun.outcome.failures.find((failure) => failure.item.path === '')
-	if (groupFailure !== undefined) {
-		details.showSaveFailure(groupFailure.error)
+	if (groupFailure?.error instanceof StaleWriteError) {
+		details.showStaleNotice()
 	}
 }
 
 /**
- * Returns the header Save of a group's page: whether any part changed, whether it runs, and what runs it.
+ * Returns the header Save of a group's page: whether any part changed, whether it runs, why it last failed, and what
+ * runs it.
  * @param page - The group, every group read, its details, the drafts of its fields, and what changes those drafts.
- * @returns Whether the details or a field at a path that still exists changed, whether the run is on its way, and
- * what starts it.
+ * @returns Whether the details or a field at a path that still exists changed, whether the run is on its way, the
+ * words naming what the last run could not store while something is still unsaved, and what starts it.
  */
 export function useGroupSave(page: SavePage) {
 	const client = useQueryClient()
 	const toaster = useToaster()
 	const limit = useWriteTimeout()
 	const { group, details, drafts } = page
+	const [saveFailureMessage, setSaveFailureMessage] = useState<string>()
+	const isDirty = details.isDirty || changedPaths(group.fields, drafts).length > 0
+	if (saveFailureMessage !== undefined && !isDirty) {
+		setSaveFailureMessage(undefined)
+	}
 	const saveMutation = useMutation({
 		mutationFn: (sentEdits: SaveAsked) => runSave(sentEdits, limit),
 		onMutate: () => {
-			details.clearSaveNotices()
+			setSaveFailureMessage(undefined)
+			details.hideStaleNotice()
 			page.fieldCallbacks.onSaveStart()
 		},
 		onSuccess: async (saveRun, sentEdits) => {
@@ -362,7 +370,11 @@ export function useGroupSave(page: SavePage) {
 			settleDetails(saveRun, sentEdits.draft, details, client)
 			page.fieldCallbacks.onSaveEnd(saveRun.saved, fieldFailures(saveRun), sentEdits.drafts)
 			const notes = saveNotes(saveRun)
-			toaster.show((notes.notice ?? notes.toast) as string)
+			if (notes.notice === undefined) {
+				toaster.show(notes.toast as string)
+			} else {
+				setSaveFailureMessage(notes.notice)
+			}
 			if (saveRun.outcome.done > 0) {
 				await Promise.all([
 					client.invalidateQueries({ queryKey: groupsQueryKey }),
@@ -372,8 +384,9 @@ export function useGroupSave(page: SavePage) {
 		},
 	})
 	return {
-		isDirty: details.isDirty || changedPaths(group.fields, drafts).length > 0,
+		isDirty,
 		isSaving: saveMutation.isPending,
+		saveFailureMessage,
 		save: () =>
 			saveMutation.mutate({ held: group, groups: page.groups, base: details.base, draft: details.draft, drafts }),
 	}

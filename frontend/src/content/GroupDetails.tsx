@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Notice, Text } from '@gophenberg/frontend-sdk'
-import { ErrorNotice, SectionTitle } from '@gopherium/godmin'
+import { SectionTitle } from '@gopherium/godmin'
 import { formatDate } from '@gopherium/gottext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { __, _x, sprintf } from '@wordpress/i18n'
@@ -19,14 +19,7 @@ import {
 	withPick,
 	withPicksOfLinkedFields,
 } from './groupDraft'
-import {
-	groupErrorMessage,
-	groupsQueryKey,
-	listRuleSources,
-	ruleSourcesQueryKey,
-	StaleWriteError,
-	staleGroupMessage,
-} from './groups'
+import { groupsQueryKey, listRuleSources, ruleSourcesQueryKey, staleGroupMessage } from './groups'
 import { LinkedSources, LocationRules } from './LocationRules'
 import type { DraftPart, GroupDraft } from './groupDraft'
 import type { FieldGroup } from './groups'
@@ -46,16 +39,15 @@ export interface GroupDetailsState {
 	isDirty: boolean
 	isStale: boolean
 	isLoading: boolean
-	failureMessage: string
 	partsChangedElsewhere: DraftPart[]
 	edit: (editedDraft: GroupDraft) => void
 	load: () => void
-	/** Takes the notices of the last save away as the next one starts. */
-	clearSaveNotices: () => void
+	/** Takes the notice that someone saved the group first away as the next save starts. */
+	hideStaleNotice: () => void
 	/** Keeps the details edits the save did not send, on top of the group as stored. */
 	keepUnsentEdits: (sentDraft: GroupDraft, storedGroup: FieldGroup) => void
-	/** Keeps the draft and shows why the group was not saved. */
-	showSaveFailure: (cause: unknown) => void
+	/** Keeps the draft and shows that someone saved the group first. */
+	showStaleNotice: () => void
 }
 
 /**
@@ -81,7 +73,6 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 	const client = useQueryClient()
 	const [draftWithBase, setDraftWithBase] = useState<DraftWithBase | null>(null)
 	const [isStale, setIsStale] = useState(false)
-	const [failureMessage, setFailureMessage] = useState('')
 	const [partsChangedElsewhere, setPartsChangedElsewhere] = useState<DraftPart[]>([])
 	const draftWithOfferedPicks = changedDraftWithBase(draftWithBase, group)
 	const base = draftWithOfferedPicks?.base ?? group
@@ -100,7 +91,7 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 	}
 
 	/**
-	 * Holds the draft as edited, dropping the line on each part the edit touched and the notices once nothing changed.
+	 * Holds the draft as edited, dropping the line on each part it touched and the stale notice once nothing changed.
 	 * @param editedDraft - The draft as edited.
 	 */
 	function edit(editedDraft: GroupDraft) {
@@ -110,15 +101,8 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 		)
 		if (changedParts(base, editedDraft).length === 0) {
 			setIsStale(false)
-			setFailureMessage('')
 		}
 		keepDraft(base, editedDraft)
-	}
-
-	/** Takes the notices of the last save away as the next one starts. */
-	function clearSaveNotices() {
-		setFailureMessage('')
-		setIsStale(false)
 	}
 
 	/**
@@ -131,24 +115,11 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 		setPartsChangedElsewhere([])
 	}
 
-	/**
-	 * Keeps the draft and shows why the group was not saved: someone saved it first, or the server's words.
-	 * @param cause - What the save of the group failed with.
-	 */
-	function showSaveFailure(cause: unknown) {
-		if (cause instanceof StaleWriteError) {
-			setIsStale(true)
-			return
-		}
-		setFailureMessage(groupErrorMessage(cause))
-	}
-
 	const loadSavedVersionMutation = useMutation({
 		mutationFn: async () => {
 			await client.refetchQueries({ queryKey: groupsQueryKey }, { throwOnError: true })
 			return client.getQueryData<FieldGroup[]>(groupsQueryKey)?.find((cachedGroup) => cachedGroup.id === base.id)
 		},
-		onMutate: () => setFailureMessage(''),
 		onSuccess: (groupReadAgain) => {
 			if (groupReadAgain === undefined) {
 				return
@@ -165,13 +136,12 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 		isDirty: changedDraftParts.length > 0,
 		isStale,
 		isLoading: loadSavedVersionMutation.isPending,
-		failureMessage,
 		partsChangedElsewhere,
 		edit,
 		load: () => loadSavedVersionMutation.mutate(),
-		clearSaveNotices,
+		hideStaleNotice: () => setIsStale(false),
 		keepUnsentEdits,
-		showSaveFailure,
+		showStaleNotice: () => setIsStale(true),
 	}
 }
 
@@ -186,17 +156,24 @@ interface GroupDetailsProps {
 }
 
 /**
- * Renders the notices the header Save leaves: someone saved the group first, or the save failed.
+ * Renders the notice the header Save leaves once someone saved the group first, with the control loading their version.
  * @param props - The group as read and the details state.
- * @returns The notices, or nothing while the last save left none.
+ * @returns The notice, or nothing while the last save found no newer version.
  */
-export function SaveNotices(props: { group: FieldGroup; details: GroupDetailsState }) {
+export function StaleGroupNotice(props: { group: FieldGroup; details: GroupDetailsState }) {
 	const { details } = props
+	if (!details.isStale) {
+		return null
+	}
 	return (
-		<>
-			{details.isStale && <StaleNotice title={props.group.title} loading={details.isLoading} onLoad={details.load} />}
-			{details.failureMessage !== '' && <ErrorNotice>{details.failureMessage}</ErrorNotice>}
-		</>
+		<Notice.Root intent="warning" role="alert">
+			<Notice.Description>{staleGroupMessage(props.group.title)}</Notice.Description>
+			<Notice.Actions>
+				<Notice.ActionButton loading={details.isLoading} onClick={details.load}>
+					{__('Load saved version', 'gophenberg')}
+				</Notice.ActionButton>
+			</Notice.Actions>
+		</Notice.Root>
 	)
 }
 
@@ -256,23 +233,5 @@ export function GroupDetails(props: GroupDetailsProps) {
 				{sprintf(__('Created %(date)s', 'gophenberg'), { date: formatDate(props.group.createdAt) })}
 			</Text>
 		</>
-	)
-}
-
-/**
- * Renders the notice that someone saved the group after the page read it, with the control loading their version.
- * @param props - The title of the group, whether the saved version is on its way, and what loads it.
- * @returns The notice.
- */
-function StaleNotice(props: { title: string; loading: boolean; onLoad: () => void }) {
-	return (
-		<Notice.Root intent="warning" role="alert">
-			<Notice.Description>{staleGroupMessage(props.title)}</Notice.Description>
-			<Notice.Actions>
-				<Notice.ActionButton loading={props.loading} onClick={props.onLoad}>
-					{__('Load saved version', 'gophenberg')}
-				</Notice.ActionButton>
-			</Notice.Actions>
-		</Notice.Root>
 	)
 }

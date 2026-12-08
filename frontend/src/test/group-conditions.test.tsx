@@ -7,12 +7,13 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
 import { fieldRow, openField, openFields, saveOf, showTab, toggleOf } from './groupFieldsFixtures'
 import { renderAt, renderRoutedAt } from './render'
 import { expectRuleSets } from './ruleSets'
 import { siteSettings } from './siteSettings'
-import { findToast, waitBusy } from './typeFixtures'
+import { waitBusy } from './typeFixtures'
 
 const READ_STAMP = '2026-08-01T10:00:00Z'
 
@@ -424,7 +425,7 @@ test('keeps a drafted rule after a rejected save, naming why above the tabs, and
 
 	await userEvent.click(saveOf(main))
 
-	expect(await findToast(`Could not save Sale note. ${CYCLE}`)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, `Could not save Sale note. ${CYCLE}`)).toBeInTheDocument()
 	expect(within(part).getByRole('alert')).toHaveTextContent(CYCLE)
 	expect(toggleOf(await fieldRow(main, 'Sale note'), 'Sale note')).toHaveAttribute('aria-expanded', 'true')
 	expect(within(panel).getByRole('combobox', { name: 'Value' })).toHaveTextContent('No')
@@ -481,9 +482,9 @@ test('stops a rule save past the time limit the site serves, keeping the drafted
 
 	await tick(SERVED_TIME_LIMIT - TIME_BEFORE_LIMIT)
 	expect(saveOf(main)).toHaveClass(/__is-loading\b/)
-	expect(screen.queryByText(unreachedMessage, { selector: '.godmin-toast' })).toBeNull()
+	expect(within(main).queryByText(unreachedMessage)).toBeNull()
 	await tick(TIME_BEFORE_LIMIT)
-	expect(await findToast(unreachedMessage)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, unreachedMessage)).toBeInTheDocument()
 	expect(within(panel).getByRole('group', { name: 'Rule 1 of set 1' })).toBeInTheDocument()
 })
 

@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { findVisibleAlert, visibleAlerts } from './announcements'
 import { gate } from './gate'
 import {
 	addFormOf,
@@ -72,7 +73,7 @@ test.each([
 
 	await waitFor(() => expect(label).toHaveAccessibleDescription(said))
 	expect(label).toHaveFocus()
-	expect(within(main).queryByRole('alert')).toBeNull()
+	expect(visibleAlerts(main)).toEqual([])
 	expect(screen.queryByText(/^Could not add the field\./, { selector: '.godmin-toast' })).toBeNull()
 	expect(label).toHaveValue('Subtitle')
 	await userEvent.type(label, 's')
@@ -97,12 +98,12 @@ test('clears the notice an earlier add left and reads the fields again once a la
 	const label = within(main).getByRole('textbox', { name: 'Label' })
 	await userEvent.type(label, 'Summary')
 	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
-	expect(await within(main).findByRole('alert')).toHaveTextContent('The field groups could not be reached.')
+	expect(await findVisibleAlert(main)).toHaveTextContent('The field groups could not be reached.')
 
 	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
 
 	await waitFor(() => expect(label).toHaveAccessibleDescription(/already exists/))
-	await waitFor(() => expect(within(main).queryByRole('alert')).toBeNull())
+	await waitFor(() => expect(visibleAlerts(main)).toEqual([]))
 	expect(await fieldRow(main, 'Summary')).toBeInTheDocument()
 })
 
@@ -124,7 +125,7 @@ test('reports a rejection not about the label in a toast and above the fields, t
 
 	const said = 'There is no content type called book. Pick a type your site holds, or register it first.'
 	expect(await findToast(`Could not add the field. ${said}`)).toBeInTheDocument()
-	expect(within(main).getByRole('alert')).toHaveTextContent(said)
+	expect(await findVisibleAlert(main)).toHaveTextContent(said)
 	expect(label).toHaveAccessibleDescription('')
 })
 

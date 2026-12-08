@@ -8,6 +8,7 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { groupsQueryKey } from '../content/groups'
 import { DEFAULT_LOCALE } from '../i18n/catalog'
+import { findVisibleAlert } from './announcements'
 import { gate } from './gate'
 import {
 	DETAILS,
@@ -803,7 +804,7 @@ test('puts a field back in its stored place when the order it asked for is rejec
 
 	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle down' }))
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent(/every field/)
+	expect(await findVisibleAlert(main)).toHaveTextContent(/every field/)
 	expect(standsAbove(await fieldRow(main, 'Subtitle'), await fieldRow(main, 'Reading time'))).toBe(true)
 })
 
@@ -816,7 +817,7 @@ test('keeps the order the server holds and reads nothing again when an order nev
 
 	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle down' }))
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent('The field groups could not be reached.')
+	expect(await findVisibleAlert(main)).toHaveTextContent('The field groups could not be reached.')
 	expect(standsAbove(await fieldRow(main, 'Subtitle'), await fieldRow(main, 'Reading time'))).toBe(true)
 	await act(async () => {})
 	expect(groupReads.count).toBe(readCountBefore)
@@ -845,7 +846,7 @@ test('shows the order the first store landed and reads nothing again when the ne
 	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle up' }))
 	answer.release()
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent('The field groups could not be reached.')
+	expect(await findVisibleAlert(main)).toHaveTextContent('The field groups could not be reached.')
 	expect(standsAbove(await fieldRow(main, 'Reading time'), await fieldRow(main, 'Subtitle'))).toBe(true)
 	await act(async () => {})
 	expect(groupReads.count).toBe(readCountBefore)
@@ -874,7 +875,7 @@ test('reads the groups again once a later order is rejected, showing the order t
 	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle up' }))
 	answer.release()
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent(/every field/)
+	expect(await findVisibleAlert(main)).toHaveTextContent(/every field/)
 	await waitFor(() => expect(groupReads.count).toBeGreaterThan(readCountBefore))
 	await waitFor(async () =>
 		expect(standsAbove(await fieldRow(main, 'Reading time'), await fieldRow(main, 'Subtitle'))).toBe(true),
@@ -909,7 +910,7 @@ test('closes the warning and reports why a delete was turned away', async () => 
 	const warning = await screen.findByRole('alertdialog', { name: 'Delete "Subtitle"?' })
 	await userEvent.click(within(warning).getByRole('button', { name: 'Delete the field' }))
 
-	expect(await within(dialog).findByRole('alert')).toHaveTextContent(/field/i)
+	expect(await findVisibleAlert(dialog)).toHaveTextContent(/field/i)
 })
 
 test('keeps a field when the delete warning is dismissed', async () => {
@@ -964,5 +965,5 @@ test('reports a refused reorder inside the dialog', async () => {
 
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Move Subtitle down' }))
 
-	expect(await within(dialog).findByRole('alert')).toHaveTextContent(/every field/)
+	expect(await findVisibleAlert(dialog)).toHaveTextContent(/every field/)
 })

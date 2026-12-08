@@ -424,7 +424,10 @@ test('keeps a field whose save was rejected open, the server words under the set
 
 	const rejectionMessage =
 		'The setting default falls outside the others. Keep min below max and the default inside the bounds.'
-	await expect(page.locator('.godmin-toast', { hasText: `Could not save Phone. ${rejectionMessage}` })).toBeVisible()
+	const noticeList = main.locator('[data-wp-ui-notice-list]')
+	await expect(noticeList.getByText(`Could not save Phone. ${rejectionMessage}`, { exact: true })).toBeVisible()
+	await expect(noticeList.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
+	await expect(page.locator('.godmin-toast')).toHaveCount(0)
 	await expect(detailRow.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
 	const defaultInput = detailRow.getByRole('textbox', { name: 'Default' })
 	await expect(defaultInput).toHaveAccessibleDescription(rejectionMessage)

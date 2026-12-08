@@ -9,7 +9,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { adminBasepath } from '../basepath'
 import { catalogFor } from '../i18n/catalog'
-import { listenAt } from './announcements'
+import { findSaveFailedNotice, findVisibleAlert, listenAt, visibleAlerts } from './announcements'
 import { gate } from './gate'
 import {
 	DETAILS,
@@ -97,15 +97,37 @@ function detailsOf(main: HTMLElement) {
 }
 
 /**
- * Returns the notice the header Save leaves, once it shows above the fields and outside the details.
+ * Expects a notice of the header Save to sit above the fields and outside the details.
  * @param main - The main region of the page.
- * @returns The notice.
+ * @param notice - The notice.
  */
-async function saveNotice(main: HTMLElement) {
-	const notice = await within(main).findByRole('alert')
+async function expectAboveFields(main: HTMLElement, notice: HTMLElement) {
 	expect(detailsOf(main)).not.toContainElement(notice)
 	const field = await fieldRow(main, 'Subtitle')
 	expect(notice.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+}
+
+/**
+ * Returns the notice saying someone saved the group first, once it shows above the fields and outside the details.
+ * @param main - The main region of the page.
+ * @returns The notice.
+ */
+async function staleNotice(main: HTMLElement) {
+	const notice = await findVisibleAlert(main)
+	await expectAboveFields(main, notice)
+	return notice
+}
+
+/**
+ * Returns the notice of a failed header Save, once it names what failed above the fields and outside the details.
+ * @param main - The main region of the page.
+ * @param words - The words naming what the save could not store.
+ * @returns The notice.
+ */
+async function failureNotice(main: HTMLElement, words: string) {
+	const notice = await findSaveFailedNotice(main, words)
+	await expectAboveFields(main, notice)
+	expect(within(notice).getByText('Your changes couldn’t be saved.')).toBeInTheDocument()
 	return notice
 }
 
@@ -332,7 +354,7 @@ test('names a field that could not be added in a toast as well as above the fiel
 	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
 
 	expect(await findToast(`Could not add the field. ${said}`)).toBeInTheDocument()
-	expect(within(main).getByRole('alert')).toHaveTextContent(said)
+	expect(await findVisibleAlert(main)).toHaveTextContent(said)
 })
 
 const LOCKED = 'content: the field group is locked'
@@ -374,10 +396,10 @@ test.each(FIELD_WRITES)('names what failed in the toast when $write is rejected'
 	await asked.press(main)
 
 	expect(await findToast(`${asked.failed} ${LOCKED}`)).toBeInTheDocument()
-	expect(within(main).getByRole('alert')).toHaveTextContent(LOCKED)
+	expect(await findVisibleAlert(main)).toHaveTextContent(LOCKED)
 })
 
-test('names the field and why in the toast when the header Save of a field it made required is rejected', async () => {
+test('names the field and why at the top when the header Save of a field it made required is rejected', async () => {
 	server.use(http.patch('/api/groups/3/fields/subtitle', rejectedWrite))
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
@@ -387,7 +409,7 @@ test('names the field and why in the toast when the header Save of a field it ma
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Required' }))
 	await userEvent.click(saveOf(main))
 
-	expect(await findToast(`Could not save Subtitle. ${LOCKED}`)).toBeInTheDocument()
+	expect(await failureNotice(main, `Could not save Subtitle. ${LOCKED}`)).toBeInTheDocument()
 	expect(within(part).getByRole('checkbox', { name: 'Required' })).toBeChecked()
 	expect(within(part).getByRole('alert')).toHaveTextContent(LOCKED)
 })
@@ -406,7 +428,7 @@ test('keeps the fields in view and names the failed read when the groups cannot 
 	await userEvent.type(labelBox(main), 'Summary')
 	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent('The field groups could not be loaded.')
+	expect(await findVisibleAlert(main)).toHaveTextContent('The field groups could not be loaded.')
 	expect(await fieldRow(main, 'Subtitle')).toBeInTheDocument()
 	expect(within(main).getByRole('button', { name: 'Add field' })).toBeInTheDocument()
 })
@@ -627,7 +649,7 @@ test('leaves by the breadcrumb without asking while no draft is held', async () 
 	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 })
 
-test('keeps the draft and names why above the fields and in a toast when the save is rejected', async () => {
+test('shows a rejected save in a notice with Try again above the fields, the draft kept, no toast', async () => {
 	const said = 'content: another group already claims those items'
 	server.use(
 		http.patch('/api/groups/3', () => HttpResponse.json({ error: said, code: 'group_collides' }, { status: 422 })),
@@ -639,10 +661,42 @@ test('keeps the draft and names why above the fields and in a toast when the sav
 	await userEvent.type(title, ' here')
 	await userEvent.click(saveOf(main))
 
-	expect(await saveNotice(main)).toHaveTextContent(said)
+	const words = `Could not save the field group. ${said}`
+	const notice = await failureNotice(main, words)
+	expect(within(notice).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 	expect(title).toHaveValue('Article details here')
 	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
-	expect(await findToast(`Could not save the field group. ${said}`)).toBeInTheDocument()
+	expect(screen.queryByText(words, { selector: '.godmin-toast' })).toBeNull()
+	expect(visibleAlerts(main)).toEqual([])
+})
+
+test('sends the save again from Try again and moves the focus to Save changes', async () => {
+	const said = 'content: another group already claims those items'
+	const sent: unknown[] = []
+	const stored = { ...DETAILS, title: 'Article details here' }
+	server.use(
+		http.patch('/api/groups/3', async ({ request }) => {
+			sent.push(await request.json())
+			if (sent.length === 1) {
+				return HttpResponse.json({ error: said, code: 'group_collides' }, { status: 422 })
+			}
+			listing([stored, EXTRAS, PLUGIN_GROUP])
+			return HttpResponse.json(stored)
+		}),
+	)
+	renderAt('/field-groups/3')
+	const main = await pageTitled('Article details')
+	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
+	await userEvent.click(saveOf(main))
+	const notice = await failureNotice(main, `Could not save the field group. ${said}`)
+
+	await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
+
+	expect(saveOf(main)).toHaveFocus()
+	expect(await findToast('Article details here updated.')).toBeInTheDocument()
+	expect(sent).toHaveLength(2)
+	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
+	expect(saveOf(main)).toHaveFocus()
 })
 
 test('keeps the draft on a save someone else beat, then moves it onto theirs with its changes on top', async () => {
@@ -674,10 +728,10 @@ test('keeps the draft on a save someone else beat, then moves it onto theirs wit
 
 	await userEvent.click(saveOf(main))
 
-	const notice = await saveNotice(main)
+	const notice = await staleNotice(main)
 	expect(notice).toHaveTextContent('Someone saved Article details after you opened it.')
-	const toast = 'Could not save the field group. Someone saved Article details after you opened it.'
-	expect(await findToast(toast)).toBeInTheDocument()
+	const words = 'Could not save the field group. Someone saved Article details after you opened it.'
+	expect(await failureNotice(main, words)).toBeInTheDocument()
 	expect(title).toHaveValue('Car details')
 	expect(within(details).getByRole('checkbox', { name: 'Active' })).toBeChecked()
 
@@ -766,7 +820,7 @@ test('opens a field keyed constructor and sends its new label from the header Sa
 	])
 })
 
-test('keeps the page once a field keyed constructor is deleted while the header Save still sends it', async () => {
+test('keeps the page, with nothing left to try again, once a field the header Save sends is deleted', async () => {
 	const fieldSaveGate = gate()
 	const patchedPaths: string[] = []
 	let listedGroups: unknown[] = [{ ...DETAILS, fields: [CONSTRUCTOR_FIELD, READING_TIME] }, EXTRAS, PLUGIN_GROUP]
@@ -796,9 +850,10 @@ test('keeps the page once a field keyed constructor is deleted while the header 
 	expect(await findToast('Constructor deleted.')).toBeInTheDocument()
 	fieldSaveGate.release()
 
-	const notSavedToast = 'Could not save Constructor. That field is not on this content type any more. '
-		+ 'Reload the page to see the fields it has now.'
-	expect(await findToast(notSavedToast)).toBeInTheDocument()
+	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
+	expect(screen.queryByText(/^Could not save Constructor\./)).toBeNull()
 	expect(screen.queryByText('Something went wrong!')).not.toBeInTheDocument()
 	expect(await pageTitled('Article details')).toBeInTheDocument()
 	expect(await fieldRow(main, 'Reading time')).toBeInTheDocument()
@@ -944,7 +999,7 @@ test('keeps the stale notice and names the failed read when the saved version ca
 	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(saveOf(main))
 
-	await userEvent.click(within(await saveNotice(main)).getByRole('button', { name: 'Load saved version' }))
+	await userEvent.click(within(await staleNotice(main)).getByRole('button', { name: 'Load saved version' }))
 
 	await within(main).findAllByText('The field groups could not be loaded.')
 	expect(within(main).getAllByText('The field groups could not be loaded.')).toHaveLength(1)
@@ -1015,12 +1070,13 @@ test('takes the notice of a rejected save away once the draft is undone', async 
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 	await userEvent.click(saveOf(main))
-	expect(await within(main).findByRole('alert')).toHaveTextContent(said)
+	expect(await failureNotice(main, `Could not save the field group. ${said}`)).toBeInTheDocument()
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Article details')
 
-	expect(within(main).queryByRole('alert')).not.toBeInTheDocument()
+	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
+	expect(visibleAlerts(main)).toEqual([])
 })
 
 test('takes the stale notice away once the draft is undone', async () => {
@@ -1034,12 +1090,13 @@ test('takes the stale notice away once the draft is undone', async () => {
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 	await userEvent.click(saveOf(main))
-	expect(await within(main).findByRole('alert')).toHaveTextContent('Someone saved Article details')
+	expect(await staleNotice(main)).toHaveTextContent('Someone saved Article details')
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Article details')
 
-	expect(within(main).queryByRole('alert')).not.toBeInTheDocument()
+	expect(visibleAlerts(main)).toEqual([])
+	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
 })
 
 test('heads the add field form with its own section title', async () => {

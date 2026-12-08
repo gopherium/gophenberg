@@ -10,10 +10,11 @@ import { groupsQueryKey } from '../content/groups'
 import { operatorLabel } from '../content/RuleSets'
 import type { FieldGroup } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
+import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
 import { renderAt } from './render'
 import { expectRuleSets } from './ruleSets'
-import { findToast, waitBusy } from './typeFixtures'
+import { waitBusy } from './typeFixtures'
 
 const POST_TYPE = {
 	key: 'post',
@@ -445,10 +446,10 @@ test('reports why the rules were turned away and keeps them on screen', async ()
 	await userEvent.click(within(details).getByRole('button', { name: 'Add rule set' }))
 	await save()
 
-	const said = 'content: another group already claims those items'
-	expect(await within(screen.getByRole('main')).findByRole('alert')).toHaveTextContent(said)
+	const words = 'Could not save the field group. content: another group already claims those items'
+	expect(await findSaveFailedNotice(screen.getByRole('main'), words)).toBeInTheDocument()
 	expect(within(details).getByRole('group', { name: 'Rule set 2' })).toBeInTheDocument()
-	expect(await findToast(`Could not save the field group. ${said}`)).toBeInTheDocument()
+	expect(screen.queryByText(words, { selector: '.godmin-toast' })).toBeNull()
 })
 
 test('abandons the edits when the page is left and they are discarded', async () => {

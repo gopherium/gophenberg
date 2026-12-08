@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { findSaveFailedNotice } from './announcements'
 import {
 	DETAILS,
 	EXTRAS,
@@ -18,7 +19,6 @@ import {
 	SUBTITLE,
 } from './groupFieldsFixtures'
 import { renderAt } from './render'
-import { findToast } from './typeFixtures'
 
 const BYLINE = { ...SUBTITLE, key: 'byline', label: 'Byline' }
 
@@ -319,7 +319,8 @@ test.each(READERS)('counts what the header Save stored and names the field it co
 	await userEvent.type(within(stale).getByRole('textbox', { name: texts.label }), ' line')
 	await userEvent.type(within(saving).getByRole('textbox', { name: texts.label }), ' in minutes')
 
-	await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: texts.save }))
+	const main = screen.getByRole('main')
+	await userEvent.click(within(main).getByRole('button', { name: texts.save }))
 
-	expect(await findToast(texts.ran.join(' '))).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, texts.ran.join(' '))).toBeInTheDocument()
 })

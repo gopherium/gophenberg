@@ -6,12 +6,13 @@ import { UnsavedChangesDialog } from '@gopherium/godmin/router'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { __, sprintf } from '@wordpress/i18n'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { SaveFailedNotice } from '../SaveFailedNotice'
 import { changedFieldParts, changedPaths, draftsAfterSave, isAtOrUnder } from './fieldDraft'
 import { notesAfterSave, notesAtSaveStart, openPathsAfterSave, withoutPaths } from './fieldNotes'
-import { GroupDetails, SaveNotices, useGroupDetails } from './GroupDetails'
+import { GroupDetails, StaleGroupNotice, useGroupDetails } from './GroupDetails'
 import { GroupFields } from './GroupFields'
 import { useGroupSave } from './groupSave'
 import { shadowings, shadowingSentence } from './GroupsScreen'
@@ -210,6 +211,7 @@ function useFieldEdits() {
  */
 function SiteGroupPage(props: SiteGroupProps) {
 	const detailsFormId = useId()
+	const saveButtonRef = useRef<HTMLButtonElement>(null)
 	const types = props.types ?? []
 	const details = useGroupDetails(props.group)
 	const edits = useFieldEdits()
@@ -251,6 +253,7 @@ function SiteGroupPage(props: SiteGroupProps) {
 			title={titleOf(details.draft.title)}
 			actions={
 				<Button
+					ref={saveButtonRef}
 					type="submit"
 					form={detailsFormId}
 					size="compact"
@@ -272,7 +275,8 @@ function SiteGroupPage(props: SiteGroupProps) {
 				/>
 			}
 		>
-			<SaveNotices group={props.group} details={details} />
+			<SaveFailedNotice failureMessage={groupSave.saveFailureMessage} saveButtonRef={saveButtonRef} />
+			<StaleGroupNotice group={props.group} details={details} />
 			{overlaps.map((overlap) => (
 				<Notice.Root key={`${overlap.key}:${overlap.winnerID}:${overlap.loserID}`} intent="warning">
 					<Notice.Description>{shadowingSentence(overlap)}</Notice.Description>

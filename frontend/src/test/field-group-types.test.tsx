@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest'
 
 import { groupsQueryKey } from '../content/groups'
 import { typesQueryKey } from '../content/nav'
+import { findVisibleAlert, visibleAlerts } from './announcements'
 import { DETAILS, EXTRAS, fieldRow, listing, SUBTITLE } from './groupFieldsFixtures'
 import { renderAt } from './render'
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
@@ -50,7 +51,7 @@ test('names a failed first read of the content types above the fields and outsid
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
-	const notice = await within(main).findByRole('alert')
+	const notice = await findVisibleAlert(main)
 
 	expect(notice).toHaveTextContent(TYPES_LOST)
 	expect(within(main).getByRole('region', { name: 'Field group settings' })).not.toContainElement(notice)
@@ -68,7 +69,7 @@ test('names a failed refresh of the content types and keeps the overlaps the pag
 	failing('/api/types')
 	await readAgain(client, typesQueryKey)
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent(TYPES_STALE)
+	expect(await findVisibleAlert(main)).toHaveTextContent(TYPES_STALE)
 	expect(within(main).getByText(OVERLAP)).toBeInTheDocument()
 })
 
@@ -80,8 +81,8 @@ test('names a failed refresh of the content types right after a failed refresh o
 	failing('/api/groups', '/api/types')
 	await readAgain(client, groupsQueryKey, typesQueryKey)
 
-	await waitFor(() => expect(within(main).getAllByRole('alert')).toHaveLength(2))
-	const [groups, types] = within(main).getAllByRole('alert')
+	await waitFor(() => expect(visibleAlerts(main)).toHaveLength(2))
+	const [groups, types] = visibleAlerts(main)
 	expect(groups).toHaveTextContent('The field groups could not be loaded.')
 	expect(types).toHaveTextContent(TYPES_STALE)
 })

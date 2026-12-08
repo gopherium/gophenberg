@@ -5,6 +5,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 
+import { findVisibleAlert, visibleAlerts } from './announcements'
 import { gate } from './gate'
 import {
 	addFormOf,
@@ -559,7 +560,7 @@ test('reports a rejected order inside a container', async () => {
 
 	await userEvent.click(within(part).getByRole('button', { name: 'Move Bio up' }))
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent(/field/i)
+	expect(await findVisibleAlert(main)).toHaveTextContent(/field/i)
 })
 
 test('removes a sub field from the container that holds it', async () => {
@@ -714,7 +715,7 @@ test('shows a name taken inside a container under the Label box of its form, wit
 
 	const said = 'A field with that name already exists on the items this group reaches. Pick another name.'
 	await waitFor(() => expect(label).toHaveAccessibleDescription(said))
-	expect(within(main).queryByRole('alert')).toBeNull()
+	expect(visibleAlerts(main)).toEqual([])
 	expect(screen.queryByText(/^Could not add the field\./, { selector: '.godmin-toast' })).toBeNull()
 	expect(label).toHaveValue('Full name')
 })
@@ -741,7 +742,7 @@ test('reports a name taken in a toast and above the fields once its container cl
 
 	const said = 'A field with that name already exists on the items this group reaches. Pick another name.'
 	expect(await findToast(`Could not add the field. ${said}`)).toBeInTheDocument()
-	expect(within(main).getByRole('alert')).toHaveTextContent(said)
+	expect(await findVisibleAlert(main)).toHaveTextContent(said)
 	expect(label).toHaveAccessibleDescription('')
 })
 
