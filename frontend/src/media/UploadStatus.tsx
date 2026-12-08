@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, checkIcon, downIcon, Icon, Notice, Popover, Spinner } from '@gophenberg/frontend-sdk'
+import { Button, check, chevronDown, Icon, Notice, Popover, Spinner } from '@gophenberg/frontend-sdk'
 import { formatNumber } from '@gopherium/gottext'
 import { __, _n, sprintf } from '@wordpress/i18n'
 import { useEffect, useRef, useState } from 'react'
@@ -114,7 +114,7 @@ function StatusRow({ row, onDismiss }: RowProps) {
 	}
 	return (
 		<li className="gophenberg-media-picker__row">
-			{row.status === 'uploading' ? <Spinner /> : <Icon icon={checkIcon} size={16} />}
+			{row.status === 'uploading' ? <Spinner /> : <Icon icon={check} size={16} />}
 			<span className="gophenberg-media-picker__filename" title={row.name}>
 				{row.name}
 			</span>
@@ -128,26 +128,26 @@ function StatusRow({ row, onDismiss }: RowProps) {
  * @returns The spinner, the trigger and the panel.
  */
 export function UploadStatus({ rows, frame, onDismiss, onPanelChange }: UploadStatusProps) {
-	const [open, setOpen] = useState(false)
-	const panel = useRef<HTMLDivElement>(null)
+	const [isPanelOpen, setIsPanelOpen] = useState(false)
+	const panelRef = useRef<HTMLDivElement>(null)
 	const words = statusWords(rows)
-	useOpenOnFirstError(rows.some((row) => row.status === 'error'), frame, setOpen)
+	useOpenOnFirstError(rows.some((row) => row.status === 'error'), frame, setIsPanelOpen)
 	useEffect(() => {
-		if (!open) {
+		if (!isPanelOpen) {
 			return undefined
 		}
 		onPanelChange(true)
 		return () => onPanelChange(false)
-	}, [open, onPanelChange])
+	}, [isPanelOpen, onPanelChange])
 	/**
 	 * Follows the panel, moving the focus to the frame first when the rows and their trigger go with this close.
-	 * @param next - Whether the panel is to be open.
+	 * @param shouldOpen - Whether the panel is to be open.
 	 */
-	function changeOpen(next: boolean) {
-		if (!next && rows.every((row) => row.status === 'uploaded')) {
+	function changePanelOpen(shouldOpen: boolean) {
+		if (!shouldOpen && rows.every((row) => row.status === 'uploaded')) {
 			focusOn(frame)
 		}
-		setOpen(next)
+		setIsPanelOpen(shouldOpen)
 	}
 	/**
 	 * Takes a row away and moves the focus to the panel, or to the frame when this was the last row.
@@ -155,19 +155,19 @@ export function UploadStatus({ rows, frame, onDismiss, onPanelChange }: UploadSt
 	 */
 	function dismiss(id: string) {
 		onDismiss(id)
-		focusOn(rows.length > 1 ? panel : frame)
+		focusOn(rows.length > 1 ? panelRef : frame)
 	}
 	return (
 		<div className="gophenberg-media-picker__status">
 			{rows.some((row) => row.status === 'uploading') && <Spinner />}
-			<Popover.Root open={open} onOpenChange={changeOpen}>
+			<Popover.Root open={isPanelOpen} onOpenChange={changePanelOpen}>
 				<Popover.Trigger render={<Button variant="minimal" tone="neutral" size="compact" />}>
 					{words.trigger}
-					<Button.Icon icon={downIcon} />
+					<Button.Icon icon={chevronDown} />
 				</Popover.Trigger>
 				<Popover.Popup
-					ref={panel}
-					initialFocus={panel}
+					ref={panelRef}
+					initialFocus={panelRef}
 					className="gophenberg-media-picker__panel"
 					positioner={<Popover.Positioner side="top" align="start" />}
 				>

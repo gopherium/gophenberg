@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { checkIcon, notAllowedIcon, trashIcon } from '@gophenberg/frontend-sdk'
+import { check, notAllowed, trash } from '@gophenberg/frontend-sdk'
 import type { Action } from '@gophenberg/frontend-sdk/dataviews'
 import { ConfirmDialog, focusedTrigger, useBulkRun, useDialogRun } from '@gopherium/godmin'
 import type { BulkRun, DialogRun, ListRun, Trigger } from '@gopherium/godmin'
@@ -88,12 +88,12 @@ function formActions(open: (opened: OpenedTypes) => void): Action<ContentType>[]
  * @returns The nesting switches, then Activate and Deactivate, both taking several types.
  */
 function switchActions(tools: ActionTools): Action<ContentType>[] {
-	const activeAs = (on: boolean) => (types: ContentType[]) =>
-		tools.run(types, (type) => editInTurn(tools.client, type.key, { active: on }), switchWords(on))
-	const nestingAs = (hierarchical: boolean) => (types: ContentType[]) =>
+	const activationSwitch = (isActive: boolean) => (types: ContentType[]) =>
+		tools.run(types, (type) => editInTurn(tools.client, type.key, { active: isActive }), switchWords(isActive))
+	const nestingSwitch = (isHierarchical: boolean) => (types: ContentType[]) =>
 		tools.run(
 			types,
-			(type) => editInTurn(tools.client, type.key, { hierarchical }),
+			(type) => editInTurn(tools.client, type.key, { hierarchical: isHierarchical }),
 			oneWriteWords(__('Content type updated.', 'gophenberg')),
 		)
 	return [
@@ -101,29 +101,29 @@ function switchActions(tools: ActionTools): Action<ContentType>[] {
 			id: 'nest',
 			label: __('Let items nest', 'gophenberg'),
 			isEligible: (type) => madeHere(type) && !type.hierarchical,
-			callback: nestingAs(true),
+			callback: nestingSwitch(true),
 		},
 		{
 			id: 'stop-nesting',
 			label: __('Stop nesting', 'gophenberg'),
 			isEligible: (type) => madeHere(type) && type.hierarchical,
-			callback: nestingAs(false),
+			callback: nestingSwitch(false),
 		},
 		{
 			id: 'activate',
 			label: __('Activate', 'gophenberg'),
-			icon: checkIcon,
+			icon: check,
 			supportsBulk: true,
 			isEligible: (type) => !type.active,
-			callback: activeAs(true),
+			callback: activationSwitch(true),
 		},
 		{
 			id: 'deactivate',
 			label: __('Deactivate', 'gophenberg'),
-			icon: notAllowedIcon,
+			icon: notAllowed,
 			supportsBulk: true,
 			isEligible: (type) => type.active && !type.isDefault,
-			callback: activeAs(false),
+			callback: activationSwitch(false),
 		},
 	]
 }
@@ -179,11 +179,11 @@ export function OpenTypeDialog({ opened, tools, onClose, onBack }: {
  * @param open - Opens the confirm on the picked types.
  * @returns Delete, taking several types.
  */
-function deleteAction(open: (opened: OpenedTypes) => void): Action<ContentType> {
+function deleteAction(open: (dialog: OpenedTypes) => void): Action<ContentType> {
 	return {
 		id: 'delete',
 		label: __('Delete', 'gophenberg'),
-		icon: trashIcon,
+		icon: trash,
 		supportsBulk: true,
 		isEligible: demotable,
 		callback: (items) => open({ action: 'delete', items, trigger: focusedTrigger() }),

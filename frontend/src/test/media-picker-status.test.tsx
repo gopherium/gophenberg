@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { checkIcon, Icon } from '@gophenberg/frontend-sdk'
+import { check, Icon } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -91,11 +91,11 @@ function rowOf(file: File): HTMLElement {
  * Returns the outline of the check icon, drawn apart from the picker.
  * @returns The markup inside the icon's svg.
  */
-function checkOutline(): string {
-	const { container, unmount } = render(<Icon icon={checkIcon} />)
-	const outline = (container.querySelector('svg') as SVGSVGElement).innerHTML
+function markupOfCheckIcon(): string {
+	const { container, unmount } = render(<Icon icon={check} />)
+	const markup = (container.querySelector('svg') as SVGSVGElement).innerHTML
 	unmount()
-	return outline
+	return markup
 }
 
 /**
@@ -253,7 +253,7 @@ test('reopens no closed panel on a later error', async () => {
 })
 
 test('lists a spinner while uploading and a check once stored, with the name, its title and a heading', async () => {
-	const check = checkOutline()
+	const check = markupOfCheckIcon()
 	const { held, panel } = await panelOverHeldPick()
 	expect(within(panel).getByRole('heading', { level: 3, name: 'Uploading' })).toBeInTheDocument()
 	expect(rowOf(PHOTO).querySelector('svg')).toHaveAttribute('role', 'presentation')

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Badge, Button, Stack, Text, uploadIcon } from '@gophenberg/frontend-sdk'
+import { Badge, Button, Stack, Text, upload } from '@gophenberg/frontend-sdk'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { ErrorNotice, FileButton, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -330,22 +330,22 @@ function UploadTheme(props: { onOutcome: Reporter }) {
 	 * @param reason - Why it failed.
 	 * @returns The sentence to report.
 	 */
-	const lead = (reason: string) => sprintf(__('Could not install the theme. %s', 'gophenberg'), reason)
+	const failureSentence = (reason: string) => sprintf(__('Could not install the theme. %s', 'gophenberg'), reason)
 	const install = useMutation({
-		mutationFn: (chosen: File) => uploadTheme(chosen),
+		mutationFn: (archive: File) => uploadTheme(archive),
 		onSuccess: (outcome) =>
 			props.onOutcome.done(
 				outcome,
 				(name) => sprintf(__('%(theme)s was installed.', 'gophenberg'), { theme: name }),
-				lead,
+				failureSentence,
 			),
-		onError: () => props.onOutcome.failed(lead),
+		onError: () => props.onOutcome.failed(failureSentence),
 	})
 	const label = __('Upload theme', 'gophenberg')
 	return (
 		<FileButton
 			accept=".zip"
-			icon={uploadIcon}
+			icon={upload}
 			busy={install.isPending}
 			inputLabel={label}
 			onChoose={([archive]) => install.mutate(archive)}

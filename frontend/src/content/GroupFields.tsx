@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Badge, Collapsible, Icon, Stack, Text, VisuallyHidden, downIcon, listIcon } from '@gophenberg/frontend-sdk'
+import { Badge, Collapsible, Icon, Stack, Text, VisuallyHidden, chevronDown, list } from '@gophenberg/frontend-sdk'
 import { ErrorNotice, ListEmpty, RowControls, SectionTitle, useToaster } from '@gopherium/godmin'
 import { formatList } from '@gopherium/gottext'
 import { __, _x, sprintf } from '@wordpress/i18n'
@@ -269,7 +269,7 @@ function useFocusKept(region: RefObject<HTMLDivElement | null>, fields: ContentF
 function NoFields() {
 	return (
 		<ListEmpty
-			icon={listIcon}
+			icon={list}
 			title={__('No fields yet', 'gophenberg')}
 			description={__('Add a field to store more about the items this group shows on.', 'gophenberg')}
 		/>
@@ -333,7 +333,7 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 					above={props.above}
 					fields={props.fields}
 					field={field}
-					at={index}
+					index={index}
 					count={order.rows.length}
 					onMove={(offset) => order.move(index, offset)}
 					onGone={props.onGone}
@@ -348,7 +348,7 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 /** One field of a table: the field, its place, how many fields the table holds, and the move it asks for. */
 interface Placed {
 	field: ContentField
-	at: number
+	index: number
 	count: number
 	onMove: (offset: number) => void
 }
@@ -391,32 +391,32 @@ function useFocusBackOnClose(
 function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 	const { field, work } = props
 	const path = props.above === '' ? field.key : `${props.above}.${field.key}`
-	const [deleting, setDeleting] = useState(false)
-	const toggle = useRef<HTMLButtonElement>(null)
-	const part = useRef<HTMLDivElement>(null)
-	const open = work.opened.has(path)
-	const drafted = holdsDraft(work.changed, path)
-	useFocusBackOnClose(open, part, toggle)
+	const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
+	const toggleRef = useRef<HTMLButtonElement>(null)
+	const detailBodyRef = useRef<HTMLDivElement>(null)
+	const isOpen = work.opened.has(path)
+	const hasDraft = holdsDraft(work.changed, path)
+	useFocusBackOnClose(isOpen, detailBodyRef, toggleRef)
 
 	/**
 	 * Opens or closes the field, first moving the focus to its label when it sat inside the closing part.
-	 * @param next - Whether the field stands open.
+	 * @param shouldOpen - Whether the field stands open.
 	 */
-	function change(next: boolean) {
-		if (!next) {
-			focusToggleFrom(part.current, toggle.current)
+	function setFieldOpen(shouldOpen: boolean) {
+		if (!shouldOpen) {
+			focusToggleFrom(detailBodyRef.current, toggleRef.current)
 		}
-		work.onOpen(path, next)
+		work.onOpen(path, shouldOpen)
 	}
 
 	/** Drops what the page held for the deleted field and keeps the focus in its table. */
-	function deleted() {
+	function dropDeletedField() {
 		work.onDrop(path)
-		props.onGone(field.key, props.at)
+		props.onGone(field.key, props.index)
 	}
 
 	return (
-		<Collapsible.Root render={<tbody />} open={open} onOpenChange={change}>
+		<Collapsible.Root render={<tbody />} open={isOpen} onOpenChange={setFieldOpen}>
 			<tr>
 				<td>
 					<LabelCell
@@ -424,19 +424,19 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 						groups={props.groups}
 						field={field}
 						path={path}
-						drafted={drafted}
+						drafted={hasDraft}
 						shadowed={props.above === '' && props.shadowed.has(field.key)}
 						onDone={props.onDone}
 						onRefused={props.onRefused}
 					>
-						<Collapsible.Trigger ref={toggle} className="godmin-table__toggle">
-							<Icon icon={downIcon} className="godmin-table__toggle-icon" />
+						<Collapsible.Trigger ref={toggleRef} className="godmin-table__toggle">
+							<Icon icon={chevronDown} className="godmin-table__toggle-icon" />
 							{field.label}
 						</Collapsible.Trigger>
 					</LabelCell>
 				</td>
 				<td>
-					<KindCell field={field} open={open} />
+					<KindCell field={field} open={isOpen} />
 				</td>
 				<td>
 					<div className="godmin-table__cell">
@@ -446,7 +446,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 				<td className="godmin-table__actions">
 					<div className="godmin-table__cell">
 						<RowControls
-							at={props.at}
+							at={props.index}
 							count={props.count}
 							labels={{
 								moveUp: sprintf(__('Move %(field)s up', 'gophenberg'), { field: field.label }),
@@ -454,19 +454,19 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 								remove: deleteName(field),
 							}}
 							onMove={props.onMove}
-							onRemove={() => setDeleting(true)}
+							onRemove={() => setIsDeleteConfirmOpen(true)}
 						/>
 					</div>
-					{deleting && (
+					{isDeleteConfirmOpen && (
 						<DeleteConfirm
 							group={props.held.id}
 							field={field}
 							path={props.above === '' ? undefined : path}
-							held={drafted}
-							onDeleted={deleted}
+							held={hasDraft}
+							onDeleted={dropDeletedField}
 							onDone={props.onDone}
 							onRefused={props.onRefused}
-							onClose={() => setDeleting(false)}
+							onClose={() => setIsDeleteConfirmOpen(false)}
 						/>
 					)}
 				</td>
@@ -475,7 +475,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 				<td colSpan={COLUMNS}>
 					<div className="godmin-table__detail-motion">
 						<div>
-							<div ref={part} className="godmin-table__detail-body">
+							<div ref={detailBodyRef} className="godmin-table__detail-body">
 								<OpenField
 									group={props.held.id}
 									groups={props.groups}
@@ -493,12 +493,12 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 											work={work}
 											container={field}
 											path={path}
-											onEmpty={() => toggle.current?.focus()}
+											onEmpty={() => toggleRef.current?.focus()}
 											onDone={props.onDone}
 											onRefused={props.onRefused}
 										/>
 									}
-									onClose={() => change(false)}
+									onClose={() => setFieldOpen(false)}
 								/>
 							</div>
 						</div>
