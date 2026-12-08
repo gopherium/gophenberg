@@ -1633,6 +1633,9 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+msgid "Settings saved."
+msgstr ""
+
 msgid "Shadowed"
 msgstr ""
 
@@ -2200,6 +2203,9 @@ msgstr ""
 msgid "Trash is empty"
 msgstr ""
 
+msgid "Try again"
+msgstr ""
+
 msgid "Two field groups in this file share the key %(key)s. Give one of them a different key and import again."
 msgstr ""
 
@@ -2315,6 +2321,9 @@ msgid "You cannot update because <notes>Gophenberg %(version)s</notes> requires 
 msgstr ""
 
 msgid "You have the latest version of Gophenberg."
+msgstr ""
+
+msgid "Your changes couldn’t be saved."
 msgstr ""
 
 msgid "Your language"

@@ -1451,6 +1451,10 @@ msgid "Settings"
 msgstr "Réglages"
 
 #, fuzzy
+msgid "Settings saved."
+msgstr "Réglages enregistrés."
+
+#, fuzzy
 msgid "Shadowed"
 msgstr "Masqué"
 
@@ -2927,6 +2931,10 @@ msgid "You have the latest version of Gophenberg."
 msgstr "Vous avez la dernière version de Gophenberg."
 
 #, fuzzy
+msgid "Your changes couldn’t be saved."
+msgstr "Vos modifications n’ont pas pu être enregistrées."
+
+#, fuzzy
 msgid "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 msgstr "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 
@@ -3029,6 +3037,10 @@ msgstr "Aucun élément publié"
 #, fuzzy
 msgid "Trash is empty"
 msgstr "La corbeille est vide"
+
+#, fuzzy
+msgid "Try again"
+msgstr "Réessayer"
 
 #, fuzzy
 msgid "Every plugin this site holds, and whether it runs."

@@ -1048,6 +1048,10 @@ msgid "Settings"
 msgstr "Ajustes"
 
 #, fuzzy
+msgid "Settings saved."
+msgstr "Ajustes guardados."
+
+#, fuzzy
 msgid "Shadowed"
 msgstr "Eclipsado"
 
@@ -2264,6 +2268,10 @@ msgid "You have the latest version of Gophenberg."
 msgstr "Tienes la última versión de Gophenberg."
 
 #, fuzzy
+msgid "Your changes couldn’t be saved."
+msgstr "No se han podido guardar tus cambios."
+
+#, fuzzy
 msgid "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 msgstr "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 
@@ -2335,6 +2343,10 @@ msgstr "No hay elementos publicados"
 #, fuzzy
 msgid "Trash is empty"
 msgstr "La papelera está vacía"
+
+#, fuzzy
+msgid "Try again"
+msgstr "Probar de nuevo"
 
 #, fuzzy
 msgid "Breadcrumbs"
