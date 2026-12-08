@@ -4,9 +4,8 @@ import { Button, Text, ValidatedInputControl, speak } from '@gophenberg/frontend
 import { __, sprintf } from '@wordpress/i18n'
 import { ErrorNotice, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { UseQueryResult } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
-import type { ComponentProps } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 
 import { errorText } from '../i18n/errors'
 import { SettingError, chooseSiteSettings, fetchSiteSettings } from './api'
@@ -125,11 +124,12 @@ function messageFor(fieldRejection: FieldMessage | undefined, field: SettingFiel
 }
 
 /**
- * Renders the fields an administrator edits, starting from what the site stores.
+ * Renders the Settings page with the fields an administrator edits, starting from what the site stores.
  * @param props - The settings the site stores.
- * @returns The settings form element.
+ * @returns The page element, Save changes in its header.
  */
 function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }) {
+	const formId = useId()
 	const queryClient = useQueryClient()
 	const toaster = useToaster()
 	const [fieldRejection, setFieldRejection] = useState<FieldMessage>()
@@ -142,6 +142,9 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 		}
 	}, [fieldRejection])
 	const typedSettings = { content_per_page: wholeNumberOf(perPage), jpeg_quality: wholeNumberOf(quality) }
+	const hasChanges =
+		typedSettings.content_per_page !== storedSettings.content_per_page ||
+		typedSettings.jpeg_quality !== storedSettings.jpeg_quality
 	const settingsMutation = useMutation({
 		mutationFn: chooseSiteSettings,
 		onSuccess: async () => {
@@ -160,6 +163,7 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 		},
 	})
 	const rejectionMessageOf = (field: SettingField) => messageFor(fieldRejection, field, typedSettings[field])
+	const canSave = hasChanges && !settingsMutation.isPending
 	const submitSettings = () => {
 		if (typedSettings.content_per_page === undefined || typedSettings.jpeg_quality === undefined) {
 			reportBoxes(formRef.current)
@@ -168,67 +172,85 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 		settingsMutation.mutate(typedSettings)
 	}
 	return (
-		<form
-			ref={formRef}
-			className="godmin-form"
-			noValidate
-			onSubmit={(event) => {
-				event.preventDefault()
-				submitSettings()
-			}}
+		<SettingsPage
+			actions={
+				<Button
+					type="submit"
+					form={formId}
+					size="compact"
+					disabled={!canSave}
+					loading={settingsMutation.isPending}
+					loadingAnnouncement={__('Saving changes', 'gophenberg')}
+				>
+					{__('Save changes', 'gophenberg')}
+				</Button>
+			}
 		>
-			<NumberBox
-				label={__('Posts per page', 'gophenberg')}
-				type="number"
-				min={minPerPage}
-				max={maxPerPage}
-				step={1}
-				autoComplete="off"
-				value={perPage}
-				onValueChange={setPerPage}
-				rejectionMessage={rejectionMessageOf('content_per_page')}
-			/>
-			<Text variant="body-sm">
-				{__('A theme naming its own page size uses that instead.', 'gophenberg')}
-			</Text>
-			<NumberBox
-				label={__('Picture quality', 'gophenberg')}
-				type="number"
-				min={minQuality}
-				max={maxQuality}
-				step={1}
-				autoComplete="off"
-				value={quality}
-				onValueChange={setQuality}
-				rejectionMessage={rejectionMessageOf('jpeg_quality')}
-			/>
-			<Text variant="body-sm">
-				{__('A higher quality stores larger files, and it applies to pictures uploaded from now on.', 'gophenberg')}
-			</Text>
-			<Button type="submit" loading={settingsMutation.isPending}>
-				{__('Save', 'gophenberg')}
-			</Button>
-		</form>
+			<form
+				id={formId}
+				ref={formRef}
+				className="godmin-form"
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault()
+					submitSettings()
+				}}
+			>
+				<NumberBox
+					label={__('Posts per page', 'gophenberg')}
+					type="number"
+					min={minPerPage}
+					max={maxPerPage}
+					step={1}
+					autoComplete="off"
+					value={perPage}
+					onValueChange={setPerPage}
+					rejectionMessage={rejectionMessageOf('content_per_page')}
+				/>
+				<Text variant="body-sm">
+					{__('A theme naming its own page size uses that instead.', 'gophenberg')}
+				</Text>
+				<NumberBox
+					label={__('Picture quality', 'gophenberg')}
+					type="number"
+					min={minQuality}
+					max={maxQuality}
+					step={1}
+					autoComplete="off"
+					value={quality}
+					onValueChange={setQuality}
+					rejectionMessage={rejectionMessageOf('jpeg_quality')}
+				/>
+				<Text variant="body-sm">
+					{__('A higher quality stores larger files, and it applies to pictures uploaded from now on.', 'gophenberg')}
+				</Text>
+			</form>
+		</SettingsPage>
 	)
 }
 
+/** What the frame of the Settings page holds beside its content. */
+interface SettingsPageProps {
+	actions?: ReactNode
+	children: ReactNode
+}
+
 /**
- * Returns what the screen shows for the settings it asked for.
- * @param settingsQuery - The query that reads the site settings.
- * @returns The element to render inside the page.
+ * Renders the Settings title, subtitle and level around what it is given, with optional actions.
+ * @param props - The header actions, absent while the page edits nothing, and the content.
+ * @returns The page element.
  */
-function settingsBody(settingsQuery: UseQueryResult<SiteSettings>) {
-	if (settingsQuery.isError) {
-		return (
-			<ErrorNotice>
-				{__('The settings could not be read, so nothing can be changed here yet.', 'gophenberg')}
-			</ErrorNotice>
-		)
-	}
-	if (settingsQuery.data === undefined) {
-		return <LoadingScreen label={__('Loading the settings.', 'gophenberg')} />
-	}
-	return <SiteSettingsEditor storedSettings={settingsQuery.data} />
+function SettingsPage(props: SettingsPageProps) {
+	return (
+		<Page
+			title={__('Settings', 'gophenberg')}
+			headingLevel={2}
+			subtitle={__('Choose how the site serves its content.', 'gophenberg')}
+			actions={props.actions}
+		>
+			{props.children}
+		</Page>
+	)
 }
 
 /**
@@ -237,13 +259,21 @@ function settingsBody(settingsQuery: UseQueryResult<SiteSettings>) {
  */
 export function SettingsScreen() {
 	const settingsQuery = useQuery({ queryKey: settingsQueryKey, queryFn: fetchSiteSettings })
-	return (
-		<Page
-			title={__('Settings', 'gophenberg')}
-			headingLevel={2}
-			subtitle={__('Choose how the site serves its content.', 'gophenberg')}
-		>
-			{settingsBody(settingsQuery)}
-		</Page>
-	)
+	if (settingsQuery.isError) {
+		return (
+			<SettingsPage>
+				<ErrorNotice>
+					{__('The settings could not be read, so nothing can be changed here yet.', 'gophenberg')}
+				</ErrorNotice>
+			</SettingsPage>
+		)
+	}
+	if (settingsQuery.data === undefined) {
+		return (
+			<SettingsPage>
+				<LoadingScreen label={__('Loading the settings.', 'gophenberg')} />
+			</SettingsPage>
+		)
+	}
+	return <SiteSettingsEditor storedSettings={settingsQuery.data} />
 }

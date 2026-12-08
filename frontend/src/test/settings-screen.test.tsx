@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
+import { buttonClasses } from '@gopherium/godmin/testing'
 import { defaultUser } from '@gopherium/react-auth/testing'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
@@ -76,23 +77,56 @@ function recordSaves(answer: () => Response = saved): unknown[] {
 }
 
 /**
- * Sends the form from the Save button.
- * @returns The press.
+ * Stores what each save sends once the gate opens, and answers each read with the settings stored so far.
+ * @param answerGate - The promise each save waits on before it stores.
+ * @returns What the saves have sent so far.
  */
-function pressSave() {
-	return userEvent.click(screen.getByRole('button', { name: 'Save' }))
+function storeSaves(answerGate: Promise<void>): unknown[] {
+	const storedSettings = { ...siteSettings, locale_default: '', content_per_page: 20, jpeg_quality: 82 }
+	const saveBodies: unknown[] = []
+	server.use(
+		http.get('/api/settings', () => HttpResponse.json(storedSettings)),
+		http.patch('/api/settings', async ({ request }) => {
+			const sentSettings = (await request.json()) as Partial<typeof storedSettings>
+			saveBodies.push(sentSettings)
+			await answerGate
+			Object.assign(storedSettings, sentSettings)
+			return HttpResponse.json(storedSettings)
+		}),
+	)
+	return saveBodies
 }
 
 /**
- * Sends the form from the box holding the focus.
- * @returns The press.
+ * Returns the Save changes button of the page header.
+ * @returns The button.
  */
-function pressEnter() {
-	return userEvent.keyboard('{Enter}')
+function saveChangesButton() {
+	return screen.getByRole('button', { name: 'Save changes' })
 }
 
-/** The ways a reader sends the form. */
-const SEND = { Save: pressSave, Enter: pressEnter }
+/**
+ * Sends the form from the Save changes button.
+ * @returns The press.
+ */
+function pressSave() {
+	return userEvent.click(saveChangesButton())
+}
+
+/**
+ * Presses Enter in the box holding the focus and sends the form through its first submit button, as a browser does.
+ */
+async function pressEnter() {
+	const box = document.activeElement as HTMLInputElement
+	await userEvent.keyboard('{Enter}')
+	const firstSubmitButton = Array.from((box.form as HTMLFormElement).elements).find(
+		(element) => element instanceof HTMLButtonElement && element.type === 'submit',
+	)
+	fireEvent.click(firstSubmitButton as HTMLButtonElement)
+}
+
+/** The press that sends the form, by the control a reader presses. */
+const SEND_PRESSES = { 'Save changes': pressSave, Enter: pressEnter }
 
 /**
  * Types 500, a size the server refuses, into the page size box.
@@ -142,34 +176,151 @@ test('shows what the site chose for itself', async () => {
 	expect(await screen.findByLabelText(QUALITY_BOX)).toHaveValue(82)
 })
 
-test.each([
-	{ box: SIZE_BOX, typed: '5', stored: { content_per_page: 5 }, send: 'Save' },
-	{ box: QUALITY_BOX, typed: '30', stored: { jpeg_quality: 30 }, send: 'Save' },
-	{ box: SIZE_BOX, typed: '5', stored: { content_per_page: 5 }, send: 'Enter' },
-] as const)('stores what $box holds when $send is pressed', async ({ box, typed, stored, send }) => {
-	const sent = recordSaves()
+test('puts Save changes in the page header, naming the settings form', async () => {
 	renderAt(PATH, adminUser)
 
-	const field = await screen.findByLabelText(box)
-	await userEvent.clear(field)
-	expect(field).toHaveValue(null)
-	await userEvent.type(field, typed)
-	await SEND[send]()
+	const button = (await screen.findByRole('button', { name: 'Save changes' })) as HTMLButtonElement
+	const title = within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Settings' })
+	const form = screen.getByLabelText(SIZE_BOX).closest('form') as HTMLFormElement
 
-	await waitFor(() => expect(sent[0]).toMatchObject(stored))
+	expect(title.closest('header')).toContainElement(button)
+	expect(button).toHaveAttribute('type', 'submit')
+	expect(button).toHaveAttribute('form', form.id)
+	expect(button.form).toBe(form)
+	expect([...button.classList]).toEqual(buttonClasses('solid', 'compact'))
 })
 
+test(
+	'keeps Save changes off until a box differs from what the site holds, and on while a box holds no whole number',
+	async () => {
+		renderAt(PATH, adminUser)
+
+		const sizeBox = await screen.findByLabelText(SIZE_BOX)
+		expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
+
+		await userEvent.type(sizeBox, '5')
+		expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
+
+		await userEvent.type(sizeBox, '{Backspace}')
+		expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
+
+		await userEvent.clear(sizeBox)
+		expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
+	},
+)
+
+test('sends nothing from Enter while every box holds what the site stores', async () => {
+	const saveBodies = recordSaves()
+	renderAt(PATH, adminUser)
+
+	const sizeBox = await screen.findByLabelText(SIZE_BOX)
+	await userEvent.click(sizeBox)
+	await pressEnter()
+	await userEvent.type(sizeBox, '5')
+	await pressEnter()
+
+	await waitFor(() => expect(saveBodies).toHaveLength(1))
+	expect(saveBodies[0]).toMatchObject({ content_per_page: 205 })
+})
+
+test('sends nothing more from Enter while the settings save', async () => {
+	const answer = gate()
+	const saveBodies = storeSaves(answer.held)
+	const client = renderAt(PATH, adminUser)
+
+	const sizeBox = await screen.findByLabelText(SIZE_BOX)
+	await userEvent.type(sizeBox, '5')
+	await pressSave()
+	await userEvent.click(sizeBox)
+	await pressEnter()
+	answer.release()
+
+	await waitFor(() => expect(client.isMutating()).toBe(0))
+	expect(saveBodies).toEqual([{ content_per_page: 205, jpeg_quality: 82 }])
+})
+
+test('says Saving changes to a screen reader while the settings save', async () => {
+	const answer = gate()
+	storeSaves(answer.held)
+	const client = renderAt(PATH, adminUser)
+
+	await userEvent.type(await screen.findByLabelText(SIZE_BOX), '5')
+	const politeMessages = listenAt('polite')
+	await pressSave()
+
+	await waitFor(() => expect(politeMessages()).toEqual(['Saving changes']))
+	answer.release()
+	await waitFor(() => expect(client.isMutating()).toBe(0))
+})
+
+test(
+	'keeps a number typed while the settings save as the only unsaved change, Save changes on again once the save ends',
+	async () => {
+		const answer = gate()
+		const saveBodies = storeSaves(answer.held)
+		renderAt(PATH, adminUser)
+
+		const sizeBox = await screen.findByLabelText(SIZE_BOX)
+		const qualityBox = screen.getByLabelText(QUALITY_BOX)
+		await userEvent.clear(sizeBox)
+		await userEvent.type(sizeBox, '30')
+		await pressSave()
+		await userEvent.clear(qualityBox)
+		await userEvent.type(qualityBox, '70')
+		expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
+		answer.release()
+
+		await waitFor(() => expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true'))
+		expect(qualityBox).toHaveValue(70)
+		expect(sizeBox).toHaveValue(30)
+		expect(saveBodies).toEqual([{ content_per_page: 30, jpeg_quality: 82 }])
+
+		await userEvent.clear(qualityBox)
+		await userEvent.type(qualityBox, '82')
+		expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
+	},
+)
+
 test.each([
-	{ box: SIZE_BOX, typed: '', holding: 'nothing' },
-	{ box: QUALITY_BOX, typed: '', holding: 'nothing' },
-	{ box: SIZE_BOX, typed: '2.5', holding: 'part of a number' },
-])('stores nothing while $box holds $holding', async ({ box, typed }) => {
+	{ box: SIZE_BOX, typedText: '5', sentSettings: { content_per_page: 5 }, sendControl: 'Save changes' },
+	{ box: QUALITY_BOX, typedText: '30', sentSettings: { jpeg_quality: 30 }, sendControl: 'Save changes' },
+	{ box: SIZE_BOX, typedText: '5', sentSettings: { content_per_page: 5 }, sendControl: 'Enter' },
+] as const)(
+	'stores what $box holds when $sendControl is pressed',
+	async ({ box, typedText, sentSettings, sendControl }) => {
+		const saveBodies = recordSaves()
+		renderAt(PATH, adminUser)
+
+		const field = await screen.findByLabelText(box)
+		await userEvent.clear(field)
+		expect(field).toHaveValue(null)
+		await userEvent.type(field, typedText)
+		await SEND_PRESSES[sendControl]()
+
+		await waitFor(() => expect(saveBodies[0]).toMatchObject(sentSettings))
+	},
+)
+
+test.each([SIZE_BOX, QUALITY_BOX])('stores nothing while %s holds nothing', async (box) => {
 	const sent = recordSaves()
 	renderAt(PATH, adminUser)
 
 	const field = await screen.findByLabelText(box)
 	await userEvent.clear(field)
-	await userEvent.type(field, `${typed}{Enter}`)
+	await pressEnter()
+
+	await waitFor(() => expect(field).toHaveAccessibleDescription(NOT_WHOLE))
+	expect(sent).toHaveLength(0)
+})
+
+test(`stores nothing while ${SIZE_BOX} holds part of a number`, async () => {
+	const sent = recordSaves()
+	renderAt(PATH, adminUser)
+
+	const field = await screen.findByLabelText(SIZE_BOX)
+	await userEvent.clear(field)
+	await userEvent.type(field, '2.5')
+	await pressEnter()
 
 	await waitFor(() => expect(field).toHaveAccessibleDescription(NOT_WHOLE))
 	expect(sent).toHaveLength(0)
@@ -200,25 +351,25 @@ test('leaves the box that holds a whole number without words', async () => {
 })
 
 test.each([
-	{ failure: 'no whole number', typed: '2.5', words: NOT_WHOLE, send: 'Enter', spoken: [NOT_WHOLE] },
-	{ failure: 'a refused value', typed: '500', words: TOO_MANY, send: 'Enter', spoken: [TOO_MANY] },
-	{ failure: 'no whole number', typed: '2.5', words: NOT_WHOLE, send: 'Save', spoken: [] },
-	{ failure: 'a refused value', typed: '500', words: TOO_MANY, send: 'Save', spoken: [] },
+	{ failure: 'no whole number', typedText: '2.5', words: NOT_WHOLE, sendControl: 'Enter', spokenMessages: [NOT_WHOLE] },
+	{ failure: 'a refused value', typedText: '500', words: TOO_MANY, sendControl: 'Enter', spokenMessages: [TOO_MANY] },
+	{ failure: 'no whole number', typedText: '2.5', words: NOT_WHOLE, sendControl: 'Save changes', spokenMessages: [] },
+	{ failure: 'a refused value', typedText: '500', words: TOO_MANY, sendControl: 'Save changes', spokenMessages: [] },
 ] as const)(
-	'says why a box holds $failure after $send, and speaks it only when the focus stayed in the box',
-	async ({ typed, words, send, spoken }) => {
-		const assertive = listenAt('assertive')
+	'says why a box holds $failure after $sendControl, and speaks it only when the focus stayed in the box',
+	async ({ typedText, words, sendControl, spokenMessages }) => {
+		const assertiveMessages = listenAt('assertive')
 		refuseSize()
 		renderAt(PATH, adminUser)
 
 		const field = await screen.findByLabelText(SIZE_BOX)
 		await userEvent.clear(field)
-		await userEvent.type(field, typed)
-		await SEND[send]()
+		await userEvent.type(field, typedText)
+		await SEND_PRESSES[sendControl]()
 
 		await waitFor(() => expect(field).toHaveAccessibleDescription(words))
 		expect(field).toHaveFocus()
-		expect(assertive()).toEqual(spoken)
+		expect(assertiveMessages()).toEqual(spokenMessages)
 	},
 )
 
@@ -305,11 +456,11 @@ test('forgets why a value was refused once a save works', async () => {
 	await pressSave()
 	await waitFor(() => expect(field).toHaveAccessibleDescription(TOO_MANY))
 
-	const sent = recordSaves()
+	const saveBodies = recordSaves()
 	await userEvent.type(field, '{Backspace}')
 	await pressSave()
-	await waitFor(() => expect(sent[0]).toMatchObject({ content_per_page: 50 }))
-	await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled', 'true'))
+	await waitFor(() => expect(saveBodies[0]).toMatchObject({ content_per_page: 50 }))
+	await waitFor(() => expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true'))
 	await userEvent.type(field, '0')
 
 	expect(field).toHaveValue(500)
@@ -374,21 +525,21 @@ test.each([
 	server.use(http.patch('/api/settings', answer))
 	renderAt(PATH, adminUser)
 
-	await screen.findByLabelText(SIZE_BOX)
+	await userEvent.type(await screen.findByLabelText(SIZE_BOX), '5')
 	await pressSave()
 
 	expect(await findToast('Could not save the settings. Something went wrong. Try again.')).toBeInTheDocument()
 })
 
 test('offers no boxes to save when the settings could not be read', async () => {
-	const sent = recordSaves()
+	const saveBodies = recordSaves()
 	server.use(http.get('/api/settings', () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
 	renderAt(PATH, adminUser)
 
 	expect(await screen.findByRole('alert')).toBeInTheDocument()
 	expect(screen.queryByLabelText(SIZE_BOX)).not.toBeInTheDocument()
-	expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-	expect(sent).toHaveLength(0)
+	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+	expect(saveBodies).toHaveLength(0)
 })
 
 test('keeps an author out of the settings', async () => {
