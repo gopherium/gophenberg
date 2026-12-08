@@ -7,7 +7,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
-import { listenAt } from './announcements'
+import { findSaveFailedNotice, listenAt } from './announcements'
 import { gate } from './gate'
 import { adminUser, renderAt, renderRoutedAt } from './render'
 import { siteSettings } from './siteSettings'
@@ -500,7 +500,19 @@ test('forgets why a value was refused once a save works', async () => {
 	expect(field).not.toHaveAccessibleDescription(TOO_MANY)
 })
 
-test('says in a toast why a value was not stored when the box changed before the answer', async () => {
+test('confirms a save that worked in a toast reading Settings saved.', async () => {
+	recordSaves()
+	renderAt(PATH, adminUser)
+	const field = await screen.findByLabelText(SIZE_BOX)
+	await userEvent.clear(field)
+	await userEvent.type(field, '5')
+
+	await pressSave()
+
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+})
+
+test('says in the notice at the top why a value was not stored when the box changed before the answer', async () => {
 	const answer = gate()
 	refuseSize(answer.held)
 	renderAt(PATH, adminUser)
@@ -510,9 +522,10 @@ test('says in a toast why a value was not stored when the box changed before the
 	await userEvent.type(field, '{Backspace}')
 	answer.release()
 
-	expect(await findToast(`Could not save the settings. ${TOO_MANY}`)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(screen.getByRole('main'), TOO_MANY)).toBeInTheDocument()
 	expect(field).toHaveAccessibleDescription('')
 	expect(field).toHaveValue(50)
+	expect(screen.queryByText(`Could not save the settings. ${TOO_MANY}`)).toBeNull()
 })
 
 test('says in a toast why a value was not stored when the reader left before the answer', async () => {
@@ -532,36 +545,96 @@ test('says in a toast why a value was not stored when the reader left before the
 	expect(await findToast(`Could not save the settings. ${TOO_MANY}`)).toBeInTheDocument()
 })
 
-test('says in a toast why a save failed when the words are about no box', async () => {
+/**
+ * Answers every save with the server's words that the disk is full, words about no box.
+ */
+function failOnFullDisk() {
 	server.use(
 		http.patch('/api/settings', () =>
 			HttpResponse.json({ error: 'The disk is full.', code: 'disk_full' }, { status: 500 }),
 		),
 	)
-	renderAt(PATH, adminUser)
+}
 
+/**
+ * Types a page size of 5 and sends it from Save changes.
+ * @returns The page size box.
+ */
+async function saveFivePerPage() {
 	const field = await screen.findByLabelText(SIZE_BOX)
 	await userEvent.clear(field)
 	await userEvent.type(field, '5')
 	await pressSave()
+	return field
+}
 
-	expect(await findToast('Could not save the settings. The disk is full.')).toBeInTheDocument()
+test('shows a failed save in a notice with Try again above the cards, the boxes kept and no toast', async () => {
+	failOnFullDisk()
+	renderAt(PATH, adminUser)
+
+	const field = await saveFivePerPage()
+
+	const notice = await findSaveFailedNotice(screen.getByRole('main'), 'The disk is full.')
+	expect(within(notice).getByText('Your changes couldn’t be saved.')).toBeInTheDocument()
+	expect(within(notice).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+	const readingTitle = screen.getByRole('heading', { level: 3, name: 'Reading' })
+	expect(notice.compareDocumentPosition(readingTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	expect(field).toHaveAccessibleDescription('')
 	expect(field).toHaveValue(5)
+	expect(screen.queryByText(/^Could not save the settings\./)).toBeNull()
+})
+
+test('sends the settings again from Try again, the focus on Save changes once the notice goes', async () => {
+	const saveBodies: unknown[] = []
+	server.use(
+		http.patch('/api/settings', async ({ request }) => {
+			saveBodies.push(await request.json())
+			if (saveBodies.length === 1) {
+				return HttpResponse.json({ error: 'The disk is full.', code: 'disk_full' }, { status: 500 })
+			}
+			return saved()
+		}),
+	)
+	renderAt(PATH, adminUser)
+	await saveFivePerPage()
+	const main = screen.getByRole('main')
+	const notice = await findSaveFailedNotice(main, 'The disk is full.')
+
+	await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
+
+	expect(saveChangesButton()).toHaveFocus()
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+	expect(saveBodies).toHaveLength(2)
+	expect(saveBodies[1]).toEqual(saveBodies[0])
+	expect(within(main).queryByText('The disk is full.')).toBeNull()
+	expect(saveChangesButton()).toHaveFocus()
+})
+
+test('takes the failure notice away once the boxes hold what the site stores again', async () => {
+	failOnFullDisk()
+	renderAt(PATH, adminUser)
+	const field = await saveFivePerPage()
+	const main = screen.getByRole('main')
+	expect(await findSaveFailedNotice(main, 'The disk is full.')).toBeInTheDocument()
+
+	await userEvent.clear(field)
+	await userEvent.type(field, '20')
+
+	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
 })
 
 test.each([
 	{ cause: 'the server gave no reason', answer: () => new HttpResponse('not json at all', { status: 500 }) },
 	{ cause: 'the connection dropped', answer: () => HttpResponse.error() },
 	{ cause: 'the answer could not be read', answer: () => HttpResponse.json({ stored: true }) },
-])('says in a toast that a save failed when $cause', async ({ answer }) => {
+])('says in the notice at the top that a save failed when $cause', async ({ answer }) => {
 	server.use(http.patch('/api/settings', answer))
 	renderAt(PATH, adminUser)
 
 	await userEvent.type(await screen.findByLabelText(SIZE_BOX), '5')
 	await pressSave()
 
-	expect(await findToast('Could not save the settings. Something went wrong. Try again.')).toBeInTheDocument()
+	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
 })
 
 test('offers no boxes to save when the settings could not be read', async () => {

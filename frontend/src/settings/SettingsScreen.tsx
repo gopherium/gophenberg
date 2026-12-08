@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
 import { errorText } from '../i18n/errors'
+import { SaveFailedNotice } from '../SaveFailedNotice'
 import { SettingError, chooseSiteSettings, fetchSiteSettings } from './api'
 import type { SettingField, SettingsAsked, SiteSettings } from './api'
 
@@ -127,16 +128,18 @@ function messageFor(fieldRejection: FieldMessage | undefined, field: SettingFiel
 /**
  * Renders the Settings page with the fields an administrator edits, starting from what the site stores.
  * @param props - The settings the site stores.
- * @returns The page element, Save changes in its header.
+ * @returns The page element, Save changes in its header and a failed save in a notice above the cards.
  */
 function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }) {
 	const formId = useId()
 	const queryClient = useQueryClient()
 	const toaster = useToaster()
 	const [fieldRejection, setFieldRejection] = useState<FieldMessage>()
+	const [saveFailureMessage, setSaveFailureMessage] = useState<string>()
 	const [perPage, setPerPage] = useState(String(storedSettings.content_per_page))
 	const [quality, setQuality] = useState(String(storedSettings.jpeg_quality))
 	const formRef = useRef<HTMLFormElement>(null)
+	const saveButtonRef = useRef<HTMLButtonElement>(null)
 	useEffect(() => {
 		if (fieldRejection !== undefined) {
 			reportBoxes(formRef.current)
@@ -146,18 +149,26 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 	const hasChanges =
 		typedSettings.content_per_page !== storedSettings.content_per_page ||
 		typedSettings.jpeg_quality !== storedSettings.jpeg_quality
+	if (saveFailureMessage !== undefined && !hasChanges) {
+		setSaveFailureMessage(undefined)
+	}
 	const settingsMutation = useMutation({
 		mutationFn: chooseSiteSettings,
+		onMutate: () => setSaveFailureMessage(undefined),
 		onSuccess: async () => {
 			setFieldRejection(undefined)
+			toaster.show(__('Settings saved.', 'gophenberg'))
 			await queryClient.invalidateQueries({ queryKey: settingsQueryKey })
 		},
 		onError: (error, sentSettings) => {
 			const { field: rejectedFieldName, message } = settingFailure(error)
-			const field =
-				formRef.current === null ? undefined : fieldStillHoldingSentValue(rejectedFieldName, typedSettings, sentSettings)
-			if (field === undefined) {
+			if (formRef.current === null) {
 				toaster.show(sprintf(__('Could not save the settings. %s', 'gophenberg'), message))
+				return
+			}
+			const field = fieldStillHoldingSentValue(rejectedFieldName, typedSettings, sentSettings)
+			if (field === undefined) {
+				setSaveFailureMessage(message)
 				return
 			}
 			setFieldRejection({ field, message, value: sentSettings[field] })
@@ -176,6 +187,7 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 		<SettingsPage
 			actions={
 				<Button
+					ref={saveButtonRef}
 					type="submit"
 					form={formId}
 					size="compact"
@@ -197,6 +209,7 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 					submitSettings()
 				}}
 			>
+				<SaveFailedNotice failureMessage={saveFailureMessage} saveButtonRef={saveButtonRef} />
 				<SettingsCard title={__('Reading', 'gophenberg')}>
 					<NumberBox
 						label={__('Posts per page', 'gophenberg')}
