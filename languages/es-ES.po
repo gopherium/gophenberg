@@ -405,6 +405,10 @@ msgstr "Palabra de ruta"
 msgid "Save"
 msgstr "Guardar"
 
+#, fuzzy
+msgid "Save changes"
+msgstr "Guardar cambios"
+
 msgid "Save draft"
 msgstr "Guardar el borrador"
 
@@ -413,6 +417,10 @@ msgstr "Guardado"
 
 msgid "Saving"
 msgstr "Guardando"
+
+#, fuzzy
+msgid "Saving changes"
+msgstr "Guardando cambios"
 
 msgid "Scheduled"
 msgstr "Programada"

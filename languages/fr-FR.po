@@ -537,6 +537,10 @@ msgid "Save"
 msgstr "Enregistrer"
 
 #, fuzzy
+msgid "Save changes"
+msgstr "Enregistrer les modifications"
+
+#, fuzzy
 msgid "Save draft"
 msgstr "Enregistrer le brouillon"
 
@@ -547,6 +551,10 @@ msgstr "Enregistré"
 #, fuzzy
 msgid "Saving"
 msgstr "Enregistrement"
+
+#, fuzzy
+msgid "Saving changes"
+msgstr "Enregistrement des modifications"
 
 #, fuzzy
 msgid "Scheduled"

@@ -1567,6 +1567,9 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
+msgid "Save changes"
+msgstr ""
+
 msgid "Save draft"
 msgstr ""
 
@@ -1579,6 +1582,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Saving"
+msgstr ""
+
+msgid "Saving changes"
 msgstr ""
 
 msgid "Scheduled"
