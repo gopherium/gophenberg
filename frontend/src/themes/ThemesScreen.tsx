@@ -330,16 +330,16 @@ function UploadTheme(props: { onOutcome: Reporter }) {
 	 * @param reason - Why it failed.
 	 * @returns The sentence to report.
 	 */
-	const lead = (reason: string) => sprintf(__('Could not install the theme. %s', 'gophenberg'), reason)
+	const failureSentence = (reason: string) => sprintf(__('Could not install the theme. %s', 'gophenberg'), reason)
 	const install = useMutation({
-		mutationFn: (chosen: File) => uploadTheme(chosen),
+		mutationFn: (archive: File) => uploadTheme(archive),
 		onSuccess: (outcome) =>
 			props.onOutcome.done(
 				outcome,
 				(name) => sprintf(__('%(theme)s was installed.', 'gophenberg'), { theme: name }),
-				lead,
+				failureSentence,
 			),
-		onError: () => props.onOutcome.failed(lead),
+		onError: () => props.onOutcome.failed(failureSentence),
 	})
 	const label = __('Upload theme', 'gophenberg')
 	return (
