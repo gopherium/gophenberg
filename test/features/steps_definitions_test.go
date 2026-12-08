@@ -171,7 +171,7 @@ func theAdministratorAppliesAFileGivingUpTheGroup(ctx context.Context, key strin
 	envelope.Groups = nil
 	return applying(w, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "group", Key: key}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: key}},
 	})
 }
 
@@ -549,12 +549,12 @@ func theAdministratorConfirmsTheLossOf(ctx context.Context, key, title string) e
 	if err != nil {
 		return err
 	}
-	stored, err := groupNamed(w, title)
+	group, err := groupNamed(w, title)
 	if err != nil {
 		return err
 	}
-	w.file.Confirm = append(w.file.Confirm, definitions.Confirmed{
-		Subject: definitions.SubjectField, Key: key, Group: stored.Key,
+	w.file.Confirm = append(w.file.Confirm, definitions.DefinitionKey{
+		Subject: definitions.SubjectField, Key: key, Group: group.Key,
 	})
 	return nil
 }
@@ -565,7 +565,7 @@ func theAdministratorConfirmsTheLossOfTheType(ctx context.Context, key string) e
 	if err != nil {
 		return err
 	}
-	w.file.Confirm = append(w.file.Confirm, definitions.Confirmed{Subject: definitions.SubjectType, Key: key})
+	w.file.Confirm = append(w.file.Confirm, definitions.DefinitionKey{Subject: definitions.SubjectType, Key: key})
 	return nil
 }
 
@@ -575,11 +575,11 @@ func theAdministratorConfirmsTheLossOfTheGroup(ctx context.Context, title string
 	if err != nil {
 		return err
 	}
-	stored, err := groupNamed(w, title)
+	group, err := groupNamed(w, title)
 	if err != nil {
 		return err
 	}
-	w.file.Confirm = append(w.file.Confirm, definitions.Confirmed{Subject: definitions.SubjectGroup, Key: stored.Key})
+	w.file.Confirm = append(w.file.Confirm, definitions.DefinitionKey{Subject: definitions.SubjectGroup, Key: group.Key})
 	return nil
 }
 
