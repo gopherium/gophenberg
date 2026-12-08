@@ -107,8 +107,8 @@ function PickerNotice({ children }: { children: ReactNode }) {
  * @param props - Whether a search, a filter or the block's kinds narrow the list.
  * @returns The empty state, saying nothing was found while something narrows the list.
  */
-function PickerEmpty({ narrowed }: { narrowed: boolean }) {
-	if (narrowed) {
+function PickerEmpty({ isNarrowed }: { isNarrowed: boolean }) {
+	if (isNarrowed) {
 		return <ListNoResults />
 	}
 	return <ListEmpty icon={media} title={__('No media items yet', 'gophenberg')} />
@@ -186,7 +186,7 @@ function PickerList(props: PickerDialogProps) {
 			config={{ perPageSizes: props.sizes ?? [], mediaFitControl: true }}
 			paginationInfo={paginationOf({ total: page.total, limit: page.perPage })}
 			defaultLayouts={LAYOUTS}
-			empty={<PickerEmpty narrowed={props.narrowed} />}
+			empty={<PickerEmpty isNarrowed={props.narrowed} />}
 		>
 			<Stack direction="row" align="top" justify="space-between" className="dataviews__view-actions" gap="xs">
 				<Stack direction="row" gap="sm" justify="start" className="dataviews__search">

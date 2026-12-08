@@ -78,7 +78,7 @@ function viewAction(): Action<MediaItem> {
  */
 export function useMediaActions(
 	mayChange: (item: MediaItem) => boolean,
-	open: (opened: OpenedDialog) => void,
+	open: (dialog: OpenedDialog) => void,
 ): Action<MediaItem>[] {
 	return useMemo(
 		() => [
