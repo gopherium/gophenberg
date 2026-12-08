@@ -9,8 +9,8 @@ import { __, sprintf } from '@wordpress/i18n'
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { atOrUnder, changedFieldParts, changedPaths } from './fieldDraft'
-import { notesAfterSave, notesStarted, openedRan, withoutPaths } from './fieldNotes'
+import { changedFieldParts, changedPaths, draftsAfterSave, isAtOrUnder } from './fieldDraft'
+import { notesAfterSave, notesAtSaveStart, openPathsAfterSave, withoutPaths } from './fieldNotes'
 import { GroupDetails, SaveNotices, useGroupDetails } from './GroupDetails'
 import { GroupFields } from './GroupFields'
 import { useGroupSave } from './groupSave'
@@ -23,7 +23,7 @@ import type { FieldDraft, FieldDrafts, RebasedField } from './fieldDraft'
 import type { FieldFailure, FieldNotes } from './fieldNotes'
 import type { FieldGroup } from './groups'
 import type { Shadowing } from './GroupsScreen'
-import type { ContentType } from './types'
+import type { ContentField, ContentType } from './types'
 
 /**
  * Returns the title the page of a group carries: the group's own, else the name of the kind of record.
@@ -179,7 +179,7 @@ function useFieldEdits() {
 		onOpen: (path: string, isOpen: boolean) =>
 			setOpenPaths((currentOpenPaths) => withOpen(currentOpenPaths, path, isOpen)),
 		onDrop: (path: string) => {
-			const isAtOrUnderDroppedField = (fieldPath: string) => atOrUnder(fieldPath, path)
+			const isAtOrUnderDroppedField = (fieldPath: string) => isAtOrUnder(fieldPath, path)
 			setDrafts((currentDrafts) => withoutPaths(currentDrafts, isAtOrUnderDroppedField))
 			setNotes((currentNotes) => withoutPaths(currentNotes, isAtOrUnderDroppedField))
 			setOpenPaths(
@@ -188,13 +188,17 @@ function useFieldEdits() {
 		},
 		onRebase: (path: string, rebasedField: RebasedField) => {
 			setDrafts((currentDrafts) => withDraft(currentDrafts, path, rebasedField.draft))
-			setNotes((currentNotes) => ({ ...currentNotes, [path]: { stale: false, lost: rebasedField.lost } }))
+			setNotes((currentNotes) => ({
+				...currentNotes,
+				[path]: { isStale: false, partsChangedElsewhere: rebasedField.lost },
+			}))
 		},
-		onSaveStart: () => setNotes(notesStarted),
-		onSaveEnd: (savedPaths: string[], failures: FieldFailure[]) => {
-			setDrafts((currentDrafts) => withoutPaths(currentDrafts, (path) => savedPaths.includes(path)))
-			setNotes((currentNotes) => notesAfterSave(currentNotes, savedPaths, failures, drafts))
-			setOpenPaths(openedRan(failures))
+		onSaveStart: () => setNotes(notesAtSaveStart),
+		onSaveEnd: (savedFields: Record<string, ContentField>, failures: FieldFailure[], sentDrafts: FieldDrafts) => {
+			const draftsToHold = draftsAfterSave(drafts, sentDrafts, savedFields)
+			setDrafts(draftsToHold)
+			setNotes((currentNotes) => notesAfterSave(currentNotes, Object.keys(savedFields), failures, sentDrafts))
+			setOpenPaths((currentOpenPaths) => openPathsAfterSave(failures, currentOpenPaths, Object.keys(draftsToHold)))
 		},
 	}
 }
@@ -253,7 +257,6 @@ function SiteGroupPage(props: SiteGroupProps) {
 					groups={props.groups}
 					types={types}
 					details={details}
-					isSaving={groupSave.isSaving}
 					onSave={submit}
 				/>
 			}

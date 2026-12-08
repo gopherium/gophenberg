@@ -32,9 +32,8 @@ interface RuleSetsProps {
 	draft: Rule[][]
 	sources: SourceChoices[]
 	/** The words shown while no rule set stands. */
-	empty: string
-	readOnly: boolean
-	onDraft: (next: Rule[][]) => void
+	emptyMessage: string
+	onDraft: (ruleSets: Rule[][]) => void
 }
 
 /** Where a rule sits: the place of its set and its place in that set. */
@@ -195,8 +194,8 @@ function withoutRule(ruleSets: Rule[][], rulePosition: RulePosition): Rule[][] {
 
 /**
  * Renders the rule sets, any one of which is enough, and the control adding another.
- * @param props - The rule sets held, the sources a rule may read, the words shown while none stands, whether they are
- * read only, and what to call with an edit.
+ * @param props - The rule sets held, the sources a rule may read, the words shown while none stands, and what to call
+ * with an edit.
  * @returns The editor element.
  */
 export function RuleSets(props: RuleSetsProps) {
@@ -216,7 +215,7 @@ export function RuleSets(props: RuleSetsProps) {
 	}
 	return (
 		<Stack direction="column" gap="md">
-			{props.draft.length === 0 && <Text>{props.empty}</Text>}
+			{props.draft.length === 0 && <Text>{props.emptyMessage}</Text>}
 			{props.draft.map((set, ruleSetIndex) => (
 				<RuleSet key={ruleSetIndex} set={set} ruleSetIndex={ruleSetIndex} {...ruleSetProps} />
 			))}
@@ -224,7 +223,7 @@ export function RuleSets(props: RuleSetsProps) {
 				<Button
 					ref={focus.refFor(ADD_KEY)}
 					variant="outline"
-					disabled={newRule === null || props.readOnly}
+					disabled={newRule === null}
 					onClick={
 						newRule === null
 							? undefined
@@ -267,7 +266,7 @@ function RuleSet(props: RuleSetsPropsWithFocus & { set: Rule[]; ruleSetIndex: nu
 				<Button
 					variant="outline"
 					size="compact"
-					disabled={newRule === null || props.readOnly}
+					disabled={newRule === null}
 					onClick={
 						newRule === null
 							? undefined
@@ -331,31 +330,23 @@ function RuleRow(props: RuleSetsPropsWithFocus & { rule: Rule; ruleSetIndex: num
 							label={__('Source', 'gophenberg')}
 							items={sources}
 							value={choiceForValue(sources, rule.source)}
-							readOnly={props.readOnly}
 							onValueChange={(item) => changeSource(chosenOf(item, sources, choiceForValue(sources, rule.source)).value)}
 						/>
 						<SelectControl
 							label={__('Condition', 'gophenberg')}
 							items={operators}
 							value={choiceForValue(operators, rule.operator)}
-							readOnly={props.readOnly}
 							onValueChange={(item) =>
 								editRule({ operator: chosenOf(item, operators, choiceForValue(operators, rule.operator)).value })
 							}
 						/>
 						{needsValue(rule.operator) && (
-							<RuleValue
-								sourceChoices={sourceChoices}
-								value={rule.value}
-								readOnly={props.readOnly}
-								onValue={(value) => editRule({ value })}
-							/>
+							<RuleValue sourceChoices={sourceChoices} value={rule.value} onValue={(value) => editRule({ value })} />
 						)}
 					</div>
 				</div>
 				<RowControls
 					movable={false}
-					removable={!props.readOnly}
 					labels={{ remove: sprintf(__('Remove rule %(number)s of set %(set)s', 'gophenberg'), labelNumbers) }}
 					onRemove={() => props.onRemove(rulePosition)}
 				/>
@@ -369,14 +360,12 @@ interface ValueProps {
 	/** The choices of the source the rule reads. */
 	sourceChoices: SourceChoices
 	value: string
-	readOnly: boolean
 	onValue: (value: string) => void
 }
 
 /**
  * Renders the value a rule compares against, picked from the values its source offers or written in.
- * @param props - The choices of the rule's source, the value stored, whether it is read only, and what to call with a
- * new value.
+ * @param props - The choices of the rule's source, the value stored, and what to call with a new value.
  * @returns The value control, a box while the source offers no value to pick and takes a written one.
  */
 function RuleValue(props: ValueProps) {
@@ -388,7 +377,6 @@ function RuleValue(props: ValueProps) {
 				type={sourceChoices.typed}
 				autoComplete="off"
 				value={props.value}
-				readOnly={props.readOnly}
 				onValueChange={props.onValue}
 			/>
 		)
@@ -399,7 +387,6 @@ function RuleValue(props: ValueProps) {
 			label={__('Value', 'gophenberg')}
 			items={sourceChoices.values}
 			value={valueChoice}
-			readOnly={props.readOnly}
 			onValueChange={(item) => props.onValue(chosenOf(item, sourceChoices.values, valueChoice).value)}
 		/>
 	)

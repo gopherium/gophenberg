@@ -12,7 +12,7 @@ import { fieldRow, openField, openFields, saveOf, showTab, toggleOf } from './gr
 import { renderAt, renderRoutedAt } from './render'
 import { expectRuleSets } from './ruleSets'
 import { siteSettings } from './siteSettings'
-import { expectReadOnly, findToast, waitBusy } from './typeFixtures'
+import { findToast, waitBusy } from './typeFixtures'
 
 const READ_STAMP = '2026-08-01T10:00:00Z'
 
@@ -487,7 +487,7 @@ test('stops a rule save past the time limit the site serves, keeping the drafted
 	expect(within(panel).getByRole('group', { name: 'Rule 1 of set 1' })).toBeInTheDocument()
 })
 
-test('keeps every rule of a field read only while the header Save runs', async () => {
+test('keeps every rule of a field editable while the header Save runs', async () => {
 	const answer = gate()
 	server.use(
 		http.patch('/api/groups/3/fields/:key', async () => {
@@ -502,12 +502,16 @@ test('keeps every rule of a field read only while the header Save runs', async (
 	await userEvent.click(saveOf(main))
 	await waitBusy(main, 'Save')
 
-	expectReadOnly(panel)
-	for (const name of [FIRST_TRASH, 'Add condition', 'Add rule set']) {
-		expect(within(panel).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
+	for (const select of within(panel).getAllByRole('combobox')) {
+		expect(select).not.toHaveAttribute('aria-readonly', 'true')
 	}
+	for (const name of [FIRST_TRASH, 'Add condition', 'Add rule set']) {
+		expect(within(panel).getByRole('button', { name })).not.toHaveAttribute('aria-disabled', 'true')
+	}
+	await userEvent.click(within(panel).getByRole('button', { name: 'Add condition' }))
 	answer.release()
 	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+	expect(within(panel).getByRole('group', { name: 'Rule 2 of set 1' })).toBeInTheDocument()
 })
 
 test('offers the siblings a rule may read, leaving the field itself out', async () => {

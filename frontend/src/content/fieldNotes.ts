@@ -11,16 +11,16 @@ export interface Rejection {
 	/** The key of the setting the server named, empty when it named none. */
 	setting: string
 	/** The text the control of that setting held when the save went. */
-	sent: string
+	sentText: string
 }
 
 /** What an open field shows of its saves: someone saved it first, why its last save was rejected, the parts it lost. */
 export interface FieldNote {
 	/** Whether someone saved the field after its draft began. */
-	stale: boolean
-	rejected?: Rejection
+	isStale: boolean
+	rejection?: Rejection
 	/** The parts where the saved version won over the draft as the draft moved onto it. */
-	lost: FieldPart[]
+	partsChangedElsewhere: FieldPart[]
 }
 
 /** The notes of a group's fields, each under the dotted path of its field. */
@@ -67,17 +67,21 @@ function settingNamed(error: unknown): string {
 /**
  * Returns the note a failed save of a field leaves.
  * @param error - What the save failed with.
- * @param draft - The draft the save sent.
- * @param lost - The parts the field lost as its draft last moved onto a saved version.
+ * @param sentDraft - The draft the save sent.
+ * @param partsChangedElsewhere - The parts the field lost as its draft last moved onto a saved version.
  * @returns The note: someone saved the field first, or the server's words and the setting they name.
  */
-function failedNote(error: unknown, draft: FieldDraft | undefined, lost: FieldPart[]): FieldNote {
+function failedNote(error: unknown, sentDraft: FieldDraft | undefined, partsChangedElsewhere: FieldPart[]): FieldNote {
 	if (error instanceof StaleWriteError) {
-		return { stale: true, lost }
+		return { isStale: true, partsChangedElsewhere }
 	}
 	const setting = settingNamed(error)
-	const sent = draft?.typed[setting] ?? ''
-	return { stale: false, lost, rejected: { words: groupErrorMessage(error), setting, sent } }
+	const sentText = sentDraft?.typed[setting] ?? ''
+	return {
+		isStale: false,
+		partsChangedElsewhere,
+		rejection: { words: groupErrorMessage(error), setting, sentText },
+	}
 }
 
 /**
@@ -85,8 +89,13 @@ function failedNote(error: unknown, draft: FieldDraft | undefined, lost: FieldPa
  * @param notes - The notes held.
  * @returns The notes to hold while the save runs.
  */
-export function notesStarted(notes: FieldNotes): FieldNotes {
-	return Object.fromEntries(Object.entries(notes).map(([path, note]) => [path, { stale: false, lost: note.lost }]))
+export function notesAtSaveStart(notes: FieldNotes): FieldNotes {
+	return Object.fromEntries(
+		Object.entries(notes).map(([path, note]) => [
+			path,
+			{ isStale: false, partsChangedElsewhere: note.partsChangedElsewhere },
+		]),
+	)
 }
 
 /**
@@ -94,18 +103,22 @@ export function notesStarted(notes: FieldNotes): FieldNotes {
  * @param notes - The notes held.
  * @param savedPaths - The dotted paths of the fields the run saved.
  * @param failures - The fields the run could not save and what each failed with.
- * @param drafts - The drafts the page holds as the run ends.
+ * @param sentDrafts - The drafts the run sent.
  * @returns The notes to hold.
  */
 export function notesAfterSave(
 	notes: FieldNotes,
 	savedPaths: string[],
 	failures: FieldFailure[],
-	drafts: FieldDrafts,
+	sentDrafts: FieldDrafts,
 ): FieldNotes {
 	const unsavedFieldNotes = withoutPaths(notes, (path) => savedPaths.includes(path))
 	for (const { path, error } of failures) {
-		unsavedFieldNotes[path] = failedNote(error, ownValue(drafts, path), notes[path]?.lost ?? [])
+		unsavedFieldNotes[path] = failedNote(
+			error,
+			ownValue(sentDrafts, path),
+			notes[path]?.partsChangedElsewhere ?? [],
+		)
 	}
 	return unsavedFieldNotes
 }
@@ -121,10 +134,17 @@ function pathsDown(path: string): string[] {
 }
 
 /**
- * Returns the fields standing open once a header Save ended: each one it could not save, inside every container above.
+ * Returns the paths of the fields that stand open once a run of the header Save ended.
  * @param failures - The fields the run could not save.
- * @returns The paths to hold.
+ * @param openPaths - The dotted paths of the fields standing open as the run ends.
+ * @param draftPaths - The dotted paths of the fields holding a draft once the run ended.
+ * @returns Each field the run could not save and each open field still holding a draft, inside every container above.
  */
-export function openedRan(failures: FieldFailure[]): ReadonlySet<string> {
-	return new Set(failures.flatMap((failure) => pathsDown(failure.path)))
+export function openPathsAfterSave(
+	failures: FieldFailure[],
+	openPaths: ReadonlySet<string>,
+	draftPaths: string[],
+): ReadonlySet<string> {
+	const openDraftPaths = draftPaths.filter((draftPath) => openPaths.has(draftPath))
+	return new Set([...failures.map((failure) => failure.path), ...openDraftPaths].flatMap((path) => pathsDown(path)))
 }

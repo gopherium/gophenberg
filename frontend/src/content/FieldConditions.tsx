@@ -97,13 +97,12 @@ interface ConditionsProps {
 	draft: FieldDraft
 	/** The sibling fields a rule may read. */
 	sources: SourceChoices[]
-	readOnly: boolean
-	onDraft: (next: FieldDraft) => void
+	onDraft: (editedDraft: FieldDraft) => void
 }
 
 /**
  * Renders the rules a field is shown under, read from its draft and written back into it.
- * @param props - The draft, the sources a rule may read, whether they are read only, and what changes the draft.
+ * @param props - The draft, the sources a rule may read, and what changes the draft.
  * @returns The rule sets editor.
  */
 export function FieldConditions(props: ConditionsProps) {
@@ -112,8 +111,7 @@ export function FieldConditions(props: ConditionsProps) {
 		<RuleSets
 			draft={draftedRules(draft)}
 			sources={props.sources}
-			empty={__('Without a rule this field always shows.', 'gophenberg')}
-			readOnly={props.readOnly}
+			emptyMessage={__('Without a rule this field always shows.', 'gophenberg')}
 			onDraft={(rules) => props.onDraft({ ...draft, settings: ruledSettings(draft.settings, rules) })}
 		/>
 	)

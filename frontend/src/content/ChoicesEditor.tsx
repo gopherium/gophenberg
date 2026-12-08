@@ -37,27 +37,19 @@ function useShownPairs(draftPairs: ChoicePair[]) {
 
 /**
  * Renders the rows editing the value and label pairs a choice field offers.
- * @param props - The pairs held, whether they are read only, and what to call with an edit.
+ * @param props - The pairs held and what to call with an edit.
  * @returns The editor element.
  */
-export function ChoicesEditor(props: {
-	pairs: ChoicePair[]
-	readOnly: boolean
-	onChange: (pairs: ChoicePair[]) => void
-}) {
-	const { readOnly } = props
+export function ChoicesEditor(props: { pairs: ChoicePair[]; onChange: (pairs: ChoicePair[]) => void }) {
 	const { shownPairs, setShownPairs } = useShownPairs(props.pairs)
-	const readOnlyRowCount = readOnly ? shownPairs.length : undefined
 	return (
 		<Fieldset.Root>
 			<Fieldset.Legend>{__('Choices', 'gophenberg')}</Fieldset.Legend>
 			<RepeatRows
 				rows={shownPairs}
 				onChange={(editedPairs) => {
-					if (!readOnly) {
-						setShownPairs(editedPairs)
-						props.onChange(editedPairs)
-					}
+					setShownPairs(editedPairs)
+					props.onChange(editedPairs)
 				}}
 				blank={(): ChoicePair => ({ value: '', label: '' })}
 				renderRow={(pair, update) => (
@@ -67,14 +59,12 @@ export function ChoicesEditor(props: {
 							label={__('Value', 'gophenberg')}
 							autoComplete="off"
 							value={pair.value}
-							readOnly={readOnly}
 							onValueChange={(value) => update({ ...pair, value })}
 						/>
 						<InputControl
 							label={__('Label', 'gophenberg')}
 							autoComplete="off"
 							value={pair.label}
-							readOnly={readOnly}
 							onValueChange={(label) => update({ ...pair, label })}
 						/>
 					</div>
@@ -87,8 +77,6 @@ export function ChoicesEditor(props: {
 					moveDown: __('Move choice down', 'gophenberg'),
 					remove: __('Remove choice', 'gophenberg'),
 				}}
-				min={readOnlyRowCount}
-				max={readOnlyRowCount}
 			/>
 		</Fieldset.Root>
 	)

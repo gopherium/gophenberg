@@ -55,18 +55,13 @@ export interface Asked {
 
 /**
  * Renders a checkbox labelled by the words beside it.
- * @param props - The words, whether the box is ticked, whether it is read only, and what to call with the new state.
+ * @param props - The words, whether the box is ticked, and what to call with the new state.
  * @returns The box with its label.
  */
-export function TickBox(props: {
-	label: string
-	checked: boolean
-	readOnly: boolean
-	onChange: (checked: boolean) => void
-}) {
+export function TickBox(props: { label: string; checked: boolean; onChange: (isChecked: boolean) => void }) {
 	return (
 		<Stack direction="row" gap="sm" align="center" render={<label />}>
-			<Checkbox checked={props.checked} readOnly={props.readOnly} onCheckedChange={props.onChange} />
+			<Checkbox checked={props.checked} onCheckedChange={props.onChange} />
 			<Text>{props.label}</Text>
 		</Stack>
 	)

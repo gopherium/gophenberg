@@ -284,8 +284,8 @@ export function saveNotes(ran: SaveRun): BulkNotes {
 interface SaveRunCallbacks {
 	/** Runs as the header Save starts. */
 	onSaveStart: () => void
-	/** Hands over the dotted paths of the fields the run saved, and the fields it could not save with why. */
-	onSaveEnd: (savedPaths: string[], failures: FieldFailure[]) => void
+	/** Hands over the fields the run saved and the ones it could not save with why, and the drafts it sent. */
+	onSaveEnd: (savedFields: Record<string, ContentField>, failures: FieldFailure[], sentDrafts: FieldDrafts) => void
 }
 
 /** What the header Save of a group's page works on. */
@@ -322,14 +322,15 @@ function fieldFailures(saveRun: SaveRun): FieldFailure[] {
 /**
  * Hands the details what the run did to the group: stored it, failed, or left it alone.
  * @param saveRun - What the run reached.
+ * @param sentDraft - The details draft the run sent.
  * @param details - The details of the group.
  * @param client - The query client holding the groups.
  */
-function settleDetails(saveRun: SaveRun, details: GroupDetailsState, client: QueryClient) {
+function settleDetails(saveRun: SaveRun, sentDraft: GroupDraft, details: GroupDetailsState, client: QueryClient) {
 	const groupAsStored = saveRun.stored
 	if (groupAsStored !== undefined) {
 		client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) => withStored(cachedGroups, groupAsStored))
-		details.saveLanded()
+		details.keepUnsentEdits(sentDraft, groupAsStored)
 	}
 	const groupFailure = saveRun.outcome.failures.find((failure) => failure.item.path === '')
 	if (groupFailure !== undefined) {
@@ -349,18 +350,17 @@ export function useGroupSave(page: SavePage) {
 	const limit = useWriteTimeout()
 	const { group, details, drafts } = page
 	const saveMutation = useMutation({
-		mutationFn: () =>
-			runSave({ held: group, groups: page.groups, base: details.base, draft: details.draft, drafts }, limit),
+		mutationFn: (sentEdits: SaveAsked) => runSave(sentEdits, limit),
 		onMutate: () => {
 			details.clearSaveNotices()
 			page.fieldCallbacks.onSaveStart()
 		},
-		onSuccess: async (saveRun) => {
+		onSuccess: async (saveRun, sentEdits) => {
 			client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) =>
 				groupsWithSaved(cachedGroups, group.id, saveRun.saved),
 			)
-			settleDetails(saveRun, details, client)
-			page.fieldCallbacks.onSaveEnd(Object.keys(saveRun.saved), fieldFailures(saveRun))
+			settleDetails(saveRun, sentEdits.draft, details, client)
+			page.fieldCallbacks.onSaveEnd(saveRun.saved, fieldFailures(saveRun), sentEdits.drafts)
 			const notes = saveNotes(saveRun)
 			toaster.show((notes.notice ?? notes.toast) as string)
 			if (saveRun.outcome.done > 0) {
@@ -374,6 +374,7 @@ export function useGroupSave(page: SavePage) {
 	return {
 		isDirty: details.isDirty || changedPaths(group.fields, drafts).length > 0,
 		isSaving: saveMutation.isPending,
-		save: () => saveMutation.mutate(),
+		save: () =>
+			saveMutation.mutate({ held: group, groups: page.groups, base: details.base, draft: details.draft, drafts }),
 	}
 }

@@ -13,7 +13,7 @@ import type { BacklinkSources } from './groups'
  */
 export function SourceOfLinks(props: {
 	sources: BacklinkSources
-	readOnly: boolean
+	readOnly?: boolean
 	onGroup: (key: string) => void
 	onField: (key: string) => void
 }) {

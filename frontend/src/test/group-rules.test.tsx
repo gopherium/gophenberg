@@ -13,7 +13,7 @@ import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
 import { renderAt } from './render'
 import { expectRuleSets } from './ruleSets'
-import { expectReadOnly, findToast, waitBusy } from './typeFixtures'
+import { findToast, waitBusy } from './typeFixtures'
 
 const POST_TYPE = {
 	key: 'post',
@@ -801,7 +801,7 @@ test('shows the relation each Linked from field reads', async () => {
 	expect(within(reading).getByRole('combobox', { name: 'Through' })).toHaveTextContent('Maker')
 })
 
-test('keeps every rule and Linked from picker read only while the rules are saved', async () => {
+test('keeps every rule, Linked from picker, the title and Active editable while the rules are saved', async () => {
 	const answer = gate()
 	listingAll([READING, CARS])
 	server.use(
@@ -817,17 +817,19 @@ test('keeps every rule and Linked from picker read only while the rules are save
 	await save()
 	await waitBusy(screen.getByRole('main'), 'Save')
 
-	expectReadOnly(details)
-	expect(within(details).getByRole('combobox', { name: 'Through' })).toHaveAttribute('aria-readonly', 'true')
-	expect(within(details).getByRole('checkbox', { name: 'Active' })).toHaveAttribute('aria-readonly', 'true')
+	expect(within(details).getByRole('textbox', { name: 'Title' })).not.toHaveAttribute('readonly')
+	expect(within(details).getByRole('checkbox', { name: 'Active' })).not.toHaveAttribute('aria-readonly', 'true')
+	expect(within(details).getByRole('combobox', { name: 'Through' })).toBeInTheDocument()
+	for (const select of within(details).getAllByRole('combobox')) {
+		expect(select).not.toHaveAttribute('aria-readonly', 'true')
+	}
 	for (const name of ['Add condition', /^Remove rule \d+ of set \d+$/, 'Add rule set']) {
 		for (const button of within(details).getAllByRole('button', { name })) {
-			expect(button).toHaveAttribute('aria-disabled', 'true')
+			expect(button).not.toHaveAttribute('aria-disabled', 'true')
 		}
 	}
 	answer.release()
 	await waitFor(() => expect(saveButton()).toHaveAttribute('aria-disabled', 'true'))
-	expect(within(details).getByRole('textbox', { name: 'Title' })).not.toHaveAttribute('readonly')
 })
 
 test('points a Linked from field at the relation picked as the group moves', async () => {

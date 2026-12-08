@@ -8,7 +8,16 @@ import { __, _x, sprintf } from '@wordpress/i18n'
 import { useState } from 'react'
 
 import { TickBox } from './fieldControls'
-import { changedElsewhere, changedParts, draftOf, editedParts, rebased, withLivePicks, withPick } from './groupDraft'
+import {
+	changedElsewhereSentence,
+	changedParts,
+	draftOf,
+	editedParts,
+	groupDraftAfterSave,
+	rebasedGroupDraft,
+	withPick,
+	withPicksOfLinkedFields,
+} from './groupDraft'
 import {
 	groupErrorMessage,
 	groupsQueryKey,
@@ -42,8 +51,8 @@ export interface GroupDetailsState {
 	load: () => void
 	/** Takes the notices of the last save away as the next one starts. */
 	clearSaveNotices: () => void
-	/** Follows the group as read again once a save stored the draft. */
-	saveLanded: () => void
+	/** Keeps the details edits the save did not send, on top of the group as stored. */
+	keepUnsentEdits: (sentDraft: GroupDraft, storedGroup: FieldGroup) => void
 	/** Keeps the draft and shows why the group was not saved. */
 	showSaveFailure: (cause: unknown) => void
 }
@@ -58,7 +67,7 @@ function changedDraftWithBase(draftWithBase: DraftWithBase | null, group: FieldG
 	if (draftWithBase === null) {
 		return null
 	}
-	const draft = withLivePicks(draftWithBase.draft, group)
+	const draft = withPicksOfLinkedFields(draftWithBase.draft, group)
 	return changedParts(draftWithBase.base, draft).length === 0 ? null : { base: draftWithBase.base, draft }
 }
 
@@ -111,9 +120,13 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 		setIsStale(false)
 	}
 
-	/** Follows the group as read again once a save stored the draft. */
-	function saveLanded() {
-		setDraftWithBase(null)
+	/**
+	 * Keeps the details edits the save did not send, on top of the group as stored.
+	 * @param sentDraft - The draft the save sent.
+	 * @param storedGroup - The group as the save stored it.
+	 */
+	function keepUnsentEdits(sentDraft: GroupDraft, storedGroup: FieldGroup) {
+		keepDraft(storedGroup, groupDraftAfterSave(draft, sentDraft, storedGroup))
 		setPartsChangedElsewhere([])
 	}
 
@@ -139,9 +152,9 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 			if (groupReadAgain === undefined) {
 				return
 			}
-			const rebasedDraft = rebased(base, draft, groupReadAgain)
+			const rebasedDraft = rebasedGroupDraft(base, draft, groupReadAgain)
 			keepDraft(groupReadAgain, rebasedDraft.draft)
-			setPartsChangedElsewhere(rebasedDraft.lost)
+			setPartsChangedElsewhere(rebasedDraft.partsChangedElsewhere)
 			setIsStale(false)
 		},
 	})
@@ -156,7 +169,7 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 		edit,
 		load: () => loadSavedVersionMutation.mutate(),
 		clearSaveNotices,
-		saveLanded,
+		keepUnsentEdits,
 		showSaveFailure,
 	}
 }
@@ -168,7 +181,6 @@ interface GroupDetailsProps {
 	groups: FieldGroup[]
 	types: ContentType[]
 	details: GroupDetailsState
-	isSaving: boolean
 	onSave: () => void
 }
 
@@ -189,14 +201,14 @@ export function SaveNotices(props: { group: FieldGroup; details: GroupDetailsSta
 
 /**
  * Renders a group's title, active flag, location rules and Linked from sources as one form, and the day it was made.
- * @param props - The id the header Save submits, the group as read, every group, the types, the details state,
- * whether the header Save runs, and what runs it.
+ * @param props - The id the header Save submits, the group as read, every group, the types, the details state, and
+ * what runs the header Save.
  * @returns The details column.
  */
 export function GroupDetails(props: GroupDetailsProps) {
 	const { details } = props
 	const { draft } = details
-	const sources = useQuery({ queryKey: ruleSourcesQueryKey, queryFn: listRuleSources })
+	const ruleSourcesQuery = useQuery({ queryKey: ruleSourcesQueryKey, queryFn: listRuleSources })
 	return (
 		<>
 			<form
@@ -211,32 +223,30 @@ export function GroupDetails(props: GroupDetailsProps) {
 					label={__('Title', 'gophenberg')}
 					autoComplete="off"
 					value={draft.title}
-					readOnly={props.isSaving}
-					description={details.partsChangedElsewhere.includes('title') ? changedElsewhere() : undefined}
+					description={details.partsChangedElsewhere.includes('title') ? changedElsewhereSentence() : undefined}
 					onValueChange={(title) => details.edit({ ...draft, title })}
 				/>
 				<TickBox
 					label={_x('Active', 'field group', 'gophenberg')}
 					checked={draft.active}
-					readOnly={props.isSaving}
 					onChange={(isActive) => details.edit({ ...draft, active: isActive })}
 				/>
 				<SectionTitle>{__('Location rules', 'gophenberg')}</SectionTitle>
-				{details.partsChangedElsewhere.includes('location') && <Text variant="body-sm">{changedElsewhere()}</Text>}
+				{details.partsChangedElsewhere.includes('location') && (
+					<Text variant="body-sm">{changedElsewhereSentence()}</Text>
+				)}
 				<LocationRules
 					draft={draft.location}
-					sources={sources.data ?? []}
+					sources={ruleSourcesQuery.data ?? []}
 					types={props.types}
-					failed={sources.isError}
-					readOnly={props.isSaving}
+					hasSourcesReadFailed={ruleSourcesQuery.isError}
 					onDraft={(location) => details.edit({ ...draft, location })}
 				/>
 				<LinkedSources
-					held={props.group}
+					group={props.group}
 					groups={props.groups}
-					picked={draft.links}
-					readOnly={props.isSaving}
-					lost={details.partsChangedElsewhere}
+					picks={draft.links}
+					partsChangedElsewhere={details.partsChangedElsewhere}
 					onPick={(field, pick) => details.edit(withPick(draft, field, pick))}
 				/>
 			</form>

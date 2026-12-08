@@ -25,7 +25,7 @@ import {
 } from './groupFieldsFixtures'
 import { renderAt, renderRoutedAt } from './render'
 import { serveUnreadableSettings, siteSettings, writeLimitIntoPage } from './siteSettings'
-import { expectReadOnly, findToast, waitBusy } from './typeFixtures'
+import { findToast, waitBusy } from './typeFixtures'
 
 const READ_STAMP = '2026-08-01T10:00:00Z'
 
@@ -418,28 +418,75 @@ test('stops a field save at the page limit while the site settings cannot be rea
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
 })
 
-test('keeps every box of an open field read only and Discard changes off while the header Save runs', async () => {
+test(
+	'keeps every box of an open field live and Discard changes off while the header Save runs, ' +
+		'and keeps an edit typed meanwhile as unsaved once it ends, the field open on it',
+	async () => {
+		const answer = gate()
+		const storedSubtitle = { ...SUBTITLE, settings: { instructions: 'Say who wrote it' }, updated_at: OTHER_SAVE_STAMP }
+		server.use(
+			http.patch('/api/groups/3/fields/subtitle', async () => {
+				await answer.held
+				listing([{ ...DETAILS, fields: [storedSubtitle, READING_TIME] }, EXTRAS])
+				return HttpResponse.json(storedSubtitle)
+			}),
+		)
+		renderAt('/field-groups')
+		const main = await openFields()
+		const part = await openField(main, 'Subtitle')
+		await showTab(part, 'Presentation')
+		const instructions = within(part).getByRole('textbox', { name: 'Instructions' })
+		await userEvent.type(instructions, 'Say who wrote it')
+
+		await userEvent.click(saveOf(main))
+		await waitBusy(main, 'Save')
+
+		for (const box of within(part).getAllByRole('textbox')) {
+			expect(box).not.toHaveAttribute('readonly')
+		}
+		const showInListBox = within(part).getByRole('checkbox', { name: 'Show in the list' })
+		expect(showInListBox).not.toHaveAttribute('aria-readonly', 'true')
+		expect(within(part).getByRole('button', { name: 'Discard changes' })).toHaveAttribute('aria-disabled', 'true')
+		await userEvent.type(instructions, '.')
+		answer.release()
+		await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+		expect(instructions).toHaveValue('Say who wrote it.')
+		expect(toggleOf(await fieldRow(main, 'Subtitle'), 'Subtitle')).toHaveAttribute('aria-expanded', 'true')
+		expect(within(labelOf(await fieldRow(main, 'Subtitle'))).getByText('Unsaved changes')).toBeInTheDocument()
+		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	},
+)
+
+test("leaves the server's words off a setting changed while the header Save ran", async () => {
+	const shapeMessage =
+		'The setting placeholder cannot hold the value it was given. Check what this setting takes and try again.'
 	const answer = gate()
 	server.use(
 		http.patch('/api/groups/3/fields/subtitle', async () => {
 			await answer.held
-			return HttpResponse.json(SUBTITLE)
+			return HttpResponse.json(
+				{ error: 'content: setting shape', code: 'setting_shape', meta: { setting: 'placeholder' } },
+				{ status: 422 },
+			)
 		}),
 	)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
 	await showTab(part, 'Presentation')
-	await userEvent.type(within(part).getByRole('textbox', { name: 'Instructions' }), 'Say who wrote it.')
+	const placeholder = within(part).getByRole('textbox', { name: 'Placeholder' })
+	await userEvent.type(placeholder, 'Maria Perez')
 
 	await userEvent.click(saveOf(main))
 	await waitBusy(main, 'Save')
-
-	expectReadOnly(part)
-	expect(within(part).getByRole('button', { name: 'Discard changes' })).toHaveAttribute('aria-disabled', 'true')
+	await userEvent.type(placeholder, '!')
 	answer.release()
-	const instructions = within(part).getByRole('textbox', { name: 'Instructions' })
-	await waitFor(() => expect(instructions).not.toHaveAttribute('readonly'))
+
+	expect(await findToast(`Could not save Subtitle. ${shapeMessage}`)).toBeInTheDocument()
+	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+	expect(placeholder).toHaveValue('Maria Perez!')
+	expect(placeholder).toHaveAccessibleDescription('')
+	expect(within(part).queryByRole('alert')).toBeNull()
 })
 
 test('saves on the stamp the field was read at as the draft began, not one that landed after', async () => {

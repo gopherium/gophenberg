@@ -218,31 +218,37 @@ test('drops a pair holding only a value or only a label on save and keeps the wh
 	await waitFor(() => expect(held.sent).toEqual(savedWith([STORED_PAIRS[0]])))
 })
 
-test('keeps every choice box read only and the rows from changing while the header Save runs', async () => {
-	const answer = gate()
-	server.use(
-		http.patch('/api/groups/3/fields/style', async () => {
-			await answer.held
-			return HttpResponse.json(STYLE)
-		}),
-	)
-	const { main, part } = await openStyle(STORED_PAIRS)
-	await userEvent.type(boxOf(part, 1, 'Label'), ' Ale')
+test(
+	'keeps every choice box and row button live while the header Save runs, an edit then staying unsaved',
+	async () => {
+		const answer = gate()
+		const storedPairs = [{ value: 'ipa', label: 'IPA Ale' }, STORED_PAIRS[1], STORED_PAIRS[2]]
+		server.use(
+			http.patch('/api/groups/3/fields/style', async () => {
+				await answer.held
+				return HttpResponse.json({ ...STYLE, settings: { choices: storedPairs } })
+			}),
+		)
+		const { main, part } = await openStyle(STORED_PAIRS)
+		await userEvent.type(boxOf(part, 1, 'Label'), ' Ale')
 
-	await userEvent.click(saveOf(main))
-	await waitBusy(main, 'Save')
+		await userEvent.click(saveOf(main))
+		await waitBusy(main, 'Save')
 
-	STORED_PAIRS.forEach((_, at) => {
-		expect(boxOf(part, at + 1, 'Value')).toHaveAttribute('readonly')
-		expect(boxOf(part, at + 1, 'Label')).toHaveAttribute('readonly')
-		expect(buttonOf(part, at + 1, 'Remove choice')).toHaveAttribute('aria-disabled', 'true')
-	})
-	expect(within(part).getByRole('button', { name: 'Add choice' })).toHaveAttribute('aria-disabled', 'true')
-	await userEvent.click(buttonOf(part, 1, 'Move choice down'))
-	expect(valuesOf(part)).toEqual(['ipa', 'stout', 'porter'])
-	answer.release()
-	await waitFor(() => expect(saveOf(main).className).not.toMatch(/__is-loading\b/))
-})
+		STORED_PAIRS.forEach((_, index) => {
+			expect(boxOf(part, index + 1, 'Value')).not.toHaveAttribute('readonly')
+			expect(boxOf(part, index + 1, 'Label')).not.toHaveAttribute('readonly')
+			expect(buttonOf(part, index + 1, 'Remove choice')).not.toHaveAttribute('aria-disabled', 'true')
+		})
+		expect(within(part).getByRole('button', { name: 'Add choice' })).not.toHaveAttribute('aria-disabled', 'true')
+		await userEvent.click(buttonOf(part, 1, 'Move choice down'))
+		answer.release()
+		await waitFor(() => expect(saveOf(main).className).not.toMatch(/__is-loading\b/))
+		expect(valuesOf(part)).toEqual(['stout', 'ipa', 'porter'])
+		expect(boxOf(part, 2, 'Label')).toHaveValue('IPA Ale')
+		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	},
+)
 
 test('shows only the pairs a stray choices value actually holds', async () => {
 	const { part } = await openStyle([{ value: 'ipa', label: 'IPA' }, 'stray', { value: 1, label: 'One' }])

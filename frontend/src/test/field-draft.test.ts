@@ -3,12 +3,13 @@
 import { expect, test } from 'vitest'
 
 import {
-	atOrUnder,
 	changedFieldParts,
 	changedPaths,
+	draftsAfterSave,
 	fieldDraftOf,
 	fieldEditOf,
 	holdsDraft,
+	isAtOrUnder,
 	rebasedField,
 	settingPart,
 } from '../content/fieldDraft'
@@ -256,6 +257,47 @@ test('takes the saved conditions where both changed them and names them', () => 
 	expect(moved.lost).toEqual([settingPart('conditions')])
 })
 
+test(
+	'drops the draft of a field the save stored while it still holds the edit the save sent, ' +
+		'and keeps a label typed during the save as a draft standing on the field as stored',
+	() => {
+		const sentEmail = typing(fieldDraftOf(EMAIL), 'placeholder', 'team@example.com')
+		const sentPhone = { ...fieldDraftOf(PHONE), label: 'Mobile' }
+		const storedPhone = { ...PHONE, label: 'Mobile', updatedAt: NEWER_STAMP }
+		const unsentRole = { ...fieldDraftOf(ROLE), required: true }
+
+		const draftsToHold = draftsAfterSave(
+			{ email: sentEmail, phone: { ...sentPhone, label: 'Mobile phone' }, 'team.role': unsentRole },
+			{ email: sentEmail, phone: sentPhone },
+			{ email: savedWith({ placeholder: 'team@example.com' }), phone: storedPhone },
+		)
+
+		expect(draftsToHold).toEqual({
+			phone: { ...fieldDraftOf(storedPhone), label: 'Mobile phone' },
+			'team.role': unsentRole,
+		})
+		expect(changedFieldParts(draftsToHold.phone)).toEqual(['label'])
+	},
+)
+
+test('keeps the conditions taken away during the save out of a draft standing on the field as stored', () => {
+	const sentEmail = typing(fieldDraftOf(EMAIL), 'placeholder', 'team@example.com')
+	const { conditions: _sentConditions, ...settingsWithoutConditions } = sentEmail.settings
+	const storedEmail = savedWith({ placeholder: 'team@example.com' })
+	const { conditions: _storedConditions, ...storedSettingsWithoutConditions } = storedEmail.settings
+
+	const draftsToHold = draftsAfterSave(
+		{ email: { ...sentEmail, settings: settingsWithoutConditions } },
+		{ email: sentEmail },
+		{ email: storedEmail },
+	)
+
+	expect(draftsToHold).toEqual({
+		email: { ...fieldDraftOf(storedEmail), settings: storedSettingsWithoutConditions },
+	})
+	expect(changedFieldParts(draftsToHold.email)).toEqual([settingPart('conditions')])
+})
+
 test('lists the paths of the changed drafts in page order, leaving out a path no field stands at', () => {
 	const drafts: FieldDrafts = {
 		email: { ...fieldDraftOf(EMAIL), label: 'Work email' },
@@ -286,8 +328,8 @@ test('tells whether a field or a field inside it holds a changed draft', () => {
 })
 
 test('places a path at or under a field, never under a field whose key only starts the same', () => {
-	expect(atOrUnder('team', 'team')).toBe(true)
-	expect(atOrUnder('team.role', 'team')).toBe(true)
-	expect(atOrUnder('teammate', 'team')).toBe(false)
-	expect(atOrUnder('team', 'team.role')).toBe(false)
+	expect(isAtOrUnder('team', 'team')).toBe(true)
+	expect(isAtOrUnder('team.role', 'team')).toBe(true)
+	expect(isAtOrUnder('teammate', 'team')).toBe(false)
+	expect(isAtOrUnder('team', 'team.role')).toBe(false)
 })

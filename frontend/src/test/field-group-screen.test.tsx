@@ -23,7 +23,7 @@ import {
 	SUBTITLE,
 } from './groupFieldsFixtures'
 import { renderAt, renderRoutedAt } from './render'
-import { findToast } from './typeFixtures'
+import { findToast, waitBusy } from './typeFixtures'
 
 const PLUGIN_GROUP = {
 	...EXTRAS,
@@ -489,6 +489,46 @@ test('sends the title alone with the stamp the page read, then says so and turns
 	await waitFor(() => expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true'))
 	expect(title).toHaveValue('Car details')
 })
+
+test(
+	'keeps a title typed while the header Save runs as an unsaved change, the header Save on again, ' +
+		'and sends the next save on the stamp the first one stored',
+	async () => {
+		const answer = gate()
+		const sentBodies: unknown[] = []
+		const storedGroup = { ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP }
+		server.use(
+			http.patch('/api/groups/3', async ({ request }) => {
+				sentBodies.push(await request.json())
+				await answer.held
+				listing([storedGroup, EXTRAS, PLUGIN_GROUP])
+				return HttpResponse.json(storedGroup)
+			}),
+		)
+		renderAt('/field-groups/3')
+		const main = await pageTitled('Article details')
+		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title' })
+		await userEvent.clear(title)
+		await userEvent.type(title, 'Car details')
+
+		await userEvent.click(saveOf(main))
+		await waitBusy(main, 'Save')
+		await userEvent.type(title, ' and vans')
+		answer.release()
+
+		expect(await findToast('Car details updated.')).toBeInTheDocument()
+		await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+		expect(title).toHaveValue('Car details and vans')
+		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+		await userEvent.click(saveOf(main))
+		await waitFor(() =>
+			expect(sentBodies).toEqual([
+				{ title: 'Car details', updated_at: DETAILS.updated_at },
+				{ title: 'Car details and vans', updated_at: OTHER_SAVE_STAMP },
+			]),
+		)
+	},
+)
 
 test('sends the active flag alone once the box is cleared', async () => {
 	const sent: unknown[] = []
