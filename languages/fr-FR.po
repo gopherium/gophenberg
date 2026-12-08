@@ -1943,6 +1943,10 @@ msgid "Open %(field)s in a new tab"
 msgstr "Ouvrir %(field)s dans un nouvel onglet"
 
 #, fuzzy
+msgid "Reading"
+msgstr "Lecture"
+
+#, fuzzy
 msgid "Reads from"
 msgstr "Lit depuis"
 
@@ -2973,6 +2977,10 @@ msgstr "Aucun serveur de messagerie n’est configuré. Transmettez le lien d’
 #, fuzzy
 msgid "No mail server is configured. Use Resend invitation in Users to get an activation link."
 msgstr "Aucun serveur de messagerie n’est configuré. Utilisez Renvoyer l’invitation dans Comptes pour obtenir un lien d’activation."
+
+#, fuzzy
+msgid "Please enter a title."
+msgstr "Veuillez saisir un titre."
 
 #, fuzzy
 msgid "Please enter an email address."

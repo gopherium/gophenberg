@@ -1480,6 +1480,10 @@ msgid "Open %(field)s in a new tab"
 msgstr "Abrir %(field)s en una pestaña nueva"
 
 #, fuzzy
+msgid "Reading"
+msgstr "Lectura"
+
+#, fuzzy
 msgid "Reads from"
 msgstr "Lee de"
 
@@ -2283,6 +2287,10 @@ msgstr "Cargando los ajustes."
 #, fuzzy
 msgid "Loading the updates."
 msgstr "Cargando las actualizaciones."
+
+#, fuzzy
+msgid "Please enter a title."
+msgstr "Por favor, introduce un título."
 
 #, fuzzy
 msgid "Please enter an email address."

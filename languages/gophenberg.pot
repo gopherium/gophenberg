@@ -1461,6 +1461,9 @@ msgstr ""
 msgid "Placeholder"
 msgstr ""
 
+msgid "Please enter a title."
+msgstr ""
+
 msgid "Please enter an email address."
 msgstr ""
 
@@ -1505,6 +1508,9 @@ msgid "Radio group"
 msgstr ""
 
 msgid "Re-install version %(version)s"
+msgstr ""
+
+msgid "Reading"
 msgstr ""
 
 msgid "Reads from"
