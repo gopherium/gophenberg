@@ -5,6 +5,7 @@ package server_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/gopherium/gophenberg/internal/content"
@@ -94,6 +95,23 @@ func TestMismatchesNameTheKeyAPluginCouldNotClaim(t *testing.T) {
 	}
 	if len(mismatches.Collisions) != 1 || mismatches.Collisions[0].Key != "extras" {
 		t.Errorf("collisions = %+v, want the key the events plugin could not claim", mismatches.Collisions)
+	}
+}
+
+func TestMismatchesListEachKindAsAnArrayOnASiteWithNone(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := walkedServer(t, definitions.Walked{})
+
+	recorder := doRequest(t, handler, http.MethodGet, mismatchesPath, "")
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body %s", recorder.Code, http.StatusOK, recorder.Body)
+	}
+	for _, emptyList := range []string{`"orphans":[]`, `"collisions":[]`, `"nesting_kept":[]`} {
+		if !strings.Contains(recorder.Body.String(), emptyList) {
+			t.Errorf("body = %s, want %s", recorder.Body, emptyList)
+		}
 	}
 }
 
