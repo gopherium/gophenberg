@@ -11,7 +11,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/postgres"
 )
 
-func TestImportRefusesANewRootTypeWhoseLabelGivesAReservedWord(t *testing.T) {
+func TestImportRejectsANewRootTypeWhoseLabelGivesAReservedWord(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -35,13 +35,13 @@ func TestImportRefusesANewRootTypeWhoseLabelGivesAReservedWord(t *testing.T) {
 				PageKind: "single", Default: true, Active: true,
 			})
 			envelope.Groups = envelope.Groups[:0]
-			asked := definitions.Import{
+			request := definitions.Import{
 				Envelope: envelope,
-				Confirm:  []definitions.Confirmed{{Subject: "group", Key: "recipe-details"}},
+				Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: "recipe-details"}},
 			}
 
 			_, compareErr := definitions.Compare(t.Context(), registry, envelope)
-			_, applyErr := definitions.Apply(t.Context(), registry, asked)
+			_, applyErr := definitions.Apply(t.Context(), registry, request)
 
 			if !errors.Is(compareErr, content.ErrRouteWordReserved) {
 				t.Errorf("Compare() error = %v, want %v", compareErr, content.ErrRouteWordReserved)
@@ -52,8 +52,8 @@ func TestImportRefusesANewRootTypeWhoseLabelGivesAReservedWord(t *testing.T) {
 			for call, err := range map[string]error{"Compare": compareErr, "Apply": applyErr} {
 				namesTheDerivedWord(t, call, err, "derived_route_word_reserved", test.label, test.word)
 			}
-			if _, found := storedGroup(t, registry, "recipe-details"); !found {
-				t.Errorf("the recipe group is gone, want the refused import to have taken nothing")
+			if _, isStored := storedGroup(t, registry, "recipe-details"); !isStored {
+				t.Errorf("the recipe group is gone, want the rejected import to have taken nothing")
 			}
 		})
 	}

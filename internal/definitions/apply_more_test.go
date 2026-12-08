@@ -38,21 +38,21 @@ func TestApplyMovesAFieldTheAdminConfirmed(t *testing.T) {
 
 	registry := planningSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	moved := recipe.Fields[0]
-	recipe.Fields = recipe.Fields[1:]
-	loose := groupNamed(t, envelope, "loose-ends")
-	loose.Fields = append(loose.Fields, moved)
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	movedField := recipeDetails.Fields[0]
+	recipeDetails.Fields = recipeDetails.Fields[1:]
+	looseEnds := groupNamed(t, envelope, "loose-ends")
+	looseEnds.Fields = append(looseEnds.Fields, movedField)
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "cook-time", Group: "recipe-details"}},
 	})
 
-	if _, found := storedField(t, registry, "recipe-details", "cook-time"); found {
+	if _, isStored := storedField(t, registry, "recipe-details", "cook-time"); isStored {
 		t.Errorf("the cook time field stands in the recipe group, want it moved out")
 	}
-	if _, found := storedField(t, registry, "loose-ends", "cook-time"); !found {
+	if _, isStored := storedField(t, registry, "loose-ends", "cook-time"); !isStored {
 		t.Errorf("the cook time field is missing from the loose ends group, want it moved in")
 	}
 }
@@ -62,23 +62,23 @@ func TestApplyMovesAConfirmedFieldListedAfterAMoveNobodyConfirmed(t *testing.T) 
 
 	registry := planningSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	loose := groupNamed(t, envelope, "loose-ends")
-	loose.Fields = append(loose.Fields, recipe.Fields...)
-	recipe.Fields = recipe.Fields[:0]
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	looseEnds := groupNamed(t, envelope, "loose-ends")
+	looseEnds.Fields = append(looseEnds.Fields, recipeDetails.Fields...)
+	recipeDetails.Fields = recipeDetails.Fields[:0]
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "field", Key: "steps", Group: "recipe-details"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "steps", Group: "recipe-details"}},
 	})
 
-	if _, found := storedField(t, registry, "recipe-details", "steps"); found {
+	if _, isStored := storedField(t, registry, "recipe-details", "steps"); isStored {
 		t.Errorf("the steps section stands in the recipe group, want the confirmed move to have taken it out")
 	}
-	if _, found := storedField(t, registry, "loose-ends", "steps"); !found {
+	if _, isStored := storedField(t, registry, "loose-ends", "steps"); !isStored {
 		t.Errorf("the steps section is missing from the loose ends group, want the confirmed move to land it")
 	}
-	if _, found := storedField(t, registry, "recipe-details", "cook-time"); !found {
+	if _, isStored := storedField(t, registry, "recipe-details", "cook-time"); !isStored {
 		t.Errorf("the cook time field left the recipe group, want the unconfirmed move left undone")
 	}
 }
@@ -88,19 +88,19 @@ func TestApplyLeavesAMoveNobodyConfirmed(t *testing.T) {
 
 	registry := planningSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	moved := recipe.Fields[0]
-	recipe.Fields = recipe.Fields[1:]
-	loose := groupNamed(t, envelope, "loose-ends")
-	loose.Fields = append(loose.Fields, moved)
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	movedField := recipeDetails.Fields[0]
+	recipeDetails.Fields = recipeDetails.Fields[1:]
+	looseEnds := groupNamed(t, envelope, "loose-ends")
+	looseEnds.Fields = append(looseEnds.Fields, movedField)
 
 	outcome := applied(t, registry, importing(envelope))
 
-	if _, found := storedField(t, registry, "recipe-details", "cook-time"); !found {
-		t.Errorf("the cook time field left the recipe group, want the unconfirmed move refused")
+	if _, isStored := storedField(t, registry, "recipe-details", "cook-time"); !isStored {
+		t.Errorf("the cook time field left the recipe group, want the unconfirmed move rejected")
 	}
-	if _, found := storedField(t, registry, "loose-ends", "cook-time"); found {
-		t.Errorf("the cook time field reached the loose ends group, want the unconfirmed move refused")
+	if _, isStored := storedField(t, registry, "loose-ends", "cook-time"); isStored {
+		t.Errorf("the cook time field reached the loose ends group, want the unconfirmed move rejected")
 	}
 	if !named(outcome.Skipped, "field", "cook-time") {
 		t.Errorf("skipped = %+v, want the unconfirmed move named there", outcome.Skipped)
@@ -276,17 +276,17 @@ func TestApplyTakesAwayATypeTheAdminConfirmed(t *testing.T) {
 	registry := planningSite(t)
 	envelope := exported(t, registry)
 	envelope.Groups = envelope.Groups[:0]
-	kept := make([]definitions.TypeDefinition, 0, len(envelope.Types))
-	for _, held := range envelope.Types {
-		if held.Key != "recipe" {
-			kept = append(kept, held)
+	remainingTypes := make([]definitions.TypeDefinition, 0, len(envelope.Types))
+	for _, typeDefinition := range envelope.Types {
+		if typeDefinition.Key != "recipe" {
+			remainingTypes = append(remainingTypes, typeDefinition)
 		}
 	}
-	envelope.Types = kept
+	envelope.Types = remainingTypes
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm: []definitions.Confirmed{
+		Confirm: []definitions.DefinitionKey{
 			{Subject: "type", Key: "recipe"},
 			{Subject: "group", Key: "recipe-details"},
 			{Subject: "group", Key: "loose-ends"},
@@ -310,24 +310,24 @@ func TestApplyAddsAndTakesAwayAFieldInsideAStoredSection(t *testing.T) {
 
 	applied(t, registry, importing(envelope))
 
-	stored, _ := storedField(t, registry, "recipe-details", "steps")
-	if len(stored.Fields) != 2 {
-		t.Fatalf("the steps section holds %v, want the field the file added inside it", keysOfFields(stored.Fields))
+	stepsAfterAdd, _ := storedField(t, registry, "recipe-details", "steps")
+	if len(stepsAfterAdd.Fields) != 2 {
+		t.Fatalf("the steps section holds %v, want the field the file added inside it", keysOfFields(stepsAfterAdd.Fields))
 	}
-	gone := exported(t, registry)
-	groupNamed(t, gone, "recipe-details").Fields[1].Fields = nil
+	envelopeWithoutSubFields := exported(t, registry)
+	groupNamed(t, envelopeWithoutSubFields, "recipe-details").Fields[1].Fields = nil
 
 	applied(t, registry, definitions.Import{
-		Envelope: gone,
-		Confirm: []definitions.Confirmed{
+		Envelope: envelopeWithoutSubFields,
+		Confirm: []definitions.DefinitionKey{
 			{Subject: "field", Key: "steps.note", Group: "recipe-details"},
 			{Subject: "field", Key: "steps.timing", Group: "recipe-details"},
 		},
 	})
 
-	emptied, _ := storedField(t, registry, "recipe-details", "steps")
-	if len(emptied.Fields) != 0 {
-		t.Errorf("the steps section holds %v, want both confirmed deletes done", keysOfFields(emptied.Fields))
+	stepsAfterRemoval, _ := storedField(t, registry, "recipe-details", "steps")
+	if len(stepsAfterRemoval.Fields) != 0 {
+		t.Errorf("the steps section holds %v, want both confirmed deletes done", keysOfFields(stepsAfterRemoval.Fields))
 	}
 }
 

@@ -10,11 +10,11 @@ import (
 	"github.com/gopherium/gophenberg/internal/definitions"
 )
 
-// refusedWith reports whether the error carries the code and names the field and the group in its details.
-func refusedWith(err error, code, field, group string) bool {
-	held, _ := content.CodeOf(err)
+// isRejectedWithCode reports whether the error carries the code and names the field and group title in its details.
+func isRejectedWithCode(err error, code, field, groupTitle string) bool {
+	errorCode, _ := content.CodeOf(err)
 	details, _ := content.DetailsOf(err)
-	return held == code && details["field"] == field && details["group"] == group
+	return errorCode == code && details["field"] == field && details["group"] == groupTitle
 }
 
 // wineRules places a group on the wine type.
@@ -79,68 +79,68 @@ func rebuiltFile(t *testing.T, registry *content.Registry) definitions.Envelope 
 	return envelope
 }
 
-func TestApplyRefusesADeclaredReaderOfAMoveNobodyConfirmed(t *testing.T) {
+func TestApplyRejectsADeclaredReaderOfAMoveNobodyConfirmed(t *testing.T) {
 	t.Parallel()
 
 	registry := planningSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	moved := *declaredIn(t, recipe, "cook-time")
-	leftOut(recipe, "cook-time")
-	loose := groupNamed(t, envelope, "loose-ends")
-	loose.Title = "Odds and ends"
-	loose.Fields = append(loose.Fields, moved, definitions.FieldDefinition{
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	movedField := *declaredIn(t, recipeDetails, "cook-time")
+	leftOut(recipeDetails, "cook-time")
+	looseEnds := groupNamed(t, envelope, "loose-ends")
+	looseEnds.Title = "Odds and ends"
+	looseEnds.Fields = append(looseEnds.Fields, movedField, definitions.FieldDefinition{
 		Key: "serving", Label: "Serving", Kind: "text", Settings: readingWhenSet("cook-time"),
 	})
 
 	_, err := definitions.Apply(t.Context(), registry, importing(envelope))
 
-	if !refusedAsRead(err, "cook-time", "serving") {
+	if !isRejectedWhileRead(err, "cook-time", "serving") {
 		t.Errorf("Apply() error = %v, want the held back cook time named as read by serving", err)
 	}
-	stored, _ := storedGroup(t, registry, "loose-ends")
-	if stored.Title != "Loose ends" || len(stored.Fields) != 0 {
-		t.Errorf("the loose ends group = %+v, want the refused import to have written nothing", stored)
+	storedLooseEnds, _ := storedGroup(t, registry, "loose-ends")
+	if storedLooseEnds.Title != "Loose ends" || len(storedLooseEnds.Fields) != 0 {
+		t.Errorf("the loose ends group = %+v, want the rejected import to have written nothing", storedLooseEnds)
 	}
 }
 
-func TestApplyRefusesADeclaredReaderInsideASectionOfAMoveNobodyConfirmed(t *testing.T) {
+func TestApplyRejectsADeclaredReaderInsideASectionOfAMoveNobodyConfirmed(t *testing.T) {
 	t.Parallel()
 
 	registry := planningSite(t)
 	envelope := exported(t, registry)
 	section := declaredIn(t, groupNamed(t, envelope, "recipe-details"), "steps")
-	moved := section.Fields
+	movedSubFields := section.Fields
 	section.Fields = nil
-	loose := groupNamed(t, envelope, "loose-ends")
-	loose.Fields = append(loose.Fields, definitions.FieldDefinition{
+	looseEnds := groupNamed(t, envelope, "loose-ends")
+	looseEnds.Fields = append(looseEnds.Fields, definitions.FieldDefinition{
 		Key: "steps", Label: "Steps", Kind: "section",
-		Fields: append(moved, definitions.FieldDefinition{
+		Fields: append(movedSubFields, definitions.FieldDefinition{
 			Key: "tip", Label: "Tip", Kind: "text", Settings: readingWhenSet("note"),
 		}),
 	})
 
 	_, err := definitions.Apply(t.Context(), registry, importing(envelope))
 
-	if !refusedAsRead(err, "note", "tip") {
+	if !isRejectedWhileRead(err, "note", "tip") {
 		t.Errorf("Apply() error = %v, want the held back note named as read by the tip beside it", err)
 	}
-	if _, found := storedField(t, registry, "loose-ends", "steps"); found {
-		t.Errorf("the loose ends group holds a steps section, want the refused import to have written nothing")
+	if _, isStored := storedField(t, registry, "loose-ends", "steps"); isStored {
+		t.Errorf("the loose ends group holds a steps section, want the rejected import to have written nothing")
 	}
 }
 
-func TestApplyRefusesADeclaredBacklinksReadingAMoveNobodyConfirmed(t *testing.T) {
+func TestApplyRejectsADeclaredBacklinksReadingAMoveNobodyConfirmed(t *testing.T) {
 	t.Parallel()
 
 	registry := pairingSite(t)
 	envelope := exported(t, registry)
-	links := groupNamed(t, envelope, "recipe-links")
-	moved := *declaredIn(t, links, "pairs-with")
-	leftOut(links, "pairs-with")
+	recipeLinks := groupNamed(t, envelope, "recipe-links")
+	movedField := *declaredIn(t, recipeLinks, "pairs-with")
+	leftOut(recipeLinks, "pairs-with")
 	envelope.Groups = append(envelope.Groups, definitions.GroupDefinition{
 		Key: "recipe-pairs", Title: "Recipe pairs", Active: true, Location: recipeRules(),
-		Fields: []definitions.FieldDefinition{moved, {
+		Fields: []definitions.FieldDefinition{movedField, {
 			Key: "paired-from", Label: "Paired from", Kind: "backlinks",
 			Settings: map[string]any{
 				content.SettingSourceGroup: "recipe-pairs", content.SettingSourceField: []any{"pairs-with"},
@@ -150,15 +150,15 @@ func TestApplyRefusesADeclaredBacklinksReadingAMoveNobodyConfirmed(t *testing.T)
 
 	_, err := definitions.Apply(t.Context(), registry, importing(envelope))
 
-	if !refusedAsRead(err, "pairs-with", "paired-from") {
+	if !isRejectedWhileRead(err, "pairs-with", "paired-from") {
 		t.Errorf("Apply() error = %v, want the held back relation named as read by the backlinks", err)
 	}
-	if _, found := storedGroup(t, registry, "recipe-pairs"); found {
-		t.Errorf("the recipe pairs group stands, want the refused import to have written nothing")
+	if _, isStored := storedGroup(t, registry, "recipe-pairs"); isStored {
+		t.Errorf("the recipe pairs group stands, want the rejected import to have written nothing")
 	}
 }
 
-func TestApplyRefusesATakenTypeARelationItKeepsStillPointsAt(t *testing.T) {
+func TestApplyRejectsATakenTypeARelationItKeepsStillPointsAt(t *testing.T) {
 	t.Parallel()
 
 	registry := wineSite(t)
@@ -166,19 +166,19 @@ func TestApplyRefusesATakenTypeARelationItKeepsStillPointsAt(t *testing.T) {
 	groupNamed(t, envelope, "recipe-details").Title = "Recipe facts"
 
 	_, err := definitions.Apply(t.Context(), registry, definitions.Import{
-		Envelope: envelope, Confirm: []definitions.Confirmed{{Subject: "type", Key: "wine"}},
+		Envelope: envelope, Confirm: []definitions.DefinitionKey{{Subject: "type", Key: "wine"}},
 	})
 
-	if !refusedWith(err, "type_targeted", "wine-pairing", "Recipe links") {
+	if !isRejectedWithCode(err, "type_targeted", "wine-pairing", "Recipe links") {
 		t.Errorf("Apply() error = %v, want the wine type kept while the wine pairing points at it", err)
 	}
-	stored, _ := storedGroup(t, registry, "recipe-details")
-	if stored.Title != "Recipe details" {
-		t.Errorf("the recipe group is titled %q, want the refused import to have written nothing", stored.Title)
+	storedRecipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	if storedRecipeDetails.Title != "Recipe details" {
+		t.Errorf("the recipe group is titled %q, want the rejected import to have written nothing", storedRecipeDetails.Title)
 	}
 }
 
-func TestApplyRefusesATakenTypeARelationInAKeptGroupStillPointsAt(t *testing.T) {
+func TestApplyRejectsATakenTypeARelationInAKeptGroupStillPointsAt(t *testing.T) {
 	t.Parallel()
 
 	registry := wineSite(t)
@@ -189,15 +189,15 @@ func TestApplyRefusesATakenTypeARelationInAKeptGroupStillPointsAt(t *testing.T) 
 	groupNamed(t, envelope, "recipe-details").Title = "Recipe facts"
 
 	_, err := definitions.Apply(t.Context(), registry, definitions.Import{
-		Envelope: envelope, Confirm: []definitions.Confirmed{{Subject: "type", Key: "wine"}},
+		Envelope: envelope, Confirm: []definitions.DefinitionKey{{Subject: "type", Key: "wine"}},
 	})
 
-	if !refusedWith(err, "type_targeted", "wine-pairing", "Recipe links") {
+	if !isRejectedWithCode(err, "type_targeted", "wine-pairing", "Recipe links") {
 		t.Errorf("Apply() error = %v, want the wine type kept while the unremoved group points at it", err)
 	}
-	stored, _ := storedGroup(t, registry, "recipe-details")
-	if stored.Title != "Recipe details" {
-		t.Errorf("the recipe group is titled %q, want the refused import to have written nothing", stored.Title)
+	storedRecipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	if storedRecipeDetails.Title != "Recipe details" {
+		t.Errorf("the recipe group is titled %q, want the rejected import to have written nothing", storedRecipeDetails.Title)
 	}
 }
 
@@ -210,11 +210,11 @@ func TestApplyMovesABacklinksGroupToTheTypeItsRelationNowPointsAt(t *testing.T) 
 	groupNamed(t, envelope, "recipe-backlinks").Location = wineRules()
 	declaredIn(t, groupNamed(t, envelope, "recipe-links"), "pairs-with").RelatesTo = "wine"
 
-	applied(t, registry, confirmingFields(envelope, "recipe-links", "pairs-with"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-links", "pairs-with"))
 
-	moved, _ := storedGroup(t, registry, "recipe-backlinks")
-	if !moved.Location.Equal(wineRules()) {
-		t.Errorf("the backlinks group is placed by %v, want it moved to wines", moved.Location)
+	storedRecipeBacklinks, _ := storedGroup(t, registry, "recipe-backlinks")
+	if !storedRecipeBacklinks.Location.Equal(wineRules()) {
+		t.Errorf("the backlinks group is placed by %v, want it moved to wines", storedRecipeBacklinks.Location)
 	}
 	relation, _ := storedField(t, registry, "recipe-links", "pairs-with")
 	if relation.RelatesTo != "wine" {
@@ -228,9 +228,9 @@ func TestApplyMovesABacklinksGroupAndPointsItAtARelationOnItsNewType(t *testing.
 	registry := linkingSite(t)
 	envelope := exported(t, registry)
 	envelope.Types = append(envelope.Types, wineDefinition())
-	backlinks := groupNamed(t, envelope, "recipe-backlinks")
-	backlinks.Location = wineRules()
-	declaredIn(t, backlinks, "linked-from").Settings = map[string]any{
+	recipeBacklinks := groupNamed(t, envelope, "recipe-backlinks")
+	recipeBacklinks.Location = wineRules()
+	declaredIn(t, recipeBacklinks, "linked-from").Settings = map[string]any{
 		content.SettingSourceGroup: "wine-links", content.SettingSourceField: []any{"goes-with"},
 	}
 	envelope.Groups = append(envelope.Groups, definitions.GroupDefinition{
@@ -254,15 +254,15 @@ func TestApplyMovesABacklinksGroupWhileTakingItsBacklinksAway(t *testing.T) {
 	registry := linkingSite(t)
 	envelope := exported(t, registry)
 	envelope.Types = append(envelope.Types, wineDefinition())
-	backlinks := groupNamed(t, envelope, "recipe-backlinks")
-	backlinks.Location = wineRules()
-	leftOut(backlinks, "linked-from")
+	recipeBacklinks := groupNamed(t, envelope, "recipe-backlinks")
+	recipeBacklinks.Location = wineRules()
+	leftOut(recipeBacklinks, "linked-from")
 
-	applied(t, registry, confirmingFields(envelope, "recipe-backlinks", "linked-from"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-backlinks", "linked-from"))
 
-	moved, _ := storedGroup(t, registry, "recipe-backlinks")
-	if !moved.Location.Equal(wineRules()) || len(moved.Fields) != 0 {
-		t.Errorf("the backlinks group = %+v, want it moved to wines with the backlinks taken away", moved)
+	storedRecipeBacklinks, _ := storedGroup(t, registry, "recipe-backlinks")
+	if !storedRecipeBacklinks.Location.Equal(wineRules()) || len(storedRecipeBacklinks.Fields) != 0 {
+		t.Errorf("the backlinks group = %+v, want it moved to wines with the backlinks taken away", storedRecipeBacklinks)
 	}
 }
 
@@ -271,22 +271,23 @@ func TestApplyKeepsABacklinksWhoseRemovalNobodyConfirmedWhileRetitlingItsGroup(t
 
 	registry := linkingSite(t)
 	envelope := exported(t, registry)
-	backlinks := groupNamed(t, envelope, "recipe-backlinks")
-	backlinks.Title = "Recipe mentions"
-	leftOut(backlinks, "linked-from")
+	recipeBacklinks := groupNamed(t, envelope, "recipe-backlinks")
+	recipeBacklinks.Title = "Recipe mentions"
+	leftOut(recipeBacklinks, "linked-from")
 
 	outcome := applied(t, registry, importing(envelope))
 
-	stored, _ := storedGroup(t, registry, "recipe-backlinks")
-	if stored.Title != "Recipe mentions" || len(stored.Fields) != 1 {
-		t.Errorf("the backlinks group = %+v, want it retitled with the unconfirmed removal left undone", stored)
+	storedRecipeBacklinks, _ := storedGroup(t, registry, "recipe-backlinks")
+	if storedRecipeBacklinks.Title != "Recipe mentions" || len(storedRecipeBacklinks.Fields) != 1 {
+		t.Errorf("the backlinks group = %+v, want it retitled with the unconfirmed removal left undone",
+			storedRecipeBacklinks)
 	}
 	if !named(outcome.Skipped, "field", "linked-from") {
 		t.Errorf("skipped = %+v, want the unconfirmed removal named there", outcome.Skipped)
 	}
 }
 
-func TestApplyRefusesABacklinksGroupMovedAheadOfAReplacementNobodyConfirmed(t *testing.T) {
+func TestApplyRejectsABacklinksGroupMovedAheadOfAReplacementNobodyConfirmed(t *testing.T) {
 	t.Parallel()
 
 	registry := linkingSite(t)
@@ -301,7 +302,7 @@ func TestApplyRefusesABacklinksGroupMovedAheadOfAReplacementNobodyConfirmed(t *t
 		t.Errorf("Apply() error = %v, want the backlinks kept on the type its relation points at", err)
 	}
 	if _, err := registry.ByKey(t.Context(), "wine"); err == nil {
-		t.Errorf("ByKey(wine) found the type, want the refused import to have written nothing")
+		t.Errorf("ByKey(wine) found the type, want the rejected import to have written nothing")
 	}
 }
 
@@ -310,12 +311,12 @@ func TestApplyStandsAFieldInANewGroupWhileTakingItsOldGroupAway(t *testing.T) {
 
 	registry := notingSite(t)
 
-	outcome := applied(t, registry, confirmingGroup(rebuiltFile(t, registry), "recipe-links"))
+	outcome := applied(t, registry, importConfirmingGroup(rebuiltFile(t, registry), "recipe-links"))
 
-	if _, found := storedField(t, registry, "recipe-pairs", "wine-note"); !found {
+	if _, isStored := storedField(t, registry, "recipe-pairs", "wine-note"); !isStored {
 		t.Errorf("the recipe pairs group holds no wine note, want it standing once the old group went")
 	}
-	if _, found := storedGroup(t, registry, "recipe-links"); found {
+	if _, isStored := storedGroup(t, registry, "recipe-links"); isStored {
 		t.Errorf("the recipe links group stands, want the confirmed delete to have taken it")
 	}
 	if !named(outcome.Applied, "group", "recipe-links") {
@@ -323,17 +324,17 @@ func TestApplyStandsAFieldInANewGroupWhileTakingItsOldGroupAway(t *testing.T) {
 	}
 }
 
-func TestApplyRefusesAFieldAKeptGroupStillHoldsBeforeWritingAnything(t *testing.T) {
+func TestApplyRejectsAFieldAKeptGroupStillHoldsBeforeWritingAnything(t *testing.T) {
 	t.Parallel()
 
 	registry := notingSite(t)
 
 	_, err := definitions.Apply(t.Context(), registry, importing(rebuiltFile(t, registry)))
 
-	if !refusedWith(err, "field_taken", "wine-note", "Recipe links") {
-		t.Errorf("Apply() error = %v, want the wine note refused while the unremoved group holds it", err)
+	if !isRejectedWithCode(err, "field_taken", "wine-note", "Recipe links") {
+		t.Errorf("Apply() error = %v, want the wine note rejected while the unremoved group holds it", err)
 	}
-	if _, found := storedGroup(t, registry, "recipe-pairs"); found {
-		t.Errorf("the recipe pairs group stands, want the refused import to have written nothing")
+	if _, isStored := storedGroup(t, registry, "recipe-pairs"); isStored {
+		t.Errorf("the recipe pairs group stands, want the rejected import to have written nothing")
 	}
 }

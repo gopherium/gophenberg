@@ -41,43 +41,43 @@ func withoutTheField(t *testing.T, registry *content.Registry, group, key string
 }
 
 // importSweepsTheValuesOfAFieldTheAdminGaveUp sweeps the values of a field the admin confirmed giving up.
-func importSweepsTheValuesOfAFieldTheAdminGaveUp(t *testing.T, s Stores) {
-	author := s.AddAuthor(t, DefaultAuthor)
-	DeclareTypedField(t, s.Types, "post", "color")
-	registry := content.NewRegistry(s.Types)
-	created := MustCreate(t, s.Content, "Hello world", author)
-	created.Fields = content.Values{"color": "red"}
-	created.UpdatedAt = time.Now().UTC()
-	if _, err := s.Content.Update(t.Context(), created, created.CreatedAt, nil, 0); err != nil {
+func importSweepsTheValuesOfAFieldTheAdminGaveUp(t *testing.T, stores Stores) {
+	author := stores.AddAuthor(t, DefaultAuthor)
+	DeclareTypedField(t, stores.Types, "post", "color")
+	registry := content.NewRegistry(stores.Types)
+	post := MustCreate(t, stores.Content, "Hello world", author)
+	post.Fields = content.Values{"color": "red"}
+	post.UpdatedAt = time.Now().UTC()
+	if _, err := stores.Content.Update(t.Context(), post, post.CreatedAt, nil, 0); err != nil {
 		t.Fatalf("storing the value: %v, want nil", err)
 	}
 	envelope := withoutTheField(t, registry, "post-fields", "color")
 
 	if _, err := definitions.Apply(t.Context(), registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "field", Key: "color", Group: "post-fields"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "field", Key: "color", Group: "post-fields"}},
 	}); err != nil {
 		t.Fatalf("Apply() error = %v, want nil", err)
 	}
 
-	held, err := s.Content.ByID(t.Context(), created.ID)
+	storedPost, err := stores.Content.ByID(t.Context(), post.ID)
 	if err != nil {
 		t.Fatalf("ByID() error = %v, want nil", err)
 	}
-	if _, still := held.Fields["color"]; still {
-		t.Errorf("fields = %v, want the value swept with the field the admin gave up", held.Fields)
+	if _, hasColor := storedPost.Fields["color"]; hasColor {
+		t.Errorf("fields = %v, want the value swept with the field the admin gave up", storedPost.Fields)
 	}
 }
 
 // importKeepsTheValuesOfAFieldNobodyConfirmed keeps the values of a dropped field while nobody confirmed the loss.
-func importKeepsTheValuesOfAFieldNobodyConfirmed(t *testing.T, s Stores) {
-	author := s.AddAuthor(t, DefaultAuthor)
-	DeclareTypedField(t, s.Types, "post", "color")
-	registry := content.NewRegistry(s.Types)
-	created := MustCreate(t, s.Content, "Hello world", author)
-	created.Fields = content.Values{"color": "red"}
-	created.UpdatedAt = time.Now().UTC()
-	if _, err := s.Content.Update(t.Context(), created, created.CreatedAt, nil, 0); err != nil {
+func importKeepsTheValuesOfAFieldNobodyConfirmed(t *testing.T, stores Stores) {
+	author := stores.AddAuthor(t, DefaultAuthor)
+	DeclareTypedField(t, stores.Types, "post", "color")
+	registry := content.NewRegistry(stores.Types)
+	post := MustCreate(t, stores.Content, "Hello world", author)
+	post.Fields = content.Values{"color": "red"}
+	post.UpdatedAt = time.Now().UTC()
+	if _, err := stores.Content.Update(t.Context(), post, post.CreatedAt, nil, 0); err != nil {
 		t.Fatalf("storing the value: %v, want nil", err)
 	}
 	envelope := withoutTheField(t, registry, "post-fields", "color")
@@ -86,11 +86,11 @@ func importKeepsTheValuesOfAFieldNobodyConfirmed(t *testing.T, s Stores) {
 		t.Fatalf("Apply() error = %v, want nil", err)
 	}
 
-	held, err := s.Content.ByID(t.Context(), created.ID)
+	storedPost, err := stores.Content.ByID(t.Context(), post.ID)
 	if err != nil {
 		t.Fatalf("ByID() error = %v, want nil", err)
 	}
-	if held.Fields["color"] != "red" {
-		t.Errorf("fields = %v, want the value standing while nobody confirmed the loss", held.Fields)
+	if storedPost.Fields["color"] != "red" {
+		t.Errorf("fields = %v, want the value standing while nobody confirmed the loss", storedPost.Fields)
 	}
 }

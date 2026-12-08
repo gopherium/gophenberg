@@ -89,20 +89,20 @@ func declaredIn(t *testing.T, group *definitions.GroupDefinition, key string) *d
 	return nil
 }
 
-// confirmingFields returns the import confirming the loss of every dotted path the group names.
-func confirmingFields(envelope definitions.Envelope, group string, paths ...string) definitions.Import {
-	asked := definitions.Import{Envelope: envelope}
+// importConfirmingFields returns the import confirming the loss of every dotted path the group names.
+func importConfirmingFields(envelope definitions.Envelope, group string, paths ...string) definitions.Import {
+	request := definitions.Import{Envelope: envelope}
 	for _, path := range paths {
-		asked.Confirm = append(asked.Confirm, definitions.Confirmed{Subject: "field", Key: path, Group: group})
+		request.Confirm = append(request.Confirm, definitions.DefinitionKey{Subject: "field", Key: path, Group: group})
 	}
-	return asked
+	return request
 }
 
-// refusedAsRead reports whether the error refuses taking the field away while the named one reads it.
-func refusedAsRead(err error, field, by string) bool {
-	var refused *content.Error
-	return errors.Is(err, content.ErrFieldReferenced) && errors.As(err, &refused) &&
-		refused.Held["field"] == field && refused.Held["by"] == by
+// isRejectedWhileRead reports whether the error rejects taking the field away while the reader reads it.
+func isRejectedWhileRead(err error, field, reader string) bool {
+	var contentErr *content.Error
+	return errors.Is(err, content.ErrFieldReferenced) && errors.As(err, &contentErr) &&
+		contentErr.Held["field"] == field && contentErr.Held["by"] == reader
 }
 
 func TestApplyTakesAwayAFieldAndTheSiblingReadingIt(t *testing.T) {
@@ -112,55 +112,55 @@ func TestApplyTakesAwayAFieldAndTheSiblingReadingIt(t *testing.T) {
 	envelope := exported(t, registry)
 	leftOut(groupNamed(t, envelope, "recipe-details"), "cook-time", "serving")
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "cook-time", "serving"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "cook-time", "serving"))
 
-	stored, _ := storedGroup(t, registry, "recipe-details")
-	if keys := keysOfFields(stored.Fields); !slices.Equal(keys, []string{"steps"}) {
+	storedRecipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	if keys := keysOfFields(storedRecipeDetails.Fields); !slices.Equal(keys, []string{"steps"}) {
 		t.Errorf("recipe-details holds %v, want the field and its reader both taken away", keys)
 	}
 }
 
-func TestApplyRefusesAKeptReaderBeforeWritingAnything(t *testing.T) {
+func TestApplyRejectsAKeptReaderBeforeWritingAnything(t *testing.T) {
 	t.Parallel()
 
 	registry := readingSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	recipe.Title = "Recipe notes"
-	leftOut(recipe, "cook-time", "serving")
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	recipeDetails.Title = "Recipe notes"
+	leftOut(recipeDetails, "cook-time", "serving")
 
-	_, err := definitions.Apply(t.Context(), registry, confirmingFields(envelope, "recipe-details", "cook-time"))
+	_, err := definitions.Apply(t.Context(), registry, importConfirmingFields(envelope, "recipe-details", "cook-time"))
 
-	if !refusedAsRead(err, "cook-time", "serving") {
+	if !isRejectedWhileRead(err, "cook-time", "serving") {
 		t.Errorf("Apply() error = %v, want cook-time kept while serving still reads it", err)
 	}
-	stored, _ := storedGroup(t, registry, "recipe-details")
-	if stored.Title != "Recipe details" {
-		t.Errorf("the recipe group is titled %q, want the refused import to have written nothing", stored.Title)
+	storedRecipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	if storedRecipeDetails.Title != "Recipe details" {
+		t.Errorf("the recipe group is titled %q, want the rejected import to have written nothing", storedRecipeDetails.Title)
 	}
 }
 
-func TestApplyRefusesAReaderWhoseMoveWasDeclined(t *testing.T) {
+func TestApplyRejectsAReaderWhoseMoveWasDeclined(t *testing.T) {
 	t.Parallel()
 
 	registry := readingSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	recipe.Title = "Recipe notes"
-	moved := *declaredIn(t, recipe, "serving")
-	moved.Settings = nil
-	leftOut(recipe, "cook-time", "serving")
-	loose := groupNamed(t, envelope, "loose-ends")
-	loose.Fields = append(loose.Fields, moved)
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	recipeDetails.Title = "Recipe notes"
+	movedField := *declaredIn(t, recipeDetails, "serving")
+	movedField.Settings = nil
+	leftOut(recipeDetails, "cook-time", "serving")
+	looseEnds := groupNamed(t, envelope, "loose-ends")
+	looseEnds.Fields = append(looseEnds.Fields, movedField)
 
-	_, err := definitions.Apply(t.Context(), registry, confirmingFields(envelope, "recipe-details", "cook-time"))
+	_, err := definitions.Apply(t.Context(), registry, importConfirmingFields(envelope, "recipe-details", "cook-time"))
 
-	if !refusedAsRead(err, "cook-time", "serving") {
+	if !isRejectedWhileRead(err, "cook-time", "serving") {
 		t.Errorf("Apply() error = %v, want cook-time kept while the unmoved serving reads it", err)
 	}
-	stored, _ := storedGroup(t, registry, "recipe-details")
-	if stored.Title != "Recipe details" {
-		t.Errorf("the recipe group is titled %q, want the refused import to have written nothing", stored.Title)
+	storedRecipeDetails, _ := storedGroup(t, registry, "recipe-details")
+	if storedRecipeDetails.Title != "Recipe details" {
+		t.Errorf("the recipe group is titled %q, want the rejected import to have written nothing", storedRecipeDetails.Title)
 	}
 }
 
@@ -169,16 +169,16 @@ func TestApplyMovesAFieldItsSiblingStopsReading(t *testing.T) {
 
 	registry := readingSite(t)
 	envelope := exported(t, registry)
-	recipe := groupNamed(t, envelope, "recipe-details")
-	moved := *declaredIn(t, recipe, "cook-time")
-	leftOut(recipe, "cook-time")
-	declaredIn(t, recipe, "serving").Settings = nil
-	loose := groupNamed(t, envelope, "loose-ends")
-	loose.Fields = append(loose.Fields, moved)
+	recipeDetails := groupNamed(t, envelope, "recipe-details")
+	movedField := *declaredIn(t, recipeDetails, "cook-time")
+	leftOut(recipeDetails, "cook-time")
+	declaredIn(t, recipeDetails, "serving").Settings = nil
+	looseEnds := groupNamed(t, envelope, "loose-ends")
+	looseEnds.Fields = append(looseEnds.Fields, movedField)
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "cook-time"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "cook-time"))
 
-	if _, found := storedField(t, registry, "loose-ends", "cook-time"); !found {
+	if _, isStored := storedField(t, registry, "loose-ends", "cook-time"); !isStored {
 		t.Errorf("the loose ends group holds no cook time field, want it moved in")
 	}
 	reader, _ := storedField(t, registry, "recipe-details", "serving")
@@ -194,11 +194,11 @@ func TestApplyReplacesAFieldItsSiblingKeepsReading(t *testing.T) {
 	envelope := exported(t, registry)
 	declaredIn(t, groupNamed(t, envelope, "recipe-details"), "cook-time").Kind = "number"
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "cook-time"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "cook-time"))
 
-	held, _ := storedField(t, registry, "recipe-details", "cook-time")
-	if held.Kind != content.FieldKindNumber {
-		t.Errorf("the cook time field is a %q, want the file's number standing", held.Kind)
+	storedCookTime, _ := storedField(t, registry, "recipe-details", "cook-time")
+	if storedCookTime.Kind != content.FieldKindNumber {
+		t.Errorf("the cook time field is a %q, want the file's number standing", storedCookTime.Kind)
 	}
 	reader, _ := storedField(t, registry, "recipe-details", "serving")
 	if rules := content.ConditionsOf(reader); len(rules) != 1 {
@@ -219,12 +219,12 @@ func TestApplyTakesAwayASubFieldAndTheRowSiblingReadingIt(t *testing.T) {
 	envelope := exported(t, registry)
 	declaredIn(t, groupNamed(t, envelope, "recipe-details"), "steps").Fields = nil
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "steps.note", "steps.tip"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "steps.note", "steps.tip"))
 
-	emptied, _ := storedField(t, registry, "recipe-details", "steps")
-	if len(emptied.Fields) != 0 {
+	stepsAfterImport, _ := storedField(t, registry, "recipe-details", "steps")
+	if len(stepsAfterImport.Fields) != 0 {
 		t.Errorf("the steps section holds %v, want the sub field and its reader both taken away",
-			keysOfFields(emptied.Fields))
+			keysOfFields(stepsAfterImport.Fields))
 	}
 }
 
@@ -246,42 +246,42 @@ func TestApplyReplacesASubFieldItsRowSiblingKeepsReading(t *testing.T) {
 		}
 	}
 
-	applied(t, registry, confirmingFields(envelope, "recipe-details", "steps.note"))
+	applied(t, registry, importConfirmingFields(envelope, "recipe-details", "steps.note"))
 
-	held, _ := storedField(t, registry, "recipe-details", "steps")
-	kinds := make([]content.FieldKind, 0, len(held.Fields))
-	for _, f := range held.Fields {
+	stepsAfterImport, _ := storedField(t, registry, "recipe-details", "steps")
+	kinds := make([]content.FieldKind, 0, len(stepsAfterImport.Fields))
+	for _, f := range stepsAfterImport.Fields {
 		kinds = append(kinds, f.Kind)
 	}
 	if !slices.Contains(kinds, content.FieldKindNumber) || len(kinds) != 2 {
 		t.Errorf("the steps section holds kinds %v, want the number note beside the tip reading it", kinds)
 	}
-	tip := fieldNamed(t, content.Group{Fields: held.Fields}, "tip")
+	tip := fieldNamed(t, content.Group{Fields: stepsAfterImport.Fields}, "tip")
 	if rules := content.ConditionsOf(tip); len(rules) != 1 || rules[0][0].Source != "note" {
 		t.Errorf("ConditionsOf(tip) = %v, want the rule reading the replaced note kept", rules)
 	}
 }
 
-func TestApplyRefusesABacklinksWhoseGroupRemovalWasDeclined(t *testing.T) {
+func TestApplyRejectsABacklinksWhoseGroupRemovalWasDeclined(t *testing.T) {
 	t.Parallel()
 
 	registry := linkingSite(t)
 	envelope := exported(t, registry)
-	links := groupNamed(t, envelope, "recipe-links")
-	links.Title = "Recipe pairings"
-	leftOut(links, "pairs-with")
+	recipeLinks := groupNamed(t, envelope, "recipe-links")
+	recipeLinks.Title = "Recipe pairings"
+	leftOut(recipeLinks, "pairs-with")
 	envelope.Groups = slices.DeleteFunc(envelope.Groups, func(g definitions.GroupDefinition) bool {
 		return g.Key == "recipe-backlinks"
 	})
 
-	_, err := definitions.Apply(t.Context(), registry, confirmingFields(envelope, "recipe-links", "pairs-with"))
+	_, err := definitions.Apply(t.Context(), registry, importConfirmingFields(envelope, "recipe-links", "pairs-with"))
 
-	if !refusedAsRead(err, "pairs-with", "linked-from") {
+	if !isRejectedWhileRead(err, "pairs-with", "linked-from") {
 		t.Errorf("Apply() error = %v, want the relation kept while the unremoved group's backlinks reads it", err)
 	}
-	stored, _ := storedGroup(t, registry, "recipe-links")
-	if stored.Title != "Recipe links" {
-		t.Errorf("the links group is titled %q, want the refused import to have written nothing", stored.Title)
+	storedRecipeLinks, _ := storedGroup(t, registry, "recipe-links")
+	if storedRecipeLinks.Title != "Recipe links" {
+		t.Errorf("the links group is titled %q, want the rejected import to have written nothing", storedRecipeLinks.Title)
 	}
 }
 
@@ -296,7 +296,7 @@ func TestApplyTakesAwayARelationGroupAndTheBacklinksGroupReadingIt(t *testing.T)
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm: []definitions.Confirmed{
+		Confirm: []definitions.DefinitionKey{
 			{Subject: "group", Key: "recipe-links"},
 			{Subject: "group", Key: "recipe-backlinks"},
 		},
@@ -307,7 +307,7 @@ func TestApplyTakesAwayARelationGroupAndTheBacklinksGroupReadingIt(t *testing.T)
 	}
 }
 
-func TestApplyRefusesAKeptBacklinksBeforeWritingAnything(t *testing.T) {
+func TestApplyRejectsAKeptBacklinksBeforeWritingAnything(t *testing.T) {
 	t.Parallel()
 
 	registry := linkingSite(t)
@@ -315,21 +315,22 @@ func TestApplyRefusesAKeptBacklinksBeforeWritingAnything(t *testing.T) {
 	envelope.Groups = slices.DeleteFunc(envelope.Groups, func(g definitions.GroupDefinition) bool {
 		return g.Key == "recipe-links"
 	})
-	backlinks := groupNamed(t, envelope, "recipe-backlinks")
-	backlinks.Title = "Recipe mentions"
-	leftOut(backlinks, "linked-from")
+	recipeBacklinks := groupNamed(t, envelope, "recipe-backlinks")
+	recipeBacklinks.Title = "Recipe mentions"
+	leftOut(recipeBacklinks, "linked-from")
 
 	_, err := definitions.Apply(t.Context(), registry, definitions.Import{
 		Envelope: envelope,
-		Confirm:  []definitions.Confirmed{{Subject: "group", Key: "recipe-links"}},
+		Confirm:  []definitions.DefinitionKey{{Subject: "group", Key: "recipe-links"}},
 	})
 
-	if !refusedAsRead(err, "pairs-with", "linked-from") {
+	if !isRejectedWhileRead(err, "pairs-with", "linked-from") {
 		t.Errorf("Apply() error = %v, want the relation kept while the backlinks reads it", err)
 	}
-	stored, _ := storedGroup(t, registry, "recipe-backlinks")
-	if stored.Title != "Recipe backlinks" {
-		t.Errorf("the backlinks group is titled %q, want the refused import to have written nothing", stored.Title)
+	storedRecipeBacklinks, _ := storedGroup(t, registry, "recipe-backlinks")
+	if storedRecipeBacklinks.Title != "Recipe backlinks" {
+		t.Errorf("the backlinks group is titled %q, want the rejected import to have written nothing",
+			storedRecipeBacklinks.Title)
 	}
 }
 
@@ -343,16 +344,16 @@ func TestApplyTakesAwayASectionAndTheBacklinksReadingARelationInsideIt(t *testin
 
 	applied(t, registry, definitions.Import{
 		Envelope: envelope,
-		Confirm: []definitions.Confirmed{
+		Confirm: []definitions.DefinitionKey{
 			{Subject: "field", Key: "steps", Group: "recipe-details"},
 			{Subject: "field", Key: "linked-from", Group: "loose-ends"},
 		},
 	})
 
-	if _, found := storedField(t, registry, "recipe-details", "steps"); found {
+	if _, isStored := storedField(t, registry, "recipe-details", "steps"); isStored {
 		t.Errorf("the steps section stands, want it taken away with the backlinks reading inside it")
 	}
-	if _, found := storedField(t, registry, "loose-ends", "linked-from"); found {
+	if _, isStored := storedField(t, registry, "loose-ends", "linked-from"); isStored {
 		t.Errorf("the linked from field stands, want it taken away with the section it reads into")
 	}
 }
@@ -383,7 +384,7 @@ func sectionLinkingSite(t *testing.T) *content.Registry {
 	return registry
 }
 
-func TestApplyRefusesABacklinksLeftReadingARelationTakenFromASection(t *testing.T) {
+func TestApplyRejectsABacklinksLeftReadingARelationTakenFromASection(t *testing.T) {
 	t.Parallel()
 
 	registry := sectionLinkingSite(t)
@@ -395,9 +396,9 @@ func TestApplyRefusesABacklinksLeftReadingARelationTakenFromASection(t *testing.
 	leftOut(groupNamed(t, envelope, "loose-ends"), "linked-from")
 
 	_, err := definitions.Apply(t.Context(), registry,
-		confirmingFields(envelope, "recipe-details", "steps.pairs-with"))
+		importConfirmingFields(envelope, "recipe-details", "steps.pairs-with"))
 
-	if !refusedAsRead(err, "pairs-with", "linked-from") {
+	if !isRejectedWhileRead(err, "pairs-with", "linked-from") {
 		t.Errorf("Apply() error = %v, want the relation kept while the backlinks reads it", err)
 	}
 }

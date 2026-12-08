@@ -10,27 +10,32 @@ import (
 	"github.com/gopherium/gophenberg/internal/content"
 )
 
-// leaving takes away every group the admin agreed to lose, keeping one handing fields on until they have moved.
-func (r *run) leaving(ctx context.Context) error {
-	for _, c := range r.plan.Changes {
-		if c.Subject != SubjectGroup || c.Action != ActionDelete {
+// deleteConfirmedGroups takes away every group the admin confirmed, keeping one handing fields on until they move.
+func (r *run) deleteConfirmedGroups(ctx context.Context) error {
+	for _, change := range r.plan.Changes {
+		if change.Subject != SubjectGroup || change.Action != ActionDelete {
 			continue
 		}
-		if !r.allows(c) {
-			r.left(c)
+		if !r.isConfirmed(change) {
+			r.left(change)
 			continue
 		}
-		if r.handsOn(c.Key) {
-			if err := r.emptied(ctx, c); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := r.registry.DeleteGroupSettled(ctx, r.groupKeyed(c.Key).ID, r.settled); err != nil {
+		if err := r.deleteConfirmedGroup(ctx, change); err != nil {
 			return err
 		}
-		r.did(c)
 	}
+	return nil
+}
+
+// deleteConfirmedGroup takes one confirmed group away, or empties it while it hands fields on.
+func (r *run) deleteConfirmedGroup(ctx context.Context, change Change) error {
+	if r.handsOn(change.Key) {
+		return r.emptied(ctx, change)
+	}
+	if err := r.registry.DeleteGroupSettled(ctx, r.groupKeyed(change.Key).ID, r.settled); err != nil {
+		return err
+	}
+	r.did(change)
 	return nil
 }
 
@@ -70,20 +75,20 @@ func (r *run) landingOf(group, key string) (Change, bool) {
 	return Change{}, false
 }
 
-// vacated takes away every field the file moved elsewhere, carrying the ones that keep their values.
-func (r *run) vacated(ctx context.Context) error {
-	for _, c := range r.plan.Changes {
-		if c.Subject != SubjectField || c.Action != ActionDelete || !movedAway(c) {
+// moveFieldsAway takes away every field the file moved elsewhere, carrying the ones that keep their values.
+func (r *run) moveFieldsAway(ctx context.Context) error {
+	for _, change := range r.plan.Changes {
+		if change.Subject != SubjectField || change.Action != ActionDelete || !movedAway(change) {
 			continue
 		}
-		if !r.allows(c) {
-			r.left(c)
+		if !r.isConfirmed(change) {
+			r.left(change)
 			continue
 		}
-		if err := r.vacate(ctx, c); err != nil {
+		if err := r.vacate(ctx, change); err != nil {
 			return err
 		}
-		r.did(c)
+		r.did(change)
 	}
 	return r.handedOver(ctx)
 }
@@ -124,12 +129,14 @@ func (r *run) handedOver(ctx context.Context) error {
 	return nil
 }
 
-// fields stores the fields the envelope brings and carries what it changed onto the stored ones, backlinks last.
-func (r *run) fields(ctx context.Context) error {
-	for _, late := range []bool{false, true} {
-		for _, declared := range r.envelope.Groups {
-			stored := r.groupKeyed(declared.Key)
-			if err := r.fieldsUnder(ctx, stored.ID, declared.Key, "", 0, pass(declared.Fields, late)); err != nil {
+// applyFields stores the fields the envelope brings and carries what it changed onto the stored ones, backlinks last.
+func (r *run) applyFields(ctx context.Context) error {
+	for _, isBacklinksPass := range []bool{false, true} {
+		for _, declaredGroup := range r.envelope.Groups {
+			storedGroup := r.groupKeyed(declaredGroup.Key)
+			if err := r.applyFieldLevel(
+				ctx, storedGroup.ID, declaredGroup.Key, "", 0, pass(declaredGroup.Fields, isBacklinksPass),
+			); err != nil {
 				return err
 			}
 		}
@@ -148,48 +155,48 @@ func pass(declared []FieldDefinition, late bool) []FieldDefinition {
 	return held
 }
 
-// fieldsUnder stores or carries the fields declared at one level, then the ones standing inside them.
-func (r *run) fieldsUnder(
-	ctx context.Context, groupID int, group, path string, parentID int, declared []FieldDefinition,
+// applyFieldLevel stores or carries the fields declared at one level, then the ones standing inside them.
+func (r *run) applyFieldLevel(
+	ctx context.Context, groupID int, group, path string, parentID int, declaredFields []FieldDefinition,
 ) error {
-	for _, d := range declared {
-		key := path + d.Key
-		inside, err := r.oneField(ctx, groupID, group, key, parentID, d)
+	for _, declaredField := range declaredFields {
+		key := path + declaredField.Key
+		fieldID, err := r.applyField(ctx, groupID, group, key, parentID, declaredField)
 		if err != nil {
 			return err
 		}
-		if inside == 0 || len(d.Fields) == 0 {
+		if fieldID == 0 || len(declaredField.Fields) == 0 {
 			continue
 		}
-		if err := r.fieldsUnder(ctx, groupID, group, key+".", inside, d.Fields); err != nil {
+		if err := r.applyFieldLevel(ctx, groupID, group, key+".", fieldID, declaredField.Fields); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// oneField stores or carries one field, returning the identity the fields inside it would stand under.
-func (r *run) oneField(
-	ctx context.Context, groupID int, group, key string, parentID int, d FieldDefinition,
+// applyField stores or carries one field, returning the identity the fields inside it would stand under.
+func (r *run) applyField(
+	ctx context.Context, groupID int, group, key string, parentID int, declaredField FieldDefinition,
 ) (int, error) {
-	if r.declined[Confirmed{Subject: SubjectField, Key: key, Group: group}] {
+	if r.unconfirmedArrivals[DefinitionKey{Subject: SubjectField, Key: key, Group: group}] {
 		r.leftAlong(group, key)
 		return 0, nil
 	}
-	planned := r.plannedFor(SubjectField, group, key)
-	if len(planned) == 0 {
+	changes := r.plannedFor(SubjectField, group, key)
+	if len(changes) == 0 {
 		return r.fieldAt(group, key).ID, nil
 	}
-	if len(planned) == 2 {
-		return r.replaceField(ctx, groupID, parentID, d, planned)
+	if len(changes) == 2 {
+		return r.replaceField(ctx, groupID, parentID, declaredField, changes)
 	}
-	if planned[0].Action == ActionCreate && r.fieldAt(group, key).ID != 0 {
-		return r.carriedField(ctx, groupID, group, key, d, planned[0])
+	if changes[0].Action == ActionCreate && r.fieldAt(group, key).ID != 0 {
+		return r.carryMovedField(ctx, groupID, group, key, declaredField, changes[0])
 	}
-	if planned[0].Action == ActionCreate {
-		return r.createField(ctx, groupID, parentID, d, afresh(planned[0]))
+	if changes[0].Action == ActionCreate {
+		return r.createField(ctx, groupID, parentID, declaredField, afresh(changes[0]))
 	}
-	return r.carryField(ctx, groupID, group, key, d, planned[0])
+	return r.carryField(ctx, groupID, group, key, declaredField, changes[0])
 }
 
 // afresh returns the planned create without the origin of a move, for a field the import stands anew.
@@ -198,31 +205,31 @@ func afresh(c Change) Change {
 	return c
 }
 
-// carriedField carries what the file names onto a field that moved in with its values, when it differs.
-func (r *run) carriedField(
-	ctx context.Context, groupID int, group, key string, d FieldDefinition, planned Change,
+// carryMovedField carries what the file names onto a field that moved in with its values, when it differs.
+func (r *run) carryMovedField(
+	ctx context.Context, groupID int, group, key string, declaredField FieldDefinition, change Change,
 ) (int, error) {
-	held := r.fieldAt(group, key)
-	if sameStoredField(d, held) {
-		r.did(planned)
-		return held.ID, nil
+	storedField := r.fieldAt(group, key)
+	if sameStoredField(declaredField, storedField) {
+		r.did(change)
+		return storedField.ID, nil
 	}
-	return r.carryField(ctx, groupID, group, key, d, planned)
+	return r.carryField(ctx, groupID, group, key, declaredField, change)
 }
 
 // replaceField takes a field away and stands the file's own in its place, when the admin agreed to lose it.
 func (r *run) replaceField(
-	ctx context.Context, groupID int, parentID int, d FieldDefinition, planned []Change,
+	ctx context.Context, groupID int, parentID int, declaredField FieldDefinition, changes []Change,
 ) (int, error) {
-	if !r.allows(planned[0]) {
-		r.leftAlong(planned[0].Group, planned[0].Key)
+	if !r.isConfirmed(changes[0]) {
+		r.leftAlong(changes[0].Group, changes[0].Key)
 		return 0, nil
 	}
-	if err := r.removeField(ctx, planned[0]); err != nil {
+	if err := r.removeField(ctx, changes[0]); err != nil {
 		return 0, err
 	}
-	r.did(planned[0])
-	return r.createField(ctx, groupID, parentID, d, planned[1])
+	r.did(changes[0])
+	return r.createField(ctx, groupID, parentID, declaredField, changes[1])
 }
 
 // leftAlong records every change the plan holds for the field and the fields inside it as left undone.
@@ -236,84 +243,88 @@ func (r *run) leftAlong(group, key string) {
 
 // createField stores one field the file brings, inside its container when it stands in one.
 func (r *run) createField(
-	ctx context.Context, groupID, parentID int, d FieldDefinition, planned Change,
+	ctx context.Context, groupID, parentID int, declaredField FieldDefinition, change Change,
 ) (int, error) {
-	wanted := fieldFrom(d)
-	wanted.Settings = withheldConditions(wanted.Settings)
+	field := fieldFrom(declaredField)
+	field.Settings = withheldConditions(field.Settings)
 	if parentID == 0 {
-		created, err := r.registry.CreateFieldInGroup(ctx, groupID, wanted)
+		createdField, err := r.registry.CreateFieldInGroup(ctx, groupID, field)
 		if err != nil {
 			return 0, err
 		}
-		r.did(planned)
-		return created.ID, nil
+		r.did(change)
+		return createdField.ID, nil
 	}
-	created, err := r.registry.CreateSubField(ctx, parentID, wanted)
+	createdField, err := r.registry.CreateSubField(ctx, parentID, field)
 	if err != nil {
 		return 0, err
 	}
-	r.did(planned)
-	return created.ID, nil
+	r.did(change)
+	return createdField.ID, nil
 }
 
 // carryField writes the label, the required flag and the settings the file names onto a stored field.
 func (r *run) carryField(
-	ctx context.Context, groupID int, group, key string, d FieldDefinition, planned Change,
+	ctx context.Context, groupID int, group, key string, declaredField FieldDefinition, change Change,
 ) (int, error) {
-	held := r.fieldAt(group, key)
-	wanted := fieldFrom(d)
-	wanted.Settings = withheldConditions(wanted.Settings)
+	storedField := r.fieldAt(group, key)
+	field := fieldFrom(declaredField)
+	field.Settings = withheldConditions(field.Settings)
 	if !strings.Contains(key, ".") {
-		if _, err := r.registry.UpdateFieldInGroup(ctx, groupID, wanted, held.UpdatedAt); err != nil {
+		if _, err := r.registry.UpdateFieldInGroup(ctx, groupID, field, storedField.UpdatedAt); err != nil {
 			return 0, err
 		}
-		r.did(planned)
-		return held.ID, nil
+		r.did(change)
+		return storedField.ID, nil
 	}
-	if _, err := r.registry.UpdateSubField(ctx, held.ID, wanted, held.UpdatedAt); err != nil {
+	if _, err := r.registry.UpdateSubField(ctx, storedField.ID, field, storedField.UpdatedAt); err != nil {
 		return 0, err
 	}
-	r.did(planned)
-	return held.ID, nil
+	r.did(change)
+	return storedField.ID, nil
 }
 
-// conditions writes the rules each field is shown under, now every sibling the file names stands.
-func (r *run) conditions(ctx context.Context) error {
-	for _, declared := range r.envelope.Groups {
-		stored := r.groupKeyed(declared.Key)
-		if err := r.conditionsUnder(ctx, stored.ID, declared.Key, "", declared.Fields); err != nil {
+// applyConditions writes the rules each field is shown under, now every sibling the file names stands.
+func (r *run) applyConditions(ctx context.Context) error {
+	for _, declaredGroup := range r.envelope.Groups {
+		storedGroup := r.groupKeyed(declaredGroup.Key)
+		if err := r.applyConditionLevel(ctx, storedGroup.ID, declaredGroup.Key, "", declaredGroup.Fields); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// conditionsUnder writes the rules one level of fields is shown under, then the levels they hold inside.
-func (r *run) conditionsUnder(ctx context.Context, groupID int, group, path string, declared []FieldDefinition) error {
-	for _, d := range declared {
-		key := path + d.Key
-		if err := r.conditionsOn(ctx, groupID, group, key, d); err != nil {
+// applyConditionLevel writes the rules one level of fields is shown under, then the levels they hold inside.
+func (r *run) applyConditionLevel(
+	ctx context.Context, groupID int, group, path string, declaredFields []FieldDefinition,
+) error {
+	for _, declaredField := range declaredFields {
+		key := path + declaredField.Key
+		if err := r.applyFieldConditions(ctx, groupID, group, key, declaredField); err != nil {
 			return err
 		}
-		if err := r.conditionsUnder(ctx, groupID, group, key+".", d.Fields); err != nil {
+		if err := r.applyConditionLevel(ctx, groupID, group, key+".", declaredField.Fields); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// conditionsOn writes the settings the file names onto a stored field when the site holds other ones.
-func (r *run) conditionsOn(ctx context.Context, groupID int, group, key string, d FieldDefinition) error {
-	held := r.fieldAt(group, key)
-	if held.ID == 0 || sameSettings(held.Settings, d.Settings) {
+// applyFieldConditions writes the settings the file names onto a stored field when the site holds other ones.
+func (r *run) applyFieldConditions(
+	ctx context.Context, groupID int, group, key string, declaredField FieldDefinition,
+) error {
+	storedField := r.fieldAt(group, key)
+	if storedField.ID == 0 || sameSettings(storedField.Settings, declaredField.Settings) {
 		return nil
 	}
-	wanted := fieldFrom(d)
+	field := fieldFrom(declaredField)
 	if !strings.Contains(key, ".") {
-		_, err := r.registry.UpdateFieldInGroup(ctx, groupID, wanted, held.UpdatedAt)
+		_, err := r.registry.UpdateFieldInGroup(ctx, groupID, field, storedField.UpdatedAt)
 		return err
 	}
-	_, err := r.registry.UpdateSubField(ctx, held.ID, wanted, held.UpdatedAt)
+	_, err := r.registry.UpdateSubField(ctx, storedField.ID, field, storedField.UpdatedAt)
 	return err
 }
 
@@ -443,21 +454,21 @@ func declaredByKey(declared []FieldDefinition, key string) (FieldDefinition, boo
 	return FieldDefinition{}, false
 }
 
-// removals takes away the fields and the types the file dropped and the admin agreed to lose.
-func (r *run) removals(ctx context.Context) error {
+// removeDroppedDefinitions takes away the fields and the types the file dropped and the admin agreed to lose.
+func (r *run) removeDroppedDefinitions(ctx context.Context) error {
 	for _, subject := range []string{SubjectField, SubjectType} {
-		for _, c := range r.plan.Changes {
-			if c.Subject != subject || c.Action != ActionDelete || c.Reason != ReasonRemoved {
+		for _, change := range r.plan.Changes {
+			if change.Subject != subject || change.Action != ActionDelete || change.Reason != ReasonRemoved {
 				continue
 			}
-			if !r.allows(c) {
-				r.left(c)
+			if !r.isConfirmed(change) {
+				r.left(change)
 				continue
 			}
-			if err := r.remove(ctx, c); err != nil {
+			if err := r.remove(ctx, change); err != nil {
 				return err
 			}
-			r.did(c)
+			r.did(change)
 		}
 	}
 	return nil

@@ -20,14 +20,19 @@ const ReasonNestingKept = "nesting_kept"
 // Import is a definitions file with the changes the admin agreed to have taken away.
 type Import struct {
 	Envelope
-	Confirm []Confirmed `json:"confirm"`
+	Confirm []DefinitionKey `json:"confirm"`
 }
 
-// Confirmed names one change an import may take away.
-type Confirmed struct {
+// DefinitionKey names one definition by its subject, key and group.
+type DefinitionKey struct {
 	Subject string `json:"subject"`
 	Key     string `json:"key"`
 	Group   string `json:"group,omitempty"`
+}
+
+// definitionKeyOf returns the key of the definition the change names.
+func definitionKeyOf(change Change) DefinitionKey {
+	return DefinitionKey{Subject: change.Subject, Key: change.Key, Group: change.Group}
 }
 
 // Outcome is what an import did and what it left standing.
@@ -38,45 +43,47 @@ type Outcome struct {
 
 // run carries one import from its plan to the registry.
 type run struct {
-	registry   *content.Registry
-	envelope   Envelope
-	plan       Plan
-	agreed     map[Confirmed]bool
-	declined   map[Confirmed]bool
-	taken      map[Confirmed]bool
-	settled    content.Settled
-	handing    []Change
-	registered []content.Type
-	stored     []content.Group
-	outcome    Outcome
+	registry            *content.Registry
+	envelope            Envelope
+	plan                Plan
+	confirmations       map[DefinitionKey]bool
+	unconfirmedArrivals map[DefinitionKey]bool
+	confirmedDeletes    map[DefinitionKey]bool
+	settled             content.Settled
+	handing             []Change
+	registered          []content.Type
+	stored              []content.Group
+	outcome             Outcome
 }
 
 // Apply performs what the envelope changes, taking away only what the confirmations name.
-func Apply(ctx context.Context, registry *content.Registry, asked Import) (Outcome, error) {
+func Apply(ctx context.Context, registry *content.Registry, importRequest Import) (Outcome, error) {
 	types, err := registry.All(ctx)
 	if err != nil {
 		return Outcome{}, err
 	}
-	plan, err := Compare(ctx, registry, asked.Envelope)
+	plan, err := Compare(ctx, registry, importRequest.Envelope)
 	if err != nil {
 		return Outcome{}, err
 	}
-	agreed := agreedTo(asked.Confirm)
-	held := &run{
-		registry: registry, envelope: asked.Envelope, plan: plan, registered: types,
-		agreed: agreed, declined: declinedBy(plan, agreed), taken: takenBy(plan, agreed),
-		outcome: Outcome{Applied: []Change{}, Skipped: []Change{}},
+	confirmations := confirmationSet(importRequest.Confirm)
+	importRun := &run{
+		registry: registry, envelope: importRequest.Envelope, plan: plan, registered: types,
+		confirmations: confirmations, unconfirmedArrivals: unconfirmedArrivalsOf(plan, confirmations),
+		confirmedDeletes: confirmedDeletesOf(plan, confirmations),
+		outcome:          Outcome{Applied: []Change{}, Skipped: []Change{}},
 	}
 	for _, stage := range []func(context.Context) error{
-		held.refresh, held.settle, held.heldBack, held.standing, held.types,
-		held.leaving, held.refresh, held.groups, held.refresh, held.vacated, held.refresh, held.fields,
-		held.refresh, held.conditions, held.removals, held.refresh, held.orders,
+		importRun.refresh, importRun.settle, importRun.unconfirmedArrivalsUnread, importRun.remainingDefinitionsValid,
+		importRun.applyTypes, importRun.deleteConfirmedGroups, importRun.refresh, importRun.applyGroups, importRun.refresh,
+		importRun.moveFieldsAway, importRun.refresh, importRun.applyFields, importRun.refresh, importRun.applyConditions,
+		importRun.removeDroppedDefinitions, importRun.refresh, importRun.orders,
 	} {
 		if err := stage(ctx); err != nil {
 			return Outcome{}, err
 		}
 	}
-	return held.outcome, nil
+	return importRun.outcome, nil
 }
 
 // refresh reads the stored groups the rest of the import stands on.
@@ -95,18 +102,18 @@ func (r *run) groupKeyed(key string) content.Group {
 	return held
 }
 
-// agreedTo returns the changes the admin named, ready to look one up.
-func agreedTo(confirmed []Confirmed) map[Confirmed]bool {
-	agreed := make(map[Confirmed]bool, len(confirmed))
-	for _, held := range confirmed {
-		agreed[held] = true
+// confirmationSet returns the definition keys the admin confirmed, as a set.
+func confirmationSet(definitionKeys []DefinitionKey) map[DefinitionKey]bool {
+	confirmations := make(map[DefinitionKey]bool, len(definitionKeys))
+	for _, definitionKey := range definitionKeys {
+		confirmations[definitionKey] = true
 	}
-	return agreed
+	return confirmations
 }
 
-// allows reports whether the admin agreed to the change being taken away.
-func (r *run) allows(c Change) bool {
-	return r.agreed[Confirmed{Subject: c.Subject, Key: c.Key, Group: c.Group}]
+// isConfirmed reports whether the admin confirmed taking the change away.
+func (r *run) isConfirmed(c Change) bool {
+	return r.confirmations[definitionKeyOf(c)]
 }
 
 // did records a change the import made.
@@ -140,48 +147,48 @@ func (r *run) warned(code, key string) bool {
 	return false
 }
 
-// types stores the types the envelope brings and carries what it changed onto the stored ones.
-func (r *run) types(ctx context.Context) error {
-	for _, declared := range r.envelope.Types {
-		planned := r.plannedFor(SubjectType, "", declared.Key)
-		if len(planned) == 0 {
+// applyTypes stores the types the envelope brings and carries what it changed onto the stored ones.
+func (r *run) applyTypes(ctx context.Context) error {
+	for _, declaredType := range r.envelope.Types {
+		changes := r.plannedFor(SubjectType, "", declaredType.Key)
+		if len(changes) == 0 {
 			continue
 		}
-		if err := r.oneType(ctx, declared, planned[0]); err != nil {
+		if err := r.applyType(ctx, declaredType, changes[0]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// oneType stores or carries one type, stamping a write now, leaving the root and the nesting where content keeps them.
-func (r *run) oneType(ctx context.Context, declared TypeDefinition, planned Change) error {
-	stored, err := r.storedType(ctx, declared.Key, planned.Action)
+// applyType stores or carries one type, stamping a write now, leaving the root and nesting where content keeps them.
+func (r *run) applyType(ctx context.Context, declaredType TypeDefinition, change Change) error {
+	storedType, err := r.storedType(ctx, declaredType.Key, change.Action)
 	if err != nil {
 		return err
 	}
-	wanted := described(typeFrom(declared), declared, stored)
+	contentType := described(typeFrom(declaredType), declaredType, storedType)
 	now := time.Now().UTC()
-	wanted.CreatedAt, wanted.UpdatedAt = now, now
-	if r.warned(WarningRootMoved, declared.Key) {
-		r.left(r.kept(planned, declared, ReasonRootKept))
-		wanted = beside(wanted, stored, planned.Action)
+	contentType.CreatedAt, contentType.UpdatedAt = now, now
+	if r.warned(WarningRootMoved, declaredType.Key) {
+		r.left(r.kept(change, declaredType, ReasonRootKept))
+		contentType = beside(contentType, storedType, change.Action)
 	}
-	if r.warned(WarningNestingKept, declared.Key) {
-		r.left(r.kept(planned, declared, ReasonNestingKept))
-		wanted.Hierarchical = true
+	if r.warned(WarningNestingKept, declaredType.Key) {
+		r.left(r.kept(change, declaredType, ReasonNestingKept))
+		contentType.Hierarchical = true
 	}
-	if planned.Action == ActionCreate {
-		if _, err := r.registry.Create(ctx, wanted); err != nil {
+	if change.Action == ActionCreate {
+		if _, err := r.registry.Create(ctx, contentType); err != nil {
 			return err
 		}
-		r.did(planned)
+		r.did(change)
 		return nil
 	}
-	if err := r.carryType(ctx, stored, wanted, declared, planned); err != nil {
+	if err := r.carryType(ctx, storedType, contentType, declaredType, change); err != nil {
 		return err
 	}
-	r.did(planned)
+	r.did(change)
 	return nil
 }
 
@@ -244,54 +251,54 @@ func beside(wanted, stored content.Type, action string) content.Type {
 	return wanted
 }
 
-// groups stores the groups the envelope brings and carries what it changed onto the stored ones.
-func (r *run) groups(ctx context.Context) error {
-	for _, declared := range r.envelope.Groups {
-		planned := r.plannedFor(SubjectGroup, "", declared.Key)
-		if len(planned) == 0 || planned[0].Action == ActionDelete {
+// applyGroups stores the groups the envelope brings and carries what it changed onto the stored ones.
+func (r *run) applyGroups(ctx context.Context) error {
+	for _, declaredGroup := range r.envelope.Groups {
+		changes := r.plannedFor(SubjectGroup, "", declaredGroup.Key)
+		if len(changes) == 0 || changes[0].Action == ActionDelete {
 			continue
 		}
-		if planned[0].Action == ActionCreate && r.heldBackWhole(declared) {
-			r.left(planned[0])
+		if changes[0].Action == ActionCreate && r.hasOnlyUnconfirmedArrivals(declaredGroup) {
+			r.left(changes[0])
 			continue
 		}
-		if err := r.oneGroup(ctx, declared, planned[0]); err != nil {
+		if err := r.applyGroup(ctx, declaredGroup, changes[0]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// heldBackWhole reports whether the file declares the group only for fields the import holds back.
-func (r *run) heldBackWhole(declared GroupDefinition) bool {
-	return len(declared.Fields) > 0 && !slices.ContainsFunc(declared.Fields, func(d FieldDefinition) bool {
-		return !r.declined[Confirmed{Subject: SubjectField, Key: d.Key, Group: declared.Key}]
+// hasOnlyUnconfirmedArrivals reports whether the group declares fields and each arrives by a move nobody confirmed.
+func (r *run) hasOnlyUnconfirmedArrivals(declaredGroup GroupDefinition) bool {
+	return len(declaredGroup.Fields) > 0 && !slices.ContainsFunc(declaredGroup.Fields, func(d FieldDefinition) bool {
+		return !r.unconfirmedArrivals[DefinitionKey{Subject: SubjectField, Key: d.Key, Group: declaredGroup.Key}]
 	})
 }
 
-// oneGroup stores or carries one group, resting it when the file says it rests.
-func (r *run) oneGroup(ctx context.Context, declared GroupDefinition, planned Change) error {
-	wanted := content.Group{
-		Key: declared.Key, Title: declared.Title, Location: declared.Location, Active: declared.Active,
+// applyGroup stores or carries one group, resting it when the file says it rests.
+func (r *run) applyGroup(ctx context.Context, declaredGroup GroupDefinition, change Change) error {
+	group := content.Group{
+		Key: declaredGroup.Key, Title: declaredGroup.Title, Location: declaredGroup.Location, Active: declaredGroup.Active,
 	}
-	if planned.Action == ActionCreate {
-		created, err := r.registry.CreateGroup(ctx, wanted)
+	if change.Action == ActionCreate {
+		createdGroup, err := r.registry.CreateGroup(ctx, group)
 		if err != nil {
 			return err
 		}
-		if created.Active == declared.Active {
-			r.did(planned)
+		if createdGroup.Active == declaredGroup.Active {
+			r.did(change)
 			return nil
 		}
-		wanted.ID, wanted.UpdatedAt = created.ID, created.UpdatedAt
+		group.ID, group.UpdatedAt = createdGroup.ID, createdGroup.UpdatedAt
 	}
-	if wanted.ID == 0 {
-		stored := r.groupKeyed(declared.Key)
-		wanted.ID, wanted.UpdatedAt = stored.ID, stored.UpdatedAt
+	if group.ID == 0 {
+		storedGroup := r.groupKeyed(declaredGroup.Key)
+		group.ID, group.UpdatedAt = storedGroup.ID, storedGroup.UpdatedAt
 	}
-	if _, err := r.registry.UpdateGroupSettled(ctx, wanted, r.repointed(declared)); err != nil {
+	if _, err := r.registry.UpdateGroupSettled(ctx, group, r.settledBacklinks(declaredGroup)); err != nil {
 		return err
 	}
-	r.did(planned)
+	r.did(change)
 	return nil
 }

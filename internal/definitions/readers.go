@@ -16,102 +16,103 @@ type storedReader struct {
 	field content.Field
 }
 
-// takenBy returns the deletes of the plan the admin confirmed.
-func takenBy(plan Plan, agreed map[Confirmed]bool) map[Confirmed]bool {
-	taken := make(map[Confirmed]bool, len(plan.Changes))
+// confirmedDeletesOf returns the keys of the plan's deletes the admin confirmed.
+func confirmedDeletesOf(plan Plan, confirmations map[DefinitionKey]bool) map[DefinitionKey]bool {
+	confirmedDeletes := make(map[DefinitionKey]bool, len(plan.Changes))
 	for _, c := range plan.Changes {
-		held := Confirmed{Subject: c.Subject, Key: c.Key, Group: c.Group}
-		if c.Action == ActionDelete && agreed[held] {
-			taken[held] = true
+		definitionKey := definitionKeyOf(c)
+		if c.Action == ActionDelete && confirmations[definitionKey] {
+			confirmedDeletes[definitionKey] = true
 		}
 	}
-	return taken
+	return confirmedDeletes
 }
 
-// declinedBy returns the arrivals of every move the admin left unconfirmed, held back from their new groups.
-func declinedBy(plan Plan, agreed map[Confirmed]bool) map[Confirmed]bool {
-	declined := map[Confirmed]bool{}
+// unconfirmedArrivalsOf returns the keys of the arrivals of every move the admin left unconfirmed.
+func unconfirmedArrivalsOf(plan Plan, confirmations map[DefinitionKey]bool) map[DefinitionKey]bool {
+	unconfirmedArrivals := map[DefinitionKey]bool{}
 	for _, c := range plan.Changes {
-		if !movedAway(c) || agreed[Confirmed{Subject: c.Subject, Key: c.Key, Group: c.Group}] {
+		if !movedAway(c) || confirmations[definitionKeyOf(c)] {
 			continue
 		}
-		for _, arrived := range arrivals(plan.Changes, c) {
-			declined[Confirmed{Subject: SubjectField, Key: arrived.Key, Group: arrived.Group}] = true
+		for _, arrival := range arrivals(plan.Changes, c) {
+			unconfirmedArrivals[definitionKeyOf(arrival)] = true
 		}
 	}
-	return declined
+	return unconfirmedArrivals
 }
 
-// heldBack refuses, before any write, a declared field reading an arrival whose move nobody confirmed.
-func (r *run) heldBack(context.Context) error {
+// unconfirmedArrivalsUnread rejects, before any write, a declared field reading an arrival whose move nobody confirmed.
+func (r *run) unconfirmedArrivalsUnread(context.Context) error {
 	for _, d := range r.envelope.Groups {
-		if err := r.heldBackLevel(d.Key, "", d.Fields); err != nil {
+		if err := r.unconfirmedArrivalsUnreadAtLevel(d.Key, "", d.Fields); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// heldBackLevel judges one level of declared fields against the held back arrivals, then the levels inside.
-func (r *run) heldBackLevel(group, path string, level []FieldDefinition) error {
-	for _, d := range level {
-		key := path + d.Key
-		if r.declined[Confirmed{Subject: SubjectField, Key: key, Group: group}] {
+// unconfirmedArrivalsUnreadAtLevel rejects a declared field reading an unconfirmed arrival, at one level and below.
+func (r *run) unconfirmedArrivalsUnreadAtLevel(group, path string, level []FieldDefinition) error {
+	for _, declaredField := range level {
+		key := path + declaredField.Key
+		if r.unconfirmedArrivals[DefinitionKey{Subject: SubjectField, Key: key, Group: group}] {
 			continue
 		}
-		if source, reads := r.readsHeldBack(group, path, fieldFrom(d)); reads {
-			return content.ReadBy(source, d.Key)
+		if source, isReader := r.unconfirmedArrivalReadBy(group, path, fieldFrom(declaredField)); isReader {
+			return content.ReadBy(source, declaredField.Key)
 		}
-		if err := r.heldBackLevel(group, key+".", d.Fields); err != nil {
+		if err := r.unconfirmedArrivalsUnreadAtLevel(group, key+".", declaredField.Fields); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// readsHeldBack returns the held back arrival the field reads, beside it by a rule or anywhere as a backlinks.
-func (r *run) readsHeldBack(group, path string, f content.Field) (string, bool) {
-	for _, c := range r.plan.Changes {
-		if !r.declined[Confirmed{Subject: SubjectField, Key: c.Key, Group: c.Group}] {
+// unconfirmedArrivalReadBy returns the unconfirmed arrival a field reads by a sibling rule or as a backlinks anywhere.
+func (r *run) unconfirmedArrivalReadBy(group, path string, field content.Field) (string, bool) {
+	for _, change := range r.plan.Changes {
+		if !r.unconfirmedArrivals[DefinitionKey{Subject: SubjectField, Key: change.Key, Group: change.Group}] {
 			continue
 		}
-		steps := strings.Split(c.Key, ".")
+		steps := strings.Split(change.Key, ".")
 		source := steps[len(steps)-1]
-		if content.ReadsThrough(f, c.Group, steps) {
+		if content.ReadsThrough(field, change.Group, steps) {
 			return source, true
 		}
-		if c.Group != group || c.Key != path+source {
+		if change.Group != group || change.Key != path+source {
 			continue
 		}
-		if _, reads := content.Referenced([]content.Field{f}, source); reads {
+		if _, isReferenced := content.Referenced([]content.Field{field}, source); isReferenced {
 			return source, true
 		}
 	}
 	return "", false
 }
 
-// repointed names the group's stored backlinks the import answers for itself, so its move overlooks them.
-func (r *run) repointed(declared GroupDefinition) content.Settled {
-	held := content.Settled{}
-	for _, f := range r.groupKeyed(declared.Key).Fields {
-		if f.Kind == content.FieldKindBacklinks && r.answersFor(declared, f) {
-			held[f.ID] = true
+// settledBacklinks returns the group's stored backlinks the import answers for itself.
+func (r *run) settledBacklinks(declaredGroup GroupDefinition) content.Settled {
+	backlinkIDs := content.Settled{}
+	for _, f := range r.groupKeyed(declaredGroup.Key).Fields {
+		if f.Kind == content.FieldKindBacklinks && r.isBacklinksSettled(declaredGroup, f) {
+			backlinkIDs[f.ID] = true
 		}
 	}
-	return held
+	return backlinkIDs
 }
 
-// answersFor reports whether the import takes the backlinks away, points it elsewhere or replaces its relation.
-func (r *run) answersFor(declared GroupDefinition, f content.Field) bool {
-	if r.takes(declared.Key, f.Key) {
+// isBacklinksSettled reports whether the import takes the backlinks away, points it elsewhere or replaces its relation.
+func (r *run) isBacklinksSettled(declaredGroup GroupDefinition, backlinksField content.Field) bool {
+	if r.isFieldDeleted(declaredGroup.Key, backlinksField.Key) {
 		return true
 	}
-	d, found := declaredByKey(declared.Fields, f.Key)
-	if !found {
+	d, isDeclared := declaredByKey(declaredGroup.Fields, backlinksField.Key)
+	if !isDeclared {
 		return false
 	}
-	source := strings.Join(content.SourceFieldOf(f), ".")
-	return !sameSettings(f.Settings, d.Settings) || r.takes(content.SourceGroupOf(f), source)
+	source := strings.Join(content.SourceFieldOf(backlinksField), ".")
+	return !sameSettings(backlinksField.Settings, d.Settings) ||
+		r.isFieldDeleted(content.SourceGroupOf(backlinksField), source)
 }
 
 // settle names the stored readers the import answers for, refusing before any write a reader it leaves behind.
@@ -126,28 +127,28 @@ func (r *run) settle(context.Context) error {
 }
 
 // settleLevel settles the readers of every field one level of a stored group gives up, then the levels inside.
-func (r *run) settleLevel(g content.Group, path string, level []content.Field) error {
+func (r *run) settleLevel(storedGroup content.Group, path string, level []content.Field) error {
 	for _, f := range level {
 		key := path + f.Key
-		if r.takes(g.Key, key) {
-			if err := r.settleReaders(r.readersOf(g, path, level, f), f); err != nil {
+		if r.isFieldDeleted(storedGroup.Key, key) {
+			if err := r.settleReaders(r.readersOf(storedGroup, path, level, f), f); err != nil {
 				return err
 			}
 		}
-		if err := r.settleLevel(g, key+".", f.Fields); err != nil {
+		if err := r.settleLevel(storedGroup, key+".", f.Fields); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// settleReaders records every reader the import takes away or declares anew, refusing one it leaves as stored.
-func (r *run) settleReaders(readers []storedReader, gone content.Field) error {
-	for _, held := range readers {
-		if !r.takes(held.group, held.path) && !r.declares(held.group, held.path) {
-			return content.ReadBy(gone.Key, held.field.Key)
+// settleReaders records every reader the import takes away or declares anew, rejecting one it leaves as stored.
+func (r *run) settleReaders(readers []storedReader, deletedField content.Field) error {
+	for _, reader := range readers {
+		if !r.isFieldDeleted(reader.group, reader.path) && !r.declares(reader.group, reader.path) {
+			return content.ReadBy(deletedField.Key, reader.field.Key)
 		}
-		r.settled[held.field.ID] = true
+		r.settled[reader.field.ID] = true
 	}
 	return nil
 }
@@ -171,10 +172,10 @@ func (r *run) readersOf(g content.Group, path string, level []content.Field, gon
 	return held
 }
 
-// takes reports whether the import takes the stored field away, alone or with its group.
-func (r *run) takes(group, path string) bool {
-	return r.taken[Confirmed{Subject: SubjectGroup, Key: group}] ||
-		r.taken[Confirmed{Subject: SubjectField, Key: path, Group: group}]
+// isFieldDeleted reports whether the import deletes the stored field, alone or with its group.
+func (r *run) isFieldDeleted(group, path string) bool {
+	return r.confirmedDeletes[DefinitionKey{Subject: SubjectGroup, Key: group}] ||
+		r.confirmedDeletes[DefinitionKey{Subject: SubjectField, Key: path, Group: group}]
 }
 
 // declares reports whether the file stands a field at the dotted path inside the group.
