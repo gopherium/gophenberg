@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef } from 'react'
 import { expect, test } from 'vitest'
@@ -110,6 +110,28 @@ test('leaves the focus on the box whose check failed when Try again sends the fo
 	render(<FormWithSaveFailedNotice failureMessage={LOCKED} title="" sentTitles={sentTitles} />)
 
 	await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+	expect(sentTitles).toEqual([])
+	expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+})
+
+test('moves the focus to Save changes when a click on Try again focuses no button, as on macOS', () => {
+	const sentTitles: string[] = []
+	render(<FormWithSaveFailedNotice failureMessage={LOCKED} title="Article details" sentTitles={sentTitles} />)
+	expect(document.body).toHaveFocus()
+
+	fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+	expect(sentTitles).toEqual(['Article details'])
+	expect(screen.getByRole('button', { name: 'Save changes' })).toHaveFocus()
+})
+
+test('leaves the focus on the box whose check failed when a click on Try again focuses no button', () => {
+	const sentTitles: string[] = []
+	render(<FormWithSaveFailedNotice failureMessage={LOCKED} title="" sentTitles={sentTitles} />)
+	expect(document.body).toHaveFocus()
+
+	fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
 	expect(sentTitles).toEqual([])
 	expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()

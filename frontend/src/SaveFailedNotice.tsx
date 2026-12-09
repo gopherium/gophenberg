@@ -19,13 +19,14 @@ interface SaveFailedNoticeProps {
  */
 export function SaveFailedNotice({ failureMessage, saveButtonRef }: SaveFailedNoticeProps) {
 	/**
-	 * Sends the form again, its checks first, then moves the focus to Save changes while it still sits on Try again.
+	 * Sends the form again, its checks first, then moves the focus to Save changes while it sits on Try again or the body.
 	 * @param event - The press on Try again.
 	 */
 	const retrySave = (event: MouseEvent<HTMLButtonElement>) => {
 		const retryButton = event.currentTarget
+		const { ownerDocument } = retryButton
 		saveButtonRef.current?.form?.requestSubmit()
-		if (retryButton.ownerDocument.activeElement === retryButton) {
+		if (ownerDocument.activeElement === retryButton || ownerDocument.activeElement === ownerDocument.body) {
 			saveButtonRef.current?.focus()
 		}
 	}
