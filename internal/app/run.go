@@ -55,7 +55,7 @@ func serveSite(
 	if err != nil {
 		return err
 	}
-	settings, guard, err := started(getenv, logger)
+	settings, guard, err := startRun(getenv, logger)
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func serveSite(
 	serveCtx, restart := context.WithCancelCause(ctx)
 	defer restart(nil)
 	siteBoot.admin = siteBoot.updatesFromAdmin(serveCtx, restart, siteBoot.env)
-	if err := siteBoot.reachDatabase(ctx); err != nil {
+	if err := siteBoot.reachDatabaseAndLoadPluginSettings(ctx); err != nil {
 		return siteBoot.stopped(ctx, err)
 	}
 
@@ -112,8 +112,8 @@ func serveSite(
 	}))
 }
 
-// started reads the server settings, logs the runtime limits, then counts this start before the database opens.
-func started(getenv func(string) string, logger *slog.Logger) (runConfig, *updater.Guard, error) {
+// startRun reads the server settings, logs the runtime limits, then counts this start before the database opens.
+func startRun(getenv func(string) string, logger *slog.Logger) (runConfig, *updater.Guard, error) {
 	settings, err := loadRunConfig(getenv)
 	if err != nil {
 		return runConfig{}, nil, err
@@ -183,6 +183,14 @@ func (b boot) reachDatabase(ctx context.Context) error {
 	return prepareDatabase(ctx, b.settings, b.siteStores, b.logger)
 }
 
+// reachDatabaseAndLoadPluginSettings reaches the database, then loads the plugin settings an administrator saved.
+func (b boot) reachDatabaseAndLoadPluginSettings(ctx context.Context) error {
+	if err := b.reachDatabase(ctx); err != nil {
+		return err
+	}
+	return b.siteStores.pluginSettings.Load(ctx, b.siteStores.pluginSettingsStore)
+}
+
 // stopped returns nil and logs the stop when err is the end of ctx, and err otherwise.
 func (b boot) stopped(ctx context.Context, err error) error {
 	if !errors.Is(err, ctx.Err()) {
@@ -233,6 +241,8 @@ func (b boot) serverConfig(startOutcome pluginStart) server.Config {
 		DefinitionsImportCap: settings.definitionsImportCap,
 		UploadTimeout:        settings.uploadTimeout,
 		Declarations:         startOutcome.walked,
+		PluginSettings:       siteStores.pluginSettings,
+		PluginSettingsStore:  siteStores.pluginSettingsStore,
 		Lists:                settings.lists,
 		Roles:                siteStores.roles,
 		DefaultRole:          siteStores.defaultRole,

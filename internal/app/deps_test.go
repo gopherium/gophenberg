@@ -230,6 +230,31 @@ func TestOpenSiteWithPluginsListsAPluginWhoseSettingsAreRejectedAsFailed(t *test
 	}
 }
 
+func TestOpenSiteWithPluginsReadsNoSavedValue(t *testing.T) {
+	t.Parallel()
+
+	cfg := siteConfig{
+		databaseURL: databaseURLWithSavedItems(t, "12"), fieldDepth: 4,
+		settings: map[string][]wire.Setting{"feed": {{Key: "items", Type: settings.TypeCount, Default: "20"}}},
+	}
+	items := 0
+	plugins := listedAs("feed", func(deps sdk.Deps) (sdk.Plugin, error) {
+		items = deps.Settings.Count("items")
+		return idle("feed"), nil
+	})
+
+	siteStores, err := openSiteWithPlugins(cfg, plugins)
+
+	if err != nil {
+		t.Fatalf("openSiteWithPlugins() error = %v, want the feed registered", err)
+	}
+	defer siteStores.close()
+	if items != 20 {
+		t.Errorf("the feed's Register read items as %d, want the default 20, since a plugin command reads no saved value",
+			items)
+	}
+}
+
 func TestCheckedSwapsTheRegisterOfARejectedPluginAlone(t *testing.T) {
 	t.Parallel()
 
@@ -308,6 +333,12 @@ func TestServerConfigCarriesEveryValueOfTheSiteAndTheSettings(t *testing.T) {
 	}
 	if cfg.Roles != siteStores.roles {
 		t.Error("serverConfig() serves other roles than the ones openSiteWithPlugins declared")
+	}
+	if cfg.PluginSettings != siteStores.pluginSettings {
+		t.Error("serverConfig() hands the server other plugin settings than the ones openSiteWithPlugins built")
+	}
+	if cfg.PluginSettingsStore == nil || cfg.PluginSettingsStore != siteStores.pluginSettingsStore {
+		t.Error("serverConfig() hands the server no plugin settings store, or another than openSiteWithPlugins opened")
 	}
 	if cfg.Avatars != siteStores.avatars || cfg.Avatars.Mode != avatar.ModeOff {
 		t.Errorf("Avatars = %+v, want the %+v openSiteWithPlugins read from the settings", cfg.Avatars, siteStores.avatars)
