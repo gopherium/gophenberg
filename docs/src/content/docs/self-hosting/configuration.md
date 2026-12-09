@@ -46,6 +46,7 @@ so it takes the default.
 | `GOPHENBERG_MEDIA_CONCURRENT_IMAGES` | No | `2` | How many uploaded images the server decodes and resizes at once, from 1 to 64. The rest wait their turn |
 | `GOPHENBERG_MEDIA_MAX_MEGAPIXELS` | No | `80` | The most pixels a picture or one frame of a GIF may hold, in millions. A larger one is refused |
 | `GOPHENBERG_UPLOAD_TIMEOUT` | No | `5m` | How long a media or theme upload has to arrive, in place of `GOPHENBERG_HTTP_READ_TIMEOUT` |
+| `GOPHENBERG_BACKUP_DOWNLOAD_WRITE_TIMEOUT` | No | `1m` | How long a backup download from the admin waits for the browser to take more of the file before it ends, see [backups of the file](#backups-of-the-file) |
 | `GOPHENBERG_DEFINITIONS_IMPORT_CAP_KB` | No | `256` | The largest definitions file an import takes, in kilobytes, from 1 to 1024 |
 | `GOPHENBERG_FIELD_DEPTH` | No | `32` | How many containers a field may stand inside, from 1 to 1000. A Flexible content layout counts as one |
 | `GOPHENBERG_PLUGIN_DB_CONNS` | No | `4` | How many statements, open result sets and transactions each plugin adds to the plugins' database share, from 1 to 1000 |
@@ -656,8 +657,47 @@ days, so move that one off the server first.
 **Move each backup off the server.** A copy on the server is a
 convenience, not a backup. A disk that fails takes it along with the
 file, and a web host gives little space for copies. Download each
-backup with your host's File Manager, or fetch it over SFTP, then
-delete it on the server.
+backup from the **Updates** screen of the admin, with your host's File
+Manager, or over SFTP. Then delete it on the server, with its
+**Delete** button on the same screen, File Manager or SFTP. A download
+leaves the backup on the server until you delete it there.
+
+**Downloading and deleting from the admin.** On a SQLite site, the
+**Updates** screen lists the backups in the backups folder, the newest
+first, with when each was taken and its size. Each one has a
+**Download file** link, and the browser saves the file. A download
+that broke resumes from where it stopped, since the server sends part
+of a file when the browser asks for it. Each one also has a **Delete**
+button, which asks first. **Delete permanently** then deletes the file
+from the backups folder for good, and **Cancel** keeps it. A copy you
+downloaded stays where you saved it.
+
+Of the core's roles, only `admin` carries `download_backups`, the
+capability the list and the download ask for, and `delete_backups`,
+the capability the delete asks for. An account without them gets 403.
+A download that another site or a script on a page asks for gets 403
+too, so start each one from its link. A delete that another site asks
+for gets 403.
+
+Each download writes `backup download` to the log once it ends, with
+the name of the backup, its size, how many bytes went out, the account
+that took it and the address it came from. Each delete writes
+`backup deleted`, with the name of the backup, its size, the account
+that deleted it and the address it came from.
+
+A download ends when it waits for the browser longer than
+`GOPHENBERG_BACKUP_DOWNLOAD_WRITE_TIMEOUT`, one minute unless set. The
+browser can resume it. A download that runs while its backup is
+deleted still ends whole, but it cannot resume after that. When you
+delete the newest scheduled backup, the scheduled backup before it
+becomes the newest, and the next run compares with that one. A
+downloaded backup holds every account, password hashes included, so
+keep it where only you can open it.
+
+Each download asks nginx not to buffer it, with the header
+`X-Accel-Buffering: no`, so the file never lands in the proxy's
+temporary folder. A proxy of your own should pass the file through the
+same way.
 
 **When a backup fails.** Before it copies, every backup checks that
 the disk of the backups folder has free space for the data in the file
@@ -1328,7 +1368,8 @@ The server refuses to start, and says why, when:
   Write them as durations, `1h`, `90s`, `5m`. Part of a second is
   refused, because the header counts in whole seconds.
 - Any of the theme timings, HTTP timeouts, shutdown graces, cron job
-  timings, update timings, the upload timeout, `GOPHENBERG_INVITE_TTL`,
+  timings, update timings, the upload timeout, the backup download
+  write timeout, `GOPHENBERG_INVITE_TTL`,
   `GOPHENBERG_PLUGIN_START_BUDGET`, `GOPHENBERG_PLUGIN_HOOK_BUDGET`,
   `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` or
   `GOPHENBERG_DATABASE_WAIT_INTERVAL` is not a positive duration.

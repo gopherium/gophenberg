@@ -574,7 +574,9 @@ it took, since `GOPHENBERG_SQLITE_BACKUPS_KEEP` counts only the update
 and scheduled backups.
 
 A copy on the server is a convenience, not a backup. Move it off the
-server, by File Manager download or SFTP, then delete it there.
+server, by a download from the **Updates** screen of the admin, by
+File Manager download or by SFTP. Then delete it there, with its
+**Delete** button on that screen or the same tool.
 [Backups of the file](/self-hosting/configuration/#backups-of-the-file)
 says where the folder is, and
 [restoring a backup](/self-hosting/configuration/#restoring-a-backup)
