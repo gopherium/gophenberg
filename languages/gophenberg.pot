@@ -1320,6 +1320,9 @@ msgstr ""
 msgid "No pending items"
 msgstr ""
 
+msgid "No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has."
+msgstr ""
+
 msgid "No plugins yet"
 msgstr ""
 
@@ -1701,6 +1704,12 @@ msgstr ""
 msgid "The %(plugin)s plugin declares %(name)s flat, and the site keeps it nesting while its items sit inside another."
 msgstr ""
 
+msgid "The %(plugin)s plugin has no setting called %(key)s. Reload the page and try again."
+msgstr ""
+
+msgid "The %(plugin)s plugin is paused, because its settings could not be read: %(reason)s"
+msgstr ""
+
 msgid "The %s file is deleted from your site, with every size made from it."
 msgid_plural "The %s files are deleted from your site, with every size made from them."
 msgstr[0] ""
@@ -1952,6 +1961,9 @@ msgid "The update to Gophenberg %(version)s failed to complete. <retry>Please at
 msgstr ""
 
 msgid "The updates could not be read, so nothing can be updated here yet."
+msgstr ""
+
+msgid "The value of %(key)s does not fit this setting. Check what it takes and save again."
 msgstr ""
 
 msgid "The values stored under it do not follow."
@@ -2264,6 +2276,9 @@ msgid "Your role does not allow %(capability)s."
 msgstr ""
 
 msgid "Your server pins the site to the theme %(name)s, so themes cannot be changed here. Ask whoever looks after your site to remove the pin."
+msgstr ""
+
+msgid "Your server sets %(key)s with %(env)s, so it cannot be changed here. Ask whoever looks after your site to change it."
 msgstr ""
 
 msgid "Your site always needs one default content type, so this one cannot be turned off or deleted. Make another type the default first."

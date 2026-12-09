@@ -3047,6 +3047,26 @@ msgid "The plugins could not be loaded."
 msgstr "Les extensions n'ont pas pu être chargées."
 
 #, fuzzy
+msgid "No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has."
+msgstr "Aucune extension appelée %(plugin)s ne fait partie de ce site. Rechargez la page pour voir les extensions qu'il possède."
+
+#, fuzzy
+msgid "The %(plugin)s plugin has no setting called %(key)s. Reload the page and try again."
+msgstr "L'extension %(plugin)s n'a aucun réglage appelé %(key)s. Rechargez la page et réessayez."
+
+#, fuzzy
+msgid "The %(plugin)s plugin is paused, because its settings could not be read: %(reason)s"
+msgstr "L'extension %(plugin)s est en pause, car ses réglages n'ont pas pu être lus : %(reason)s"
+
+#, fuzzy
+msgid "The value of %(key)s does not fit this setting. Check what it takes and save again."
+msgstr "La valeur de %(key)s ne convient pas à ce réglage. Vérifiez ce qu'il accepte et enregistrez de nouveau."
+
+#, fuzzy
+msgid "Your server sets %(key)s with %(env)s, so it cannot be changed here. Ask whoever looks after your site to change it."
+msgstr "Votre serveur définit %(key)s avec %(env)s, il ne peut donc pas être modifié ici. Demandez à la personne qui s'occupe de votre site de le modifier."
+
+#, fuzzy
 msgctxt "admin section"
 msgid "Media"
 msgstr "Médias"
