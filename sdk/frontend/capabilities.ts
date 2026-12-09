@@ -39,6 +39,12 @@ export const UPDATE_CORE: Capability = 'update_core'
 /** The capability listing the plugins the site holds and whether each one runs. */
 export const ACTIVATE_PLUGINS: Capability = 'activate_plugins'
 
+/** The capability listing and downloading the backups of a SQLite site. */
+export const DOWNLOAD_BACKUPS: Capability = 'download_backups'
+
+/** The capability deleting the backups of a SQLite site from its backups folder. */
+export const DELETE_BACKUPS: Capability = 'delete_backups'
+
 /**
  * Reports whether an account carrying the given capabilities may change work the author owns.
  * @param capabilities - The capabilities the session carries, missing counting as none.
