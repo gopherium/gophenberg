@@ -149,7 +149,7 @@ test('gives up on a dialog write once the time the site serves runs out after a 
 test.each(['0', 'soon'])(
 	'ignores a page limit of %j and waits on a dialog write while the settings are not loaded',
 	async (content) => {
-		vi.useFakeTimers({ shouldAdvanceTime: true })
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
 		writeLimitIntoPage(content)
 		renderHosted(<HangingConfirm />)
 
@@ -161,7 +161,7 @@ test.each(['0', 'soon'])(
 )
 
 test('waits on a dialog write as long as it takes while the page and the settings carry no limit', async () => {
-	vi.useFakeTimers({ shouldAdvanceTime: true })
+	vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
 	renderHosted(<HangingConfirm />)
 
 	await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -171,7 +171,7 @@ test('waits on a dialog write as long as it takes while the page and the setting
 })
 
 test('opens the screens with no dialog limit when the page and the settings carry none', async () => {
-	vi.useFakeTimers({ shouldAdvanceTime: true })
+	vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
 	serveUnreadableSettings()
 
 	await confirmBehindTheGate()

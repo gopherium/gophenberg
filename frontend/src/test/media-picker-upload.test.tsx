@@ -409,6 +409,19 @@ test('keeps Select working during a run, handing over what is ticked at that mom
 	held.release()
 })
 
+/**
+ * Returns a value as the browser computes it, a var() of a custom property of the page root replaced by its value.
+ * @param value - The value, such as 49px or var(--gophenberg-editor-sidebar-width).
+ * @returns The computed value.
+ */
+function computedValueOf(value: string): string {
+	const customProperty = /^var\((--[\w-]+)\)$/.exec(value)?.[1]
+	if (customProperty === undefined) {
+		return value
+	}
+	return getComputedStyle(document.documentElement).getPropertyValue(customProperty)
+}
+
 test.each([
 	{ property: 'bottom', value: '49px' },
 	{ property: 'inset-inline-end', value: 'var(--gophenberg-editor-sidebar-width)' },
@@ -427,8 +440,9 @@ test.each([
 		</>,
 	)
 
-	expect(getComputedStyle(screen.getByTestId('in the app')).getPropertyValue(property)).toBe(value)
-	expect(getComputedStyle(screen.getByTestId('in a dialog')).getPropertyValue(property)).not.toBe(value)
+	const computedValue = computedValueOf(value)
+	expect(getComputedStyle(screen.getByTestId('in the app')).getPropertyValue(property)).toBe(computedValue)
+	expect(getComputedStyle(screen.getByTestId('in a dialog')).getPropertyValue(property)).not.toBe(computedValue)
 })
 
 test('stays on the page on show when a file lands on another, only the count of selected files telling', async () => {

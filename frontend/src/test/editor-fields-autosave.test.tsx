@@ -9,6 +9,7 @@ import { collectParks } from './parks'
 import type { Park } from './parks'
 import { renderAt } from './render'
 import { storedPost } from './postFixture'
+import { restoreRealTimers } from './timers'
 
 const EDITOR_PATH = `/content/post/${storedPost.id}/edit`
 
@@ -57,9 +58,7 @@ beforeEach(() => {
 	parks = collectParks({ fields: { color: 'blue' } })
 })
 
-afterEach(() => {
-	vi.useRealTimers()
-})
+afterEach(restoreRealTimers)
 
 /**
  * Advances the clock inside a React update.

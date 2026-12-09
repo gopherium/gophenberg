@@ -457,7 +457,7 @@ test('keeps a drafted rule after a stale save, and marks the rules the saved ver
 })
 
 test('stops a rule save past the time limit the site serves, keeping the drafted rule', async () => {
-	vi.useFakeTimers({ shouldAdvanceTime: true })
+	vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
 	onTestFinished(() => {
 		vi.useRealTimers()
 	})

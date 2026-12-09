@@ -175,7 +175,7 @@ test('lays the header out as three cells with the bar in the middle one', async 
 
 	expect(getComputedStyle(header).display).toBe('grid')
 	expect(getComputedStyle(header).gridTemplateColumns).toBe(
-		'minmax(min-content, max-content) minmax(0, 1fr) minmax(min-content, max-content)',
+		'minmax(min-content, max-content) minmax(0px, 1fr) minmax(min-content, max-content)',
 	)
 	expect([...header.children].indexOf(bar)).toBe(1)
 	expect(header.children).toHaveLength(3)
