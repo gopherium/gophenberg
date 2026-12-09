@@ -110,6 +110,60 @@ test('names the reason an update could not start', () => {
 	expect(held).toBe('Gophenberg cannot start this update: Gophenberg 0.21.0 needs PostgreSQL 16 or newer')
 })
 
+test('names a plugin the site does not hold', () => {
+	const message = errorText({
+		error: 'plugin unknown',
+		code: 'plugin_unknown',
+		meta: { plugin: 'drafts' },
+	})
+
+	expect(message).toBe('No plugin called drafts is part of this site. Reload the page to see the plugins it has.')
+})
+
+test('names the plugin paused by its settings and the reason they were rejected', () => {
+	const reason = 'GOPHENBERG_PLUGIN_NOTES__PER_PAGE: must be a whole number, got "banana"'
+	const message = errorText({
+		error: 'plugin settings rejected',
+		code: 'plugin_settings_rejected',
+		meta: { plugin: 'notes', reason },
+	})
+
+	expect(message).toBe(`The notes plugin is paused, because its settings could not be read: ${reason}`)
+})
+
+test('names the plugin and the setting key it does not declare', () => {
+	const message = errorText({
+		error: 'plugin setting unknown',
+		code: 'plugin_setting_unknown',
+		meta: { plugin: 'notes', key: 'colour' },
+	})
+
+	expect(message).toBe('The notes plugin has no setting called colour. Reload the page and try again.')
+})
+
+test('names the setting key the server sets and the variable it sets it with', () => {
+	const message = errorText({
+		error: 'setting locked',
+		code: 'setting_locked',
+		meta: { key: 'title', env: 'GOPHENBERG_PLUGIN_NOTES__TITLE' },
+	})
+
+	expect(message).toBe(
+		'Your server sets title with GOPHENBERG_PLUGIN_NOTES__TITLE, so it cannot be changed here. ' +
+			'Ask whoever looks after your site to change it.',
+	)
+})
+
+test('names the setting key whose value its type rejects', () => {
+	const message = errorText({
+		error: 'setting invalid',
+		code: 'setting_invalid',
+		meta: { key: 'per_page', reason: 'below_min', min: 1 },
+	})
+
+	expect(message).toBe('The value of per_page does not fit this setting. Check what it takes and save again.')
+})
+
 test('carries a message for every code the server can answer with', () => {
 	const script = join(repositoryRoot(), 'frontend', 'scripts', 'emittedCodes.sh')
 	const emitted = execFileSync('sh', [script], { cwd: repositoryRoot(), encoding: 'utf8' })

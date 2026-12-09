@@ -41,6 +41,7 @@ type listedPlugin struct {
 	Status       string `json:"status"`
 	PausedStep   string `json:"paused_step"`
 	PausedReason string `json:"paused_reason"`
+	HasSettings  bool   `json:"has_settings"`
 }
 
 // listedPlugins is the plugin list as the admin API answers it.
@@ -48,21 +49,25 @@ type listedPlugins struct {
 	Plugins []listedPlugin `json:"plugins"`
 }
 
-// bindPluginList binds the steps of the scenarios where an administrator reads the plugins the site holds.
-func (s *settingsScenario) bindPluginList(sc *godog.ScenarioContext) {
-	l := &listScenario{settingsScenario: s}
-	sc.Given(`^the manifest of "([^"]*)" names it "([^"]*)" and describes it as "([^"]*)"$`, l.nameManifest)
-	sc.Given(`^an editor account exists$`, l.holdEditor)
-	sc.When(`^the editor signs in$`, l.signInEditor)
-	sc.When(`^the (?:administrator|editor) reads the plugin list$`, l.readList)
-	sc.Then(`^the plugin list holds "([^"]*)" as "(active|inactive)"$`, l.listsIn)
-	sc.Then(`^the plugin list holds "([^"]*)" as paused at the step "([^"]*)", its reason reading "(.*)"$`,
-		l.listsPaused)
-	sc.Then(`^the plugin list names "([^"]*)" as "([^"]*)"$`, l.listsName)
-	sc.Then(`^the plugin list describes "([^"]*)" as "([^"]*)" at the version "([^"]*)"$`, l.listsDescription)
-	sc.Then(`^the plugin list names "([^"]*)" and "([^"]*)", in that order$`, l.listsInOrder)
-	sc.Then(`^the plugin list leaves out "([^"]*)"$`, l.leavesOut)
-	sc.Then(`^the request is rejected with the code "([^"]*)"$`, l.listIsRejectedWith)
+// bindPluginList binds the steps of the scenarios where an administrator reads the plugins and their settings.
+func (s *settingsScenario) bindPluginList(scenarioContext *godog.ScenarioContext) {
+	scenario := &listScenario{settingsScenario: s}
+	scenarioContext.Given(`^the manifest of "([^"]*)" names it "([^"]*)" and describes it as "([^"]*)"$`,
+		scenario.nameManifest)
+	scenarioContext.Given(`^an editor account exists$`, scenario.holdEditor)
+	scenarioContext.When(`^the editor signs in$`, scenario.signInEditor)
+	scenarioContext.When(`^the (?:administrator|editor) reads the plugin list$`, scenario.readList)
+	scenarioContext.Then(`^the plugin list holds "([^"]*)" as "(active|inactive)"$`, scenario.listsIn)
+	scenarioContext.Then(`^the plugin list holds "([^"]*)" as paused at the step "([^"]*)", its reason reading "(.*)"$`,
+		scenario.listsPaused)
+	scenarioContext.Then(`^the plugin list names "([^"]*)" as "([^"]*)"$`, scenario.listsName)
+	scenarioContext.Then(`^the plugin list describes "([^"]*)" as "([^"]*)" at the version "([^"]*)"$`,
+		scenario.listsDescription)
+	scenarioContext.Then(`^the plugin list names "([^"]*)" and "([^"]*)", in that order$`, scenario.listsInOrder)
+	scenarioContext.Then(`^the plugin list leaves out "([^"]*)"$`, scenario.leavesOut)
+	scenarioContext.Then(`^the request is rejected with the code "([^"]*)"$`, scenario.listIsRejectedWith)
+	scenarioContext.Then(`^the Plugins list shows "([^"]*)" (with|without) settings$`, scenario.listsSettings)
+	s.bindSettingsAdmin(scenarioContext)
 }
 
 // manifestWords are the name and the description a scenario gives the manifest of a compiled plugin.
@@ -173,6 +178,14 @@ func (l *listScenario) listsDescription(id, description, version string) error {
 	return l.listedOne(id, func(plugin listedPlugin) bool {
 		return listedPlugin{Description: plugin.Description, Version: plugin.Version} == want
 	}, fmt.Sprintf("described as %q at the version %q", description, version))
+}
+
+// listsSettings fails unless the list holds the plugin id with settings, or without them as settingsWord says.
+func (l *listScenario) listsSettings(id, settingsWord string) error {
+	hasSettings := settingsWord == "with"
+	return l.listedOne(id, func(plugin listedPlugin) bool {
+		return plugin.HasSettings == hasSettings
+	}, settingsWord+" settings")
 }
 
 // listsInOrder fails unless the list holds the plugins first and second alone, in that order.

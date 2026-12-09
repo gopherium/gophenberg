@@ -24,6 +24,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/content/contenttest"
 	"github.com/gopherium/gophenberg/internal/cron/crontest"
 	"github.com/gopherium/gophenberg/internal/media/mediatest"
+	"github.com/gopherium/gophenberg/internal/pluginsettings/pluginsettingstest"
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/testdb"
 )
@@ -231,6 +232,19 @@ func TestPluginStoreSuite(t *testing.T) {
 	t.Parallel()
 
 	pluginstoretest.Run(t, postgresPluginStore)
+}
+
+// postgresPluginSettingStores returns a fresh plugin settings store and its plugin records over a database of its own.
+func postgresPluginSettingStores(t *testing.T) pluginsettingstest.Stores {
+	t.Helper()
+	store, pool := pluginSettingStoreWithPool(t)
+	return pluginsettingstest.Stores{Store: store, AddRecord: postgres.NewPluginStore(pool).Activate}
+}
+
+func TestPluginSettingStoreSuite(t *testing.T) {
+	t.Parallel()
+
+	pluginsettingstest.Run(t, postgresPluginSettingStores)
 }
 
 func TestUserSettingStoreSuite(t *testing.T) {

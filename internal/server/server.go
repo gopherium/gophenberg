@@ -25,6 +25,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/content"
 	"github.com/gopherium/gophenberg/internal/definitions"
 	"github.com/gopherium/gophenberg/internal/media"
+	"github.com/gopherium/gophenberg/internal/pluginsettings"
 	"github.com/gopherium/gophenberg/internal/publicsite"
 	"github.com/gopherium/gophenberg/internal/role"
 	"github.com/gopherium/gophenberg/sdk"
@@ -56,6 +57,10 @@ type Config struct {
 	PluginPublicPaths map[string][]string
 	// InstalledPlugins answers the plugins the site holds and the state of each. Nil leaves the plugin list unhandled.
 	InstalledPlugins InstalledPlugins
+	// PluginSettings describes, checks and saves the settings of each plugin. Nil leaves their routes unhandled.
+	PluginSettings PluginSettings
+	// PluginSettingsStore keeps the plugin settings an administrator saves. Nil leaves their routes unhandled.
+	PluginSettingsStore pluginsettings.Store
 	// PluginHead answers the tags plugins add to the head of the built-in site's pages. Nil adds none.
 	PluginHead publicsite.HeadSource
 	// ContentChanges hears each saved write of an item. Nil tells no one.
@@ -293,8 +298,15 @@ func (s *server) mountAdmin(r chi.Router, auth *authkit.Handlers, cfg Config) {
 		})
 	}
 	if cfg.InstalledPlugins != nil {
-		plugins := auth.RequireCapability(string(role.ActivatePlugins))
-		r.With(plugins).Get("/api/plugin-admin", s.handlePluginList(cfg.InstalledPlugins))
+		requireActivatePlugins := auth.RequireCapability(string(role.ActivatePlugins))
+		r.With(requireActivatePlugins).Get("/api/plugin-admin", s.handlePluginList(cfg.InstalledPlugins))
+	}
+	if servesPluginSettings(cfg) {
+		settingsHandlers := pluginSettingsHandlersOf(cfg)
+		r.With(auth.RequireCapability(string(role.ManageSettings))).Group(func(r chi.Router) {
+			r.Get("/api/plugin-admin/{id}/settings", settingsHandlers.handleGet)
+			r.Patch("/api/plugin-admin/{id}/settings", settingsHandlers.handlePatch)
+		})
 	}
 }
 

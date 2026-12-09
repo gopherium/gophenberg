@@ -24,6 +24,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/content/contenttest"
 	"github.com/gopherium/gophenberg/internal/cron/crontest"
 	"github.com/gopherium/gophenberg/internal/media/mediatest"
+	"github.com/gopherium/gophenberg/internal/pluginsettings/pluginsettingstest"
 	"github.com/gopherium/gophenberg/internal/sqlite"
 )
 
@@ -153,6 +154,21 @@ func TestPluginStoreSuite(t *testing.T) {
 	t.Parallel()
 
 	pluginstoretest.Run(t, sqlitePluginStore)
+}
+
+// sqlitePluginSettingStores returns a fresh plugin settings store and its plugin records over a migrated copy.
+func sqlitePluginSettingStores(t *testing.T) pluginsettingstest.Stores {
+	t.Helper()
+	handle := migrated(t)
+	return pluginsettingstest.Stores{
+		Store: sqlite.NewPluginSettingStore(handle), AddRecord: sqlite.NewPluginStore(handle).Activate,
+	}
+}
+
+func TestPluginSettingStoreSuite(t *testing.T) {
+	t.Parallel()
+
+	pluginsettingstest.Run(t, sqlitePluginSettingStores)
 }
 
 // plantTokenOn returns the hook that stores a token in the file behind handle past the store's own checks.

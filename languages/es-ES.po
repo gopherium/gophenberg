@@ -2670,6 +2670,26 @@ msgid "The plugins could not be loaded."
 msgstr "No se han podido cargar los plugins."
 
 #, fuzzy
+msgid "No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has."
+msgstr "Ningún plugin llamado %(plugin)s forma parte de este sitio. Recarga la página para ver los plugins que tiene."
+
+#, fuzzy
+msgid "The %(plugin)s plugin has no setting called %(key)s. Reload the page and try again."
+msgstr "El plugin %(plugin)s no tiene ningún ajuste llamado %(key)s. Recarga la página e inténtalo de nuevo."
+
+#, fuzzy
+msgid "The %(plugin)s plugin is paused, because its settings could not be read: %(reason)s"
+msgstr "El plugin %(plugin)s está en pausa, porque no se han podido leer sus ajustes: %(reason)s"
+
+#, fuzzy
+msgid "The value of %(key)s does not fit this setting. Check what it takes and save again."
+msgstr "El valor de %(key)s no encaja en este ajuste. Comprueba qué acepta y guarda de nuevo."
+
+#, fuzzy
+msgid "Your server sets %(key)s with %(env)s, so it cannot be changed here. Ask whoever looks after your site to change it."
+msgstr "Tu servidor fija %(key)s con %(env)s, así que no se puede cambiar desde aquí. Pide a quien gestiona tu sitio que lo cambie."
+
+#, fuzzy
 msgid "This field group does not exist, and it may have been deleted. Go back to the list to see what is there."
 msgstr "Este grupo de campos no existe, y puede que se haya borrado. Vuelve a la lista para ver qué hay."
 

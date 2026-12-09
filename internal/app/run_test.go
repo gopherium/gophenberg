@@ -20,7 +20,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/peterldowns/pgtestdb"
 
+	"github.com/gopherium/gophenberg/internal/pluginsettings"
 	"github.com/gopherium/gophenberg/internal/postgres"
+	"github.com/gopherium/gophenberg/internal/sqlite"
 	"github.com/gopherium/gophenberg/internal/testdb"
 	"github.com/gopherium/gophenberg/internal/version"
 	"github.com/gopherium/gophenberg/sdk"
@@ -92,6 +94,61 @@ func recordsAt(t *testing.T, databaseURL string) map[string]pluginkit.PluginReco
 		t.Fatalf("reading the plugin records: %v", err)
 	}
 	return records
+}
+
+// saveFeedItems adds the feed plugin's record through records, then saves savedItems as its items through store.
+func saveFeedItems(t *testing.T, records pluginkit.PluginStore, store pluginsettings.Store, savedItems string) {
+	t.Helper()
+	if err := records.Activate(t.Context(), "feed"); err != nil {
+		t.Fatalf("adding the feed record: %v", err)
+	}
+	err := store.Change(t.Context(), "feed", func(map[string]string) (map[string]string, error) {
+		return map[string]string{"items": savedItems}, nil
+	})
+	if err != nil {
+		t.Fatalf("saving the feed's items: %v", err)
+	}
+}
+
+// databaseURLWithSavedItems returns the URL of a migrated test database whose feed plugin has savedItems saved.
+func databaseURLWithSavedItems(t *testing.T, savedItems string) string {
+	t.Helper()
+	databaseURL := testdb.New(t, testdb.Migrator())
+	pool, err := pgxpool.New(t.Context(), databaseURL)
+	if err != nil {
+		t.Fatalf("opening the database: %v", err)
+	}
+	defer pool.Close()
+	saveFeedItems(t, postgres.NewPluginStore(pool), postgres.NewPluginSettingStore(pool), savedItems)
+	return databaseURL
+}
+
+// sqliteFileWithSavedItems returns the path of a migrated SQLite file whose feed plugin has savedItems saved.
+func sqliteFileWithSavedItems(t *testing.T, savedItems string) string {
+	t.Helper()
+	path := migratedSQLiteFile(t)
+	handle, err := openDefaultSQLite(sqlitePrefix + path)
+	if err != nil {
+		t.Fatalf("opening the SQLite file: %v", err)
+	}
+	saveFeedItems(t, sqlite.NewPluginStore(handle), sqlite.NewPluginSettingStore(handle), savedItems)
+	if err := handle.Close(); err != nil {
+		t.Fatalf("closing the SQLite file: %v", err)
+	}
+	return path
+}
+
+// dropPluginSettings drops the table of the saved plugin settings from the database at databaseURL.
+func dropPluginSettings(t *testing.T, databaseURL string) {
+	t.Helper()
+	pool, err := pgxpool.New(t.Context(), databaseURL)
+	if err != nil {
+		t.Fatalf("opening the database: %v", err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(t.Context(), "DROP TABLE core.plugin_settings"); err != nil {
+		t.Fatalf("dropping the saved plugin settings: %v", err)
+	}
 }
 
 // run serves the site over the plugins as the serve command of this binary does, until ctx ends or serving fails.
@@ -269,6 +326,65 @@ func TestRunPausesAPluginWhoseSettingsAreRejectedAndServes(t *testing.T) {
 	if got := recordsAt(t, databaseURL)["feed"]; got != want || registered {
 		t.Errorf("the feed record = %+v with its Register run %v, want %+v and the Register never run", got,
 			registered, want)
+	}
+}
+
+func TestRunHandsEachPluginTheValuesSavedBeforeItRegisters(t *testing.T) {
+	t.Parallel()
+
+	for engine, siteSettings := range map[string]func(*testing.T) map[string]string{
+		"postgres": func(t *testing.T) map[string]string {
+			t.Helper()
+			return map[string]string{"GOPHENBERG_DATABASE_URL": databaseURLWithSavedItems(t, "12")}
+		},
+		"sqlite": func(t *testing.T) map[string]string {
+			t.Helper()
+			return sqliteSiteSettings(sqliteFileWithSavedItems(t, "12"))
+		},
+	} {
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+
+			items := 0
+			plugins := listedAs("feed", func(deps sdk.Deps) (sdk.Plugin, error) {
+				items = deps.Settings.Count("items")
+				return idle("feed"), nil
+			})
+
+			err := serveIndexedUntilListening(t, siteSettings(t), binary{plugins: plugins, index: itemsIndex(t, "feed")},
+				&strings.Builder{})
+
+			if err != nil {
+				t.Fatalf("serveSite() error = %v, want the site served", err)
+			}
+			if items != 12 {
+				t.Errorf("the feed's Register read items as %d, want the 12 an administrator saved", items)
+			}
+		})
+	}
+}
+
+func TestRunStopsWhenItCannotReadTheSavedPluginSettings(t *testing.T) {
+	t.Parallel()
+
+	databaseURL := testdb.New(t, testdb.Migrator())
+	dropPluginSettings(t, databaseURL)
+	isRegistered := false
+	plugins := listedAs("feed", func(sdk.Deps) (sdk.Plugin, error) {
+		isRegistered = true
+		return idle("feed"), nil
+	})
+
+	err := serveUntilListening(t, map[string]string{"GOPHENBERG_DATABASE_URL": databaseURL}, plugins)
+
+	if err == nil {
+		t.Fatal("run() error = nil, want serve stopped by the failed read of the saved plugin settings")
+	}
+	if want := "postgres: reading the plugin settings: "; !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("run() error = %v, want the read's own error, which starts with %q", err, want)
+	}
+	if isRegistered {
+		t.Error("the feed plugin registered, want serve stopped before any plugin registers")
 	}
 }
 

@@ -138,6 +138,12 @@ type CorePlugin struct {
 	Step      string
 }
 
+type CorePluginSetting struct {
+	PluginID string
+	Key      string
+	Value    string
+}
+
 type CoreSetting struct {
 	Key   string
 	Value string

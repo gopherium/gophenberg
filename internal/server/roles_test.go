@@ -15,6 +15,7 @@ import (
 	"github.com/gopherium/gouncer/authkit/testkit"
 
 	"github.com/gopherium/gophenberg/internal/mediahost"
+	"github.com/gopherium/gophenberg/internal/pluginsettings/pluginsettingstest"
 	"github.com/gopherium/gophenberg/internal/role"
 	"github.com/gopherium/gophenberg/internal/server"
 )
@@ -25,11 +26,13 @@ type refusal struct {
 	Meta map[string]any `json:"meta"`
 }
 
-// signedInAs returns a server over roles, a cookie for an account holding held, and the account store.
-func signedInAs(t *testing.T, roles *goncierge.Registry, held string) (http.Handler, *http.Cookie, *testkit.Store) {
+// signedInAs returns a server over roles, a cookie for an account holding accountRole, and the account store.
+func signedInAs(
+	t *testing.T, roles *goncierge.Registry, accountRole string,
+) (http.Handler, *http.Cookie, *testkit.Store) {
 	t.Helper()
 	users := newFakeUserStore()
-	addWithRole(t, users, "holder@example.com", "Maria Perez", held)
+	addWithRole(t, users, "holder@example.com", "Maria Perez", accountRole)
 	handler := server.NewServer(server.Config{
 		Users:      users,
 		Content:    newFakePostStore(),
@@ -42,11 +45,13 @@ func signedInAs(t *testing.T, roles *goncierge.Registry, held string) (http.Hand
 		Roles:      roles,
 		Updates:    &storedUpdates{},
 
-		InstalledPlugins: heldPlugins{},
+		InstalledPlugins:    heldPlugins{},
+		PluginSettings:      notesSet(nil),
+		PluginSettingsStore: pluginsettingstest.NewMemoryStore(),
 	})
 	recorder := doLogin(t, handler, `{"email":"holder@example.com","password":"correct horse battery"}`)
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("login as %s status = %d, want %d", held, recorder.Code, http.StatusOK)
+		t.Fatalf("login as %s status = %d, want %d", accountRole, recorder.Code, http.StatusOK)
 	}
 	return handler, sessionCookie(t, recorder), users
 }
@@ -67,18 +72,20 @@ func ask(handler http.Handler, cookie *http.Cookie, sent call) *httptest.Respons
 }
 
 // capabilityOf returns the capability an admin route asks for, none for the users routes.
-func capabilityOf(gated route) string {
+func capabilityOf(adminRoute route) string {
 	switch {
-	case strings.HasPrefix(gated.pattern, "/api/users"):
+	case strings.HasPrefix(adminRoute.pattern, "/api/users"):
 		return ""
-	case strings.HasPrefix(gated.pattern, "/api/settings"):
+	case strings.HasPrefix(adminRoute.pattern, "/api/settings"):
 		return string(role.ManageSettings)
-	case strings.HasPrefix(gated.pattern, "/api/themes"):
+	case strings.HasPrefix(adminRoute.pattern, "/api/themes"):
 		return string(role.ManageThemes)
-	case strings.HasPrefix(gated.pattern, "/api/updates"):
+	case strings.HasPrefix(adminRoute.pattern, "/api/updates"):
 		return string(role.UpdateCore)
-	case gated.pattern == "/api/plugin-admin":
+	case adminRoute.pattern == "/api/plugin-admin":
 		return string(role.ActivatePlugins)
+	case adminRoute.pattern == "/api/plugin-admin/{id}/settings":
+		return string(role.ManageSettings)
 	default:
 		return string(role.ManageTypes)
 	}

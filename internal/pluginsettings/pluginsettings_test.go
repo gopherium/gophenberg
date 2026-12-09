@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"testing"
 
@@ -88,6 +89,31 @@ func TestAPluginWithNoSettingsGetsAReaderWithNoKeys(t *testing.T) {
 	}
 	if lines := linesHolding(logs, `msg="plugin read an undeclared setting" plugin=gallery key=title`); lines != 1 {
 		t.Errorf("the log holds %d undeclared reads by gallery, want 1:\n%s", lines, logs)
+	}
+}
+
+func TestNewReadsEachVariableOnceAndReadersReadNone(t *testing.T) {
+	t.Parallel()
+
+	getenv := testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_NOTES__TITLE": "Field Notes"})
+	asked := map[string]int{}
+	set := pluginsettings.New(map[string][]wire.Setting{"notes": notesDeclared(), "gallery": nil},
+		func(name string) string {
+			asked[name]++
+			return getenv(name)
+		}, nil)
+
+	for _, id := range []string{"notes", "gallery", "notes"} {
+		readings(set.For(id))
+		set.For(id).Core("TRUSTED_PROXIES")
+	}
+
+	want := map[string]int{"GOPHENBERG_TRUSTED_PROXIES": 1}
+	for _, setting := range notesDeclared() {
+		want["GOPHENBERG_PLUGIN_NOTES__"+strings.ToUpper(setting.Key)] = 1
+	}
+	if !maps.Equal(asked, want) {
+		t.Errorf("the environment is asked for %v, want each variable once at New %v", asked, want)
 	}
 }
 

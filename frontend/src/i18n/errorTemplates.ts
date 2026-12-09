@@ -341,6 +341,18 @@ export function errorTemplates(): Record<string, string> {
 			'A listing carries between 1 and %(max)s items, so %(value)s is not a size Gophenberg takes. Pick a number inside that range.',
 			DOMAIN,
 		),
+		plugin_setting_unknown: __(
+			'The %(plugin)s plugin has no setting called %(key)s. Reload the page and try again.',
+			DOMAIN,
+		),
+		plugin_settings_rejected: __(
+			'The %(plugin)s plugin is paused, because its settings could not be read: %(reason)s',
+			DOMAIN,
+		),
+		plugin_unknown: __(
+			'No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has.',
+			DOMAIN,
+		),
 		relation_target_key_malformed: __(
 			'The content type this field points at is not named in a shape Gophenberg accepts. Give it a key that starts with a lowercase letter and then holds only lowercase letters, numbers and hyphens.',
 			DOMAIN,
@@ -425,6 +437,14 @@ export function errorTemplates(): Record<string, string> {
 		),
 		setting_bounds: __(
 			'The setting %(setting)s falls outside the others. Keep min below max and the default inside the bounds.',
+			DOMAIN,
+		),
+		setting_invalid: __(
+			'The value of %(key)s does not fit this setting. Check what it takes and save again.',
+			DOMAIN,
+		),
+		setting_locked: __(
+			'Your server sets %(key)s with %(env)s, so it cannot be changed here. Ask whoever looks after your site to change it.',
 			DOMAIN,
 		),
 		setting_shape: __(

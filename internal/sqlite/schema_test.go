@@ -44,6 +44,12 @@ const (
 	insertType = "INSERT INTO core_content_types (key, singular_label, plural_label, route_word, page_kind, " +
 		"is_default, active, created_at, updated_at) " +
 		"VALUES ('page', 'Page', 'Pages', ?, 'single', ?, ?, 1767225600000000, 1767225600000000)"
+	// insertPluginRecord stores an active plugin record under an id.
+	insertPluginRecord = "INSERT INTO core_plugins (id, state) VALUES (?, 'active')"
+	// insertPluginSetting stores one saved value of a plugin under a key.
+	insertPluginSetting = "INSERT INTO core_plugin_settings (plugin_id, key, value) VALUES (?, ?, ?)"
+	// savedValuesOf counts the values saved for one plugin.
+	savedValuesOf = "SELECT count(*) FROM core_plugin_settings WHERE plugin_id = ?"
 )
 
 // seededType is the row of the type the baseline seeds, without its stamps.
@@ -75,6 +81,16 @@ func withRows(t *testing.T) *sql.DB {
 	inserted(t, db, insertGroup, "post-fields")
 	inserted(t, db, insertField, "subtitle")
 	mustExec(t, db, insertContent, contentID, "hello", accountID, "hello")
+	return db
+}
+
+// withPluginRecords returns a migrated copy holding an active record for each plugin id.
+func withPluginRecords(t *testing.T, ids ...string) *sql.DB {
+	t.Helper()
+	db := migrated(t)
+	for _, id := range ids {
+		mustExec(t, db, insertPluginRecord, id)
+	}
 	return db
 }
 
@@ -339,6 +355,77 @@ func TestSchemaKeepsAnAuthorWhoHoldsContentARevisionOrMedia(t *testing.T) {
 					"want dbkit.ErrForeignKey, the account kept and one RESTRICT key", table, err, left, action)
 			}
 		})
+	}
+}
+
+func TestSchemaKeepsOneSavedValuePerPluginAndKey(t *testing.T) {
+	t.Parallel()
+
+	db := withPluginRecords(t, "notes", "gallery")
+	mustExec(t, db, insertPluginSetting, "notes", "title", "Field Notes")
+
+	sameKeyElsewhere := classed(t, db, insertPluginSetting, "gallery", "title", "Trail Log")
+	sameKeyAgain := classed(t, db, insertPluginSetting, "notes", "title", "Trail Log")
+
+	if sameKeyElsewhere != nil {
+		t.Errorf("the same key under another plugin = %v, want it stored", sameKeyElsewhere)
+	}
+	if !errors.Is(sameKeyAgain, dbkit.ErrUnique) {
+		t.Errorf("the same key twice under one plugin = %v, want dbkit.ErrUnique", sameKeyAgain)
+	}
+}
+
+func TestSchemaRejectsASavedValueForAPluginWithNoRecord(t *testing.T) {
+	t.Parallel()
+
+	db := withPluginRecords(t, "notes")
+
+	err := classed(t, db, insertPluginSetting, "gallery", "title", "Trail Log")
+
+	if !errors.Is(err, dbkit.ErrForeignKey) || count(t, db, savedValuesOf, "gallery") != 0 {
+		t.Errorf("a saved value for a plugin with no record = %v, want dbkit.ErrForeignKey and nothing stored", err)
+	}
+}
+
+func TestSchemaRejectsANullInEachColumnOfASavedValue(t *testing.T) {
+	t.Parallel()
+
+	db := withPluginRecords(t, "notes")
+
+	for column, args := range map[string][]any{
+		"plugin_id": {nil, "title", "Field Notes"},
+		"key":       {"notes", nil, "Field Notes"},
+		"value":     {"notes", "title", nil},
+	} {
+		if err := classed(t, db, insertPluginSetting, args...); !errors.Is(err, dbkit.ErrNotNull) {
+			t.Errorf("a NULL %s = %v, want dbkit.ErrNotNull", column, err)
+		}
+	}
+}
+
+func TestSchemaKeepsAnEmptySavedValue(t *testing.T) {
+	t.Parallel()
+
+	db := withPluginRecords(t, "notes")
+
+	if err := classed(t, db, insertPluginSetting, "notes", "title", ""); err != nil {
+		t.Errorf("an empty saved value = %v, want it stored", err)
+	}
+}
+
+func TestSchemaDeletesTheSavedValuesWithTheirPluginRecord(t *testing.T) {
+	t.Parallel()
+
+	db := withPluginRecords(t, "notes", "gallery")
+	mustExec(t, db, insertPluginSetting, "notes", "title", "Field Notes")
+	mustExec(t, db, insertPluginSetting, "notes", "per_page", "20")
+	mustExec(t, db, insertPluginSetting, "gallery", "title", "Trail Log")
+
+	mustExec(t, db, "DELETE FROM core_plugins WHERE id = 'notes'")
+
+	notes, gallery := count(t, db, savedValuesOf, "notes"), count(t, db, savedValuesOf, "gallery")
+	if notes != 0 || gallery != 1 {
+		t.Errorf("values left = %d for notes and %d for gallery, want 0 and the other plugin's 1", notes, gallery)
 	}
 }
 

@@ -79,7 +79,8 @@ type site struct {
 	accounts      *accountbridge.Reader
 	deps          sdk.Deps
 
-	pluginSettings *pluginsettings.Set
+	pluginSettings      *pluginsettings.Set
+	pluginSettingsStore pluginsettings.Store
 }
 
 // siteConfigOf returns the values openSite reads out of the server settings.
@@ -121,7 +122,8 @@ func postgresStores(cfg siteConfig) (site, error) {
 		cronStore: postgres.NewCronStore(pool),
 		major:     majorOf(handle.DB),
 
-		pluginRecords: postgres.NewPluginStore(pool),
+		pluginRecords:       postgres.NewPluginStore(pool),
+		pluginSettingsStore: postgres.NewPluginSettingStore(pool),
 	}
 	siteStores.registry = registryFrom(cfg.fieldDepth, siteStores.types)
 	return siteStores, nil
@@ -145,7 +147,8 @@ func sqliteStores(cfg siteConfig) site {
 		cronStore: sqlite.NewCronStore(cfg.handle),
 		major:     noMajor,
 
-		pluginRecords: sqlite.NewPluginStore(cfg.handle),
+		pluginRecords:       sqlite.NewPluginStore(cfg.handle),
+		pluginSettingsStore: sqlite.NewPluginSettingStore(cfg.handle),
 	}
 }
 
