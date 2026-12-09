@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/gopherium/gophenberg/internal/mediahost"
+	"github.com/gopherium/gophenberg/internal/pluginsettings/pluginsettingstest"
 	"github.com/gopherium/gophenberg/internal/role"
 	"github.com/gopherium/gophenberg/internal/server"
 )
@@ -109,6 +110,8 @@ var adminRoutes = []route{
 	{http.MethodPost, "/api/updates/check"},
 	{http.MethodPost, "/api/updates/apply"},
 	{http.MethodGet, "/api/plugin-admin"},
+	{http.MethodGet, "/api/plugin-admin/{id}/settings"},
+	{http.MethodPatch, "/api/plugin-admin/{id}/settings"},
 }
 
 // memorySiteSettings answers the site wide settings from memory.
@@ -139,12 +142,12 @@ func newGateServer(t *testing.T) (http.Handler, *http.Cookie) {
 	return gateServerAs(t, role.Author)
 }
 
-// gateServerAs returns a router carrying every optional surface, and the cookie of an account holding held.
-func gateServerAs(t *testing.T, held string) (http.Handler, *http.Cookie) {
+// gateServerAs returns a router carrying every optional surface, and the cookie of an account holding accountRole.
+func gateServerAs(t *testing.T, accountRole string) (http.Handler, *http.Cookie) {
 	t.Helper()
 	users := newFakeUserStore()
 	addAda(t, users)
-	addWithRole(t, users, "author@example.com", "Maria Perez", held)
+	addWithRole(t, users, "author@example.com", "Maria Perez", accountRole)
 	handler := server.NewServer(server.Config{
 		Users:      users,
 		Content:    newFakePostStore(),
@@ -158,11 +161,13 @@ func gateServerAs(t *testing.T, held string) (http.Handler, *http.Cookie) {
 		CronSecret: cronSecret,
 		Updates:    &storedUpdates{},
 
-		InstalledPlugins: heldPlugins{},
+		InstalledPlugins:    heldPlugins{},
+		PluginSettings:      notesSet(nil),
+		PluginSettingsStore: pluginsettingstest.NewMemoryStore(),
 	})
 	recorder := doLogin(t, handler, `{"email":"author@example.com","password":"correct horse battery"}`)
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("%s login status = %d, want %d", held, recorder.Code, http.StatusOK)
+		t.Fatalf("%s login status = %d, want %d", accountRole, recorder.Code, http.StatusOK)
 	}
 	return handler, sessionCookie(t, recorder)
 }
