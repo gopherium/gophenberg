@@ -120,6 +120,19 @@ test('writes, saves, publishes, trashes and restores a post', async ({ page }) =
 	await expect(page.getByRole('link', { name: TITLE })).toBeVisible()
 })
 
+test('draws the way back as a square the size and colour of List view', async ({ page }) => {
+	await openNewDraft(page)
+	const back = page.getByRole('link', { name: 'Back to posts' })
+	const listView = page.getByRole('button', { name: 'List view' })
+
+	const backBox = await back.boundingBox()
+	const listViewBox = await listView.boundingBox()
+
+	expect(backBox?.width).toBe(backBox?.height)
+	expect([backBox?.width, backBox?.height]).toEqual([listViewBox?.width, listViewBox?.height])
+	await expect(back).toHaveCSS('color', await listView.evaluate((element) => getComputedStyle(element).color))
+})
+
 test('keeps the words of a draft the author left for the posts list', async ({ page }) => {
 	const title = `A draft the golden path left ${RUN}`
 	await openNewDraft(page)
