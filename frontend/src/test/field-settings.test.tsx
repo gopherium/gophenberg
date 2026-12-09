@@ -356,7 +356,7 @@ test('sends nothing from Enter in an open field while nothing changed', async ()
 })
 
 test('stops a field save past the time limit the site serves, naming the field groups unreached', async () => {
-	vi.useFakeTimers({ shouldAdvanceTime: true })
+	vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
 	onTestFinished(() => {
 		vi.useRealTimers()
 	})
@@ -389,7 +389,7 @@ test('stops a field save past the time limit the site serves, naming the field g
 })
 
 test('stops a field save at the page limit while the site settings cannot be read', async () => {
-	vi.useFakeTimers({ shouldAdvanceTime: true })
+	vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
 	onTestFinished(() => {
 		vi.useRealTimers()
 	})

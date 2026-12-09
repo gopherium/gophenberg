@@ -10,6 +10,7 @@ import { OTHER_POST, comeBack, openAnotherPost } from './anotherPost'
 import { collectParks } from './parks'
 import { renderAt, renderRoutedAt } from './render'
 import { storedPost } from './postFixture'
+import { restoreRealTimers } from './timers'
 
 const EDITOR_PATH = `/content/post/${storedPost.id}/edit`
 
@@ -34,9 +35,7 @@ beforeEach(() => {
 	server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(storedPost)))
 })
 
-afterEach(() => {
-	vi.useRealTimers()
-})
+afterEach(restoreRealTimers)
 
 /**
  * Serves the given autosave for the post under edit.

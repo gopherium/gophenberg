@@ -10,6 +10,7 @@ import { watchKeepalive } from './parks'
 import type { Park } from './parks'
 import { adminUser, renderRoutedAt } from './render'
 import { storedPost } from './postFixture'
+import { restoreRealTimers } from './timers'
 import { warmPostsScreen } from './warm'
 
 warmPostsScreen()
@@ -60,9 +61,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 
-afterEach(() => {
-	vi.useRealTimers()
-})
+afterEach(restoreRealTimers)
 
 /**
  * Returns a moment later than every one the fake stamped before.
