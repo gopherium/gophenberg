@@ -676,8 +676,10 @@ Of the core's roles, only `admin` carries `download_backups`, the
 capability the list and the download ask for, and `delete_backups`,
 the capability the delete asks for. An account without them gets 403.
 A download that another site or a script on a page asks for gets 403
-too, so start each one from its link. A delete that another site asks
-for gets 403.
+too, so start each one from its link. Firefox's **Save Link As** gets
+that 403 as well, and Firefox then saves the short error message under
+the backup's name in place of the backup, so click **Download file**
+instead. A delete that another site asks for gets 403.
 
 Each download writes `backup download` to the log once it ends, with
 the name of the backup, its size, how many bytes went out, the account
