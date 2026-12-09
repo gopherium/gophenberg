@@ -79,9 +79,10 @@ test('holds the sidebar to its own column beside the writing area', async () => 
 	await screen.findByRole('textbox', { name: 'Title' })
 
 	const sidebar = chrome('sidebar')
+	const sidebarWidth = getComputedStyle(document.documentElement).getPropertyValue('--gophenberg-editor-sidebar-width')
 
-	expect(getComputedStyle(sidebar).flexBasis).toBe('var(--gophenberg-editor-sidebar-width)')
-	expect(getComputedStyle(document.documentElement).getPropertyValue('--gophenberg-editor-sidebar-width')).toBe('280px')
+	expect(sidebarWidth).toBe('280px')
+	expect(getComputedStyle(sidebar).flexBasis).toBe(sidebarWidth)
 	expect(getComputedStyle(sidebar).flexGrow).toBe('0')
 	expect(getComputedStyle(sidebar).flexShrink).toBe('0')
 	expect(getComputedStyle(sidebar).borderLeftWidth).toBe('1px')

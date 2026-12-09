@@ -191,7 +191,7 @@ test('squeezes the document name between the header groups while it shows', asyn
 	await openEditor()
 
 	expect(screen.getByTestId('document-bar')).toBeInTheDocument()
-	expect(getComputedStyle(chrome('header')).gridTemplateColumns).toBe('min-content minmax(0, 1fr) min-content')
+	expect(getComputedStyle(chrome('header')).gridTemplateColumns).toBe('min-content minmax(0px, 1fr) min-content')
 })
 
 test('keeps the words of every header control on one line', async () => {
