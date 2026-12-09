@@ -505,3 +505,32 @@ func TestABackupDownloadAsksForTheCapabilityBeforeTheName(t *testing.T) {
 		t.Errorf("the log holds %q after an editor asked, want nothing", logText)
 	}
 }
+
+func TestABackupDownloadResumesWithTheHeadersEachBrowserSends(t *testing.T) {
+	t.Parallel()
+
+	backupSite := newBackupServerAs(t, role.Admin)
+	writeBackupFile(t, backupSite.folder, backupName, backupBody)
+	tests := map[string]http.Header{
+		"the resume Chrome sends": {
+			"Range": {"bytes=100-"}, "If-Range": {backupModTime.Format(http.TimeFormat)},
+			"Sec-Fetch-Site": {"same-origin"}, "Sec-Fetch-Mode": {"navigate"}, "Sec-Fetch-Dest": {"empty"},
+		},
+		"the resume Firefox sends from its downloads panel": {
+			"Range": {"bytes=100-"}, "Sec-Fetch-Site": {"none"}, "Sec-Fetch-Mode": {"no-cors"}, "Sec-Fetch-Dest": {"empty"},
+		},
+	}
+
+	for name, header := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := sendBackupGet(backupSite, backupPath(backupName), header)
+
+			if recorder.Code != http.StatusPartialContent || !bytes.Equal(recorder.Body.Bytes(), backupBody[100:]) {
+				t.Errorf("GET %s = %d %q, want 206 and every byte from byte 100", backupPath(backupName),
+					recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+}
