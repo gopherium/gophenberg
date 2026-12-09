@@ -18,6 +18,8 @@ import { defaultUser, seedSession } from '@gopherium/react-auth/testing'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { render } from '@testing-library/react'
+import { Fragment } from 'react'
+import type { ReactNode } from 'react'
 
 import { adminBasepath } from '../basepath'
 import { createAppRouter } from '../router'
@@ -61,12 +63,14 @@ export function renderAt(
  * @param path - The address to render at.
  * @param user - The signed in user, none for a signed out admin.
  * @param version - The version the admin reports, none to leave it unasked.
+ * @param Host - The component the admin renders inside, AdminHost for the dialog time limit the settings serve.
  * @returns The query client and the router.
  */
 export function renderRoutedAt(
 	path: string,
 	user: User | null = adminUser,
 	version: string | null = '0.0.0',
+	Host: (props: { children: ReactNode }) => ReactNode = Fragment,
 ) {
 	const client = createAuthQueryClient({
 		queries: { retry: false, staleTime: Infinity },
@@ -80,11 +84,13 @@ export function renderRoutedAt(
 	)
 	render(
 		<QueryClientProvider client={client}>
-			<AdminToaster>
-				<SiteFormatGate loading={null}>
-					<RouterProvider router={router} />
-				</SiteFormatGate>
-			</AdminToaster>
+			<Host>
+				<AdminToaster>
+					<SiteFormatGate loading={null}>
+						<RouterProvider router={router} />
+					</SiteFormatGate>
+				</AdminToaster>
+			</Host>
 		</QueryClientProvider>,
 	)
 	return { client, router }

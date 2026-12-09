@@ -10,9 +10,11 @@ import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 
+import { AdminHost } from '../AdminHost'
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
-import { adminUser, renderAt } from './render'
+import { adminUser, renderAt, renderRoutedAt } from './render'
+import { siteSettings } from './siteSettings'
 import { findToast, waitBusy } from './typeFixtures'
 import { backupFileList, serveBackupFiles, serveUpdates, sqliteUpToDate } from './updatesOverview'
 
@@ -58,6 +60,12 @@ const INTERNAL_WORDS =
 
 /** The words the admin gives the code sqlite_backup_not_found, which a delete of a backup already gone answers. */
 const NOT_FOUND_WORDS = 'This backup is no longer on the server, so there is nothing to delete.'
+
+/** WordPress's words for a dialog write the server never answered within the time limit. */
+const TIME_OUT_WORDS = 'Could not get a valid response from the server.'
+
+/** A dialog time limit in milliseconds, far longer than an answered delete and far shorter than a test. */
+const SHORT_LIMIT = 500
 
 /** The words of the delete in each language the admin ships, as the fuzzy drafts and the reused messages write them. */
 const TRANSLATED_DELETE_WORDS = {
@@ -170,6 +178,39 @@ async function waitForConfirmToLeave() {
 async function openDeleteConfirm(backupName: string): Promise<HTMLElement> {
 	await userEvent.click(deleteButtonOf(backupName))
 	return screen.findByRole('alertdialog')
+}
+
+/**
+ * Opens the confirm deleting the update backup inside the admin host, which stops its write at SHORT_LIMIT.
+ * @returns The confirm dialog.
+ */
+async function openDeleteConfirmUnderShortLimit(): Promise<HTMLElement> {
+	server.use(
+		http.get('/api/settings', () =>
+			HttpResponse.json({ ...siteSettings, dialog_write_timeout_milliseconds: SHORT_LIMIT }),
+		),
+	)
+	serveBackupFiles(backupFileList)
+	serveUpdates(sqliteUpToDate)
+	renderRoutedAt('/update-core', adminUser, '0.0.0', AdminHost)
+	await screen.findByRole('region', { name: 'Backups' })
+	return openDeleteConfirm(updateKindBackup.name)
+}
+
+/** Answers the next read of the backup list with a 500, and the reads after it as the handlers before it do. */
+function serveBackupListFailureOnce() {
+	server.use(
+		http.get(
+			'/api/sqlite-backups',
+			() => HttpResponse.json({ error: 'internal error', code: 'internal' }, { status: 500 }),
+			{ once: true },
+		),
+	)
+}
+
+/** Takes every read of the backup list and answers none. */
+function leaveBackupListUnanswered() {
+	server.use(http.get('/api/sqlite-backups', () => new Promise<never>(() => {})))
 }
 
 test('gives each backup a Delete button named for its file', async () => {
@@ -296,6 +337,70 @@ test('keeps the confirm busy with Cancel greyed while the delete runs, then clos
 	await waitForConfirmToLeave()
 	expect(await findToast('Backup permanently deleted.')).toBeInTheDocument()
 })
+
+test(
+	'says the backup was deleted and opens no confirm again when the list read after the delete fails once',
+	async () => {
+		serveBackupDelete()
+		await openBackupRows()
+		const dialog = await openDeleteConfirm(updateKindBackup.name)
+		serveBackupsWithoutUpdateBackup()
+		serveBackupListFailureOnce()
+
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete permanently' }))
+
+		expect(await findToast('Backup permanently deleted.')).toBeInTheDocument()
+		await waitForConfirmToLeave()
+		await waitFor(() => expect(screen.queryByText(updateKindBackup.name)).toBeNull())
+		expect(screen.queryByRole('alertdialog', { hidden: true })).toBeNull()
+	},
+)
+
+test(
+	'shows the time-out words in the open confirm and reads the list and the counts again when the delete gets no answer',
+	async () => {
+		serveBackupDelete(204, undefined, gate().held)
+		const dialog = await openDeleteConfirmUnderShortLimit()
+		serveBackupsWithoutUpdateBackup()
+
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete permanently' }))
+
+		expect(await within(dialog).findByText(TIME_OUT_WORDS)).toBeVisible()
+		await waitFor(() => expect(screen.queryByText(updateKindBackup.name)).toBeNull())
+		expect(await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE_AFTER_DELETE)).toBeVisible()
+		expect(within(screen.getByRole('alertdialog')).getByText(TIME_OUT_WORDS)).toBeVisible()
+	},
+)
+
+test(
+	'closes the confirm at the time limit and says the backup was deleted when the list read after it gets no answer',
+	async () => {
+		serveBackupDelete()
+		const dialog = await openDeleteConfirmUnderShortLimit()
+		leaveBackupListUnanswered()
+
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete permanently' }))
+
+		await waitForConfirmToLeave()
+		expect(await findToast('Backup permanently deleted.')).toBeInTheDocument()
+		expect(screen.queryByText(TIME_OUT_WORDS)).toBeNull()
+	},
+)
+
+test(
+	'closes the confirm at the time limit and says why the delete failed when the list read after it gets no answer',
+	async () => {
+		serveBackupDelete(500, { error: 'internal error', code: 'internal' })
+		const dialog = await openDeleteConfirmUnderShortLimit()
+		leaveBackupListUnanswered()
+
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete permanently' }))
+
+		expect(await findToast(`Could not delete the backup. ${INTERNAL_WORDS}`)).toBeInTheDocument()
+		await waitForConfirmToLeave()
+		expect(screen.queryByText(TIME_OUT_WORDS)).toBeNull()
+	},
+)
 
 test.each(['es-ES', 'fr-FR'] as const)('names the delete and its confirm in %s', async (locale) => {
 	setLocaleData(await catalogFor(locale), 'gophenberg')

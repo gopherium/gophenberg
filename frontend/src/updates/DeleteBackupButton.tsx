@@ -32,9 +32,26 @@ export function DeleteBackupButton({ file, onDeleteClick }: {
 }
 
 /**
+ * Waits for a piece of work until it ends or the signal aborts, whichever comes first, without failing on the abort.
+ * @param work - The work to wait for.
+ * @param signal - The signal that ends the wait.
+ * @returns A promise that ends once the work ended or the signal aborted.
+ */
+function waitForWorkOrAbort(work: Promise<void>, signal: AbortSignal): Promise<void> {
+	return new Promise<void>((resolve) => {
+		const endWait = () => {
+			signal.removeEventListener('abort', endWait)
+			resolve()
+		}
+		signal.addEventListener('abort', endWait, { once: true })
+		void work.then(endWait)
+	})
+}
+
+/**
  * Renders the red confirm that deletes one backup from the server for good.
  * @param props - The backup file and what takes the confirm away.
- * @returns The confirm, busy until the delete ends and the list and the counts were read again.
+ * @returns The confirm, busy until the delete ends and the list and counts were read again or the time limit ran out.
  */
 export function DeleteBackupConfirm({ file, onClose }: {
 	file: SQLiteBackupFile
@@ -44,21 +61,23 @@ export function DeleteBackupConfirm({ file, onClose }: {
 	const toaster = useToaster()
 
 	/**
-	 * Deletes the backup, reads the list and the overview again, then says the backup was deleted.
-	 * @param signal - The signal that stops the request once the admin's time limit runs out.
+	 * Deletes the backup, waits for the list and the overview to be read again until the time limit, then says it is gone.
+	 * @param signal - The signal that stops the request, and the wait for the reads, once the time limit runs out.
 	 */
 	async function deleteAndRefresh(signal: AbortSignal) {
 		await deleteSQLiteBackup(file.name, signal)
-		await refreshSQLiteBackups(client)
+		await waitForWorkOrAbort(refreshSQLiteBackups(client), signal)
 		toaster.show(__('Backup permanently deleted.', 'gophenberg'))
 	}
 
 	/**
-	 * Reads the list and the overview again, then says why the delete failed, in the reader's words for the answer.
+	 * Waits for the list and the overview to be read again until the time limit, then says why the delete failed.
+	 * @param backupsRefresh - The read of the list and the overview, already started.
+	 * @param signal - The signal that ends the wait for the reads once the time limit runs out.
 	 * @param cause - What the delete failed with.
 	 */
-	async function reportDeleteFailure(cause: unknown) {
-		await refreshSQLiteBackups(client)
+	async function reportDeleteFailure(backupsRefresh: Promise<void>, signal: AbortSignal, cause: unknown) {
+		await waitForWorkOrAbort(backupsRefresh, signal)
 		toaster.show(sprintf(__('Could not delete the backup. %s', 'gophenberg'), (cause as Error).message))
 	}
 
@@ -74,9 +93,10 @@ export function DeleteBackupConfirm({ file, onClose }: {
 			confirmLabel={__('Delete permanently', 'gophenberg')}
 			cancelLabel={__('Cancel', 'gophenberg')}
 			onConfirm={(signal) =>
-				deleteAndRefresh(signal).catch((cause: unknown) =>
-					unlessTimedOut(signal, cause, () => reportDeleteFailure(cause)),
-				)
+				deleteAndRefresh(signal).catch((cause: unknown) => {
+					const backupsRefresh = refreshSQLiteBackups(client)
+					return unlessTimedOut(signal, cause, () => reportDeleteFailure(backupsRefresh, signal, cause))
+				})
 			}
 			onClose={onClose}
 		/>

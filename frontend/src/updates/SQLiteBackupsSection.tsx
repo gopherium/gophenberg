@@ -6,6 +6,7 @@ import { listDate } from '@gopherium/godmin/dates'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { useRef, useState } from 'react'
+import type { RefObject } from 'react'
 
 import { fileSize } from '../media/format'
 import type { SQLiteBackupCount } from './api'
@@ -40,7 +41,7 @@ export function SQLiteBackupsSection({ sqliteBackups }: { sqliteBackups: SQLiteB
 		<Stack direction="column" gap="md">
 			<SectionTitle>{__('Backups', 'gophenberg')}</SectionTitle>
 			<SQLiteBackupsLine sqliteBackups={sqliteBackups} />
-			{backupFiles === undefined ? null : <SQLiteBackupTable backupFiles={backupFiles} />}
+			{backupFiles === undefined ? null : <SQLiteBackupList backupFiles={backupFiles} />}
 		</Stack>
 	)
 }
@@ -48,23 +49,15 @@ export function SQLiteBackupsSection({ sqliteBackups }: { sqliteBackups: SQLiteB
 /**
  * Renders the backup files of a SQLite site in whichever state their list is in, and the confirm deleting one.
  * @param props - The query of the backup files.
- * @returns The table element with the confirm while it is open, the error notice when the list could not be read, or
- *   the loading screen.
+ * @returns The table element, the error notice or the loading screen, with the confirm beside it while it is open.
  */
-function SQLiteBackupTable({ backupFiles }: { backupFiles: UseQueryResult<SQLiteBackupFile[]> }) {
+function SQLiteBackupList({ backupFiles }: { backupFiles: UseQueryResult<SQLiteBackupFile[]> }) {
 	const [backupToDelete, setBackupToDelete] = useState<SQLiteBackupFile | null>(null)
 	const tableRegion = useRef<HTMLDivElement>(null)
-	if (backupFiles.isError) {
-		return <ErrorNotice>{__('The backups could not be read.', 'gophenberg')}</ErrorNotice>
-	}
-	if (backupFiles.data === undefined) {
-		return <LoadingScreen label={__('Loading the backups.', 'gophenberg')} />
-	}
-	const listedFiles = backupFiles.data
 
 	/** Takes the confirm away, and focuses the table's region once the backup it asked about left the list. */
 	function closeConfirm() {
-		const isBackupListed = listedFiles.some((file) => file.name === backupToDelete?.name)
+		const isBackupListed = backupFiles.data?.some((file) => file.name === backupToDelete?.name) === true
 		setBackupToDelete(null)
 		if (!isBackupListed) {
 			tableRegion.current?.focus({ preventScroll: true })
@@ -73,37 +66,58 @@ function SQLiteBackupTable({ backupFiles }: { backupFiles: UseQueryResult<SQLite
 
 	return (
 		<>
-			<div
-				ref={tableRegion}
-				className="godmin-table-scroll"
-				role="region"
-				aria-label={__('Backups', 'gophenberg')}
-				tabIndex={0}
-			>
-				<table className="godmin-table">
-					<thead>
-						<tr>
-							<th scope="col">{__('File name', 'gophenberg')}</th>
-							<th scope="col" className="gophenberg-updates__backup-date">
-								{_x('Date', 'column', 'gophenberg')}
-							</th>
-							<th scope="col" className="gophenberg-updates__backup-size">
-								{__('File size', 'gophenberg')}
-							</th>
-							<th scope="col" className="godmin-table__actions">
-								{__('Actions', 'gophenberg')}
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{listedFiles.map((file) => (
-							<SQLiteBackupRow key={file.name} file={file} onDeleteClick={setBackupToDelete} />
-						))}
-					</tbody>
-				</table>
-			</div>
+			<SQLiteBackupTable backupFiles={backupFiles} tableRegion={tableRegion} onDeleteClick={setBackupToDelete} />
 			{backupToDelete !== null && <DeleteBackupConfirm file={backupToDelete} onClose={closeConfirm} />}
 		</>
+	)
+}
+
+/**
+ * Renders the table of the backup files of a SQLite site, or the error notice or the loading screen in its place.
+ * @param props - The query of the backup files, the ref of the table's region and what opens the confirm deleting one.
+ * @returns The table element, the error notice when the list could not be read, or the loading screen.
+ */
+function SQLiteBackupTable({ backupFiles, tableRegion, onDeleteClick }: {
+	backupFiles: UseQueryResult<SQLiteBackupFile[]>
+	tableRegion: RefObject<HTMLDivElement | null>
+	onDeleteClick: (file: SQLiteBackupFile) => void
+}) {
+	if (backupFiles.isError) {
+		return <ErrorNotice>{__('The backups could not be read.', 'gophenberg')}</ErrorNotice>
+	}
+	if (backupFiles.data === undefined) {
+		return <LoadingScreen label={__('Loading the backups.', 'gophenberg')} />
+	}
+	return (
+		<div
+			ref={tableRegion}
+			className="godmin-table-scroll"
+			role="region"
+			aria-label={__('Backups', 'gophenberg')}
+			tabIndex={0}
+		>
+			<table className="godmin-table">
+				<thead>
+					<tr>
+						<th scope="col">{__('File name', 'gophenberg')}</th>
+						<th scope="col" className="gophenberg-updates__backup-date">
+							{_x('Date', 'column', 'gophenberg')}
+						</th>
+						<th scope="col" className="gophenberg-updates__backup-size">
+							{__('File size', 'gophenberg')}
+						</th>
+						<th scope="col" className="godmin-table__actions">
+							{__('Actions', 'gophenberg')}
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					{backupFiles.data.map((file) => (
+						<SQLiteBackupRow key={file.name} file={file} onDeleteClick={onDeleteClick} />
+					))}
+				</tbody>
+			</table>
+		</div>
 	)
 }
 
