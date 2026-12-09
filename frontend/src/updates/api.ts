@@ -138,13 +138,13 @@ export async function startUpdate(asked: UpdateStart): Promise<UpdatesOverview> 
 }
 
 /**
- * Returns the error a refused request carries, in the reader's language.
+ * Returns the error a rejected request carries, in the reader's language.
  * @param response - The answer the server gave.
  * @returns The error to raise.
  */
-async function errorFrom(response: Response): Promise<Error> {
-	const parsed = errorSchema.safeParse(await response.json().catch(() => null))
-	return new Error(parsed.success ? errorText(parsed.data) : errorText({ error: '' }))
+export async function errorFrom(response: Response): Promise<Error> {
+	const parseResult = errorSchema.safeParse(await response.json().catch(() => null))
+	return new Error(parseResult.success ? errorText(parseResult.data) : errorText({ error: '' }))
 }
 
 /**

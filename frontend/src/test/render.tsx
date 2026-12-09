@@ -4,6 +4,8 @@ import {
 	ACCESS_ADMIN,
 	ACTIVATE_PLUGINS,
 	CHANGE_OTHERS_WORK,
+	DELETE_BACKUPS,
+	DOWNLOAD_BACKUPS,
 	MANAGE_SETTINGS,
 	MANAGE_THEMES,
 	MANAGE_TYPES,
@@ -33,6 +35,8 @@ export const adminCapabilities = [
 	CHANGE_OTHERS_WORK,
 	UPDATE_CORE,
 	ACTIVATE_PLUGINS,
+	DOWNLOAD_BACKUPS,
+	DELETE_BACKUPS,
 ]
 
 /** The account tests render as, an administrator unless a test names another role. */

@@ -361,6 +361,9 @@ msgstr ""
 msgid "A rule matching any %(source)s cannot be turned into an exclusion. Leave it as is, or name the ones to leave out instead."
 msgstr ""
 
+msgid "A script or another site asked for this download, so it was stopped. Open the Updates screen and click Download file there."
+msgstr ""
+
 msgid "A theme naming its own page size uses that instead."
 msgstr ""
 
@@ -535,6 +538,12 @@ msgstr ""
 msgid "Backing up the database…"
 msgstr ""
 
+msgid "Backup permanently deleted."
+msgstr ""
+
+msgid "Backups"
+msgstr ""
+
 msgid "Backups kept: %(kept)s of %(limit)s, taken on %(date)s at %(time)s."
 msgid_plural "Backups kept: %(kept)s of %(limit)s, the newest on %(date)s at %(time)s."
 msgstr[0] ""
@@ -650,6 +659,9 @@ msgstr ""
 msgid "Could not deactivate the theme. %s"
 msgstr ""
 
+msgid "Could not delete the backup. %s"
+msgstr ""
+
 msgid "Could not delete the field. %s"
 msgstr ""
 
@@ -752,6 +764,12 @@ msgstr ""
 msgid "Delete \"%(group)s\"?"
 msgstr ""
 
+msgid "Delete \"%(name)s\""
+msgstr ""
+
+msgid "Delete \"%(name)s\" from the server?"
+msgstr ""
+
 msgid "Delete \"%(title)s\"?"
 msgstr ""
 
@@ -823,6 +841,12 @@ msgid "Done"
 msgstr ""
 
 msgid "Done. The site now holds what the file describes."
+msgstr ""
+
+msgid "Download \"%(name)s\""
+msgstr ""
+
+msgid "Download file"
 msgstr ""
 
 msgid "Downloading Gophenberg %(version)s…"
@@ -1123,6 +1147,9 @@ msgid "Load saved version"
 msgstr ""
 
 msgid "Loading field groups."
+msgstr ""
+
+msgid "Loading the backups."
 msgstr ""
 
 msgid "Loading the post."
@@ -1725,6 +1752,12 @@ msgid_plural "The %s types and their addresses are deleted, and their field grou
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "The backup leaves the server for good. A copy you downloaded stays where you saved it."
+msgstr ""
+
+msgid "The backups could not be read."
+msgstr ""
+
 msgid "The browser kept an unsaved version of this post."
 msgstr ""
 
@@ -2006,6 +2039,9 @@ msgid "These were left alone, because nobody confirmed losing them."
 msgstr ""
 
 msgid "This action cannot be undone."
+msgstr ""
+
+msgid "This backup is no longer on the server, so there is nothing to delete."
 msgstr ""
 
 msgid "This content type does not exist any more. Reload the page to see the types your site holds now."

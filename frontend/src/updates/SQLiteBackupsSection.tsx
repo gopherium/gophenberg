@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { Button, DELETE_BACKUPS, Stack, can, useSession } from '@gophenberg/frontend-sdk'
+import { ErrorNotice, LoadingScreen, SectionTitle } from '@gopherium/godmin'
+import { listDate } from '@gopherium/godmin/dates'
+import type { UseQueryResult } from '@tanstack/react-query'
+import { __, _x, sprintf } from '@wordpress/i18n'
+import { useRef, useState } from 'react'
+
+import { fileSize } from '../media/format'
+import type { SQLiteBackupCount } from './api'
+import { DeleteBackupButton, DeleteBackupConfirm } from './DeleteBackupButton'
+import { sqliteBackupPath, useSQLiteBackupFiles } from './sqliteBackupFiles'
+import type { SQLiteBackupFile } from './sqliteBackupFiles'
+import { SQLiteBackupsLine } from './SQLiteBackupsLine'
+
+/**
+ * Reports whether a SQLite site holds any backup, an update or scheduled one or one database:backup took.
+ * @param sqliteBackups - The SQLite backups the overview counts, null on a PostgreSQL site.
+ * @returns Whether the backups folder holds a backup.
+ */
+function hasSQLiteBackups(sqliteBackups: SQLiteBackupCount | null): sqliteBackups is SQLiteBackupCount {
+	return (
+		sqliteBackups !== null &&
+		(sqliteBackups.newest_update_or_scheduled_at !== null || sqliteBackups.newest_manual_at !== null)
+	)
+}
+
+/**
+ * Renders the Backups section of a SQLite site: its heading, the count of its backups and the table of their files.
+ * @param props - The SQLite backups the overview counts, null on a PostgreSQL site.
+ * @returns The section element, or null on a PostgreSQL site and while the backups folder holds no backup.
+ */
+export function SQLiteBackupsSection({ sqliteBackups }: { sqliteBackups: SQLiteBackupCount | null }) {
+	const backupFiles = useSQLiteBackupFiles(sqliteBackups)
+	if (!hasSQLiteBackups(sqliteBackups)) {
+		return null
+	}
+	return (
+		<Stack direction="column" gap="md">
+			<SectionTitle>{__('Backups', 'gophenberg')}</SectionTitle>
+			<SQLiteBackupsLine sqliteBackups={sqliteBackups} />
+			{backupFiles === undefined ? null : <SQLiteBackupTable backupFiles={backupFiles} />}
+		</Stack>
+	)
+}
+
+/**
+ * Renders the backup files of a SQLite site in whichever state their list is in, and the confirm deleting one.
+ * @param props - The query of the backup files.
+ * @returns The table element with the confirm while it is open, the error notice when the list could not be read, or
+ *   the loading screen.
+ */
+function SQLiteBackupTable({ backupFiles }: { backupFiles: UseQueryResult<SQLiteBackupFile[]> }) {
+	const [backupToDelete, setBackupToDelete] = useState<SQLiteBackupFile | null>(null)
+	const tableRegion = useRef<HTMLDivElement>(null)
+	if (backupFiles.isError) {
+		return <ErrorNotice>{__('The backups could not be read.', 'gophenberg')}</ErrorNotice>
+	}
+	if (backupFiles.data === undefined) {
+		return <LoadingScreen label={__('Loading the backups.', 'gophenberg')} />
+	}
+	const listedFiles = backupFiles.data
+
+	/** Takes the confirm away, and focuses the table's region once the backup it asked about left the list. */
+	function closeConfirm() {
+		const isBackupListed = listedFiles.some((file) => file.name === backupToDelete?.name)
+		setBackupToDelete(null)
+		if (!isBackupListed) {
+			tableRegion.current?.focus({ preventScroll: true })
+		}
+	}
+
+	return (
+		<>
+			<div
+				ref={tableRegion}
+				className="godmin-table-scroll"
+				role="region"
+				aria-label={__('Backups', 'gophenberg')}
+				tabIndex={0}
+			>
+				<table className="godmin-table">
+					<thead>
+						<tr>
+							<th scope="col">{__('File name', 'gophenberg')}</th>
+							<th scope="col" className="gophenberg-updates__backup-date">
+								{_x('Date', 'column', 'gophenberg')}
+							</th>
+							<th scope="col" className="gophenberg-updates__backup-size">
+								{__('File size', 'gophenberg')}
+							</th>
+							<th scope="col" className="godmin-table__actions">
+								{__('Actions', 'gophenberg')}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{listedFiles.map((file) => (
+							<SQLiteBackupRow key={file.name} file={file} onDeleteClick={setBackupToDelete} />
+						))}
+					</tbody>
+				</table>
+			</div>
+			{backupToDelete !== null && <DeleteBackupConfirm file={backupToDelete} onClose={closeConfirm} />}
+		</>
+	)
+}
+
+/**
+ * Renders one backup file with when it was taken, its size, the link downloading it and the button deleting it.
+ * @param props - The backup file and what opens the confirm deleting it.
+ * @returns The table row element, its Delete button only for a session that may delete backups.
+ */
+function SQLiteBackupRow({ file, onDeleteClick }: {
+	file: SQLiteBackupFile
+	onDeleteClick: (file: SQLiteBackupFile) => void
+}) {
+	const canDeleteBackups = can(useSession().data, DELETE_BACKUPS)
+	return (
+		<tr>
+			<td className="godmin-table__title">
+				<div className="godmin-table__cell">{file.name}</div>
+			</td>
+			<td>
+				<div className="godmin-table__cell gophenberg-updates__backup-date">{listDate(file.taken_at)}</div>
+			</td>
+			<td>
+				<div className="godmin-table__cell gophenberg-updates__backup-size">{fileSize(file.filesize)}</div>
+			</td>
+			<td className="godmin-table__actions">
+				<div className="godmin-table__cell">
+					<Stack direction="row" gap="xs">
+						<Button
+							variant="outline"
+							size="compact"
+							aria-label={sprintf(__('Download "%(name)s"', 'gophenberg'), { name: file.name })}
+							render={<a href={sqliteBackupPath(file.name)} download />}
+						>
+							{__('Download file', 'gophenberg')}
+						</Button>
+						{canDeleteBackups && <DeleteBackupButton file={file} onDeleteClick={onDeleteClick} />}
+					</Stack>
+				</div>
+			</td>
+		</tr>
+	)
+}

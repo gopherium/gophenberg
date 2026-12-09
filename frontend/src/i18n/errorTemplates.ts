@@ -88,6 +88,11 @@ export function errorTemplates(): Record<string, string> {
 			'This definitions file is larger than the %(max)s bytes Gophenberg reads in one request. Split it, or raise the limit your site runs with.',
 			DOMAIN,
 		),
+		download_source_not_allowed: __(
+			'A script or another site asked for this download, so it was stopped. ' +
+				'Open the Updates screen and click Download file there.',
+			DOMAIN,
+		),
 		field_key_malformed: __(
 			'A field key has to start with a lowercase letter and then hold only lowercase letters, numbers and hyphens. Rename the field so its key comes out in that shape.',
 			DOMAIN,
@@ -459,6 +464,7 @@ export function errorTemplates(): Record<string, string> {
 			'Another item of this content type already uses that address. Pick a different slug and save again.',
 			DOMAIN,
 		),
+		sqlite_backup_not_found: __('This backup is no longer on the server, so there is nothing to delete.', DOMAIN),
 		status_transition_not_allowed: __(
 			'This item cannot go straight to that status from the one it holds now. Save it as a draft first, then try again.',
 			DOMAIN,
