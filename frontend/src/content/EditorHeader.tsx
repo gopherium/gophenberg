@@ -6,6 +6,7 @@ import {
 	SelectControl,
 	Stack,
 	Text,
+	Tooltip,
 	chevronLeft,
 	cloudUpload,
 	drawerLeft,
@@ -16,6 +17,7 @@ import {
 } from '@gophenberg/frontend-sdk'
 import { Inserter } from '@gophenberg/frontend-sdk/editor'
 import { __, _x, isRTL, sprintf } from '@wordpress/i18n'
+import { ButtonLink } from '@wordpress/ui'
 import { Link } from '@tanstack/react-router'
 import type { Ref } from 'react'
 
@@ -83,6 +85,34 @@ function primaryControl(buffer: EditorBuffer): { label: string, write: () => voi
 		return { label: __('Update', 'gophenberg'), write: buffer.save }
 	}
 	return { label: __('Publish', 'gophenberg'), write: buffer.publish }
+}
+
+/**
+ * Renders the icon link back to the list of the post's type, named in a tooltip.
+ * @param props - The key of the type whose list it opens.
+ * @returns The link and its tooltip.
+ */
+function BackLink({ typeKey }: { typeKey: string }) {
+	const contentType = useContentType()
+	const label = sprintf(__('Back to %(type)s', 'gophenberg'), { type: pluralOf(contentType).toLowerCase() })
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<ButtonLink
+						variant="minimal"
+						tone="neutral"
+						className="gophenberg-editor__back-link"
+						aria-label={label}
+						render={<Link to="/content/$typeKey" params={{ typeKey }} activeOptions={{ exact: true }} />}
+					/>
+				}
+			>
+				<ButtonLink.Icon icon={chevronLeft} />
+			</Tooltip.Trigger>
+			<Tooltip.Popup>{label}</Tooltip.Popup>
+		</Tooltip.Root>
+	)
 }
 
 /**
@@ -205,18 +235,11 @@ export function EditorHeader(
 	},
 ) {
 	const primaryButton = primaryControl(buffer)
-	const contentType = useContentType()
 	const canSaveDraft = buffer.savedStatus !== 'published'
 	return (
 		<div className="gophenberg-editor__header">
 			<Stack direction="row" gap="xs" align="center" className="gophenberg-editor__tools">
-				<IconButton
-					label={sprintf(__('Back to %(type)s', 'gophenberg'), { type: pluralOf(contentType).toLowerCase() })}
-					icon={chevronLeft}
-					variant="minimal"
-					tone="neutral"
-					render={<Link to="/content/$typeKey" params={{ typeKey: type }} />}
-				/>
+				<BackLink typeKey={type} />
 				<Inserter position="bottom right" toggleProps={{ label: __('Add block', 'gophenberg') }} />
 				{width.narrow ? null : <HistoryButtons buffer={buffer} />}
 				<IconButton
