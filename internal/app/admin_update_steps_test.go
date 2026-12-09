@@ -38,9 +38,10 @@ type backgroundSite struct {
 	stderr *keptWatch
 }
 
-// siteResponse is the status and the body of the response the site gave one request of a scenario.
+// siteResponse is the status, the headers and the body of the response the site gave one request of a scenario.
 type siteResponse struct {
 	status int
+	header http.Header
 	body   []byte
 }
 
@@ -110,29 +111,34 @@ func startBackgroundSite(t *testing.T, env map[string]string, thisBinary binary)
 
 // adminClientOf returns a client of the site at base holding the session of the administrator.
 func adminClientOf(base string) (*http.Client, error) {
+	return clientSignedInAs(base, adminEmail)
+}
+
+// clientSignedInAs returns a client of the site at base holding the session of the account at email.
+func clientSignedInAs(base, email string) (*http.Client, error) {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, err
 	}
 	client := &http.Client{Jar: jar, Timeout: siteStartLimit}
-	loginBody, _ := json.Marshal(map[string]string{"email": adminEmail, "password": typedPassword})
+	loginBody, _ := json.Marshal(map[string]string{"email": email, "password": typedPassword})
 	loginResponse, err := siteResponseOf(client.Post(
 		base+"/api/auth/login", "application/json", bytes.NewReader(loginBody),
 	))
 	if err == nil && loginResponse.status != http.StatusOK {
-		err = fmt.Errorf("signing in answered %d and %s, want 200", loginResponse.status, loginResponse.body)
+		err = fmt.Errorf("signing %s in answered %d and %s, want 200", email, loginResponse.status, loginResponse.body)
 	}
 	return client, err
 }
 
-// siteResponseOf returns the status and the body of response, or err when the request got no answer.
+// siteResponseOf returns the status, the headers and the body of response, or err when the request got no answer.
 func siteResponseOf(response *http.Response, err error) (siteResponse, error) {
 	if err != nil {
 		return siteResponse{}, err
 	}
 	defer func() { _ = response.Body.Close() }()
 	body, err := io.ReadAll(response.Body)
-	return siteResponse{status: response.StatusCode, body: body}, err
+	return siteResponse{status: response.StatusCode, header: response.Header, body: body}, err
 }
 
 // get asks the site for path as the administrator.
