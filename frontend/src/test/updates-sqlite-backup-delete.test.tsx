@@ -253,6 +253,22 @@ test('keeps the row and sends nothing when the reader cancels, and gives the foc
 	expect(backupRequests).toEqual([])
 })
 
+test('gives the focus to the Backups heading when the reader cancels once the list could not be read', async () => {
+	serveBackupFiles(backupFileList)
+	serveUpdates(sqliteUpToDate)
+	const client = renderAt('/update-core', adminUser)
+	await screen.findByRole('region', { name: 'Backups' })
+	const dialog = await openDeleteConfirm(updateKindBackup.name)
+	serveBackupListFailureOnce()
+	await client.invalidateQueries({ queryKey: ['sqlite-backups'] })
+	expect(await screen.findByText('The backups could not be read.')).toBeInTheDocument()
+
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+	await waitForConfirmToLeave()
+	expect(screen.getByRole('heading', { name: 'Backups' })).toHaveFocus()
+})
+
 test(
 	'sends DELETE for the backup, then the row goes, the counts follow and a notice says Backup permanently deleted.',
 	async () => {

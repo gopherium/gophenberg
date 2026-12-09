@@ -5,7 +5,7 @@ import { ErrorNotice, LoadingScreen, SectionTitle } from '@gopherium/godmin'
 import { listDate } from '@gopherium/godmin/dates'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { __, _x, sprintf } from '@wordpress/i18n'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
 import { fileSize } from '../media/format'
@@ -34,33 +34,42 @@ function hasSQLiteBackups(sqliteBackups: SQLiteBackupCount | null): sqliteBackup
  */
 export function SQLiteBackupsSection({ sqliteBackups }: { sqliteBackups: SQLiteBackupCount | null }) {
 	const backupFiles = useSQLiteBackupFiles(sqliteBackups)
+	const sectionTitleId = useId()
 	if (!hasSQLiteBackups(sqliteBackups)) {
 		return null
 	}
 	return (
 		<Stack direction="column" gap="md">
-			<SectionTitle>{__('Backups', 'gophenberg')}</SectionTitle>
+			<SectionTitle id={sectionTitleId} tabIndex={-1}>
+				{__('Backups', 'gophenberg')}
+			</SectionTitle>
 			<SQLiteBackupsLine sqliteBackups={sqliteBackups} />
-			{backupFiles === undefined ? null : <SQLiteBackupList backupFiles={backupFiles} />}
+			{backupFiles === undefined ? null : (
+				<SQLiteBackupList backupFiles={backupFiles} sectionTitleId={sectionTitleId} />
+			)}
 		</Stack>
 	)
 }
 
 /**
  * Renders the backup files of a SQLite site in whichever state their list is in, and the confirm deleting one.
- * @param props - The query of the backup files.
+ * @param props - The query of the backup files and the id of the section title the focus falls back to.
  * @returns The table element, the error notice or the loading screen, with the confirm beside it while it is open.
  */
-function SQLiteBackupList({ backupFiles }: { backupFiles: UseQueryResult<SQLiteBackupFile[]> }) {
+function SQLiteBackupList({ backupFiles, sectionTitleId }: {
+	backupFiles: UseQueryResult<SQLiteBackupFile[]>
+	sectionTitleId: string
+}) {
 	const [backupToDelete, setBackupToDelete] = useState<SQLiteBackupFile | null>(null)
 	const tableRegion = useRef<HTMLDivElement>(null)
 
-	/** Takes the confirm away, and focuses the table's region once the backup it asked about left the list. */
+	/** Takes the confirm away, then focuses the table's region, or the section title with no table, if its row left. */
 	function closeConfirm() {
 		const isBackupListed = backupFiles.data?.some((file) => file.name === backupToDelete?.name) === true
 		setBackupToDelete(null)
-		if (!isBackupListed) {
-			tableRegion.current?.focus({ preventScroll: true })
+		if (!isBackupListed || tableRegion.current === null) {
+			const focusTarget = tableRegion.current ?? document.getElementById(sectionTitleId)
+			focusTarget?.focus({ preventScroll: true })
 		}
 	}
 
