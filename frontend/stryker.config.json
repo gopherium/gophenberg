@@ -33,9 +33,15 @@
 		"!/package.json",
 		"!/pnpm-workspace.yaml",
 		"!/pnpm-lock.yaml",
+		"!/test",
+		"/test/*",
+		"!/test/theme",
+		"/test/theme/*",
+		"!/test/theme/package.json",
 		"/frontend/dist",
 		"/frontend/coverage",
-		"/sdk/astro"
+		"/sdk/astro/*",
+		"!/sdk/astro/package.json"
 	],
 	"reporters": ["clear-text", "progress", "html", "json"]
 }
