@@ -565,11 +565,13 @@ in its `plugin.json`:
 ```
 
 At start, `serve` checks the list against the plugin's methods. A
-listed hook with no method, a method whose hook is not listed, a
-name no hook has or a name listed twice pauses the plugin at the
-step `hooks`. The site then calls each hook only for the plugins
-that started and implement it, in the order the plugins are
-compiled.
+listed hook of the site with no method, a method whose hook is not
+listed, a name no hook has or a name listed twice pauses the plugin
+at the step `hooks`. A hook another plugin defines is the exception:
+the plugin offering it declares it under `defines` in its
+`plugin.json`, and a plugin that lists it needs no method. The site
+then calls each hook only for the plugins that started and implement
+it, in the order the plugins are compiled.
 
 | Hook | Interface and method | When the site calls it |
 | --- | --- | --- |
