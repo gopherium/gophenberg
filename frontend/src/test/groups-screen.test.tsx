@@ -2,9 +2,11 @@
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { badgeClasses, buttonClasses } from '@gopherium/godmin/testing'
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
+import { ButtonLink } from '@wordpress/ui'
+import type { ButtonLinkProps } from '@wordpress/ui'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { adminBasepath } from '../basepath'
@@ -88,6 +90,23 @@ const SOURCES = {
 	],
 }
 
+/**
+ * Returns the classes a design system button link draws at the given variant and size.
+ * @param variant - The button link variant to sample.
+ * @param size - The button link size to sample.
+ * @returns The class names, in order.
+ */
+function buttonLinkClasses(variant: ButtonLinkProps['variant'], size: ButtonLinkProps['size']): string[] {
+	const { container, unmount } = render(
+		<ButtonLink variant={variant} size={size} href="/">
+			probe
+		</ButtonLink>,
+	)
+	const classes = [...(container.firstElementChild as Element).classList]
+	unmount()
+	return classes
+}
+
 /** Serves the given groups from the listing endpoint. */
 function listing(groups: unknown[]) {
 	server.use(http.get('/api/groups', () => HttpResponse.json({ items: groups })))
@@ -130,7 +149,7 @@ test('draws one compact solid header button beside compact outline ones, as Word
 
 	expect([...add.classList]).toEqual(buttonClasses('solid', 'compact'))
 	expect([...screen.getByRole('link', { name: 'Export definitions' }).classList]).toEqual(
-		buttonClasses('outline', 'compact'),
+		buttonLinkClasses('outline', 'compact'),
 	)
 	expect([...screen.getByRole('button', { name: 'Import definitions' }).classList]).toEqual(
 		buttonClasses('outline', 'compact'),
@@ -144,6 +163,15 @@ test('offers the definitions as a file download', async () => {
 
 	expect(link).toHaveAttribute('href', '/api/definitions')
 	expect(link).toHaveAttribute('download')
+})
+
+test('gives the definitions download none of the attributes of a button', async () => {
+	renderAt('/field-groups')
+
+	const link = await screen.findByRole('link', { name: 'Export definitions' })
+
+	expect(link).not.toHaveAttribute('type')
+	expect(link).not.toHaveAttribute('aria-disabled')
 })
 
 test('says a group with no rules appears nowhere', async () => {

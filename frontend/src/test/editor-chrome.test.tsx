@@ -57,6 +57,33 @@ test('offers a way back to the list', async () => {
 	expect(back).toHaveAttribute('href', '/admin/content/post')
 })
 
+test('gives the way back none of the attributes of a button', async () => {
+	renderAt(EDITOR_PATH)
+
+	const back = await screen.findByRole('link', { name: 'Back to posts' })
+
+	expect(back).not.toHaveAttribute('type')
+	expect(back).not.toHaveAttribute('aria-disabled')
+})
+
+test('leaves the way back unmarked as the current page, the editor being another page', async () => {
+	renderAt(EDITOR_PATH)
+
+	const back = await screen.findByRole('link', { name: 'Back to posts' })
+
+	expect(back).not.toHaveAttribute('aria-current')
+})
+
+test('names the way back in a tooltip on hover', async () => {
+	renderAt(EDITOR_PATH)
+	const back = await screen.findByRole('link', { name: 'Back to posts' })
+
+	await userEvent.hover(back)
+
+	await waitFor(() => expect(back).toHaveAttribute('data-popup-open'))
+	expect(await screen.findByText('Back to posts')).toBeInTheDocument()
+})
+
 test('offers undo and redo, both idle over an untouched post', async () => {
 	renderAt(EDITOR_PATH)
 

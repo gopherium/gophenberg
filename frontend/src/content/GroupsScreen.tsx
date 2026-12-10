@@ -11,6 +11,7 @@ import {
 	chevronUp,
 } from '@gophenberg/frontend-sdk'
 import { __, _n, _x, sprintf } from '@wordpress/i18n'
+import { ButtonLink } from '@wordpress/ui'
 import { ConfirmDialog, ErrorNotice, FormDialog, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
 import { formatNumber } from '@gopherium/gottext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -569,13 +570,13 @@ function RemoveGroup(props: Reporter & { held: FieldGroup }) {
 
 /**
  * Renders the link downloading the site's content definitions as a file.
- * @returns The download link, dressed as a button.
+ * @returns The download link, drawn as a button.
  */
 function ExportDefinitions() {
 	return (
-		<Button variant="outline" size="compact" render={<a href={definitionsDownloadPath} download />}>
+		<ButtonLink variant="outline" size="compact" href={definitionsDownloadPath} download>
 			{__('Export definitions', 'gophenberg')}
-		</Button>
+		</ButtonLink>
 	)
 }
 

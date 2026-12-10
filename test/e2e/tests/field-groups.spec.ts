@@ -24,6 +24,26 @@ test.afterEach(async ({ page }) => {
 	}
 })
 
+/**
+ * Returns the computed styles that set how a header control looks.
+ * @param control - The control to read.
+ * @returns Its height, colours, border, font weight and text decoration.
+ */
+function controlStyle(control: Locator) {
+	return control.evaluate((element) => {
+		const style = getComputedStyle(element)
+		return {
+			height: style.height,
+			color: style.color,
+			backgroundColor: style.backgroundColor,
+			borderColor: style.borderColor,
+			borderWidth: style.borderWidth,
+			fontWeight: style.fontWeight,
+			textDecorationLine: style.textDecorationLine,
+		}
+	})
+}
+
 /** A field group a test registered through the API. */
 interface CreatedGroup {
 	id: number
@@ -220,6 +240,16 @@ async function openField(page: Page, label: string): Promise<Locator> {
 function backToList(main: Locator): Locator {
 	return main.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Field Groups' })
 }
+
+test('draws Export definitions as an outline button that looks like Import definitions beside it', async ({ page }) => {
+	await page.goto('/admin/field-groups')
+	const importButton = page.getByRole('button', { name: 'Import definitions' })
+	await expect(importButton).toBeVisible()
+
+	const exportStyle = await controlStyle(page.getByRole('link', { name: 'Export definitions' }))
+
+	expect(exportStyle).toEqual(await controlStyle(importButton))
+})
 
 test('walks from the list to a group page by its title, adds a field there and comes back by the breadcrumb', async ({
 	page,

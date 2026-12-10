@@ -47,6 +47,16 @@ function editorFoot(): HTMLElement {
 	return document.querySelector('.gophenberg-editor__foot') as HTMLElement
 }
 
+/**
+ * Returns the rule of the loaded stylesheets for exactly one selector.
+ * @param selector - The selector of the rule.
+ * @returns The rule.
+ */
+function styleRule(selector: string): CSSStyleRule {
+	const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
+	return rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === selector) as CSSStyleRule
+}
+
 beforeAll(async () => {
 	await import('../content/EditorScreen')
 }, 120000)
@@ -179,6 +189,18 @@ test('lays the header out as three cells with the bar in the middle one', async 
 	)
 	expect([...header.children].indexOf(bar)).toBe(1)
 	expect(header.children).toHaveLength(3)
+})
+
+test('draws the way back square, as WordPress draws an icon link', async () => {
+	renderAt(EDITOR_PATH)
+	const back = await screen.findByRole('link', { name: 'Back to posts' })
+
+	const backLinkRule = styleRule('.gophenberg-editor__back-link')
+
+	expect(back.matches(backLinkRule.selectorText)).toBe(true)
+	expect(backLinkRule.style.getPropertyValue('--wp-ui-button-aspect-ratio')).toBe('1')
+	expect(backLinkRule.style.getPropertyValue('--wp-ui-button-padding-inline')).toBe('0px')
+	expect(backLinkRule.style.getPropertyValue('--wp-ui-button-min-width')).toBe('unset')
 })
 
 test('keeps the bar in the flow of its cell and lets its name shrink to fit', async () => {
