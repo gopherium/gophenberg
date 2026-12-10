@@ -28,7 +28,8 @@ A plugin is a directory under `plugins/` with a `plugin.json`:
 | `version` | The plugin's version as text, such as `0.0.1`. The Plugins screen shows it as written |
 | `backend` | The Go import path of the plugin package |
 | `frontend` | The package name of an admin screen, if any |
-| `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins, each one a method it has. `serve` pauses a plugin whose list does not match its methods |
+| `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins. Each hook of the site is a method the plugin has, and `serve` pauses a plugin that lists one without it; a hook another plugin defines under `defines` needs no method. `serve` also pauses a plugin whose method is not in the list |
+| `defines` | The hooks this plugin offers to other plugins, each one a name, such as `"shop.order-placed"`, or an object with `hook` and, optionally, `kind` and `fires`. `hook` is required. A plugin that lists one of these under `hooks` needs no method for it; `serve` pauses a plugin that lists a name neither the site nor a compiled plugin defines |
 | `settings` | The [settings](/extending/the-plugin-sdk/#settings) the plugin reads. Each has a `key`, a `type` and, for most types, a `default` written as text. A `count` may add `min` and `max`, a `choice` lists its `options`, and `label` and `help` describe it in plain words. `serve` pauses a plugin whose settings break the rules |
 
 At least one of `backend` and `frontend` is required.

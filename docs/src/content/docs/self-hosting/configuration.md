@@ -1541,10 +1541,10 @@ the built-in site draws, and `content.changed`, where plugins hear
 each saved write that changes what visitors see. Each plugin lists
 the hooks it joins under `hooks` in its `plugin.json`. At start,
 `serve` checks the list against the plugin's methods and pauses the
-plugin at the step `hooks` when a listed hook has no method, a
-method's hook is not listed, a name is listed twice, or no hook of
-the site or of another compiled plugin has the name. The record's
-error names the hook:
+plugin at the step `hooks` when a listed hook of the site has no
+method, a method's hook is not listed, a name is listed twice, or no
+hook of the site or of another compiled plugin has the name. The
+record's error names the hook:
 
 ```text
 plugin notes hooks: has a HeadTags method but does not list public.head-tags
