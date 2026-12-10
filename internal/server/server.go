@@ -28,6 +28,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/pluginsettings"
 	"github.com/gopherium/gophenberg/internal/publicsite"
 	"github.com/gopherium/gophenberg/internal/role"
+	"github.com/gopherium/gophenberg/internal/sqlite/backupfiles"
 	"github.com/gopherium/gophenberg/sdk"
 )
 
@@ -73,7 +74,7 @@ type Config struct {
 	TrustedProxies []string
 	// PublicURL is the address visitors reach the site at. Nil judges each write by the request itself.
 	PublicURL *url.URL
-	// Logger receives refused writes, upload files the server cannot remove and plugin route panics. Nil discards it.
+	// Logger gets the server's warnings, errors, backup downloads and backup deletes. Nil discards it.
 	Logger *slog.Logger
 	// Theme serves the public site while it is healthy. Nil leaves the built-in renderer serving.
 	Theme Theme
@@ -121,6 +122,10 @@ type Config struct {
 	UpdatesCheckAge time.Duration
 	// UpdatesScreen is how often the Updates screen asks for progress and how long it waits, served with the settings.
 	UpdatesScreen UpdatesScreen
+	// SQLiteBackupFolder is the folder of the SQLite file's backups. Empty makes the backup routes answer 404.
+	SQLiteBackupFolder backupfiles.Folder
+	// BackupDownloadWriteTimeout is how long one write of a backup download may wait for the client. Zero means a minute.
+	BackupDownloadWriteTimeout time.Duration
 	// InviteSender mails each activation link. Nil answers the link to the reader who invited.
 	InviteSender authkit.InviteSender
 	// InviteTTL is how long an activation link lives. Zero applies authkit's default.
@@ -308,6 +313,14 @@ func (s *server) mountAdmin(r chi.Router, auth *authkit.Handlers, cfg Config) {
 			r.Patch("/api/plugin-admin/{id}/settings", settingsHandlers.handlePatch)
 		})
 	}
+	backupRoutes := r.With(
+		auth.RequireCapability(string(role.DownloadBackups)), ratelimit.ResolveClientIP(cfg.TrustedProxies),
+	)
+	backupRoutes.Get("/api/sqlite-backups", s.handleSQLiteBackupList(cfg.SQLiteBackupFolder))
+	backupRoutes.Get("/api/sqlite-backups/{name}",
+		s.handleSQLiteBackupDownload(cfg.SQLiteBackupFolder, backupDownloadWriteTimeoutOf(cfg)))
+	r.With(auth.RequireCapability(string(role.DeleteBackups)), ratelimit.ResolveClientIP(cfg.TrustedProxies)).
+		Delete("/api/sqlite-backups/{name}", s.handleSQLiteBackupDelete(cfg.SQLiteBackupFolder))
 }
 
 // mountAccounts registers the account routes only a privileged role reaches.

@@ -73,19 +73,13 @@ function offServerSentence(): ReactElement {
 
 /**
  * Renders the SQLite backups a site keeps, the manual ones apart, and the advice to move them off the server.
- * @param props - The SQLite backups the server counts, null on a PostgreSQL site.
- * @returns The line element, or null while the site keeps no SQLite backup.
+ * @param props - The SQLite backups the server counts, at least one of them kept.
+ * @returns The line element.
  */
-export function SQLiteBackupsLine({ sqliteBackups }: { sqliteBackups: SQLiteBackupCount | null }) {
-	if (sqliteBackups === null) {
-		return null
-	}
+export function SQLiteBackupsLine({ sqliteBackups }: { sqliteBackups: SQLiteBackupCount }) {
 	const backupCountSentences = [updateAndScheduledSentence(sqliteBackups), manualSentence(sqliteBackups)].filter(
 		(sentence) => sentence !== null,
 	)
-	if (backupCountSentences.length === 0) {
-		return null
-	}
 	return (
 		<Text render={<p />}>
 			{backupCountSentences.map((sentence, index) => (

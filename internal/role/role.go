@@ -52,17 +52,23 @@ const UpdateCore Capability = "update_core"
 // ActivatePlugins is the capability reading which plugins the site holds and whether each one runs.
 const ActivatePlugins Capability = "activate_plugins"
 
+// DownloadBackups is the capability listing and downloading the backups of the site's SQLite file.
+const DownloadBackups Capability = "download_backups"
+
+// DeleteBackups is the capability deleting the backups of the site's SQLite file from its backups folder.
+const DeleteBackups Capability = "delete_backups"
+
 // grant is one role and the capabilities it holds.
 type grant struct {
 	role         string
 	capabilities []Capability
 }
 
-// carried lists every role in declaration order with the capabilities it holds.
-var carried = []grant{
+// coreGrants lists every role in declaration order with the capabilities it holds.
+var coreGrants = []grant{
 	{Admin, []Capability{
 		AccessAdmin, ManageUsers, ManageThemes, ManageTypes, ManageSettings, ChangeOthersWork, UpdateCore,
-		ActivatePlugins,
+		ActivatePlugins, DownloadBackups, DeleteBackups,
 	}},
 	{Editor, []Capability{AccessAdmin, ChangeOthersWork}},
 	{Author, []Capability{AccessAdmin}},
@@ -71,13 +77,13 @@ var carried = []grant{
 
 // Core returns the core's roles with the capabilities each carries, for a registry to grant.
 func Core() []goncierge.Role {
-	roles := make([]goncierge.Role, 0, len(carried))
-	for _, entry := range carried {
-		held := make([]string, 0, len(entry.capabilities))
+	roles := make([]goncierge.Role, 0, len(coreGrants))
+	for _, entry := range coreGrants {
+		capabilityNames := make([]string, 0, len(entry.capabilities))
 		for _, capability := range entry.capabilities {
-			held = append(held, string(capability))
+			capabilityNames = append(capabilityNames, string(capability))
 		}
-		roles = append(roles, goncierge.Role{Name: entry.role, Capabilities: held})
+		roles = append(roles, goncierge.Role{Name: entry.role, Capabilities: capabilityNames})
 	}
 	return roles
 }

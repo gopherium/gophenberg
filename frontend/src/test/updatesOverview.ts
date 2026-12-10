@@ -73,6 +73,25 @@ export const sqliteUpToDate = {
 /** The overview that SQLite site answers while the patch release waits. */
 export const sqlitePatchWaiting = { ...sqliteUpToDate, offer: patchOffer }
 
+/** Three backup files of the SQLite site sqliteUpToDate counts, the newest first, as the list route names them. */
+export const backupFileList = [
+	{ name: '0.20.0-20261206T101500Z-manual.sqlite', taken_at: '2026-12-06T10:15:00Z', filesize: 19293798 },
+	{
+		name: '0.20.0-20261206T031500Z-scheduled-0123456789abcdef.sqlite',
+		taken_at: '2026-12-06T03:15:00Z',
+		filesize: 19083264,
+	},
+	{ name: '0.19.0-20261201T091500Z-update.sqlite', taken_at: '2026-12-01T09:15:00Z', filesize: 18770000 },
+]
+
+/**
+ * Serves the backup files GET /api/sqlite-backups answers.
+ * @param backups - The backup files to answer, the newest first.
+ */
+export function serveBackupFiles(backups: object[]) {
+	server.use(http.get('/api/sqlite-backups', () => HttpResponse.json({ backups })))
+}
+
 /**
  * Returns the job of the update from the version that runs to the patch release, standing at a step.
  * @param step - The step the job stands at.
