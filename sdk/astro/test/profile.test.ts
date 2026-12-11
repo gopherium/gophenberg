@@ -90,6 +90,19 @@ describe('profileIssue', () => {
 		expect(issue).toContain('@astrojs/node')
 	})
 
+	test('names the setting when a theme ends every address in a slash', () => {
+		const issue = profileIssue({ ...heldConfig(), trailingSlash: 'always' })
+
+		expect(issue).toContain('trailingSlash')
+		expect(issue).toContain('always')
+	})
+
+	test('accepts the default and the never setting', () => {
+		expect(profileIssue({ ...heldConfig(), trailingSlash: 'ignore' })).toBeUndefined()
+		expect(profileIssue({ ...heldConfig(), trailingSlash: 'never' })).toBeUndefined()
+		expect(profileIssue(heldConfig())).toBeUndefined()
+	})
+
 	test('accepts the adapter the kit itself injects', () => {
 		expect(profileIssue({ ...heldConfig(), adapter: { name: '@astrojs/node' } })).toBeUndefined()
 	})
