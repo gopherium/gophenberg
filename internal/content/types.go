@@ -196,7 +196,15 @@ func (t Type) validatePageKind() error {
 	case PageKindSingle, PageKindArchive:
 		return nil
 	default:
-		return ErrInvalidPageKind
+		return Refuse(
+			ErrInvalidPageKind,
+			"page_kind_unknown",
+			ErrInvalidPageKind.Error(),
+			Details{
+				"value":   string(t.PageKind),
+				"allowed": []PageKind{PageKindSingle, PageKindArchive},
+			},
+		)
 	}
 }
 

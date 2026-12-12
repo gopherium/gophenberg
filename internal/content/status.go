@@ -37,7 +37,18 @@ func ParseStatus(value string) (Status, error) {
 	case StatusDraft, StatusPending, StatusPrivate, StatusScheduled, StatusPublished, StatusTrash:
 		return status, nil
 	default:
-		return "", ErrInvalidStatus
+		return "", Refuse(
+			ErrInvalidStatus,
+			"status_unknown",
+			ErrInvalidStatus.Error(),
+			Details{
+				"value": value,
+				"allowed": []Status{
+					StatusDraft, StatusPending, StatusPrivate,
+					StatusScheduled, StatusPublished, StatusTrash,
+				},
+			},
+		)
 	}
 }
 
