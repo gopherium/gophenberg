@@ -3,6 +3,7 @@
 package definitions
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -101,13 +102,6 @@ func TestImportKeepsTheGenericErrorUnlessItDerivedTheWord(t *testing.T) {
 			},
 			stored: []content.Type{{Key: "chapter", Default: true}},
 		},
-		{
-			name: "new root with an unknown page kind", want: content.ErrInvalidPageKind,
-			declaration: TypeDefinition{
-				Key: "chapter", SingularLabel: "Chapter", PluralLabel: "Chapters",
-				PageKind: "gallery", Default: true, Active: true,
-			},
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -119,5 +113,39 @@ func TestImportKeepsTheGenericErrorUnlessItDerivedTheWord(t *testing.T) {
 				t.Errorf("code = %q, want none", code)
 			}
 		})
+	}
+}
+
+func TestImportUnknownPageKindDetails(t *testing.T) {
+	t.Parallel()
+
+	declaration := TypeDefinition{
+		Key: "chapter", SingularLabel: "Chapter", PluralLabel: "Chapters",
+		PageKind: "gallery", Default: true, Active: true,
+	}
+
+	err := validateTypes([]TypeDefinition{declaration}, nil)
+	if !errors.Is(err, content.ErrInvalidPageKind) {
+		t.Fatalf("validateTypes() error = %v, want %v", err, content.ErrInvalidPageKind)
+	}
+
+	code, ok := content.CodeOf(err)
+	if !ok || code != "page_kind_unknown" {
+		t.Errorf("CodeOf() = %q, %v, want %q, true", code, ok, "page_kind_unknown")
+	}
+
+	details, ok := content.DetailsOf(err)
+	if !ok {
+		t.Fatalf("DetailsOf() ok = false, want true")
+	}
+
+	got, marshalErr := json.Marshal(details)
+	if marshalErr != nil {
+		t.Fatalf("json.Marshal(details) error = %v", marshalErr)
+	}
+
+	const wantJSON = `{"allowed":["single","archive"],"value":"gallery"}`
+	if string(got) != wantJSON {
+		t.Errorf("details JSON = %s, want %s", got, wantJSON)
 	}
 }
