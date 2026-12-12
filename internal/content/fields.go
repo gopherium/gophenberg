@@ -126,7 +126,20 @@ func (f Field) Validate() error {
 		return ErrInvalidFieldLabel
 	}
 	if !validFieldKind(f.Kind) {
-		return ErrInvalidFieldKind
+		return Refuse(
+			ErrInvalidFieldKind,
+			"field_kind_unknown",
+			ErrInvalidFieldKind.Error(),
+			Details{
+				"value": string(f.Kind),
+				"allowed": []FieldKind{
+					FieldKindText, FieldKindNumber, FieldKindBoolean, FieldKindDate,
+					FieldKindMedia, FieldKindRelation, FieldKindChoice,
+					FieldKindSection, FieldKindRepeater, FieldKindFlexible, FieldKindLayout,
+					FieldKindBacklinks, FieldKindLink,
+				},
+			},
+		)
 	}
 	if err := f.validateRequired(); err != nil {
 		return err
