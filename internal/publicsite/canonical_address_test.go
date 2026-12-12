@@ -220,15 +220,33 @@ func TestSiteSendsAPostOrPageToTheOneAddressItAnswersAt(t *testing.T) {
 func TestSiteKeepsTheAddressesAPostOrPageAlreadyAnswersAt(t *testing.T) {
 	t.Parallel()
 
+	const chineseTitle = "A Post in Chinese"
 	hello := publishedPost("Hello World", "hello-world", blockMarkup, time.Now().UTC())
 	about := storedAt("page", "About", "pages/about")
-	handler, _ := siteWith(hello, about)
+	chinese := publishedPost(chineseTitle, "中文", blockMarkup, time.Now().UTC())
+	handler, _ := siteWith(hello, about, chinese)
 
-	for _, address := range []string{"/", "/hello-world", "/pages/about"} {
-		recorder := get(t, handler, address)
+	for _, tc := range []struct {
+		address   string
+		wantTitle string
+	}{
+		{address: "/"},
+		{address: "/hello-world"},
+		{address: "/pages/about"},
+		{address: "/%E4%B8%AD%E6%96%87", wantTitle: chineseTitle},
+	} {
+		recorder := get(t, handler, tc.address)
 
 		if recorder.Code != http.StatusOK {
-			t.Errorf("GET %s status = %d, want %d", address, recorder.Code, http.StatusOK)
+			t.Errorf("GET %s status = %d, want %d", tc.address, recorder.Code, http.StatusOK)
+			continue
+		}
+		if tc.wantTitle == "" {
+			continue
+		}
+		body := recorder.Body.String()
+		if !strings.Contains(body, tc.wantTitle) {
+			t.Errorf("GET %s body = %q, want title %q", tc.address, body, tc.wantTitle)
 		}
 	}
 }
