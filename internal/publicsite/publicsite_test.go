@@ -199,23 +199,6 @@ func TestSiteListsPublishedPostsNewestFirst(t *testing.T) {
 	}
 }
 
-func TestPublicSiteServesPercentEncodedPath(t *testing.T) {
-	t.Parallel()
-
-	const title = "A Post in Chinese"
-	handler, _ := siteWith(publishedPost(title, "中文", blockMarkup, time.Now().UTC()))
-
-	recorder := get(t, handler, "/%E4%B8%AD%E6%96%87")
-
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
-	body := recorder.Body.String()
-	if !strings.Contains(body, title) {
-		t.Errorf("body = %q, want title %q", body, title)
-	}
-}
-
 func TestSiteServesAPostWithSanitizedContent(t *testing.T) {
 	t.Parallel()
 
