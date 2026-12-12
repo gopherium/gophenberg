@@ -47,8 +47,43 @@ function isBadDomain(call: ts.CallExpression, arity: number, checker: ts.TypeChe
 	return !type.isStringLiteral() || type.value !== 'gophenberg'
 }
 
-test('every translation call uses the gophenberg text domain', () => {
-	const program = buildProgram(sources)
+/**
+ * Looks up a translation helper's arity only for the WordPress i18n module.
+ * @param module - Import's module specifier.
+ * @param name - Exported helper name.
+ * @returns Expected argument count for a recognized translation helper.
+ */
+function importedArity(module: ts.Expression, name: string): number | undefined {
+	if (!ts.isStringLiteral(module) || module.text !== '@wordpress/i18n') return
+	return arities.get(name)
+}
+
+/**
+ * Resolves a callee's lexical import binding and exported translation name.
+ * @param expression - Called expression.
+ * @param checker - Type checker for lexical binding resolution.
+ * @returns Expected argument count when the callee imports a translation helper.
+ */
+function translationArity(expression: ts.Expression, checker: ts.TypeChecker): number | undefined {
+	const target = ts.isPropertyAccessExpression(expression) ? expression.expression : expression
+	const declaration = checker.getSymbolAtLocation(target)?.declarations?.[0]
+	if (!declaration) return
+	if (ts.isImportSpecifier(declaration) && ts.isIdentifier(expression)) {
+		return importedArity(declaration.parent.parent.parent.moduleSpecifier,
+			(declaration.propertyName ?? declaration.name).text)
+	}
+	if (ts.isNamespaceImport(declaration) && ts.isPropertyAccessExpression(expression)) {
+		return importedArity(declaration.parent.parent.moduleSpecifier, expression.name.text)
+	}
+}
+
+/**
+ * Collects invalid translation calls and the number checked in virtual sources.
+ * @param raw - Map of glob paths to source text.
+ * @returns Invalid call locations and the number of translation calls checked.
+ */
+function checkDomains(raw: Record<string, string>): { bad: string[], checked: number } {
+	const program = buildProgram(raw)
 	const checker = program.getTypeChecker()
 	const bad: string[] = []
 	let checked = 0
@@ -59,16 +94,72 @@ test('every translation call uses the gophenberg text domain', () => {
 		 */
 		const visit = (node: ts.Node): void => {
 			ts.forEachChild(node, visit)
-			if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return
-			const arity = arities.get(node.expression.text)
+			if (!ts.isCallExpression(node)) return
+			const arity = translationArity(node.expression, checker)
 			if (arity === undefined) return
 			checked += 1
 			if (!isBadDomain(node, arity, checker)) return
 			const { line } = file.getLineAndCharacterOfPosition(node.getStart(file))
-			bad.push(`${file.fileName.slice(1)}:${line + 1} ${node.expression.text}`)
+			bad.push(`${file.fileName.slice(1)}:${line + 1} ${node.expression.getText(file)}`)
 		}
 		visit(file)
 	}
+	return { bad, checked }
+}
+
+test.each([
+	['__', "'Hello'"],
+	['_x', "'Hello', 'greeting'"],
+	['_n', "'Item', 'Items', 2"],
+	['_nx', "'Item', 'Items', 2, 'list'"],
+])('checks imported aliases and namespace access for %s', (name, args) => {
+	const { bad, checked } = checkDomains({ '../fixture.ts': `
+		import { ${name} as translate } from '@wordpress/i18n'
+		import * as i18n from '@wordpress/i18n'
+		translate(${args})
+		i18n.${name}(${args}, 'other')
+		translate(${args}, 'gophenberg')
+		i18n.${name}(${args}, 'gophenberg')
+	` })
+	expect(checked).toBe(4)
+	expect(bad).toEqual(['fixture.ts:4 translate', `fixture.ts:5 i18n.${name}`])
+})
+
+test('ignores unrelated functions and shadowed imports', () => {
+	const { bad, checked } = checkDomains({ '../fixture.ts': `
+		import { __, __ as translate } from '@wordpress/i18n'
+		import * as i18n from '@wordpress/i18n'
+		import { _x } from './other'
+		const _n = () => ''
+		const local = { __: () => '' }
+		const shadow = (__, translate, i18n) => {
+			__('local'); translate('local'); i18n.__('local')
+		}
+		_x('local'); _n('local'); local.__('local')
+		__('Hello', 'gophenberg')
+	` })
+	expect(checked).toBe(1)
+	expect(bad).toEqual([])
+})
+
+test('preserves domain and arity checks for direct calls', () => {
+	const { bad, checked } = checkDomains({ '../fixture.ts': `
+		import { __ } from '@wordpress/i18n'
+		const domain = 'gophenberg'
+		let dynamic = 'gophenberg'
+		__('Hello', domain)
+		__('Hello')
+		__('Hello', 'other')
+		__('Hello', dynamic)
+		__('Hello', 'gophenberg', 'extra')
+		__(...['Hello', 'gophenberg'])
+	` })
+	expect(checked).toBe(6)
+	expect(bad).toHaveLength(5)
+})
+
+test('every translation call uses the gophenberg text domain', () => {
+	const { bad, checked } = checkDomains(sources)
 	expect(checked).toBeGreaterThan(0)
 	expect(bad).toEqual([])
 })
