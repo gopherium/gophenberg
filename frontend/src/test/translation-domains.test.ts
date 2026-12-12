@@ -59,6 +59,31 @@ function importedArity(module: ts.Expression, name: string): number | undefined 
 }
 
 /**
+ * Resolves a named translation import's exported helper name.
+ * @param declaration - Named import specifier.
+ * @returns Expected argument count for a recognized translation helper.
+ */
+function namedImportArity(declaration: ts.ImportSpecifier): number | undefined {
+	return importedArity(declaration.parent.parent.parent.moduleSpecifier,
+		(declaration.propertyName ?? declaration.name).text)
+}
+
+/**
+ * Matches a callee to its named or namespace import binding.
+ * @param expression - Called expression.
+ * @param declaration - Callee's lexical declaration.
+ * @returns Expected argument count when the callee matches a translation import.
+ */
+function importBindingArity(expression: ts.Expression, declaration: ts.Declaration): number | undefined {
+	if (ts.isImportSpecifier(declaration) && ts.isIdentifier(expression)) {
+		return namedImportArity(declaration)
+	}
+	if (ts.isNamespaceImport(declaration) && ts.isPropertyAccessExpression(expression)) {
+		return importedArity(declaration.parent.parent.moduleSpecifier, expression.name.text)
+	}
+}
+
+/**
  * Resolves a callee's lexical import binding and exported translation name.
  * @param expression - Called expression.
  * @param checker - Type checker for lexical binding resolution.
@@ -68,13 +93,7 @@ function translationArity(expression: ts.Expression, checker: ts.TypeChecker): n
 	const target = ts.isPropertyAccessExpression(expression) ? expression.expression : expression
 	const declaration = checker.getSymbolAtLocation(target)?.declarations?.[0]
 	if (!declaration) return
-	if (ts.isImportSpecifier(declaration) && ts.isIdentifier(expression)) {
-		return importedArity(declaration.parent.parent.parent.moduleSpecifier,
-			(declaration.propertyName ?? declaration.name).text)
-	}
-	if (ts.isNamespaceImport(declaration) && ts.isPropertyAccessExpression(expression)) {
-		return importedArity(declaration.parent.parent.moduleSpecifier, expression.name.text)
-	}
+	return importBindingArity(expression, declaration)
 }
 
 /**
