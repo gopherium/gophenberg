@@ -36,7 +36,12 @@ export function codeTemplates(): Record<string, string> {
  */
 function writtenMeta(meta: Record<string, unknown>): Record<string, unknown> {
 	return Object.fromEntries(
-		Object.entries(meta).map(([name, value]) => [name, typeof value === 'number' ? everyDecimal(value) : value]),
+		Object.entries(meta).map(([name, value]) => {
+			if (name === 'allowed' && Array.isArray(value)) {
+				return [name, value.join(', ')]
+			}
+			return [name, typeof value === 'number' ? everyDecimal(value) : value]
+		}),
 	)
 }
 
