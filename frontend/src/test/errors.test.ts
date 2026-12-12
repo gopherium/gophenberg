@@ -25,6 +25,24 @@ test('puts the data an error carries into its message', () => {
 	expect(held).toContain('colour')
 })
 
+test('separates allowed values in a validation message with a comma and a space', () => {
+	const meta = { value: 'gallery', allowed: ['single', 'archive'] }
+	const held = errorText({ error: 'content: page kind unknown', code: 'page_kind_unknown', meta })
+
+	expect(held).toBe('There is no page kind called gallery. Pick one of these instead: single, archive.')
+	expect(meta).toEqual({ value: 'gallery', allowed: ['single', 'archive'] })
+})
+
+test('leaves other arrays and prewritten allowed values unchanged', () => {
+	const held = errorText({
+		error: 'content: page kind unknown',
+		code: 'page_kind_unknown',
+		meta: { value: ['gallery', 'catalog'], allowed: 'single,archive' },
+	})
+
+	expect(held).toBe('There is no page kind called gallery,catalog. Pick one of these instead: single,archive.')
+})
+
 test('names the capability a refused request lacks', () => {
 	const held = errorText({
 		error: 'capability missing',
