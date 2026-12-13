@@ -273,16 +273,13 @@ if got := db.Statements(); len(got) != 1 {
 }
 ```
 
-`sdktest.NewDB(sdk.SQLite)` rejects every statement and every `Begin`
-with the error the site's share gives on a SQLite database today:
-
-```text
-the plugin database share is closed while GOPHENBERG_DATABASE_URL names a SQLite database
-```
-
-It still keeps each statement. So a test of your plugin on SQLite
-passes only when your plugin copes with a closed share, as it must on
-the site, see [the database](/extending/the-plugin-sdk/#the-database).
+`sdktest.NewDB(sdk.SQLite)` answers the same way, as the site's share
+does on a SQLite database. Only `Engine` tells the two apart. Like the
+PostgreSQL one, it runs no statement, so it cannot tell whether SQLite
+accepts your SQL. When your plugin sends other statements on SQLite,
+run the same test once with each engine and check `Statements` each
+time. [The database](/extending/the-plugin-sdk/#the-database) says
+what the site's share does on each engine.
 
 ## The kit's settings
 

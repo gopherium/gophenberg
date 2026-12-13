@@ -18,11 +18,7 @@ var _ sdk.DB = (*DB)(nil)
 // errShareUnopened is why the share rejects a use while a plugin registers, the reason the site's share gives.
 var errShareUnopened = errors.New("the plugin database share opens once every plugin registered")
 
-// errShareOnSQLite is why the share rejects every use on SQLite, the reason the site's share gives today.
-var errShareOnSQLite = errors.New("the plugin database share is closed while GOPHENBERG_DATABASE_URL names " +
-	"a SQLite database")
-
-// DB is the site's database share for tests, answering no rows and recording each statement.
+// DB is the site's database share for tests on either engine, answering no rows and recording each statement.
 type DB struct {
 	sdk.HostOnly
 	engine          sdk.Engine
@@ -32,7 +28,7 @@ type DB struct {
 	usesWhileClosed int
 }
 
-// NewDB returns an open share on engine, one that rejects every statement on SQLite as the site's share does today.
+// NewDB returns an open share on engine that answers alike on SQLite and PostgreSQL, telling them apart by Engine.
 func NewDB(engine sdk.Engine) *DB {
 	return &DB{engine: engine}
 }
@@ -93,17 +89,11 @@ func (d *DB) checkStatement(statement string) error {
 
 // checkOpen returns why the share rejects a use, nil when it answers one, counting each use of a closed share.
 func (d *DB) checkOpen() error {
-	if d.isClosed {
-		d.usesWhileClosed++
-	}
-	switch {
-	case d.engine == sdk.SQLite:
-		return errShareOnSQLite
-	case d.isClosed:
-		return errShareUnopened
-	default:
+	if !d.isClosed {
 		return nil
 	}
+	d.usesWhileClosed++
+	return errShareUnopened
 }
 
 // close makes the share reject each use, as the site's does while the plugins register.
