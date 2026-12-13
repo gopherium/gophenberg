@@ -139,7 +139,16 @@ test('uses the post own type and replaces the address when opened under another 
 						active: true,
 						created_at: stamp,
 						updated_at: stamp,
-						fields: [{ key: 'summary', label: 'Post Summary', kind: 'text', many: false, required: false, updated_at: stamp }],
+						fields: [
+							{
+								key: 'summary',
+								label: 'Post Summary',
+								kind: 'text',
+								many: false,
+								required: false,
+								updated_at: stamp,
+							},
+						],
 					},
 					{
 						key: 'page',
@@ -155,7 +164,16 @@ test('uses the post own type and replaces the address when opened under another 
 						active: true,
 						created_at: stamp,
 						updated_at: stamp,
-						fields: [{ key: 'subtitle', label: 'Page Subtitle', kind: 'text', many: false, required: false, updated_at: stamp }],
+						fields: [
+							{
+								key: 'subtitle',
+								label: 'Page Subtitle',
+								kind: 'text',
+								many: false,
+								required: false,
+								updated_at: stamp,
+							},
+						],
 					},
 				],
 			}),
