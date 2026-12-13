@@ -179,6 +179,15 @@ function groupsWithSaved(
 }
 
 /**
+ * Returns the top-level fields of a group each under its key, none when the run stored no change of the group.
+ * @param storedGroup - The group as the run stored it, none when the run stored no change of the group.
+ * @returns The fields by their key.
+ */
+function fieldsByKey(storedGroup: FieldGroup | undefined): Record<string, ContentField> {
+	return Object.fromEntries((storedGroup?.fields ?? []).map((field) => [field.key, field]))
+}
+
+/**
  * Sends the parts of the group its details changed, after the fields.
  * @param asked - What the header Save sends.
  * @param saved - The fields the run saved, each under its dotted path.
@@ -285,8 +294,13 @@ export function saveNotes(ran: SaveRun): BulkNotes {
 interface SaveRunCallbacks {
 	/** Runs as the header Save starts. */
 	onSaveStart: () => void
-	/** Hands over the fields the run saved and the ones it could not save with why, and the drafts it sent. */
-	onSaveEnd: (savedFields: Record<string, ContentField>, failures: FieldFailure[], sentDrafts: FieldDrafts) => void
+	/** Hands over what the run saved, what it could not save with why, the drafts it sent and the group's fields. */
+	onSaveEnd: (
+		savedFields: Record<string, ContentField>,
+		failures: FieldFailure[],
+		sentDrafts: FieldDrafts,
+		groupFields: Record<string, ContentField>,
+	) => void
 }
 
 /** What the header Save of a group's page works on. */
@@ -368,7 +382,12 @@ export function useGroupSave(page: SavePage) {
 				groupsWithSaved(cachedGroups, group.id, saveRun.saved),
 			)
 			settleDetails(saveRun, sentEdits.draft, details, client)
-			page.fieldCallbacks.onSaveEnd(saveRun.saved, fieldFailures(saveRun), sentEdits.drafts)
+			page.fieldCallbacks.onSaveEnd(
+				saveRun.saved,
+				fieldFailures(saveRun),
+				sentEdits.drafts,
+				fieldsByKey(saveRun.stored),
+			)
 			const notes = saveNotes(saveRun)
 			if (notes.notice === undefined) {
 				toaster.show(notes.toast as string)

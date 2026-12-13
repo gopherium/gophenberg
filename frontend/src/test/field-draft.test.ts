@@ -20,6 +20,8 @@ const READ_STAMP = '2026-08-01T10:00:00Z'
 
 const NEWER_STAMP = '2026-08-02T09:30:00Z'
 
+const LATER_STAMP = '2026-08-02T09:31:00Z'
+
 const WITH_PHONE = [[{ source: 'phone', operator: '!=', value: '' }]]
 
 const WITHOUT_PHONE = [[{ source: 'phone', operator: '==', value: '' }]]
@@ -279,6 +281,43 @@ test(
 		expect(changedFieldParts(draftsToHold.phone)).toEqual(['label'])
 	},
 )
+
+test('moves a draft the save never sent onto its field as stored, keeping the edit and taking the rest', () => {
+	const labelTypedDuringSave = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+	const storedEmail = savedWith({ instructions: 'Where answers go.' })
+
+	const draftsToHold = draftsAfterSave({ email: labelTypedDuringSave }, {}, { email: storedEmail })
+
+	expect(draftsToHold).toEqual({ email: { ...fieldDraftOf(storedEmail), label: 'Reply address' } })
+})
+
+test('moves a draft onto its field as the group save stored it last, once that field carries a newer stamp', () => {
+	const sentEmail = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+	const savedEmail = { ...EMAIL, label: 'Reply address', updatedAt: NEWER_STAMP }
+	const groupStoredEmail = {
+		...savedEmail,
+		settings: { ...EMAIL.settings, instructions: 'Answers.' },
+		updatedAt: LATER_STAMP,
+	}
+	const labelTypedDuringSave = { ...sentEmail, label: 'Reply-to address' }
+
+	const draftsToHold = draftsAfterSave(
+		{ email: labelTypedDuringSave },
+		{ email: sentEmail },
+		{ email: savedEmail },
+		{ email: groupStoredEmail },
+	)
+
+	expect(draftsToHold).toEqual({ email: { ...fieldDraftOf(groupStoredEmail), label: 'Reply-to address' } })
+})
+
+test('keeps a draft whose own save failed as it is, though the group save stored that field unchanged', () => {
+	const failedEmail = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+
+	const draftsToHold = draftsAfterSave({ email: failedEmail }, { email: failedEmail }, {}, { email: EMAIL })
+
+	expect(draftsToHold).toEqual({ email: failedEmail })
+})
 
 test('keeps the conditions taken away during the save out of a draft standing on the field as stored', () => {
 	const sentEmail = typing(fieldDraftOf(EMAIL), 'placeholder', 'team@example.com')

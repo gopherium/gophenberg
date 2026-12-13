@@ -474,6 +474,37 @@ test(
 	},
 )
 
+test(
+	'keeps a box typed back to its first value during the header Save as unsaved against the value the save stored',
+	async () => {
+		const answer = gate()
+		const storedSubtitle = { ...SUBTITLE, settings: { instructions: 'Say who wrote it' }, updated_at: OTHER_SAVE_STAMP }
+		server.use(
+			http.patch('/api/groups/3/fields/subtitle', async () => {
+				await answer.held
+				listing([{ ...DETAILS, fields: [storedSubtitle, READING_TIME] }, EXTRAS])
+				return HttpResponse.json(storedSubtitle)
+			}),
+		)
+		renderAt('/field-groups')
+		const main = await openFields()
+		const part = await openField(main, 'Subtitle')
+		await showTab(part, 'Presentation')
+		const instructions = within(part).getByRole('textbox', { name: 'Instructions' })
+		await userEvent.type(instructions, 'Say who wrote it')
+
+		await userEvent.click(saveOf(main))
+		await waitBusy(main, 'Save changes')
+		await userEvent.clear(instructions)
+		answer.release()
+		await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+
+		expect(instructions).toHaveValue('')
+		expect(within(labelOf(await fieldRow(main, 'Subtitle'))).getByText('Unsaved changes')).toBeInTheDocument()
+		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	},
+)
+
 test("names the server's words of a setting changed while the header Save ran in the notice at the top", async () => {
 	const shapeMessage =
 		'The setting placeholder cannot hold the value it was given. Check what this setting takes and try again.'

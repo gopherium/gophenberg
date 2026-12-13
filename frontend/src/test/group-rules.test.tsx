@@ -12,6 +12,7 @@ import type { FieldGroup } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
 import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
+import { openField } from './groupFieldsFixtures'
 import { renderAt } from './render'
 import { expectRuleSets } from './ruleSets'
 import { waitBusy } from './typeFixtures'
@@ -855,6 +856,48 @@ test('points a Linked from field at the relation picked as the group moves', asy
 				'linked-from': { source_group: 'cars', source_field: ['rival'], updated_at: '2026-08-01T10:00:00Z' },
 			},
 		}),
+	)
+})
+
+test('sends a label typed while a save points its Linked from field elsewhere on the stamp it stored', async () => {
+	const answer = gate()
+	const storedStamp = '2026-08-02T09:00:00Z'
+	const storedReading = {
+		...READING,
+		fields: [
+			{ ...READING.fields[0], settings: { source_group: 'cars', source_field: ['rival'] }, updated_at: storedStamp },
+		],
+	}
+	const fieldEdits: unknown[] = []
+	listingAll([READING, CARS])
+	server.use(
+		http.patch('/api/groups/3', async () => {
+			await answer.held
+			listingAll([storedReading, CARS])
+			return HttpResponse.json(storedReading)
+		}),
+		http.patch('/api/groups/3/fields/linked-from', async ({ request }) => {
+			fieldEdits.push(await request.json())
+			return HttpResponse.json({ ...storedReading.fields[0], label: 'Linked from cars' })
+		}),
+	)
+	renderAt('/field-groups')
+	const details = await openRules()
+	const main = screen.getByRole('main')
+	const reading = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
+	await save()
+	await waitBusy(main, 'Save changes')
+	const part = await openField(main, 'Linked from')
+	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' cars')
+	answer.release()
+	await waitFor(() => expect(saveButton()).not.toHaveClass(/__is-loading\b/))
+
+	await save()
+
+	await waitFor(() =>
+		expect(fieldEdits).toEqual([expect.objectContaining({ label: 'Linked from cars', updated_at: storedStamp })]),
 	)
 })
 

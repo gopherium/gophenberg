@@ -120,19 +120,24 @@ function draftOnStoredField(draft: FieldDraft, sentDraft: FieldDraft, storedFiel
 /**
  * Returns the field drafts to hold once a run of the header Save ended.
  * @param drafts - The drafts the page holds as the run ends.
- * @param sentDrafts - The drafts the run sent, each under its dotted path.
+ * @param sentDrafts - The drafts the run sent, each under its dotted path, a field it never sent sending it as read.
  * @param savedFields - The fields the run saved, each under its dotted path.
+ * @param groupFields - The top-level fields as the run's save of the group stored them last, each under its key.
  * @returns The drafts, each one of a saved field moved onto the field as stored and dropped once it holds no change.
  */
 export function draftsAfterSave(
 	drafts: FieldDrafts,
 	sentDrafts: FieldDrafts,
 	savedFields: Record<string, ContentField>,
+	groupFields: Record<string, ContentField> = {},
 ): FieldDrafts {
 	const draftsToHold: FieldDrafts = {}
 	for (const [path, draft] of Object.entries(drafts)) {
-		const storedField = ownValue(savedFields, path)
-		const draftToHold = storedField === undefined ? draft : draftOnStoredField(draft, sentDrafts[path], storedField)
+		const groupField = ownValue(groupFields, path)
+		const isGroupFieldNewer = groupField !== undefined && groupField.updatedAt !== draft.base.updatedAt
+		const storedField = isGroupFieldNewer ? groupField : ownValue(savedFields, path)
+		const sentDraft = ownValue(sentDrafts, path) ?? fieldDraftOf(draft.base)
+		const draftToHold = storedField === undefined ? draft : draftOnStoredField(draft, sentDraft, storedField)
 		if (changedFieldParts(draftToHold).length > 0) {
 			draftsToHold[path] = draftToHold
 		}

@@ -134,11 +134,15 @@ interface SiteGroupProps {
  * @param drafts - The drafts held.
  * @param path - The dotted path of the field.
  * @param draft - The field's draft, none to drop it.
+ * @param isSaveRunning - Whether a run of the header Save is on its way, which keeps a draft holding no change.
  * @returns The drafts to hold.
  */
-function withDraft(drafts: FieldDrafts, path: string, draft: FieldDraft | null): FieldDrafts {
+function withDraft(drafts: FieldDrafts, path: string, draft: FieldDraft | null, isSaveRunning = false): FieldDrafts {
 	const rest = Object.fromEntries(Object.entries(drafts).filter(([held]) => held !== path))
-	return draft === null || changedFieldParts(draft).length === 0 ? rest : { ...rest, [path]: draft }
+	if (draft === null || (!isSaveRunning && changedFieldParts(draft).length === 0)) {
+		return rest
+	}
+	return { ...rest, [path]: draft }
 }
 
 /**
@@ -167,12 +171,14 @@ function useFieldEdits() {
 	const [drafts, setDrafts] = useState<FieldDrafts>({})
 	const [openPaths, setOpenPaths] = useState<ReadonlySet<string>>(() => new Set())
 	const [notes, setNotes] = useState<FieldNotes>({})
+	const isSaveRunningRef = useRef(false)
 	return {
 		drafts,
 		openPaths,
 		notes,
 		onDraft: (path: string, draft: FieldDraft | null) => {
-			setDrafts((currentDrafts) => withDraft(currentDrafts, path, draft))
+			const isSaveRunning = isSaveRunningRef.current
+			setDrafts((currentDrafts) => withDraft(currentDrafts, path, draft, isSaveRunning))
 			if (draft === null || changedFieldParts(draft).length === 0) {
 				setNotes((currentNotes) => withoutPaths(currentNotes, (notePath) => notePath === path))
 			}
@@ -194,12 +200,21 @@ function useFieldEdits() {
 				[path]: { isStale: false, partsChangedElsewhere: rebasedField.lost },
 			}))
 		},
-		onSaveStart: () => setNotes(notesAtSaveStart),
-		onSaveEnd: (savedFields: Record<string, ContentField>, failures: FieldFailure[], sentDrafts: FieldDrafts) => {
-			const draftsToHold = draftsAfterSave(drafts, sentDrafts, savedFields)
+		onSaveStart: () => {
+			isSaveRunningRef.current = true
+			setNotes(notesAtSaveStart)
+		},
+		onSaveEnd: (
+			savedFields: Record<string, ContentField>,
+			failures: FieldFailure[],
+			sentDrafts: FieldDrafts,
+			groupFields: Record<string, ContentField>,
+		) => {
+			const draftsToHold = draftsAfterSave(drafts, sentDrafts, savedFields, groupFields)
 			setDrafts(draftsToHold)
 			setNotes((currentNotes) => notesAfterSave(currentNotes, Object.keys(savedFields), failures, sentDrafts))
 			setOpenPaths((currentOpenPaths) => openPathsAfterSave(failures, currentOpenPaths, Object.keys(draftsToHold)))
+			isSaveRunningRef.current = false
 		},
 	}
 }
