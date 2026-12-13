@@ -912,7 +912,7 @@ the admin's own. A stylesheet in a folder below is not read.
    such as with `waitFor`.
 6. If your plugin imports `@gopherium/godmin`, `@gopherium/react-auth`
    or a `@wordpress` package itself, take the version the SDK pins, such
-   as godmin 0.34.0, react-auth 0.22.0 and `@wordpress/dataviews` 22.
+   as godmin 0.35.0, react-auth 0.22.3 and `@wordpress/dataviews` 22.
 7. A dialog now hands `onConfirm` and `onSubmit` a signal as their
    last argument, which fires at the site's time limit. Pass it to every
    request the dialog waits on, such as `fetch(url, { signal })`, and
@@ -926,6 +926,35 @@ the admin's own. A stylesheet in a folder below is not read.
    by is no longer a `select`.
 10. Drop `activeProps` and `activeOptions` from a `DrilldownItem`,
     which no longer takes them.
+
+**To move** a plugin written for Gophenberg v0.21.0 or earlier:
+
+1. If your plugin imports `@gopherium/godmin` or `@gopherium/react-auth`
+   itself, take godmin 0.35.0 and react-auth 0.22.3, the versions the
+   SDK pins. An older react-auth does not take godmin 0.35.0.
+2. If your plugin imports `@gopherium/godmin` itself, list
+   `@wordpress/compose` 9.1.0 and `@wordpress/is-shallow-equal` 6.1.0
+   beside it in your plugin's `package.json`, the versions the SDK
+   pins. godmin 0.35.0 asks for both.
+3. If it imports `@gopherium/godmin/dates`, list `moment` 2.31.0
+   beside `@wordpress/date`.
+4. `startListDates` is now `startDates`. `listChromeCatalogFor`,
+   `LIST_CHROME_DOMAIN` and the type `ListChromeCatalog` are now
+   `defaultDomainCatalogFor`, `DEFAULT_TEXT_DOMAIN` and
+   `DefaultDomainCatalog`, with no alias.
+5. `RowControls` takes `index`, `isMovable` and `isRemovable` in place
+   of `at`, `movable` and `removable`. `RepeatRows` takes `newRow` in
+   place of `blank`.
+6. `UnsavedChangesDialog` takes `isDirty` in place of `when`. Pass
+   `isSaving` while your page saves, so leaving waits for the save to
+   end, then asks only if something is still not saved.
+7. If a `godmin-form__row` holds a submit button beside labelled
+   fields, move the button after the row. The row now lines its fields
+   up at their top.
+8. Import each icon from `@gophenberg/frontend-sdk` under the name
+   `@wordpress/icons` gives it, without the `Icon` suffix.
+   [Versions](#versions) lists the eight icons that change more than
+   their suffix.
 
 The frontend SDK, `@gophenberg/frontend-sdk`, passes on a few icons
 from `@wordpress/icons`, each under the name `@wordpress/icons` gives
@@ -1089,7 +1118,11 @@ from that very field. The field was never left, so its message stays
 hidden. `reportValidity()` shows it and moves the focus to the field.
 Set `customValidity` back to `undefined` once the reader changes the
 field, since the browser holds back a form while one of its fields
-is invalid. A failure about no one field still goes to a toast.
+is invalid. A failure about no one field still goes to a toast. A
+page that saves from a **Save changes** button in its header, as
+Settings does, shows that failure in a `Notice` at the top of the
+page instead, with a **Try again** button that sends the save once
+more.
 
 A dialog over list rows lives in your screen, not in DataViews. Give
 the row action a `callback` that stores the rows, and render the
