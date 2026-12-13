@@ -17,86 +17,86 @@ import (
 	"github.com/gopherium/gophenberg/sdk"
 )
 
-// errLaneUnopened refuses a statement a plugin runs before every plugin registered and each one while describing.
-var errLaneUnopened = errors.New("the plugin database share opens once every plugin registered")
+// errShareUnopened rejects a statement a plugin runs before every plugin registered and each one while describing.
+var errShareUnopened = errors.New("the plugin database share opens once every plugin registered")
 
-// errLaneOnSQLite refuses every statement a plugin runs on a SQLite database, where the share stays closed.
-var errLaneOnSQLite = errors.New("the plugin database share is closed while GOPHENBERG_DATABASE_URL names " +
+// errShareOnSQLite rejects every statement a plugin runs on a SQLite database, where the share stays closed.
+var errShareOnSQLite = errors.New("the plugin database share is closed while GOPHENBERG_DATABASE_URL names " +
 	"a SQLite database")
 
 // maxPluginDBConns is the most slots one plugin may be given in the share.
 const maxPluginDBConns = 1000
 
-// laneSettings is how the plugins' database share is sized and timed, and what of the pool it leaves the core.
-type laneSettings struct {
+// shareSettings is how the plugins' database share is sized and timed, and what of the pool it leaves the core.
+type shareSettings struct {
 	conns        int
 	reserve      int
 	queryTimeout time.Duration
 	txTimeout    time.Duration
 }
 
-// laneSettingsFrom reads the plugins' database share settings, each with its default.
-func laneSettingsFrom(getenv func(string) string) (laneSettings, error) {
+// shareSettingsFrom reads the plugins' database share settings, each with its default.
+func shareSettingsFrom(getenv func(string) string) (shareSettings, error) {
 	env := settingsEnv(getenv)
 	conns, err := env.Count("PLUGIN_DB_CONNS", 4, gonsole.AtMost(maxPluginDBConns))
 	if err != nil {
-		return laneSettings{}, err
+		return shareSettings{}, err
 	}
 	reserve, err := env.Count("PLUGIN_DB_RESERVE", 2, gonsole.AtMost(maxPluginDBConns))
 	if err != nil {
-		return laneSettings{}, err
+		return shareSettings{}, err
 	}
 	queryTimeout, err := env.Duration("PLUGIN_QUERY_TIMEOUT", 5*time.Second)
 	if err != nil {
-		return laneSettings{}, err
+		return shareSettings{}, err
 	}
 	txTimeout, err := env.Duration("PLUGIN_TX_TIMEOUT", 30*time.Second)
 	if err != nil {
-		return laneSettings{}, err
+		return shareSettings{}, err
 	}
-	return laneSettings{conns: conns, reserve: reserve, queryTimeout: queryTimeout, txTimeout: txTimeout}, nil
+	return shareSettings{conns: conns, reserve: reserve, queryTimeout: queryTimeout, txTimeout: txTimeout}, nil
 }
 
-// pluginLane is the one database share every plugin draws from, opened once every plugin registered, never on SQLite.
-type pluginLane struct {
+// pluginShare is the one database share every plugin draws from, opened once every plugin registered, never on SQLite.
+type pluginShare struct {
 	sdk.HostOnly
-	sqlite bool
-	share  atomic.Pointer[dbkit.Share]
+	isSQLite bool
+	share    atomic.Pointer[dbkit.Share]
 }
 
 // open lends the share over the handle's view, with the setting's slots for each plugin, leaving the reserve free.
-func (l *pluginLane) open(handle *dbkitpg.Handle, plugins int, lane laneSettings) error {
-	connections := int(handle.Pool.Config().MaxConns)
-	room := connections - lane.reserve
-	if room < 1 {
+func (p *pluginShare) open(handle *dbkitpg.Handle, plugins int, settings shareSettings) error {
+	maxConns := int(handle.Pool.Config().MaxConns)
+	connsAfterReserve := maxConns - settings.reserve
+	if connsAfterReserve < 1 {
 		return fmt.Errorf("GOPHENBERG_PLUGIN_DB_RESERVE=%d leaves plugins no connection in a pool of %d, "+
-			"raise GOPHENBERG_DATABASE_MAX_CONNS or lower the reserve", lane.reserve, connections)
+			"raise GOPHENBERG_DATABASE_MAX_CONNS or lower the reserve", settings.reserve, maxConns)
 	}
 	share, err := dbkit.NewShare(handle.DB, dbkit.Postgres, dbkit.ShareOptions{
-		ID: "plugins", Slots: min(lane.conns*max(plugins, 1), room),
-		StatementTimeout: lane.queryTimeout, TransactionTimeout: lane.txTimeout,
+		ID: "plugins", Slots: min(settings.conns*max(plugins, 1), connsAfterReserve),
+		StatementTimeout: settings.queryTimeout, TransactionTimeout: settings.txTimeout,
 	})
 	if err != nil {
 		return err
 	}
-	l.share.Store(share)
+	p.share.Store(share)
 	return nil
 }
 
-// opened returns the share, refusing while the plugins register and on a SQLite database.
-func (l *pluginLane) opened() (*dbkit.Share, error) {
-	if l.sqlite {
-		return nil, errLaneOnSQLite
+// dbkitShare returns the share, rejecting while the plugins register and on a SQLite database.
+func (p *pluginShare) dbkitShare() (*dbkit.Share, error) {
+	if p.isSQLite {
+		return nil, errShareOnSQLite
 	}
-	if share := l.share.Load(); share != nil {
+	if share := p.share.Load(); share != nil {
 		return share, nil
 	}
-	return nil, errLaneUnopened
+	return nil, errShareUnopened
 }
 
 // Exec runs a statement that returns no rows.
-func (l *pluginLane) Exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	share, err := l.opened()
+func (p *pluginShare) Exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	share, err := p.dbkitShare()
 	if err != nil {
 		return nil, err
 	}
@@ -104,8 +104,8 @@ func (l *pluginLane) Exec(ctx context.Context, query string, args ...any) (sql.R
 }
 
 // Query runs a query that returns rows.
-func (l *pluginLane) Query(ctx context.Context, query string, args ...any) (sdk.Rows, error) {
-	share, err := l.opened()
+func (p *pluginShare) Query(ctx context.Context, query string, args ...any) (sdk.Rows, error) {
+	share, err := p.dbkitShare()
 	if err != nil {
 		return nil, err
 	}
@@ -113,25 +113,25 @@ func (l *pluginLane) Query(ctx context.Context, query string, args ...any) (sdk.
 }
 
 // QueryRow runs a query that returns at most one row.
-func (l *pluginLane) QueryRow(ctx context.Context, query string, args ...any) sdk.Row {
-	share, err := l.opened()
+func (p *pluginShare) QueryRow(ctx context.Context, query string, args ...any) sdk.Row {
+	share, err := p.dbkitShare()
 	if err != nil {
-		return refusedRow{err: err}
+		return errorRow{err: err}
 	}
 	return share.QueryRow(ctx, query, args...)
 }
 
 // Engine names the engine the share runs on.
-func (l *pluginLane) Engine() sdk.Engine {
-	if l.sqlite {
+func (p *pluginShare) Engine() sdk.Engine {
+	if p.isSQLite {
 		return sdk.SQLite
 	}
 	return sdk.Postgres
 }
 
 // Begin starts a transaction on the share.
-func (l *pluginLane) Begin(ctx context.Context) (sdk.Tx, error) {
-	share, err := l.opened()
+func (p *pluginShare) Begin(ctx context.Context) (sdk.Tx, error) {
+	share, err := p.dbkitShare()
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (l *pluginLane) Begin(ctx context.Context) (sdk.Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return laneTx{tx: tx}, nil
+	return shareTx{tx: tx}, nil
 }
 
 // rowsOf returns the rows a query answered as the SDK's, a nil Rows when the query failed.
@@ -150,47 +150,47 @@ func rowsOf(rows *dbkit.Rows, err error) (sdk.Rows, error) {
 	return rows, nil
 }
 
-// laneTx is a plugin's transaction on the share, answering the SDK's rows.
-type laneTx struct {
+// shareTx is a plugin's transaction on the share, answering the SDK's rows.
+type shareTx struct {
 	tx *dbkit.Tx
 }
 
 // Exec runs a statement in the transaction that returns no rows.
-func (t laneTx) Exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
+func (t shareTx) Exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	return t.tx.Exec(ctx, query, args...)
 }
 
 // Query runs a query in the transaction that returns rows.
-func (t laneTx) Query(ctx context.Context, query string, args ...any) (sdk.Rows, error) {
+func (t shareTx) Query(ctx context.Context, query string, args ...any) (sdk.Rows, error) {
 	return rowsOf(t.tx.Query(ctx, query, args...))
 }
 
 // QueryRow runs a query in the transaction that returns at most one row.
-func (t laneTx) QueryRow(ctx context.Context, query string, args ...any) sdk.Row {
+func (t shareTx) QueryRow(ctx context.Context, query string, args ...any) sdk.Row {
 	return t.tx.QueryRow(ctx, query, args...)
 }
 
 // Commit ends the transaction, keeping its writes.
-func (t laneTx) Commit() error {
+func (t shareTx) Commit() error {
 	return t.tx.Commit()
 }
 
 // Rollback ends the transaction, dropping its writes.
-func (t laneTx) Rollback() error {
+func (t shareTx) Rollback() error {
 	return t.tx.Rollback()
 }
 
-// refusedRow is the row a refused query answers.
-type refusedRow struct {
+// errorRow is the row a rejected query answers.
+type errorRow struct {
 	err error
 }
 
-// Scan answers the error the query was refused with.
-func (r refusedRow) Scan(...any) error {
+// Scan answers the error the query was rejected with.
+func (r errorRow) Scan(...any) error {
 	return r.err
 }
 
-// Err answers the error the query was refused with.
-func (r refusedRow) Err() error {
+// Err answers the error the query was rejected with.
+func (r errorRow) Err() error {
 	return r.err
 }
