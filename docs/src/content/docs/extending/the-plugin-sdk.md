@@ -552,8 +552,8 @@ plugin declares.
 
 A hook is a moment where the site lets plugins join in, the way
 WordPress calls `wp_head` while it draws a page. A plugin joins a
-hook by having its method and listing the hook's name under `hooks`
-in its `plugin.json`:
+hook of the site by having its method and listing the hook's name
+under `hooks` in its `plugin.json`:
 
 ```json
 {
@@ -564,14 +564,14 @@ in its `plugin.json`:
 }
 ```
 
-At start, `serve` checks the list against the plugin's methods. A
-listed hook of the site with no method, a method whose hook is not
-listed, a name no hook has or a name listed twice pauses the plugin
-at the step `hooks`. A hook another plugin defines is the exception:
-the plugin offering it declares it under `defines` in its
-`plugin.json`, and a plugin that lists it needs no method. The site
-then calls each hook only for the plugins that started and implement
-it, in the order the plugins are compiled.
+At start, `serve` checks the list against the plugin's methods. It
+pauses the plugin at the step `hooks` when a listed hook of the site
+has no method, a method's hook is not listed, a name is listed twice,
+or neither the site nor a plugin defines the name. A hook that only a
+plugin defines needs no method, see [define a hook](#define-a-hook).
+
+The site calls each of its own hooks only for the plugins that
+started and implement it, in the order the plugins are compiled.
 
 | Hook | Interface and method | When the site calls it |
 | --- | --- | --- |

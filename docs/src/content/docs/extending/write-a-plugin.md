@@ -28,8 +28,8 @@ A plugin is a directory under `plugins/` with a `plugin.json`:
 | `version` | The plugin's version as text, such as `0.0.1`. The Plugins screen shows it as written |
 | `backend` | The Go import path of the plugin package |
 | `frontend` | The package name of an admin screen, if any |
-| `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins. Each hook of the site is a method the plugin has, and `serve` pauses a plugin that lists one without it; a hook another plugin defines under `defines` needs no method. `serve` also pauses a plugin whose method is not in the list |
-| `defines` | The hooks this plugin offers to other plugins, each one a name, such as `"shop.order-placed"`, or an object with `hook` and, optionally, `kind` and `fires`. `hook` is required. A plugin that lists one of these under `hooks` needs no method for it; `serve` pauses a plugin that lists a name neither the site nor a compiled plugin defines |
+| `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins, each listed once. A hook of the site needs its method. A plugin with that method must list the hook. Any other name needs no method, but a compiled plugin must define it. `serve` pauses a plugin whose list breaks these rules |
+| `defines` | The [hooks](/extending/the-plugin-sdk/#define-a-hook) the plugin offers to other plugins. Each one is a name, such as `shop.order-placed`, or an object whose `hook` holds the name. `make generate` stops on an entry with no name |
 | `settings` | The [settings](/extending/the-plugin-sdk/#settings) the plugin reads. Each has a `key`, a `type` and, for most types, a `default` written as text. A `count` may add `min` and `max`, a `choice` lists its `options`, and `label` and `help` describe it in plain words. `serve` pauses a plugin whose settings break the rules |
 
 At least one of `backend` and `frontend` is required.
