@@ -189,10 +189,16 @@ export function editedParts(one: GroupDraft, other: GroupDraft): DraftPart[] {
  * Returns a pick made during a save standing on the source the save stored for its field.
  * @param pick - The pick the draft holds.
  * @param sentPick - The pick the save sent for the same field, none when the save left the field reading what it read.
+ * @param storedField - The field as the save stored it, none once the stored group holds no such Linked from field.
  * @returns The pick to hold.
  */
-function pickOnStoredSource(pick: LinkPick, sentPick: LinkPick | null): LinkPick {
-	return { ...pick, was: sentPick === null ? pick.was : { group: sentPick.group, field: sentPick.field } }
+function pickOnStoredSource(
+	pick: LinkPick,
+	sentPick: LinkPick | null,
+	storedField: ContentField | undefined,
+): LinkPick {
+	const storedSource = sentPick === null || storedField === undefined ? null : pickOf(storedField)
+	return { ...pick, was: storedSource ?? pick.was }
 }
 
 /**
@@ -210,7 +216,10 @@ export function groupDraftAfterSave(draft: GroupDraft, sentDraft: GroupDraft, st
 		active: unsentParts.includes('active') ? draft.active : storedGroup.active,
 		location: unsentParts.includes('location') ? draft.location : storedGroup.location,
 		links: Object.fromEntries(
-			unsentPicks.map(([key, pick]) => [key, pickOnStoredSource(pick, movingPick(sentDraft, key))]),
+			unsentPicks.map(([key, pick]) => [
+				key,
+				pickOnStoredSource(pick, movingPick(sentDraft, key), linkedField(storedGroup, key)),
+			]),
 		),
 	}
 }

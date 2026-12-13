@@ -290,32 +290,61 @@ const PICKS_DURING_SAVE = [
 		description: 'a pick made during a save that left its field alone',
 		sentDraft: draftOf(BASE),
 		draft: withPick(draftOf(BASE), LINKED, { group: 'cars', field: 'rival' }),
+		storedGroup: { ...BASE, updatedAt: NEWER_STAMP },
 		storedSource: { group: 'cars', field: 'maker' },
 	},
 	{
 		description: 'a pick pointed back during the save to the source its field read before',
 		sentDraft: withPick(draftOf(BASE), LINKED, { group: 'cars', field: 'rival' }),
 		draft: withPick(draftOf(BASE), LINKED, { group: 'cars', field: 'maker' }),
+		storedGroup: linkedAs(BASE, { source_group: 'cars', source_field: ['rival'] }, NEWER_STAMP),
 		storedSource: { group: 'cars', field: 'rival' },
 	},
 	{
 		description: 'a pick pointed during the save at a third source',
 		sentDraft: withPick(draftOf(BASE), LINKED, { group: 'cars', field: 'rival' }),
 		draft: withPick(draftOf(BASE), LINKED, { group: 'vans', field: 'driver' }),
+		storedGroup: linkedAs(BASE, { source_group: 'cars', source_field: ['rival'] }, NEWER_STAMP),
 		storedSource: { group: 'cars', field: 'rival' },
+	},
+	{
+		description: 'a pick made during a save that sent a relation key the group it reads from lacks',
+		sentDraft: withPick(draftOf(BASE), LINKED, { group: 'vans', field: 'maker' }),
+		draft: withPick(draftOf(BASE), LINKED, { group: 'cars', field: 'rival' }),
+		storedGroup: linkedAs(BASE, { source_group: 'vans', source_field: ['driver'] }, NEWER_STAMP),
+		storedSource: { group: 'vans', field: 'driver' },
 	},
 ]
 
 test.each(PICKS_DURING_SAVE)('keeps $description as a change from the source the save stored', (pickCase) => {
-	const storedGroup = { ...BASE, updatedAt: NEWER_STAMP }
 	const pick = pickCase.draft.links['linked-from']
 
-	const draftToHold = groupDraftAfterSave(pickCase.draft, pickCase.sentDraft, storedGroup)
+	const draftToHold = groupDraftAfterSave(pickCase.draft, pickCase.sentDraft, pickCase.storedGroup)
 
 	const pickOnStoredSource = { ...pick, was: pickCase.storedSource }
-	expect(draftToHold).toEqual({ ...draftOf(storedGroup), links: { 'linked-from': pickOnStoredSource } })
-	expect(changedParts(storedGroup, draftToHold)).toEqual([linkPart('linked-from')])
+	expect(draftToHold).toEqual({ ...draftOf(pickCase.storedGroup), links: { 'linked-from': pickOnStoredSource } })
+	expect(changedParts(pickCase.storedGroup, draftToHold)).toEqual([linkPart('linked-from')])
 })
+
+const STORED_WITHOUT_ONE_SOURCE = [
+	{ description: 'holds no such Linked from field', storedGroup: { ...BASE, fields: [], updatedAt: NEWER_STAMP } },
+	{
+		description: 'stores its field reading a nested relation',
+		storedGroup: linkedAs(BASE, { source_group: 'cars', source_field: ['maker', 'rival'] }, NEWER_STAMP),
+	},
+]
+
+test.each(STORED_WITHOUT_ONE_SOURCE)(
+	'keeps the source a pick made during a save stood on once the stored group $description',
+	({ storedGroup }) => {
+		const sentDraft = withPick(draftOf(BASE), LINKED, { group: 'cars', field: 'rival' })
+		const draft = withPick(draftOf(BASE), LINKED, { group: 'vans', field: 'driver' })
+
+		const draftToHold = groupDraftAfterSave(draft, sentDraft, storedGroup)
+
+		expect(draftToHold.links['linked-from']).toEqual(draft.links['linked-from'])
+	},
+)
 
 const UNKEPT = [
 	{
