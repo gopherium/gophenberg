@@ -531,21 +531,88 @@ test('says in the notice at the top why a value was not stored when the box chan
 	expect(screen.queryByText(`Could not save the settings. ${TOO_MANY}`)).toBeNull()
 })
 
-test('says in a toast why a value was not stored when the reader left before the answer', async () => {
+test('says in a toast why a value was not stored when a read of the settings failed before the answer', async () => {
 	const answer = gate()
 	refuseSize(answer.held)
-	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
-	const { router } = renderRoutedAt(PATH, adminUser)
+	const client = renderAt(PATH, adminUser)
 
 	await typeTooMany()
 	await pressSave()
+	server.use(http.get('/api/settings', () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
 	await act(async () => {
-		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'post' } })
+		await client.refetchQueries({ queryKey: ['site-settings'] })
 	})
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
+	await screen.findByText('The settings could not be read, so nothing can be changed here yet.')
 	answer.release()
 
 	expect(await findToast(`Could not save the settings. ${TOO_MANY}`)).toBeInTheDocument()
+})
+
+/** Follows the Media link of the sidebar, a move away from the Settings screen. */
+async function followMediaLink() {
+	const sidebar = screen.getByRole('region', { name: 'Navigation' })
+	await userEvent.click(within(sidebar).getByRole('link', { name: 'Media' }))
+}
+
+test('asks before a link leaves with a box changed, stays on Keep editing and leaves on Discard changes', async () => {
+	const { router } = renderRoutedAt(PATH, adminUser)
+	const field = await screen.findByLabelText(SIZE_BOX)
+	await userEvent.clear(field)
+	await userEvent.type(field, '5')
+
+	await followMediaLink()
+	const discardDialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
+	expect(within(discardDialog).getByText('If you leave, your changes will be lost.')).toBeInTheDocument()
+	await userEvent.click(within(discardDialog).getByRole('button', { name: 'Keep editing' }))
+
+	await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+	expect(router.state.location.pathname).toBe(PATH)
+	expect(field).toHaveValue(5)
+
+	await followMediaLink()
+	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }))
+
+	await waitFor(() => expect(router.state.location.pathname).toBe('/media'))
+})
+
+test('leaves the Settings screen by a link without asking while every box holds what the site stores', async () => {
+	const { router } = renderRoutedAt(PATH, adminUser)
+	await screen.findByLabelText(SIZE_BOX)
+
+	await followMediaLink()
+
+	await waitFor(() => expect(router.state.location.pathname).toBe('/media'))
+	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+})
+
+test('waits for a running save before a link leaves, then leaves without asking once it saved', async () => {
+	const answer = gate()
+	storeSaves(answer.held)
+	const { router } = renderRoutedAt(PATH, adminUser)
+	await saveFivePerPage()
+
+	await followMediaLink()
+	expect(router.state.location.pathname).toBe(PATH)
+	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+	answer.release()
+
+	await waitFor(() => expect(router.state.location.pathname).toBe('/media'))
+	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+})
+
+test('waits for a running save before a link leaves, then asks once it failed', async () => {
+	const answer = gate()
+	refuseSize(answer.held)
+	const { router } = renderRoutedAt(PATH, adminUser)
+	await typeTooMany()
+	await pressSave()
+
+	await followMediaLink()
+	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+	answer.release()
+
+	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+	expect(router.state.location.pathname).toBe(PATH)
 })
 
 /**

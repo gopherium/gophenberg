@@ -3,6 +3,7 @@
 import { Button, Stack, Text, ValidatedInputControl, speak } from '@gophenberg/frontend-sdk'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { ErrorNotice, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
+import { UnsavedChangesDialog } from '@gopherium/godmin/router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Card } from '@wordpress/ui'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -254,6 +255,14 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 					</Text>
 				</SettingsCard>
 			</form>
+			<UnsavedChangesDialog
+				isDirty={hasChanges}
+				isSaving={settingsMutation.isPending}
+				title={__('Discard unsaved changes?', 'gophenberg')}
+				description={__('If you leave, your changes will be lost.', 'gophenberg')}
+				discardLabel={__('Discard changes', 'gophenberg')}
+				keepLabel={__('Keep editing', 'gophenberg')}
+			/>
 		</SettingsPage>
 	)
 }
