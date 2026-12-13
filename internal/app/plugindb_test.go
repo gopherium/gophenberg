@@ -14,6 +14,7 @@ import (
 
 	"github.com/gopherium/framework/dbkit"
 	dbkitpg "github.com/gopherium/framework/dbkit/postgres"
+	"github.com/gopherium/framework/gonsole"
 	"github.com/gopherium/framework/gonsole/testkit"
 
 	"github.com/gopherium/gophenberg/sdk"
@@ -395,6 +396,155 @@ func TestOpenSiteWithPluginsRejectsAMalformedPluginDatabaseSetting(t *testing.T)
 				t.Errorf("openSiteWithPlugins() with %s=%q = %v, want an error naming the setting", name, value, err)
 			}
 		})
+	}
+}
+
+// sqliteShareSettingsFrom returns the share settings of a site on a SQLite file under settings.
+func sqliteShareSettingsFrom(settings map[string]string) (shareSettings, error) {
+	fileSettings := map[string]string{"GOPHENBERG_DATABASE_URL": sqliteAddress}
+	maps.Copy(fileSettings, settings)
+	return shareSettingsFrom(testkit.Getenv(fileSettings))
+}
+
+func TestShareSettingsFromTimesASQLiteTransactionBelowTheBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		env  map[string]string
+		want time.Duration
+	}{
+		"unset, half the default busy timeout": {nil, 2500 * time.Millisecond},
+		"unset, half a busy timeout of 1500ms": {
+			map[string]string{"GOPHENBERG_SQLITE_BUSY_TIMEOUT": "1500ms"}, 750 * time.Millisecond,
+		},
+		"just below the busy timeout": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "4999ms"}, 4999 * time.Millisecond,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			settings, err := sqliteShareSettingsFrom(testCase.env)
+
+			if err != nil || settings.txTimeout != testCase.want {
+				t.Errorf("shareSettingsFrom() on SQLite = %v with %v, want %v", settings.txTimeout, err, testCase.want)
+			}
+		})
+	}
+}
+
+func TestShareSettingsFromRejectsASQLiteTransactionTimeoutAtOrAboveTheBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"equal to the default busy timeout": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "5s"},
+			`GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite ` +
+				`database, got "5s"`,
+		},
+		"above the default busy timeout": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "6s"},
+			`GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite ` +
+				`database, got "6s"`,
+		},
+		"equal to a busy timeout of 2s": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "2000ms", "GOPHENBERG_SQLITE_BUSY_TIMEOUT": "2s"},
+			`GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 2s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite ` +
+				`database, got "2000ms"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := sqliteShareSettingsFrom(testCase.env)
+
+			if fmt.Sprint(err) != testCase.want {
+				t.Errorf("shareSettingsFrom() on SQLite = %v, want %q", err, testCase.want)
+			}
+		})
+	}
+}
+
+func TestShareSettingsFromNamesEachMalformedTimeoutOnSQLite(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]string{
+		"GOPHENBERG_SQLITE_BUSY_TIMEOUT": "0s",
+		"GOPHENBERG_PLUGIN_TX_TIMEOUT":   "soon",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := sqliteShareSettingsFrom(map[string]string{name: value})
+
+			if err == nil || !strings.HasPrefix(err.Error(), name+": ") {
+				t.Errorf("shareSettingsFrom() on SQLite with %s=%q = %v, want an error naming the setting", name, value,
+					err)
+			}
+		})
+	}
+}
+
+func TestShareSettingsFromLeavesThePostgreSQLTransactionTimeoutUnbound(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		env  map[string]string
+		want time.Duration
+	}{
+		"unset": {map[string]string{"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL}, 30 * time.Second},
+		"above a SQLite busy timeout": {
+			map[string]string{
+				"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL, "GOPHENBERG_PLUGIN_TX_TIMEOUT": "1m",
+				"GOPHENBERG_SQLITE_BUSY_TIMEOUT": "1s",
+			},
+			time.Minute,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			settings, err := shareSettingsFrom(testkit.Getenv(testCase.env))
+
+			if err != nil || settings.txTimeout != testCase.want {
+				t.Errorf("shareSettingsFrom() on PostgreSQL = %v with %v, want %v", settings.txTimeout, err,
+					testCase.want)
+			}
+		})
+	}
+}
+
+func TestOpenSiteWithPluginsTimesAPluginTransactionOnSQLiteAtHalfTheBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	siteStores, err := openSQLiteSiteWithPlugins(t, emptySQLiteAddress(t), nil, 16, noPlugins)
+	if err != nil {
+		t.Fatalf("openSQLiteSiteWithPlugins() error = %v, want nil", err)
+	}
+	defer siteStores.close()
+
+	if siteStores.shareSettings.txTimeout != 2500*time.Millisecond {
+		t.Errorf("the plugin transaction timeout = %v, want 2.5s, half the default busy timeout",
+			siteStores.shareSettings.txTimeout)
+	}
+}
+
+func TestCheckRejectsAPluginTransactionTimeoutAtTheSQLiteBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	env := testkit.Getenv(map[string]string{
+		"GOPHENBERG_DATABASE_URL": emptySQLiteAddress(t), "GOPHENBERG_PLUGIN_TX_TIMEOUT": "5s",
+	})
+
+	got := testkit.Run(t, Program(env, keeping(&keeper{})), "", "check")
+
+	want := `gophenberg: GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT ` +
+		`on a SQLite database, got "5s"` + "\n"
+	if got.Code != gonsole.ExitFailed || got.Stderr != want {
+		t.Errorf("check = %d with stderr %q, want %d and %q", got.Code, got.Stderr, gonsole.ExitFailed, want)
 	}
 }
 
