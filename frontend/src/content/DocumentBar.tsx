@@ -24,7 +24,8 @@ function documentName(title: string): string {
  */
 export function DocumentBar({ title, type, short }: { title: string, type: string, short: boolean }) {
 	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	const listed = types.data?.find((registered) => registered.key === type)
+	const listed = types.data?.find((registeredType) => registeredType.key === type)
+	const typeLabel = listed ? singularOf(listed) : types.data ? type : __('Content', 'gophenberg')
 	return (
 		<div className="gophenberg-editor__document">
 			<Text data-testid="document-bar" className="gophenberg-editor__document-name">
@@ -32,7 +33,7 @@ export function DocumentBar({ title, type, short }: { title: string, type: strin
 				{short ? null : (
 					<>
 						{' '}
-						<span aria-hidden="true">{'·'}</span> {listed ? singularOf(listed) : type}
+						<span aria-hidden="true">{'·'}</span> {typeLabel}
 					</>
 				)}
 			</Text>
