@@ -21,8 +21,8 @@ import {
 import { useSession } from '@gopherium/react-auth'
 import { __ } from '@wordpress/i18n'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from '@tanstack/react-router'
-import { useMemo, useRef } from 'react'
+import { useNavigate, useParams } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef } from 'react'
 
 import './editor.css'
 
@@ -55,13 +55,23 @@ registerMediaCategories(MEDIA_CATEGORIES)
  * @returns The editor screen element.
  */
 export function EditorScreen() {
-	const { postId } = useParams({ from: '/content/$typeKey/$postId/edit' })
+	const { typeKey, postId } = useParams({ from: '/content/$typeKey/$postId/edit' })
+	const navigate = useNavigate()
 	const session = useSession().data
 	const client = useQueryClient()
 	const post = useQuery({
 		queryKey: ['post', postId],
 		queryFn: () => writesSettled(client, postId).then(() => fetchPost(postId)),
 	})
+	useEffect(() => {
+		if (post.data?.type && post.data.type !== typeKey) {
+			void navigate({
+				to: '/content/$typeKey/$postId/edit',
+				params: { typeKey: post.data.type, postId },
+				replace: true,
+			})
+		}
+	}, [navigate, post.data?.type, postId, typeKey])
 	if (post.isError) {
 		return (
 			<Layout>
@@ -71,7 +81,7 @@ export function EditorScreen() {
 			</Layout>
 		)
 	}
-	if (post.data === undefined) {
+	if (post.data === undefined || (post.data.type && post.data.type !== typeKey)) {
 		return <LoadingScreen label={__('Loading the post.', 'gophenberg')} />
 	}
 	const mine = sessionMayChange(session, post.data.authorId)
@@ -91,7 +101,7 @@ export function EditorScreen() {
  * @returns The editor element.
  */
 function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
-	const listed = useContentType()
+	const listed = useContentType(stored.type)
 	const buffer = useEditorBuffer(postId, stored, listed.fields)
 	const width = useEditorWidth()
 	const views = useEditorViews(width.narrow)
