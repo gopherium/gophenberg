@@ -375,6 +375,7 @@ export function useGroupSave(page: SavePage) {
 		onMutate: () => {
 			setSaveFailureMessage(undefined)
 			details.hideStaleNotice()
+			details.setSaveRunning(true)
 			page.fieldCallbacks.onSaveStart()
 		},
 		onSuccess: async (saveRun, sentEdits) => {
@@ -401,6 +402,7 @@ export function useGroupSave(page: SavePage) {
 				])
 			}
 		},
+		onSettled: () => details.setSaveRunning(false),
 	})
 	return {
 		isDirty,

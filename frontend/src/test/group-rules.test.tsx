@@ -834,6 +834,37 @@ test('keeps every rule, Linked from picker, the title and Active editable while 
 	await waitFor(() => expect(saveButton()).toHaveAttribute('aria-disabled', 'true'))
 })
 
+test('keeps a Linked from pick turned back to its first relation during the header Save as unsaved', async () => {
+	const answer = gate()
+	const storedReading = {
+		...READING,
+		fields: [{ ...READING.fields[0], settings: { source_group: 'cars', source_field: ['rival'] } }],
+	}
+	listingAll([READING, CARS])
+	server.use(
+		http.patch('/api/groups/3', async () => {
+			await answer.held
+			listingAll([storedReading, CARS])
+			return HttpResponse.json(storedReading)
+		}),
+	)
+	renderAt('/field-groups')
+	const details = await openRules()
+	const reading = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
+	await save()
+	await waitBusy(screen.getByRole('main'), 'Save changes')
+
+	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(await screen.findByRole('option', { name: 'Maker' }))
+	answer.release()
+	await waitFor(() => expect(saveButton()).not.toHaveClass(/__is-loading\b/))
+
+	expect(within(reading).getByRole('combobox', { name: 'Through' })).toHaveTextContent('Maker')
+	expect(saveButton()).not.toHaveAttribute('aria-disabled', 'true')
+})
+
 test('points a Linked from field at the relation picked as the group moves', async () => {
 	const sent: { body?: unknown } = {}
 	listingAll([READING, CARS])

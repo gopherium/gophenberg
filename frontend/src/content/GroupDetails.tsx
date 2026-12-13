@@ -48,20 +48,30 @@ export interface GroupDetailsState {
 	keepUnsentEdits: (sentDraft: GroupDraft, storedGroup: FieldGroup) => void
 	/** Keeps the draft and shows that someone saved the group first. */
 	showStaleNotice: () => void
+	/** Sets whether a run of the header Save is on its way, which keeps an edit back to the group as read. */
+	setSaveRunning: (isSaveRunning: boolean) => void
 }
 
 /**
  * Returns the draft held with only the picks the group as last read still offers, or nothing once it holds no change.
  * @param draftWithBase - The draft held and the group it stands on, none while nothing is held.
  * @param group - The group as last read.
+ * @param isSaveRunning - Whether a run of the header Save is on its way, which keeps a draft holding no change.
  * @returns The draft to edit and the group it stands on, or nothing while the details follow the group as read.
  */
-function changedDraftWithBase(draftWithBase: DraftWithBase | null, group: FieldGroup): DraftWithBase | null {
+function changedDraftWithBase(
+	draftWithBase: DraftWithBase | null,
+	group: FieldGroup,
+	isSaveRunning: boolean,
+): DraftWithBase | null {
 	if (draftWithBase === null) {
 		return null
 	}
 	const draft = withPicksOfLinkedFields(draftWithBase.draft, group)
-	return changedParts(draftWithBase.base, draft).length === 0 ? null : { base: draftWithBase.base, draft }
+	if (!isSaveRunning && changedParts(draftWithBase.base, draft).length === 0) {
+		return null
+	}
+	return { base: draftWithBase.base, draft }
 }
 
 /**
@@ -74,7 +84,8 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 	const [draftWithBase, setDraftWithBase] = useState<DraftWithBase | null>(null)
 	const [isStale, setIsStale] = useState(false)
 	const [partsChangedElsewhere, setPartsChangedElsewhere] = useState<DraftPart[]>([])
-	const draftWithOfferedPicks = changedDraftWithBase(draftWithBase, group)
+	const [isSaveRunning, setIsSaveRunning] = useState(false)
+	const draftWithOfferedPicks = changedDraftWithBase(draftWithBase, group, isSaveRunning)
 	const base = draftWithOfferedPicks?.base ?? group
 	const draft = draftWithOfferedPicks?.draft ?? draftOf(group)
 	const changedDraftParts = changedParts(base, draft)
@@ -83,11 +94,11 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 	 * Keeps a draft on the group it stands on, or follows the group as read again once the draft holds no change.
 	 * @param baseGroup - The group the draft stands on.
 	 * @param editedDraft - The draft.
+	 * @param isEditDuringSave - Whether the draft is an edit made while a save runs, kept even when it holds no change.
 	 */
-	function keepDraft(baseGroup: FieldGroup, editedDraft: GroupDraft) {
-		setDraftWithBase(
-			changedParts(baseGroup, editedDraft).length === 0 ? null : { base: baseGroup, draft: editedDraft },
-		)
+	function keepDraft(baseGroup: FieldGroup, editedDraft: GroupDraft, isEditDuringSave = false) {
+		const isUnchanged = changedParts(baseGroup, editedDraft).length === 0
+		setDraftWithBase(isUnchanged && !isEditDuringSave ? null : { base: baseGroup, draft: editedDraft })
 	}
 
 	/**
@@ -102,7 +113,7 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 		if (changedParts(base, editedDraft).length === 0) {
 			setIsStale(false)
 		}
-		keepDraft(base, editedDraft)
+		keepDraft(base, editedDraft, isSaveRunning)
 	}
 
 	/**
@@ -142,6 +153,7 @@ export function useGroupDetails(group: FieldGroup): GroupDetailsState {
 		hideStaleNotice: () => setIsStale(false),
 		keepUnsentEdits,
 		showStaleNotice: () => setIsStale(true),
+		setSaveRunning: setIsSaveRunning,
 	}
 }
 

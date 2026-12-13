@@ -2,12 +2,13 @@
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { formatDate } from '@gopherium/gottext'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { adminBasepath } from '../basepath'
+import { groupsQueryKey } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
 import { findSaveFailedNotice, findVisibleAlert, listenAt, visibleAlerts } from './announcements'
 import { gate } from './gate'
@@ -648,6 +649,38 @@ test('leaves by the breadcrumb without asking while no draft is held', async () 
 	expect(router.state.location.pathname).toBe('/field-groups')
 	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 })
+
+test(
+	'keeps a title typed back to its first value during the header Save as unsaved, though the groups are read again',
+	async () => {
+		const answer = gate()
+		const storedGroup = { ...DETAILS, title: 'Article details here', updated_at: OTHER_SAVE_STAMP }
+		server.use(
+			http.patch('/api/groups/3', async () => {
+				await answer.held
+				return HttpResponse.json(storedGroup)
+			}),
+		)
+		const client = renderAt('/field-groups/3')
+		const main = await pageTitled('Article details')
+		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
+		await userEvent.type(title, ' here')
+		await userEvent.click(saveOf(main))
+		await userEvent.clear(title)
+		await userEvent.type(title, 'Article details')
+
+		listing([storedGroup, EXTRAS, PLUGIN_GROUP])
+		await act(async () => {
+			await client.invalidateQueries({ queryKey: groupsQueryKey })
+		})
+		expect(title).toHaveValue('Article details')
+		answer.release()
+		await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+
+		expect(title).toHaveValue('Article details')
+		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	},
+)
 
 test(
 	'waits for a running header Save before the breadcrumb leaves, then leaves without asking once nothing is unsaved',
