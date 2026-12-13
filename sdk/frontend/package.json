@@ -10,9 +10,9 @@
 		"./testing": "./testing.tsx"
 	},
 	"dependencies": {
-		"@gopherium/godmin": "0.34.0",
+		"@gopherium/godmin": "0.35.0",
 		"@gopherium/gottext": "0.8.2",
-		"@gopherium/react-auth": "0.22.0",
+		"@gopherium/react-auth": "0.22.3",
 		"@tanstack/react-query": "^5.102.8",
 		"@wordpress/a11y": "5.1.0",
 		"@wordpress/api-fetch": "8.1.0",
@@ -27,10 +27,12 @@
 		"@wordpress/hooks": "5.1.0",
 		"@wordpress/i18n": "7.1.0",
 		"@wordpress/icons": "20.0.0",
+		"@wordpress/is-shallow-equal": "6.1.0",
 		"@wordpress/keyboard-shortcuts": "6.1.0",
 		"@wordpress/style-runtime": "0.15.0",
 		"@wordpress/theme": "4.0.0",
 		"@wordpress/ui": "0.26.0",
+		"moment": "2.31.0",
 		"react": "^19.2.8"
 	},
 	"devDependencies": {
