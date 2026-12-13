@@ -310,7 +310,7 @@ test('renames a group in its details, saves it from the header and reads the new
 	await expect(details.getByRole('textbox', { name: 'Title' })).toHaveValue(newTitle)
 })
 
-test('asks before a draft leaves by the breadcrumb, stays on Keep editing and lands on the list on Discard changes', async ({
+test('asks before a draft leaves by the breadcrumb, stays on Keep editing and leaves on Discard changes', async ({
 	page,
 }) => {
 	const group = await createIsolatedGroup(page, 'Workshop')

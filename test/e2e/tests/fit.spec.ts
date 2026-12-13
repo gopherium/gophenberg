@@ -448,7 +448,7 @@ test('lists the fields of a group page at 1280 and 390, the label level with the
 	}
 })
 
-test('lists the labels a closed container holds on a line of their own under its kind and a long API name at 1280 and 390, nothing scrolling sideways', async ({
+test("lists a closed container's labels on their own line under its kind and a long API name at 1280 and 390", async ({
 	page,
 }) => {
 	const group = await groupOfItsOwn(page)
@@ -751,7 +751,7 @@ test('fits the users table to its card at 1280 beside a long name, every default
 	}
 })
 
-test('lays Add User out in one column on a phone, each field as wide as the form and Send invitation in the header above them', async ({
+test('lays Add User out in one column on a phone, fields as wide as the form, Send invitation in the header', async ({
 	page,
 }) => {
 	await page.goto('/admin/users/new')
