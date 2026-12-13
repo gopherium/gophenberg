@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Text } from '@gophenberg/frontend-sdk'
+import { useQuery } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
 
+import { typesQueryKey } from './nav'
+import { listTypes } from './types'
 import { singularOf } from './typeText'
-import { useContentType } from './useContentType'
 
 /**
  * Returns the name the editor knows a document by.
@@ -21,7 +23,8 @@ function documentName(title: string): string {
  * @returns The document bar.
  */
 export function DocumentBar({ title, type, short }: { title: string, type: string, short: boolean }) {
-	const listed = useContentType()
+	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const listed = types.data?.find((registered) => registered.key === type)
 	return (
 		<div className="gophenberg-editor__document">
 			<Text data-testid="document-bar" className="gophenberg-editor__document-name">
@@ -29,7 +32,7 @@ export function DocumentBar({ title, type, short }: { title: string, type: strin
 				{short ? null : (
 					<>
 						{' '}
-						<span aria-hidden="true">{'·'}</span> {listed.key === type ? singularOf(listed) : type}
+						<span aria-hidden="true">{'·'}</span> {listed ? singularOf(listed) : type}
 					</>
 				)}
 			</Text>
