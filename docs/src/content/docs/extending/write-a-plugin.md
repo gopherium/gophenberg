@@ -168,8 +168,9 @@ func TestTheHelloPluginKeepsThePluginRules(t *testing.T) {
 go test ./plugins/hello/
 ```
 
-Each rule runs as a subtest named after it. A failure names the rule,
-says what is wrong and how to fix it, and links the rule's part of
+`Check` runs every rule first, then reports each one as a subtest
+named after it. A failure names the rule, says what is wrong and how
+to fix it, and links the rule's part of
 [Test a plugin](/extending/test-a-plugin/). That page also shows the
 fakes the kit lends your other tests.
 
