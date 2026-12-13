@@ -2,7 +2,7 @@
 
 import { audio, file, Icon, image, video } from '@gophenberg/frontend-sdk'
 import type { Field, View } from '@gophenberg/frontend-sdk/dataviews'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
@@ -198,10 +198,10 @@ test.each([
 	{ locale: 'fr-FR', words: 'Décrivez la fonction de l’image.', note: '(ouvre un nouvel onglet)' },
 ])('says the alt text link opens in a new tab in the words of $locale', async ({ locale, words, note }) => {
 	setLocaleData(await catalogFor(locale), 'gophenberg')
-	setLocaleData(await listChromeCatalogFor(locale), LIST_CHROME_DOMAIN)
+	setLocaleData(await defaultDomainCatalogFor(locale), DEFAULT_TEXT_DOMAIN)
 	onTestFinished(() => {
 		resetLocaleData({}, 'gophenberg')
-		resetLocaleData({}, LIST_CHROME_DOMAIN)
+		resetLocaleData({}, DEFAULT_TEXT_DOMAIN)
 	})
 
 	render(<>{fieldOf('altText').description as ReactNode}</>)

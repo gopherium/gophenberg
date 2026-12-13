@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { listChromeCatalogFor } from '@gopherium/godmin'
+import { defaultDomainCatalogFor } from '@gopherium/godmin'
 import { dateI18n, getDate, getSettings, setSettings } from '@wordpress/date'
 import { __, getLocaleData, resetLocaleData } from '@wordpress/i18n'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -73,17 +73,24 @@ test.each([
 })
 
 test.each([
-	{ named: '0', first: 0 },
-	{ named: '6', first: 6 },
-	{ named: 'lunes', first: 1 },
-])('starts the weeks on day $first when the catalogue names $named as the first day', async ({ named, first }) => {
+	{ firstDayWord: '0', startOfWeek: 0 },
+	{ firstDayWord: '6', startOfWeek: 6 },
+	{ firstDayWord: 'lunes', startOfWeek: 1 },
+])('starts the weeks on day $startOfWeek when the catalogue names $firstDayWord as the first day', async (
+	{ firstDayWord, startOfWeek },
+) => {
 	serveLocale('es-ES')
-	const chrome = { ...(await listChromeCatalogFor('es-ES')), 'start of week\u00041': [named] }
-	const none = async () => undefined
+	const godminCatalog = { ...(await defaultDomainCatalogFor('es-ES')), 'start of week\u00041': [firstDayWord] }
+	const noCatalog = async () => undefined
 
-	await startLocale({ own: none, editor: none, brick: none, chrome: async () => chrome })
+	await startLocale({
+		gophenberg: noCatalog,
+		editor: noCatalog,
+		reactAuth: noCatalog,
+		godmin: async () => godminCatalog,
+	})
 
-	expect(getSettings().l10n.startOfWeek).toBe(first)
+	expect(getSettings().l10n.startOfWeek).toBe(startOfWeek)
 })
 
 test('writes and reads the moments of the dates on the reader clock, the clock the date cells use', async () => {
@@ -152,13 +159,13 @@ test('loads the editor catalogue beside its own when a build produced one', asyn
 			HttpResponse.json({ locale: 'es-ES', supported: ['en-US', 'es-ES'] }),
 		),
 	)
-	const editor = { '': { 'plural-forms': 'nplurals=2; plural=(n != 1);' }, Bold: ['Negrita'] }
+	const editorCatalog = { '': { 'plural-forms': 'nplurals=2; plural=(n != 1);' }, Bold: ['Negrita'] }
 
 	await startLocale({
-		own: async () => undefined,
-		editor: async () => editor,
-		brick: async () => undefined,
-		chrome: async () => undefined,
+		gophenberg: async () => undefined,
+		editor: async () => editorCatalog,
+		reactAuth: async () => undefined,
+		godmin: async () => undefined,
 	})
 
 	expect(__('Bold')).toBe('Negrita')
@@ -171,17 +178,17 @@ test('loads nothing when a build produced no catalogue at all', async () => {
 		),
 	)
 
-	const held = await startLocale({
-		own: async () => undefined,
+	const locale = await startLocale({
+		gophenberg: async () => undefined,
 		editor: async () => undefined,
-		brick: async () => undefined,
-		chrome: async () => undefined,
+		reactAuth: async () => undefined,
+		godmin: async () => undefined,
 	})
 
-	expect(held).toBe('es-ES')
+	expect(locale).toBe('es-ES')
 })
 
-test('loads the list chrome so the list controls speak the reader language', async () => {
+test("loads godmin's catalogue so the list controls speak the reader language", async () => {
 	server.use(
 		http.get('/api/locale', () =>
 			HttpResponse.json({ locale: 'es-ES', supported: ['en-US', 'es-ES'] }),
@@ -193,20 +200,20 @@ test('loads the list chrome so the list controls speak the reader language', asy
 	expect(__('Add filter')).toBe('Añadir filtro')
 })
 
-test('reads the list chrome words where the editor catalogue holds the same message', async () => {
+test("reads godmin's words where the editor catalogue holds the same message", async () => {
 	server.use(
 		http.get('/api/locale', () =>
 			HttpResponse.json({ locale: 'es-ES', supported: ['en-US', 'es-ES'] }),
 		),
 	)
-	const editor = { '': { 'plural-forms': 'nplurals=2; plural=(n != 1);' }, Close: ['Cerrar el editor'] }
-	const chrome = { '': { 'plural-forms': 'nplurals=2; plural=(n != 1);' }, Close: ['Cerrar'] }
+	const editorCatalog = { '': { 'plural-forms': 'nplurals=2; plural=(n != 1);' }, Close: ['Cerrar el editor'] }
+	const godminCatalog = { '': { 'plural-forms': 'nplurals=2; plural=(n != 1);' }, Close: ['Cerrar'] }
 
 	await startLocale({
-		own: async () => undefined,
-		editor: async () => editor,
-		brick: async () => undefined,
-		chrome: async () => chrome,
+		gophenberg: async () => undefined,
+		editor: async () => editorCatalog,
+		reactAuth: async () => undefined,
+		godmin: async () => godminCatalog,
 	})
 
 	expect(__('Close')).toBe('Cerrar')

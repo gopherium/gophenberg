@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
@@ -170,8 +170,8 @@ test('shows an address no route serves inside the admin frame, under the menu', 
 })
 
 test('shows an address no route serves in the words of WordPress es_ES for a Spanish reader', async () => {
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
-	onTestFinished(() => resetLocaleData({}, LIST_CHROME_DOMAIN))
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
+	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
 	renderAt('/nowhere')
 
 	const main = await screen.findByRole('main')

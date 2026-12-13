@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
 import { screen, within } from '@testing-library/react'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test } from 'vitest'
@@ -68,10 +68,10 @@ test('lists a navigation row for every active type', async () => {
  */
 async function readSpanish() {
 	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
 	onTestFinished(() => {
 		resetLocaleData({}, 'gophenberg')
-		resetLocaleData({}, LIST_CHROME_DOMAIN)
+		resetLocaleData({}, DEFAULT_TEXT_DOMAIN)
 	})
 }
 

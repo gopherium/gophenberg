@@ -2,7 +2,7 @@
 
 import { CHANGE_OTHERS_WORK } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
 import { defaultUser } from '@gopherium/react-auth/testing'
 import { screen, within } from '@testing-library/react'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
@@ -89,10 +89,10 @@ test('asks a reader without update_core nothing about updates and shows it no Up
 
 test('names the Updates row and its count in the words of WordPress es_ES for a Spanish reader', async () => {
 	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
 	onTestFinished(() => {
 		resetLocaleData({}, 'gophenberg')
-		resetLocaleData({}, LIST_CHROME_DOMAIN)
+		resetLocaleData({}, DEFAULT_TEXT_DOMAIN)
 	})
 	serveUpdates(patchWaiting)
 	renderAt('/content/post')
