@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gopherium/framework/dbkit"
-	dbkitpg "github.com/gopherium/framework/dbkit/postgres"
 	"github.com/gopherium/framework/gonsole"
 
 	"github.com/gopherium/gophenberg/sdk"
@@ -19,10 +18,6 @@ import (
 
 // errShareUnopened rejects a statement a plugin runs before every plugin registered and each one while describing.
 var errShareUnopened = errors.New("the plugin database share opens once every plugin registered")
-
-// errShareOnSQLite rejects every statement a plugin runs on a SQLite database, where the share stays closed.
-var errShareOnSQLite = errors.New("the plugin database share is closed while GOPHENBERG_DATABASE_URL names " +
-	"a SQLite database")
 
 // maxPluginDBConns is the most slots one plugin may be given in the share.
 const maxPluginDBConns = 1000
@@ -57,22 +52,21 @@ func shareSettingsFrom(getenv func(string) string) (shareSettings, error) {
 	return shareSettings{conns: conns, reserve: reserve, queryTimeout: queryTimeout, txTimeout: txTimeout}, nil
 }
 
-// pluginShare is the one database share every plugin draws from, opened once every plugin registered, never on SQLite.
+// pluginShare is the one database share every plugin draws from, opened once every plugin registered.
 type pluginShare struct {
 	sdk.HostOnly
 	isSQLite bool
 	share    atomic.Pointer[dbkit.Share]
 }
 
-// open lends the share over the handle's view, with the setting's slots for each plugin, leaving the reserve free.
-func (p *pluginShare) open(handle *dbkitpg.Handle, plugins int, settings shareSettings) error {
-	maxConns := int(handle.Pool.Config().MaxConns)
+// open lends the share over db, with the setting's slots for each plugin, leaving the reserve of maxConns free.
+func (p *pluginShare) open(db *sql.DB, maxConns, plugins int, settings shareSettings) error {
 	connsAfterReserve := maxConns - settings.reserve
 	if connsAfterReserve < 1 {
 		return fmt.Errorf("GOPHENBERG_PLUGIN_DB_RESERVE=%d leaves plugins no connection in a pool of %d, "+
 			"raise GOPHENBERG_DATABASE_MAX_CONNS or lower the reserve", settings.reserve, maxConns)
 	}
-	share, err := dbkit.NewShare(handle.DB, dbkit.Postgres, dbkit.ShareOptions{
+	share, err := dbkit.NewShare(db, p.dbkitEngine(), dbkit.ShareOptions{
 		ID: "plugins", Slots: min(settings.conns*max(plugins, 1), connsAfterReserve),
 		StatementTimeout: settings.queryTimeout, TransactionTimeout: settings.txTimeout,
 	})
@@ -83,11 +77,16 @@ func (p *pluginShare) open(handle *dbkitpg.Handle, plugins int, settings shareSe
 	return nil
 }
 
-// dbkitShare returns the share, rejecting while the plugins register and on a SQLite database.
-func (p *pluginShare) dbkitShare() (*dbkit.Share, error) {
+// dbkitEngine returns the engine dbkit names for the database the share runs on.
+func (p *pluginShare) dbkitEngine() dbkit.Engine {
 	if p.isSQLite {
-		return nil, errShareOnSQLite
+		return dbkit.SQLite
 	}
+	return dbkit.Postgres
+}
+
+// dbkitShare returns the share, rejecting until it opens once every plugin registered.
+func (p *pluginShare) dbkitShare() (*dbkit.Share, error) {
 	if share := p.share.Load(); share != nil {
 		return share, nil
 	}

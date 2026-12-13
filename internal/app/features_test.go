@@ -150,6 +150,7 @@ func initializeOperatorCommands(t *testing.T, engine operatorEngine) func(*godog
 		initializePluginPausing(sc, s)
 		initializeSQLiteBackups(sc, s)
 		initializeSQLiteSite(sc, s)
+		initializePluginDatabase(sc, s)
 	}
 }
 

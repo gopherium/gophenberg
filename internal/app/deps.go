@@ -135,12 +135,15 @@ func (s site) ready() error {
 	return s.openShare(len(s.registered))
 }
 
-// openShare opens the plugins' share of the PostgreSQL pool for count plugins, nothing off PostgreSQL.
+// openShare opens the plugins' share of the site's database for count plugins, nothing while describing.
 func (s site) openShare(count int) error {
-	if s.pgHandle == nil {
-		return nil
+	switch {
+	case s.pgHandle != nil:
+		return s.pluginShare.open(s.pgHandle.DB, int(s.pgHandle.Pool.Config().MaxConns), count, s.shareSettings)
+	case s.sqliteDB != nil:
+		return s.pluginShare.open(s.sqliteDB, s.sqliteDB.Stats().MaxOpenConnections, count, s.shareSettings)
 	}
-	return s.pluginShare.open(s.pgHandle, count, s.shareSettings)
+	return nil
 }
 
 // depsFor returns what the site lends the plugin id: what every plugin shares and a reader of its own settings.

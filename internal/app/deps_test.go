@@ -3,6 +3,7 @@
 package app
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gopherium/framework/dbkit"
 	"github.com/gopherium/framework/goncierge"
 	"github.com/gopherium/framework/gonsole/testkit"
 	"github.com/gopherium/framework/pluginkit/settings"
@@ -329,18 +331,36 @@ func TestPluginsAreLentNoDatabaseAddressOnSQLite(t *testing.T) {
 	}
 }
 
-func TestReadyOpensNoPluginShareOnSQLite(t *testing.T) {
-	t.Parallel()
-
-	siteStores := site{
-		pluginShare: &pluginShare{isSQLite: true}, roles: goncierge.New(), defaultRole: role.Member,
+// sqliteSiteOver returns a site on a SQLite file through db, with a plugin share not opened yet.
+func sqliteSiteOver(db *sql.DB) site {
+	return site{
+		sqliteDB: db, pluginShare: &pluginShare{isSQLite: true}, roles: goncierge.New(), defaultRole: role.Member,
 		shareSettings: shareSettings{conns: 4, reserve: 2, queryTimeout: time.Second, txTimeout: time.Second},
 	}
+}
+
+func TestReadyOpensThePluginShareOverTheSQLiteHandle(t *testing.T) {
+	t.Parallel()
+
+	siteStores := sqliteSiteOver(openSQLiteFile(t, emptySQLiteFile(t)))
+
+	err := siteStores.ready()
+
+	if share := siteStores.pluginShare.share.Load(); err != nil || share == nil || share.Engine() != dbkit.SQLite {
+		t.Errorf("ready() = %v with share %v, want nil and a share opened on SQLite", err, share)
+	}
+}
+
+func TestReadyLeavesThePluginShareUnopenedWithNoDatabaseHandle(t *testing.T) {
+	t.Parallel()
+
+	siteStores := sqliteSiteOver(nil)
 
 	err := siteStores.ready()
 
 	if err != nil || siteStores.pluginShare.share.Load() != nil {
-		t.Errorf("ready() = %v with share %v, want nil and the share left closed", err, siteStores.pluginShare.share.Load())
+		t.Errorf("ready() = %v with share %v, want nil and the share left unopened while describing", err,
+			siteStores.pluginShare.share.Load())
 	}
 }
 
