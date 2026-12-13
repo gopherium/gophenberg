@@ -12,6 +12,7 @@ import { errorText } from '../i18n/errors'
 import { SaveFailedNotice } from '../SaveFailedNotice'
 import { SettingError, chooseSiteSettings, fetchSiteSettings } from './api'
 import type { SettingField, SettingsAsked, SiteSettings } from './api'
+import { useWriteTimeout } from './useListSettings'
 
 /** The query naming the settings the site chose for itself. */
 const settingsQueryKey = ['site-settings']
@@ -115,6 +116,15 @@ function fieldStillHoldingSentValue(
 }
 
 /**
+ * Returns a signal that fires once a time limit passes, none for no limit.
+ * @param limit - The time limit in milliseconds, Infinity for none.
+ * @returns The signal, or undefined.
+ */
+function timeLimitSignal(limit: number): AbortSignal | undefined {
+	return Number.isFinite(limit) ? AbortSignal.timeout(limit) : undefined
+}
+
+/**
  * Returns the server's message about a box while the box holds the value it is about.
  * @param fieldRejection - The server's last rejection of one box, if any.
  * @param field - The box asking.
@@ -134,6 +144,7 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 	const formId = useId()
 	const queryClient = useQueryClient()
 	const toaster = useToaster()
+	const writeTimeout = useWriteTimeout()
 	const [fieldRejection, setFieldRejection] = useState<FieldMessage>()
 	const [saveFailureMessage, setSaveFailureMessage] = useState<string>()
 	const [perPage, setPerPage] = useState(String(storedSettings.content_per_page))
@@ -153,7 +164,7 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 		setSaveFailureMessage(undefined)
 	}
 	const settingsMutation = useMutation({
-		mutationFn: chooseSiteSettings,
+		mutationFn: (typedSettings: SettingsAsked) => chooseSiteSettings(typedSettings, timeLimitSignal(writeTimeout)),
 		onMutate: () => setSaveFailureMessage(undefined),
 		onSuccess: async () => {
 			setFieldRejection(undefined)

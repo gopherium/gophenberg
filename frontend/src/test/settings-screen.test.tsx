@@ -5,16 +5,19 @@ import { buttonClasses } from '@gopherium/godmin/testing'
 import { defaultUser } from '@gopherium/react-auth/testing'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeAll, beforeEach, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { findSaveFailedNotice, listenAt } from './announcements'
 import { gate } from './gate'
 import { adminUser, renderAt, renderRoutedAt } from './render'
-import { siteSettings } from './siteSettings'
+import { siteSettings, writeLimitIntoPage } from './siteSettings'
 import { declarations } from './stylesheet'
 import { findToast } from './typeFixtures'
 
 const PATH = '/settings'
+
+/** A time limit far shorter than any test. */
+const SHORT_LIMIT = 20
 
 /** The label of the box for the page size. */
 const SIZE_BOX = 'Posts per page'
@@ -635,6 +638,41 @@ test.each([
 	await pressSave()
 
 	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+})
+
+test("stops a settings save past the site's time limit, says so in the notice and turns Save changes on", async () => {
+	writeLimitIntoPage(String(SHORT_LIMIT))
+	server.use(http.patch('/api/settings', () => new Promise<never>(() => {})))
+	renderAt(PATH, adminUser)
+
+	await saveFivePerPage()
+
+	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
+})
+
+test('sends a settings save with no time limit while neither the page nor the first read names one', async () => {
+	let settingsReadCount = 0
+	server.use(
+		http.get('/api/settings', () => {
+			settingsReadCount += 1
+			return settingsReadCount === 1
+				? HttpResponse.json({ error: 'database busy', code: 'database_busy' }, { status: 503 })
+				: HttpResponse.json({ ...siteSettings, locale_default: '', content_per_page: 20, jpeg_quality: 82 })
+		}),
+	)
+	recordSaves()
+	const fetchSpy = vi.spyOn(globalThis, 'fetch')
+	onTestFinished(() => fetchSpy.mockRestore())
+	renderAt(PATH, adminUser)
+
+	await saveFivePerPage()
+
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+	const settingsSaveCall = fetchSpy.mock.calls.find(
+		([url, init]) => url === '/api/settings' && init?.method === 'PATCH',
+	)
+	expect(settingsSaveCall?.[1]?.signal).toBeUndefined()
 })
 
 test('offers no boxes to save when the settings could not be read', async () => {
