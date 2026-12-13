@@ -298,6 +298,10 @@ msgid "Gophenberg keeps this word for itself, so no content type can answer unde
 msgstr "Gophenberg garde ce mot pour lui, aucun type de contenu ne peut donc répondre sous ce mot. Choisissez un autre mot de route."
 
 #, fuzzy
+msgid "If you leave, your changes will be lost."
+msgstr "Si vous quittez la page, vos modifications seront perdues."
+
+#, fuzzy
 msgid "Images"
 msgstr "Images"
 
@@ -1264,16 +1268,12 @@ msgid "Delete the group"
 msgstr "Supprimer le groupe"
 
 #, fuzzy
-msgid "Discard"
-msgstr "Abandonner"
-
-#, fuzzy
 msgid "Discard changes"
 msgstr "Abandonner les modifications"
 
 #, fuzzy
-msgid "Discard changes?"
-msgstr "Abandonner les modifications ?"
+msgid "Discard unsaved changes?"
+msgstr "Abandonner les modifications non enregistrées ?"
 
 #, fuzzy
 msgid "Every content type"
@@ -1495,10 +1495,6 @@ msgid "That field group no longer exists. Reload the page to see the groups your
 msgstr "Ce groupe de champs n'existe plus. Rechargez la page pour voir les groupes que votre site contient maintenant."
 
 #, fuzzy
-msgid "The changes to this field group are not saved."
-msgstr "Les modifications de ce groupe de champs ne sont pas enregistrées."
-
-#, fuzzy
 msgid "The content types could not be loaded, so the group has no content type to start on."
 msgstr "Les types de contenu n'ont pas pu être chargés, donc le groupe n'a aucun type de contenu sur lequel commencer."
 
@@ -1537,6 +1533,10 @@ msgstr "Les définitions n'ont pas pu être jointes."
 #, fuzzy
 msgid "The field groups could not be reached."
 msgstr "Les groupes de champs n'ont pas pu être joints."
+
+#, fuzzy
+msgid "The fields order has been saved."
+msgstr "L’ordre des champs a été enregistré."
 
 #, fuzzy
 msgid "The fields this group holds go with it, and so do the values every item stored in them."

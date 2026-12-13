@@ -1237,10 +1237,10 @@ const SETTINGS_READERS = [
 		adding: 'Añadir un campo',
 		active: 'Activo',
 		created: 'Creado el',
-		ask: '¿Descartar los cambios?',
-		lose: 'Los cambios de este grupo de campos no se han guardado.',
+		ask: '¿Descartar los cambios sin guardar?',
+		lose: 'Si sales, se perderán tus cambios.',
 		keep: 'Seguir editando',
-		discard: 'Descartar',
+		discard: 'Descartar los cambios',
 	},
 	{
 		locale: 'fr-FR',
@@ -1250,10 +1250,10 @@ const SETTINGS_READERS = [
 		adding: 'Ajouter un champ',
 		active: 'Actif',
 		created: 'Créé le',
-		ask: 'Abandonner les modifications ?',
-		lose: 'Les modifications de ce groupe de champs ne sont pas enregistrées.',
+		ask: 'Abandonner les modifications non enregistrées ?',
+		lose: 'Si vous quittez la page, vos modifications seront perdues.',
 		keep: 'Continuer à modifier',
-		discard: 'Abandonner',
+		discard: 'Abandonner les modifications',
 	},
 ]
 
