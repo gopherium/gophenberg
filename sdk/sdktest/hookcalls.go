@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	// ruleHookCalls is the rule that each hook method the plugin lists answers a plain page or change in time.
+	// ruleHookCalls is the rule that the method of each site hook the plugin lists answers a plain page or change in time.
 	ruleHookCalls = "hook-calls"
 	// fixHookCalls is the fix of a hook method that panicked or did not return in time.
 	fixHookCalls = "Let each hook method answer any page or change the site passes with no panic, " +

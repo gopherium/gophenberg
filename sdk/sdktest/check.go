@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Check runs every rule on the plugin in dir as a subtest of t named after it, failing it once per finding.
+// Check runs every rule on the plugin in dir, then reports each as a subtest named after it, one failure per finding.
 func Check(t *testing.T, dir string, register RegisterFunc) {
 	t.Helper()
 	reportFindings(func(rule string, report func(testReporter)) {
