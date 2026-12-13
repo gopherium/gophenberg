@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Badge, Collapsible, Icon, Stack, Text, VisuallyHidden, chevronDown, list } from '@gophenberg/frontend-sdk'
-import { ErrorNotice, ListEmpty, RowControls, SectionTitle, useToaster } from '@gopherium/godmin'
+import { ErrorNotice, ListEmpty, RowControls, SectionTitle, useRowOrder, useToaster } from '@gopherium/godmin'
 import { formatList } from '@gopherium/gottext'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,7 +15,6 @@ import { holdsDraft } from './fieldDraft'
 import { CarryField } from './MoveField'
 import { OpenField } from './OpenField'
 import { holdsFields, holdsLayouts, pickedLabel } from './types'
-import { useFieldOrder } from './useFieldOrder'
 import { typesQueryKey } from './nav'
 import type { FieldPlace } from './AddField'
 import type { FieldWork, FieldWrite, Reporter } from './fieldControls'
@@ -293,16 +292,16 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 	const queryClient = useQueryClient()
 	const { parentPath } = props
 	const groupId = props.held.id
-	const order = useFieldOrder(props.fields, {
-		store: (keys) =>
+	const fieldOrder = useRowOrder(props.fields, {
+		getItemId: (field) => field.key,
+		saveOrder: (keys) =>
 			parentPath === '' ? reorderFieldsInGroup(groupId, keys) : reorderSubFields(groupId, parentPath, keys),
-		onStored: () => props.onDone(),
-		onFailed: async (cause, hasAnswer) => {
-			await props.onRefused(cause, 'order')
-			if (hasAnswer) {
-				await queryClient.invalidateQueries({ queryKey: groupsQueryKey })
-			}
+		onSuccess: () => props.onDone(),
+		onError: async (error) => {
+			await props.onRefused(error, 'order')
+			await queryClient.invalidateQueries({ queryKey: groupsQueryKey })
 		},
+		successMessage: __('The fields order has been saved.', 'gophenberg'),
 	})
 
 	return (
@@ -323,7 +322,7 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 					</th>
 				</tr>
 			</thead>
-			{order.rows.map((field, index) => (
+			{fieldOrder.rows.map((field, index) => (
 				<FieldRows
 					key={field.key}
 					held={props.held}
@@ -335,8 +334,8 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 					fields={props.fields}
 					field={field}
 					rowIndex={index}
-					count={order.rows.length}
-					onMove={(offset) => order.move(index, offset)}
+					count={fieldOrder.rows.length}
+					onMove={(offset) => fieldOrder.move(field.key, offset)}
 					noteDeletedField={props.noteDeletedField}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
