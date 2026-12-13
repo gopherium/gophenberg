@@ -191,22 +191,26 @@ async function middleOf(element: Locator) {
 }
 
 /**
- * Returns where a line after the box of a table cell sits against the first line in that box and the cell's edge.
- * @param element - The line after the cell box.
- * @returns Whether it starts under the first line and level with its start, whether it ends inside the cell, and
- * its font size.
+ * Returns where a note line sits in the list item a table row turns into under 640px.
+ * @param element - The note line.
+ * @returns Whether it starts under every value of the item and level with the item's start, whether it ends inside
+ * the item, and its font size.
  */
-async function underCellBox(element: Locator) {
+async function noteLinePlacementOf(element: Locator) {
 	return element.evaluate((node) => {
-		const cell = node.closest('td') as HTMLElement
-		const first = (cell.querySelector('.godmin-table__cell > *') as HTMLElement).getBoundingClientRect()
-		const edge = cell.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(cell).paddingRight)
+		const item = node.closest('tr') as HTMLElement
+		const itemBox = item.getBoundingClientRect()
+		const itemStart = itemBox.left + Number.parseFloat(getComputedStyle(item).paddingLeft)
+		const itemEnd = itemBox.right - Number.parseFloat(getComputedStyle(item).paddingRight)
+		const valueBottoms = [...item.querySelectorAll(':scope > td:not(.godmin-table__actions) .godmin-table__cell')].map(
+			(valueCell) => valueCell.getBoundingClientRect().bottom,
+		)
 		const box = node.getBoundingClientRect()
 		return {
-			under: Math.round(box.top) >= Math.round(first.bottom),
-			level: Math.round(box.left) === Math.round(first.left),
-			inside: Math.round(box.right) <= Math.round(edge),
-			size: getComputedStyle(node).fontSize,
+			isUnderValues: valueBottoms.every((bottom) => Math.round(box.top) >= Math.round(bottom)),
+			isLevelWithItemStart: Math.round(box.left) === Math.round(itemStart),
+			isInsideItem: Math.round(box.right) <= Math.round(itemEnd),
+			fontSize: getComputedStyle(node).fontSize,
 		}
 	})
 }
@@ -444,20 +448,21 @@ test('lists the fields of a group page at 1280 and 390, the label level with the
 	}
 })
 
-test('lists the labels a closed container holds under its badge in the Kind cell at 1280 and 390, nothing scrolling sideways', async ({
+test('lists the labels a closed container holds on a line of their own under its kind and a long API name at 1280 and 390, nothing scrolling sideways', async ({
 	page,
 }) => {
 	const group = await groupOfItsOwn(page)
-	const declared = [
-		{ above: '', key: 'team', label: 'Team', kind: 'repeater' },
-		{ above: '/team', key: 'name', label: 'Name', kind: 'text' },
-		{ above: '/team', key: 'role', label: 'Role', kind: 'text' },
+	const teamKey = 'team-members-listed-on-the-about-page'
+	const fieldsToDeclare = [
+		{ parentPath: '', key: teamKey, label: 'Team', kind: 'repeater' },
+		{ parentPath: `/${teamKey}`, key: 'name', label: 'Name', kind: 'text' },
+		{ parentPath: `/${teamKey}`, key: 'role', label: 'Role', kind: 'text' },
 	]
-	for (const { above, key, label, kind } of declared) {
-		const made = await page.request.post(`/api/groups/${group}/fields${above}`, {
+	for (const { parentPath, key, label, kind } of fieldsToDeclare) {
+		const declareResponse = await page.request.post(`/api/groups/${group}/fields${parentPath}`, {
 			data: { key, label, kind, many: false, required: false },
 		})
-		expect(made.status(), `${label} is declared`).toBe(201)
+		expect(declareResponse.status(), `${label} is declared`).toBe(201)
 	}
 
 	for (const size of [LAPTOP, PHONE]) {
@@ -468,11 +473,11 @@ test('lists the labels a closed container holds under its badge in the Kind cell
 		const labels = row.getByText('Name, Role', { exact: true })
 		await expect(labels, `the labels Team holds show at ${size.width}`).toBeVisible()
 
-		expect(await underCellBox(labels), `the labels sit under the badge in the Kind cell at ${size.width}`).toEqual({
-			under: true,
-			level: true,
-			inside: true,
-			size: '12px',
+		expect(await noteLinePlacementOf(labels), `the labels sit on a line of their own at ${size.width}`).toEqual({
+			isUnderValues: true,
+			isLevelWithItemStart: true,
+			isInsideItem: true,
+			fontSize: '12px',
 		})
 		expect(await linesOf(labels), `the labels take one line at ${size.width}`).toBe(1)
 		expect(await sidewaysOf(row), `the fields table scrolls sideways at ${size.width}`).toBe(0)
