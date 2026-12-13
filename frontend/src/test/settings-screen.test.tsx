@@ -600,6 +600,31 @@ test('waits for a running save before a link leaves, then leaves without asking 
 	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 })
 
+test('ends a settings save once the settings are stored, though the read after it still runs', async () => {
+	const settingsReadGate = gate()
+	let isSaveSent = false
+	server.use(
+		http.get('/api/settings', async () => {
+			if (isSaveSent) {
+				await settingsReadGate.held
+			}
+			return HttpResponse.json({ ...siteSettings, locale_default: '', content_per_page: 20, jpeg_quality: 82 })
+		}),
+		http.patch('/api/settings', () => {
+			isSaveSent = true
+			return HttpResponse.json({ ...siteSettings, locale_default: '', content_per_page: 5, jpeg_quality: 82 })
+		}),
+	)
+	const { router } = renderRoutedAt(PATH, adminUser)
+	await saveFivePerPage()
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+
+	await followMediaLink()
+
+	await waitFor(() => expect(router.state.location.pathname).toBe('/media'))
+	settingsReadGate.release()
+})
+
 test('waits for a running save before a link leaves, then asks once it failed', async () => {
 	const answer = gate()
 	refuseSize(answer.held)

@@ -739,6 +739,34 @@ test(
 	},
 )
 
+test('ends the header Save once the group is stored, though the groups read after it still runs', async () => {
+	const groupsReadGate = gate()
+	let isSaveSent = false
+	const storedGroup = { ...DETAILS, title: 'Article details here', updated_at: OTHER_SAVE_STAMP }
+	server.use(
+		http.get('/api/groups', async () => {
+			if (isSaveSent) {
+				await groupsReadGate.held
+			}
+			return HttpResponse.json({ items: [isSaveSent ? storedGroup : DETAILS, EXTRAS, PLUGIN_GROUP] })
+		}),
+		http.patch('/api/groups/3', () => {
+			isSaveSent = true
+			return HttpResponse.json(storedGroup)
+		}),
+	)
+	const { router } = renderRoutedAt('/field-groups/3')
+	const main = await pageTitled('Article details')
+	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
+	await userEvent.click(saveOf(main))
+	expect(await findToast('Article details here updated.')).toBeInTheDocument()
+
+	await userEvent.click(backToList(main))
+
+	await waitFor(() => expect(router.state.location.pathname).toBe('/field-groups'))
+	groupsReadGate.release()
+})
+
 test('shows a rejected save in a notice with Try again above the fields, the draft kept, no toast', async () => {
 	const said = 'content: another group already claims those items'
 	server.use(

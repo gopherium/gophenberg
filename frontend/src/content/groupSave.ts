@@ -378,7 +378,7 @@ export function useGroupSave(page: SavePage) {
 			details.setSaveRunning(true)
 			page.fieldCallbacks.onSaveStart()
 		},
-		onSuccess: async (saveRun, sentEdits) => {
+		onSuccess: (saveRun, sentEdits) => {
 			client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) =>
 				groupsWithSaved(cachedGroups, group.id, saveRun.saved),
 			)
@@ -396,10 +396,8 @@ export function useGroupSave(page: SavePage) {
 				setSaveFailureMessage(notes.notice)
 			}
 			if (saveRun.outcome.done > 0) {
-				await Promise.all([
-					client.invalidateQueries({ queryKey: groupsQueryKey }),
-					client.invalidateQueries({ queryKey: typesQueryKey }),
-				])
+				void client.invalidateQueries({ queryKey: groupsQueryKey })
+				void client.invalidateQueries({ queryKey: typesQueryKey })
 			}
 		},
 		onSettled: () => details.setSaveRunning(false),
