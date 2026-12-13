@@ -51,27 +51,41 @@ registerMediaLibrary(MediaLibraryPicker)
 registerMediaCategories(MEDIA_CATEGORIES)
 
 /**
+ * Replaces the editor address with the loaded post's own type when the route names another.
+ * @param typeKey - The type key carried by the current route.
+ * @param postType - The type key stored on the loaded post.
+ * @param postId - The loaded post id.
+ * @returns True while the route still points at another type and needs replacement.
+ */
+function useCanonicalEditorType(typeKey: string, postType: string | undefined, postId: string): boolean {
+	const navigate = useNavigate()
+	const wrongType = Boolean(postType && postType !== typeKey)
+	/** Redirects the editor route to the loaded post's own type key. */
+	function replaceEditorRoute() {
+		if (!postType || postType === typeKey) return
+		void navigate({
+			to: '/content/$typeKey/$postId/edit',
+			params: { typeKey: postType, postId },
+			replace: true,
+		})
+	}
+	useEffect(replaceEditorRoute, [navigate, postId, postType, typeKey])
+	return wrongType
+}
+
+/**
  * Renders the post editor.
  * @returns The editor screen element.
  */
 export function EditorScreen() {
 	const { typeKey, postId } = useParams({ from: '/content/$typeKey/$postId/edit' })
-	const navigate = useNavigate()
 	const session = useSession().data
 	const client = useQueryClient()
 	const post = useQuery({
 		queryKey: ['post', postId],
 		queryFn: () => writesSettled(client, postId).then(() => fetchPost(postId)),
 	})
-	useEffect(() => {
-		if (post.data?.type && post.data.type !== typeKey) {
-			void navigate({
-				to: '/content/$typeKey/$postId/edit',
-				params: { typeKey: post.data.type, postId },
-				replace: true,
-			})
-		}
-	}, [navigate, post.data?.type, postId, typeKey])
+	const wrongType = useCanonicalEditorType(typeKey, post.data?.type, postId)
 	if (post.isError) {
 		return (
 			<Layout>
@@ -81,7 +95,7 @@ export function EditorScreen() {
 			</Layout>
 		)
 	}
-	if (post.data === undefined || (post.data.type && post.data.type !== typeKey)) {
+	if (post.data === undefined || wrongType) {
 		return <LoadingScreen label={__('Loading the post.', 'gophenberg')} />
 	}
 	const mine = sessionMayChange(session, post.data.authorId)
