@@ -13,6 +13,7 @@ import (
 	"github.com/gopherium/framework/dbkit"
 	"github.com/gopherium/framework/gonsole"
 
+	"github.com/gopherium/gophenberg/internal/sqlite"
 	"github.com/gopherium/gophenberg/sdk"
 )
 
@@ -45,7 +46,7 @@ func shareSettingsFrom(getenv func(string) string) (shareSettings, error) {
 	if err != nil {
 		return shareSettings{}, err
 	}
-	txTimeout, err := env.Duration("PLUGIN_TX_TIMEOUT", 30*time.Second)
+	txTimeout, err := txTimeoutFrom(env)
 	if err != nil {
 		return shareSettings{}, err
 	}
@@ -192,4 +193,25 @@ func (r errorRow) Scan(...any) error {
 // Err answers the error the query was rejected with.
 func (r errorRow) Err() error {
 	return r.err
+}
+
+// txTimeoutFrom reads the plugin transaction timeout, 30s on PostgreSQL, half the busy timeout and below it on SQLite.
+func txTimeoutFrom(env gonsole.Env) (time.Duration, error) {
+	if !onSQLite(env.Value("DATABASE_URL")) {
+		return env.Duration("PLUGIN_TX_TIMEOUT", 30*time.Second)
+	}
+	sqliteSettings, err := sqlite.SettingsFrom(env)
+	if err != nil {
+		return 0, err
+	}
+	busyTimeout := sqliteSettings.BusyTimeout
+	txTimeout, err := env.Duration("PLUGIN_TX_TIMEOUT", busyTimeout/2)
+	if err != nil {
+		return 0, err
+	}
+	if txTimeout >= busyTimeout {
+		return 0, fmt.Errorf("%s: must stand below the %v of %s on a SQLite database, got %q",
+			env.Key("PLUGIN_TX_TIMEOUT"), busyTimeout, env.Key("SQLITE_BUSY_TIMEOUT"), env.Value("PLUGIN_TX_TIMEOUT"))
+	}
+	return txTimeout, nil
 }

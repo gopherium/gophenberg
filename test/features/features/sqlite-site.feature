@@ -7,7 +7,10 @@ Feature: A site serves from a SQLite file
   scheduled backup runs as a cron job of the site. It takes no new
   copy while the site's data stays the same, such as after a restart,
   a sign-in or a run of the cron jobs. A SQLite site updates by hand,
-  so the admin says so and starts no update.
+  so the admin says so and starts no update. A plugin transaction holds
+  the file's only write lock while every other write waits, so the site
+  does not start when a plugin transaction may last as long as that
+  wait.
 
   Background:
     Given the settings point at an empty SQLite file
@@ -38,6 +41,12 @@ Feature: A site serves from a SQLite file
     Then the site stops with code 1
     And the error says "this database needs Gophenberg 99.0.0 or newer"
     And the backups folder holds no backup
+
+  Scenario: The site stops on a plugin transaction timeout that reaches the busy timeout
+    Given GOPHENBERG_PLUGIN_TX_TIMEOUT is "5s"
+    When the site is started
+    Then the site stops with code 1
+    And the error holds the line "gophenberg: GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite database, got "5s""
 
   Scenario: The host's cron takes the scheduled backup through the cron address
     Given the site serves

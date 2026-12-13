@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cucumber/godog"
@@ -48,6 +50,15 @@ func initializeSQLiteSite(scenarioContext *godog.ScenarioContext, s *operatorSce
 	scenarioContext.Given(`^"([^"]*)" signed in to the site with that password$`, scenario.signsIn)
 	scenarioContext.Given(`^the scheduled backup is due again$`, scenario.makeBackupJobDue)
 	scenarioContext.Then(`^the site logged "([^"]*)"$`, scenario.stderrHoldsMessage)
+	scenarioContext.Then(`^the error holds the line "(.*)"$`, scenario.errorHoldsLine)
+}
+
+// errorHoldsLine fails unless one line of the error stream reads line in full.
+func (q *sqliteSiteScenario) errorHoldsLine(line string) error {
+	if !slices.Contains(strings.Split(q.result.Stderr, "\n"), line) {
+		return fmt.Errorf("stderr %q holds no line reading %q", q.result.Stderr, line)
+	}
+	return nil
 }
 
 // runCronOnlyThroughTheAddress turns the cron runs on visits off and sets the cron secret the cron address asks for.
