@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gopherium/framework/gonsole"
+	"github.com/gopherium/framework/gonsole/testkit"
 
 	"github.com/gopherium/gophenberg/internal/mediahost"
 	"github.com/gopherium/gophenberg/internal/server"
@@ -30,6 +31,8 @@ func distinctTimingsConfig() runConfig {
 		themeStartAttempts: 9,
 		mediaUploadCap:     64 << 20,
 		fieldDepth:         7,
+
+		backupDownloadWriteTimeout: 90 * time.Second,
 
 		mediaConcurrentImages: 3,
 		mediaMaxPixels:        24_000_000,
@@ -88,6 +91,50 @@ func TestServerConfigCarriesTheUpdatesScreenSettingsTheEnvironmentNamed(t *testi
 		serverConfig.UpdatesCheckAge != settings.updates.screenAge {
 		t.Errorf("UpdatesScreen = %+v and UpdatesCheckAge = %v, want %+v and %v", serverConfig.UpdatesScreen,
 			serverConfig.UpdatesCheckAge, settings.updates.screen, settings.updates.screenAge)
+	}
+}
+
+func TestServerConfigCarriesTheBackupsFolderOfASQLiteSite(t *testing.T) {
+	t.Parallel()
+
+	settings := distinctTimingsConfig()
+	settings.backups.request.Folder = "/srv/site.db.backups"
+
+	serverConfig := configOver(settings, site{})
+
+	if folder := string(serverConfig.SQLiteBackupFolder); folder != "/srv/site.db.backups" {
+		t.Errorf("SQLiteBackupFolder = %q, want /srv/site.db.backups, the folder the backups of the file go to", folder)
+	}
+}
+
+func TestServerConfigNamesNoBackupsFolderOnPostgreSQL(t *testing.T) {
+	t.Parallel()
+
+	settings, err := loadRunConfig(testkit.Getenv(map[string]string{
+		"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL,
+		"GOPHENBERG_INSTALL_ROOT": "/srv/gophenberg",
+	}))
+	if err != nil {
+		t.Fatalf("loadRunConfig() error = %v, want nil", err)
+	}
+
+	serverConfig := configOver(settings, site{})
+
+	if folder := string(serverConfig.SQLiteBackupFolder); folder != "" {
+		t.Errorf("SQLiteBackupFolder = %q on PostgreSQL, want none, so the backup routes answer 404", folder)
+	}
+}
+
+func TestServerConfigCarriesTheBackupDownloadWriteTimeout(t *testing.T) {
+	t.Parallel()
+
+	settings := distinctTimingsConfig()
+
+	serverConfig := configOver(settings, site{})
+
+	if serverConfig.BackupDownloadWriteTimeout != settings.backupDownloadWriteTimeout {
+		t.Errorf("BackupDownloadWriteTimeout = %v, want %v, the timeout the environment named",
+			serverConfig.BackupDownloadWriteTimeout, settings.backupDownloadWriteTimeout)
 	}
 }
 

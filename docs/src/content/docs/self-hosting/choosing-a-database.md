@@ -51,8 +51,9 @@ A backup holds only the database. Your media folder and your `.env`
 are not in it.
 
 A copy on the server is a convenience, not a backup. Download each one
-with your host's File Manager or fetch it over SFTP, then delete it on
-the server.
+from the **Updates** screen of the admin, with your host's File
+Manager or over SFTP. Then delete it on the server, with its
+**Delete** button on the same screen or the same tool.
 
 The scheduled backup is a [cron job](/self-hosting/cron/), so it runs
 only while the site runs. If your host stops the site when nobody

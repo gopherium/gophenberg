@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package backupfiles names, lists and prunes the backups of a SQLite site's file, with no database driver.
+// Package backupfiles names, lists, opens, deletes and prunes the backups of a SQLite file, with no database driver.
 package backupfiles
 
 import (
@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gopherium/gophenberg/internal/version"
@@ -171,6 +172,80 @@ func (f Folder) NewestBackupOfKind(kind Kind) (Backup, error) {
 // newestFirst orders a before b when a was taken later, the later name first between two taken at once.
 func newestFirst(a, b Backup) int {
 	return cmp.Or(b.At.Compare(a.At), strings.Compare(b.Name(), a.Name()))
+}
+
+// Open returns the backup name names, read only and never through a link, with its info, else fs.ErrNotExist.
+func (f Folder) Open(name string) (*os.File, fs.FileInfo, error) {
+	backup, isBackup := Read(name)
+	if !isBackup {
+		return nil, nil, notBackupError{name: name}
+	}
+	file, err := os.OpenFile(f.pathOf(backup), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if isNoBackupPathError(err) {
+		err = notBackupError{name: name}
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = notBackupError{name: name}
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, file.Close())
+	}
+	return file, info, nil
+}
+
+// pathOf returns the path of backup in the folder.
+func (f Folder) pathOf(backup Backup) string {
+	return filepath.Join(string(f), backup.Name())
+}
+
+// notBackupError is the error saying a name is no backup the folder holds, matching fs.ErrNotExist.
+type notBackupError struct {
+	name string
+}
+
+// Error returns the message naming the name that is no backup.
+func (e notBackupError) Error() string {
+	return fmt.Sprintf("backupfiles: %q is no backup the folder holds", e.name)
+}
+
+// Unwrap returns fs.ErrNotExist, the error a name that is no backup matches.
+func (e notBackupError) Unwrap() error {
+	return fs.ErrNotExist
+}
+
+// noBackupPathErrors are the errors of an open or a stat saying the path is no file a backup can be.
+var noBackupPathErrors = []error{syscall.ELOOP, syscall.ENAMETOOLONG, syscall.ENXIO, syscall.EOPNOTSUPP}
+
+// isNoBackupPathError reports whether err from an open or a stat says the path is no file a backup can be.
+func isNoBackupPathError(err error) bool {
+	return slices.ContainsFunc(noBackupPathErrors, func(target error) bool { return errors.Is(err, target) })
+}
+
+// Delete deletes the backup name names for good and returns its info, never a link, a folder or another file.
+func (f Folder) Delete(name string) (fs.FileInfo, error) {
+	backup, isBackup := Read(name)
+	if !isBackup {
+		return nil, notBackupError{name: name}
+	}
+	path := f.pathOf(backup)
+	info, err := os.Lstat(path)
+	if isNoBackupPathError(err) {
+		return nil, notBackupError{name: name}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, notBackupError{name: name}
+	}
+	if unlinkErr := syscall.Unlink(path); unlinkErr != nil {
+		return nil, &fs.PathError{Op: "unlink", Path: path, Err: unlinkErr}
+	}
+	return info, nil
 }
 
 // Prune deletes the oldest update and scheduled backups past limit in all, sparing newBackup, newer and manual backups.

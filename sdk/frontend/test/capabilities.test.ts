@@ -8,6 +8,8 @@ import {
 	ACCESS_ADMIN,
 	ACTIVATE_PLUGINS,
 	CHANGE_OTHERS_WORK,
+	DELETE_BACKUPS,
+	DOWNLOAD_BACKUPS,
 	MANAGE_SETTINGS,
 	MANAGE_THEMES,
 	MANAGE_TYPES,
@@ -23,8 +25,17 @@ test('a session holds exactly the capabilities it lists, a plugin capability inc
 
 	expect(can(session, MANAGE_THEMES)).toBe(true)
 	expect(can(session, 'events.manage')).toBe(true)
-	const unlisted = [MANAGE_USERS, MANAGE_TYPES, MANAGE_SETTINGS, CHANGE_OTHERS_WORK, UPDATE_CORE, ACTIVATE_PLUGINS]
-	for (const capability of unlisted) {
+	const capabilitiesNotListed = [
+		MANAGE_USERS,
+		MANAGE_TYPES,
+		MANAGE_SETTINGS,
+		CHANGE_OTHERS_WORK,
+		UPDATE_CORE,
+		ACTIVATE_PLUGINS,
+		DOWNLOAD_BACKUPS,
+		DELETE_BACKUPS,
+	]
+	for (const capability of capabilitiesNotListed) {
 		expect(can(session, capability)).toBe(false)
 	}
 })
@@ -39,6 +50,18 @@ test('names the capability listing the plugins, which a session holds only when 
 	expect(ACTIVATE_PLUGINS).toBe('activate_plugins')
 	expect(can({ ...defaultUser, role: 'admin', capabilities: [ACTIVATE_PLUGINS] }, ACTIVATE_PLUGINS)).toBe(true)
 	expect(can({ ...defaultUser, role: 'editor', capabilities: [CHANGE_OTHERS_WORK] }, ACTIVATE_PLUGINS)).toBe(false)
+})
+
+test('names the capability downloading the backups, which a session holds only when it lists it', () => {
+	expect(DOWNLOAD_BACKUPS).toBe('download_backups')
+	expect(can({ ...defaultUser, role: 'admin', capabilities: [DOWNLOAD_BACKUPS] }, DOWNLOAD_BACKUPS)).toBe(true)
+	expect(can({ ...defaultUser, role: 'editor', capabilities: [CHANGE_OTHERS_WORK] }, DOWNLOAD_BACKUPS)).toBe(false)
+})
+
+test('names the capability deleting the backups, which a session holds only when it lists it', () => {
+	expect(DELETE_BACKUPS).toBe('delete_backups')
+	expect(can({ ...defaultUser, role: 'admin', capabilities: [DELETE_BACKUPS] }, DELETE_BACKUPS)).toBe(true)
+	expect(can({ ...defaultUser, role: 'editor', capabilities: [CHANGE_OTHERS_WORK] }, DELETE_BACKUPS)).toBe(false)
 })
 
 test('names the capability entering the admin, which a member never holds', () => {

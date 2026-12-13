@@ -109,6 +109,7 @@ func initializeSiteUpdates(scenarioContext *godog.ScenarioContext, scenario *ope
 	scenarioContext.Then(`^the site names no next check$`, scenario.namesNoNextCheck)
 	initializeSQLiteBackupCount(scenarioContext, scenario)
 	initializeAdminUpdates(scenarioContext, scenario)
+	initializeSQLiteBackupFiles(scenarioContext, scenario)
 }
 
 // failEarlierUpdate records that an earlier update failed an hour ago at the step given.

@@ -24,29 +24,35 @@ func TestCoreGrantsEachCoreRoleItsCapabilities(t *testing.T) {
 	tests := map[string][]string{
 		role.Admin: {
 			string(role.AccessAdmin), string(role.ActivatePlugins), string(role.ChangeOthersWork),
-			string(role.ManageSettings), string(role.ManageThemes), string(role.ManageTypes), string(role.ManageUsers),
-			string(role.UpdateCore),
+			string(role.DeleteBackups), string(role.DownloadBackups), string(role.ManageSettings),
+			string(role.ManageThemes), string(role.ManageTypes), string(role.ManageUsers), string(role.UpdateCore),
 		},
 		role.Editor: {string(role.AccessAdmin), string(role.ChangeOthersWork)},
 		role.Author: {string(role.AccessAdmin)},
 		role.Member: nil,
 	}
-	for named, want := range tests {
-		if held := registry.CapabilitiesOf(named); !slices.Equal(held, want) {
-			t.Errorf("CapabilitiesOf(%q) = %v, want %v", named, held, want)
+	for roleName, want := range tests {
+		if grantedCapabilities := registry.CapabilitiesOf(roleName); !slices.Equal(grantedCapabilities, want) {
+			t.Errorf("CapabilitiesOf(%q) = %v, want %v", roleName, grantedCapabilities, want)
 		}
 	}
 	if roles := registry.Roles(); !slices.Equal(roles, []string{role.Admin, role.Author, role.Editor, role.Member}) {
 		t.Errorf("Roles() = %v, want the four core roles", roles)
 	}
-	if held := registry.HoldersOf(string(role.ManageUsers)); !slices.Equal(held, []string{role.Admin}) {
-		t.Errorf("HoldersOf(ManageUsers) = %v, want admin alone", held)
+	if holders := registry.HoldersOf(string(role.ManageUsers)); !slices.Equal(holders, []string{role.Admin}) {
+		t.Errorf("HoldersOf(ManageUsers) = %v, want admin alone", holders)
 	}
-	if held := registry.HoldersOf(string(role.UpdateCore)); !slices.Equal(held, []string{role.Admin}) {
-		t.Errorf("HoldersOf(UpdateCore) = %v, want admin alone", held)
+	if holders := registry.HoldersOf(string(role.UpdateCore)); !slices.Equal(holders, []string{role.Admin}) {
+		t.Errorf("HoldersOf(UpdateCore) = %v, want admin alone", holders)
 	}
-	if held := registry.HoldersOf(string(role.ActivatePlugins)); !slices.Equal(held, []string{role.Admin}) {
-		t.Errorf("HoldersOf(ActivatePlugins) = %v, want admin alone", held)
+	if holders := registry.HoldersOf(string(role.ActivatePlugins)); !slices.Equal(holders, []string{role.Admin}) {
+		t.Errorf("HoldersOf(ActivatePlugins) = %v, want admin alone", holders)
+	}
+	if holders := registry.HoldersOf(string(role.DownloadBackups)); !slices.Equal(holders, []string{role.Admin}) {
+		t.Errorf("HoldersOf(DownloadBackups) = %v, want admin alone", holders)
+	}
+	if holders := registry.HoldersOf(string(role.DeleteBackups)); !slices.Equal(holders, []string{role.Admin}) {
+		t.Errorf("HoldersOf(DeleteBackups) = %v, want admin alone", holders)
 	}
 }
 

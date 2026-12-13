@@ -2020,6 +2020,54 @@ msgid "A copy on the server is a convenience, not a backup, so <docs>move each b
 msgstr "Una copia en el servidor es una comodidad, no una copia de seguridad, así que <docs>saca cada copia de seguridad del servidor</docs> y luego bórrala allí."
 
 #, fuzzy
+msgid "Backups"
+msgstr "Copias de seguridad"
+
+#, fuzzy
+msgid "Download file"
+msgstr "Descargar archivo"
+
+#, fuzzy
+msgid "Download \"%(name)s\""
+msgstr "Descargar «%(name)s»"
+
+#, fuzzy
+msgid "The backups could not be read."
+msgstr "No se han podido leer las copias de seguridad."
+
+#, fuzzy
+msgid "Loading the backups."
+msgstr "Cargando las copias de seguridad."
+
+#, fuzzy
+msgid "A script or another site asked for this download, so it was stopped. Open the Updates screen and click Download file there."
+msgstr "Un script u otro sitio pidió esta descarga, así que se ha detenido. Abre la pantalla Actualizaciones y haz clic en Descargar archivo."
+
+#, fuzzy
+msgid "This backup is no longer on the server, so there is nothing to delete."
+msgstr "Esta copia de seguridad ya no está en el servidor, así que no hay nada que borrar."
+
+#, fuzzy
+msgid "Delete \"%(name)s\""
+msgstr "Borrar «%(name)s»"
+
+#, fuzzy
+msgid "Delete \"%(name)s\" from the server?"
+msgstr "¿Borrar «%(name)s» del servidor?"
+
+#, fuzzy
+msgid "The backup leaves the server for good. A copy you downloaded stays where you saved it."
+msgstr "La copia de seguridad se borrará del servidor permanentemente. La copia que hayas descargado se queda donde la guardaste."
+
+#, fuzzy
+msgid "Backup permanently deleted."
+msgstr "Copia de seguridad borrada permanentemente."
+
+#, fuzzy
+msgid "Could not delete the backup. %s"
+msgstr "No se ha podido borrar la copia de seguridad. %s"
+
+#, fuzzy
 msgid "Check again."
 msgstr "Comprobar de nuevo."
 

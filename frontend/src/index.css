@@ -111,6 +111,11 @@
 	white-space: nowrap;
 }
 
+.gophenberg-updates__backup-date,
+.gophenberg-updates__backup-size {
+	white-space: nowrap;
+}
+
 .gophenberg-updates__steps {
 	display: flex;
 	flex-direction: column;

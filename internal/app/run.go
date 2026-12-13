@@ -32,6 +32,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/mediahost"
 	"github.com/gopherium/gophenberg/internal/pluginhooks"
 	"github.com/gopherium/gophenberg/internal/server"
+	"github.com/gopherium/gophenberg/internal/sqlite/backupfiles"
 	"github.com/gopherium/gophenberg/internal/updater"
 	"github.com/gopherium/gophenberg/internal/version"
 	"github.com/gopherium/gophenberg/internal/webui"
@@ -252,6 +253,9 @@ func (b boot) serverConfig(startOutcome pluginStart) server.Config {
 		UpdatesScreen:        settings.updates.screen,
 		InviteSender:         settings.inviteSender,
 		InviteTTL:            settings.inviteTTL,
+
+		SQLiteBackupFolder:         backupfiles.Folder(settings.backups.request.Folder),
+		BackupDownloadWriteTimeout: settings.backupDownloadWriteTimeout,
 	}
 	cfg.Web = webui.FS()
 	if settings.webDir != "" {
@@ -296,6 +300,8 @@ type runConfig struct {
 	uploadTimeout      time.Duration
 	pluginStartBudget  time.Duration
 	pluginHookBudget   time.Duration
+
+	backupDownloadWriteTimeout time.Duration
 
 	pluginHookSaveBudget time.Duration
 
@@ -408,42 +414,43 @@ func cachePolicyFrom(settings runConfig) server.CachePolicy {
 
 // timingsFrom reads the durations, the attempt count, the caps and the image limit the environment names.
 func timingsFrom(env gonsole.Env) (runConfig, error) {
-	held := runConfig{}
-	for _, asked := range []struct {
+	timings := runConfig{}
+	for _, timing := range []struct {
 		name     string
 		fallback time.Duration
-		into     *time.Duration
+		field    *time.Duration
 	}{
-		{"THEME_READY_TIMEOUT", 30 * time.Second, &held.themeReadyTimeout},
-		{"THEME_BACKOFF", 500 * time.Millisecond, &held.themeBackoff},
-		{"THEME_MAX_BACKOFF", 30 * time.Second, &held.themeMaxBackoff},
-		{"THEME_STOP_GRACE", 3 * time.Second, &held.themeStopGrace},
-		{"THEME_PROXY_TIMEOUT", 10 * time.Second, &held.themeProxyTimeout},
-		{"UPLOAD_TIMEOUT", server.DefaultUploadTimeout, &held.uploadTimeout},
-		{"PLUGIN_START_BUDGET", 10 * time.Millisecond, &held.pluginStartBudget},
-		{"PLUGIN_HOOK_BUDGET", 2 * time.Millisecond, &held.pluginHookBudget},
-		{"PLUGIN_HOOK_SAVE_BUDGET", 50 * time.Millisecond, &held.pluginHookSaveBudget},
+		{"THEME_READY_TIMEOUT", 30 * time.Second, &timings.themeReadyTimeout},
+		{"THEME_BACKOFF", 500 * time.Millisecond, &timings.themeBackoff},
+		{"THEME_MAX_BACKOFF", 30 * time.Second, &timings.themeMaxBackoff},
+		{"THEME_STOP_GRACE", 3 * time.Second, &timings.themeStopGrace},
+		{"THEME_PROXY_TIMEOUT", 10 * time.Second, &timings.themeProxyTimeout},
+		{"UPLOAD_TIMEOUT", server.DefaultUploadTimeout, &timings.uploadTimeout},
+		{"BACKUP_DOWNLOAD_WRITE_TIMEOUT", server.DefaultBackupDownloadWriteTimeout, &timings.backupDownloadWriteTimeout},
+		{"PLUGIN_START_BUDGET", 10 * time.Millisecond, &timings.pluginStartBudget},
+		{"PLUGIN_HOOK_BUDGET", 2 * time.Millisecond, &timings.pluginHookBudget},
+		{"PLUGIN_HOOK_SAVE_BUDGET", 50 * time.Millisecond, &timings.pluginHookSaveBudget},
 	} {
-		stood, err := env.Duration(asked.name, asked.fallback)
+		duration, err := env.Duration(timing.name, timing.fallback)
 		if err != nil {
 			return runConfig{}, err
 		}
-		*asked.into = stood
+		*timing.field = duration
 	}
-	if held.themeMaxBackoff < held.themeBackoff {
+	if timings.themeMaxBackoff < timings.themeBackoff {
 		return runConfig{}, fmt.Errorf(
-			"GOPHENBERG_THEME_MAX_BACKOFF: must stand at or above GOPHENBERG_THEME_BACKOFF, got %v", held.themeMaxBackoff)
+			"GOPHENBERG_THEME_MAX_BACKOFF: must stand at or above GOPHENBERG_THEME_BACKOFF, got %v", timings.themeMaxBackoff)
 	}
-	if err := countsFrom(env, &held); err != nil {
+	if err := countsFrom(env, &timings); err != nil {
 		return runConfig{}, err
 	}
-	if err := mediaLimitsFrom(env, &held); err != nil {
+	if err := mediaLimitsFrom(env, &timings); err != nil {
 		return runConfig{}, err
 	}
-	if err := cacheWindowsFrom(env, &held); err != nil {
+	if err := cacheWindowsFrom(env, &timings); err != nil {
 		return runConfig{}, err
 	}
-	return held, nil
+	return timings, nil
 }
 
 // countsFrom reads the theme's start attempts, the plugin hooks' timed firings and the definitions import cap.

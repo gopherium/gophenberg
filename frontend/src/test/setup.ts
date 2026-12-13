@@ -41,6 +41,7 @@ beforeEach(() => {
 	server.use(http.get('/api/groups', () => HttpResponse.json({ items: [] })))
 	server.use(http.get('/api/groups/params', () => HttpResponse.json({ items: [] })))
 	server.use(http.get('/api/updates', () => HttpResponse.json(upToDate)))
+	server.use(http.get('/api/sqlite-backups', () => HttpResponse.json({ backups: [] })))
 	server.use(http.get('/api/content/:id/autosave', () => HttpResponse.json({}, { status: 404 })))
 	server.use(
 		http.post('/api/content/:id/autosave', async ({ request, params }) =>

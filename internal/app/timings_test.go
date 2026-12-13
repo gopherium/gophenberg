@@ -190,6 +190,8 @@ func TestLoadRunConfigDefaultsTheTimingsToTodaysValues(t *testing.T) {
 		"the shutdown cancel grace": {settings.timeouts.CancelGrace, 5 * time.Second},
 		"the plugins' stop grace":   {settings.timeouts.StopGrace, 5 * time.Second},
 		"the upload timeout":        {settings.uploadTimeout, server.DefaultUploadTimeout},
+
+		"the backup download write timeout": {settings.backupDownloadWriteTimeout, server.DefaultBackupDownloadWriteTimeout},
 	} {
 		if timing.value != timing.want {
 			t.Errorf("%s = %v, want %v", name, timing.value, timing.want)
@@ -256,6 +258,8 @@ func TestLoadRunConfigReadsTheTimingsFromTheEnvironment(t *testing.T) {
 		"GOPHENBERG_SHUTDOWN_CANCEL_GRACE":    "15s",
 		"GOPHENBERG_SHUTDOWN_STOP_GRACE":      "20s",
 		"GOPHENBERG_UPLOAD_TIMEOUT":           "7m",
+
+		"GOPHENBERG_BACKUP_DOWNLOAD_WRITE_TIMEOUT": "90s",
 	}))
 
 	if err != nil {
@@ -278,6 +282,8 @@ func TestLoadRunConfigReadsTheTimingsFromTheEnvironment(t *testing.T) {
 		"the shutdown cancel grace": {settings.timeouts.CancelGrace, 15 * time.Second},
 		"the plugins' stop grace":   {settings.timeouts.StopGrace, 20 * time.Second},
 		"the upload timeout":        {settings.uploadTimeout, 7 * time.Minute},
+
+		"the backup download write timeout": {settings.backupDownloadWriteTimeout, 90 * time.Second},
 	} {
 		if timing.value != timing.want {
 			t.Errorf("%s = %v, want %v", name, timing.value, timing.want)
@@ -318,7 +324,7 @@ func wantSettingRefused(t *testing.T, key, value string) {
 func TestLoadRunConfigRefusesATimingItCannotStand(t *testing.T) {
 	t.Parallel()
 
-	for name, asked := range map[string]struct {
+	for name, setting := range map[string]struct {
 		key   string
 		value string
 	}{
@@ -376,6 +382,10 @@ func TestLoadRunConfigRefusesATimingItCannotStand(t *testing.T) {
 		"an upload timeout standing at zero":           {"GOPHENBERG_UPLOAD_TIMEOUT", "0s"},
 		"an upload timeout below zero":                 {"GOPHENBERG_UPLOAD_TIMEOUT", "-5m"},
 
+		"a backup download write timeout that is not a duration": {"GOPHENBERG_BACKUP_DOWNLOAD_WRITE_TIMEOUT", "long"},
+		"a backup download write timeout standing at zero":       {"GOPHENBERG_BACKUP_DOWNLOAD_WRITE_TIMEOUT", "0s"},
+		"a backup download write timeout below zero":             {"GOPHENBERG_BACKUP_DOWNLOAD_WRITE_TIMEOUT", "-1m"},
+
 		"a hook budget that is not a duration":    {"GOPHENBERG_PLUGIN_HOOK_BUDGET", "brief"},
 		"a hook budget standing at zero":          {"GOPHENBERG_PLUGIN_HOOK_BUDGET", "0s"},
 		"a hook budget below zero":                {"GOPHENBERG_PLUGIN_HOOK_BUDGET", "-1ms"},
@@ -390,7 +400,7 @@ func TestLoadRunConfigRefusesATimingItCannotStand(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			wantSettingRefused(t, asked.key, asked.value)
+			wantSettingRefused(t, setting.key, setting.value)
 		})
 	}
 }

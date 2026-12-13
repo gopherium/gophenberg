@@ -86,6 +86,10 @@ func capabilityOf(adminRoute route) string {
 		return string(role.ActivatePlugins)
 	case adminRoute.pattern == "/api/plugin-admin/{id}/settings":
 		return string(role.ManageSettings)
+	case adminRoute == route{http.MethodDelete, "/api/sqlite-backups/{name}"}:
+		return string(role.DeleteBackups)
+	case strings.HasPrefix(adminRoute.pattern, "/api/sqlite-backups"):
+		return string(role.DownloadBackups)
 	default:
 		return string(role.ManageTypes)
 	}
@@ -149,22 +153,22 @@ func TestTheSessionCarriesWhatAnAdministratorMayDoAndGive(t *testing.T) {
 
 	recorder := ask(handler, cookie, call{http.MethodGet, "/api/auth/session", ""})
 
-	var held struct {
+	var session struct {
 		Capabilities []string `json:"capabilities"`
 		Grantable    []string `json:"grantable"`
 	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &held); err != nil {
+	if err := json.Unmarshal(recorder.Body.Bytes(), &session); err != nil {
 		t.Fatalf("decoding the session %q: %v", recorder.Body.String(), err)
 	}
-	every := []string{
+	adminCapabilities := []string{
 		string(role.AccessAdmin), string(role.ActivatePlugins), string(role.ChangeOthersWork),
-		string(role.ManageSettings), string(role.ManageThemes), string(role.ManageTypes), string(role.ManageUsers),
-		string(role.UpdateCore),
+		string(role.DeleteBackups), string(role.DownloadBackups), string(role.ManageSettings),
+		string(role.ManageThemes), string(role.ManageTypes), string(role.ManageUsers), string(role.UpdateCore),
 	}
 	widestFirst := []string{role.Admin, role.Editor, role.Author, role.Member}
-	if !slices.Equal(held.Capabilities, every) || !slices.Equal(held.Grantable, widestFirst) {
+	if !slices.Equal(session.Capabilities, adminCapabilities) || !slices.Equal(session.Grantable, widestFirst) {
 		t.Errorf("the session carries %v and may give %v, want every core capability and the four core roles widest first",
-			held.Capabilities, held.Grantable)
+			session.Capabilities, session.Grantable)
 	}
 }
 

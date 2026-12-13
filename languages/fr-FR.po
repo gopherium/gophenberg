@@ -2615,6 +2615,54 @@ msgid "A copy on the server is a convenience, not a backup, so <docs>move each b
 msgstr "Une copie sur le serveur est une commodité, pas une sauvegarde, donc <docs>déplacez chaque sauvegarde hors du serveur</docs>, puis supprimez-la sur le serveur."
 
 #, fuzzy
+msgid "Backups"
+msgstr "Sauvegardes"
+
+#, fuzzy
+msgid "Download file"
+msgstr "Télécharger le fichier"
+
+#, fuzzy
+msgid "Download \"%(name)s\""
+msgstr "Télécharger « %(name)s »"
+
+#, fuzzy
+msgid "The backups could not be read."
+msgstr "Les sauvegardes n'ont pas pu être lues."
+
+#, fuzzy
+msgid "Loading the backups."
+msgstr "Chargement des sauvegardes."
+
+#, fuzzy
+msgid "A script or another site asked for this download, so it was stopped. Open the Updates screen and click Download file there."
+msgstr "Un script ou un autre site a demandé ce téléchargement, il a donc été arrêté. Ouvrez l'écran Mises à jour et cliquez sur Télécharger le fichier."
+
+#, fuzzy
+msgid "This backup is no longer on the server, so there is nothing to delete."
+msgstr "Cette sauvegarde n'est plus sur le serveur, il n'y a donc rien à supprimer."
+
+#, fuzzy
+msgid "Delete \"%(name)s\""
+msgstr "Supprimer « %(name)s »"
+
+#, fuzzy
+msgid "Delete \"%(name)s\" from the server?"
+msgstr "Supprimer « %(name)s » du serveur ?"
+
+#, fuzzy
+msgid "The backup leaves the server for good. A copy you downloaded stays where you saved it."
+msgstr "La sauvegarde est supprimée définitivement du serveur. La copie que vous avez téléchargée reste là où vous l'avez enregistrée."
+
+#, fuzzy
+msgid "Backup permanently deleted."
+msgstr "Sauvegarde supprimée définitivement."
+
+#, fuzzy
+msgid "Could not delete the backup. %s"
+msgstr "Impossible de supprimer la sauvegarde. %s"
+
+#, fuzzy
 msgid "Breadcrumbs"
 msgstr "Fil d’Ariane"
 

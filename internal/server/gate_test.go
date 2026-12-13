@@ -112,6 +112,9 @@ var adminRoutes = []route{
 	{http.MethodGet, "/api/plugin-admin"},
 	{http.MethodGet, "/api/plugin-admin/{id}/settings"},
 	{http.MethodPatch, "/api/plugin-admin/{id}/settings"},
+	{http.MethodGet, "/api/sqlite-backups"},
+	{http.MethodGet, "/api/sqlite-backups/{name}"},
+	{http.MethodDelete, "/api/sqlite-backups/{name}"},
 }
 
 // memorySiteSettings answers the site wide settings from memory.
@@ -222,13 +225,14 @@ func TestEveryAPIRouteIsClaimedByExactlyOneGroup(t *testing.T) {
 
 // concrete returns the pattern with every parameter replaced by a usable value.
 func concrete(pattern string) string {
-	replaced := strings.NewReplacer(
+	parameterReplacer := strings.NewReplacer(
 		"{id}", uuid.Nil.String(),
 		"{revisionID}", uuid.Nil.String(),
 		"{key}", "post",
 		"{fieldKey}", "color",
+		"{name}", "0.21.0-20261207T101500Z-manual.sqlite",
 	)
-	return replaced.Replace(pattern)
+	return parameterReplacer.Replace(pattern)
 }
 
 func TestARoleTheRegistryGivesTheAccountCapabilityReachesTheUsers(t *testing.T) {

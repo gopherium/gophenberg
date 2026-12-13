@@ -818,6 +818,12 @@ From top to bottom, the screen shows:
   the site's data has not changed, the newest scheduled backup can be
   about three days old under the defaults, see
   [backups of the file](/self-hosting/configuration/#backups-of-the-file).
+- On a SQLite site, to a role that also carries `download_backups`,
+  the backups in its backups folder, the newest first, each with its
+  name, when it was taken, its size and a **Download file** link. A
+  role that also carries `delete_backups` gets a **Delete** button on
+  each, which asks first. A download leaves the backup on the server, see
+  [backups of the file](/self-hosting/configuration/#backups-of-the-file).
 
 **Update to version** asks before it starts, and says what happens if
 the new version fails. Once you confirm, the warning to back up and
@@ -1072,8 +1078,10 @@ SFTP.
 **On a SQLite site**, the database is one file, so `pg_dump` does not
 apply. Take a copy with `database:backup`, see
 [backups of the file](/self-hosting/configuration/#backups-of-the-file).
-The copy lands on the server, so move it off the server too. It holds
-only the database, so back up your `.env` and your media folder as well.
+The copy lands on the server, so move it off the server too, for
+example with its **Download file** link on the **Updates** screen,
+then its **Delete** button there. It holds only the database, so back
+up your `.env` and your media folder as well.
 
 **Your compose file and any `.env` beside it**, the only place
 your configuration and passwords exist.

@@ -467,7 +467,7 @@ covers `Needs` in full.
 
 A capability is one named permission, such as `notes.manage`. A role
 is a set of capabilities an account holds. The core declares four
-roles, `admin`, `editor`, `author` and `member`, and eight
+roles, `admin`, `editor`, `author` and `member`, and ten
 capabilities. A plugin adds its own through `RoleProvider`, which
 returns them as data:
 
