@@ -27,9 +27,12 @@ untouched. **Activate** brings it back.
 Press a group's title to open its page. Beside its fields, or under
 them on a phone, sit the group's **Title**, an **Active** box and its
 **Location rules**, which say which content it appears on. Press
-**Save** at the top of the page to keep what you changed. It stays
-off while the title is empty. Leaving the page with changes not saved
-asks first.
+**Save changes** at the top of the page to keep what you changed. It
+stays off until you change something. With the title empty, pressing
+it saves nothing and shows *Please enter a title.* under the
+**Title** box. Leaving the page with changes not saved asks first.
+Leaving while a save runs waits for the save to end, then asks only
+if something is still not saved.
 
 When someone else saved the group after you opened it, the save stops
 and says so. **Load saved version** brings in their version and keeps
@@ -81,9 +84,10 @@ and the label you typed stays in the box.
 
 **Move** sits under a field's label, then badges such as
 **Required**. At the end of each row, the up and down arrows move the
-field one place, and the new order is stored at once. The trash icon
-beside them deletes the field, as [Deleting a field](#deleting-a-field)
-explains.
+field one place, and the new order is stored at once. Once it is
+stored, a screen reader says the fields order has been saved. The
+trash icon beside them deletes the field, as
+[Deleting a field](#deleting-a-field) explains.
 
 Two fields cannot share a key on the same content. If another group
 reaching the same items already holds that key, the save is refused
@@ -172,29 +176,34 @@ drops the edits and closes the field.
 
 ## Saving fields
 
-**Save** at the top of the page saves every field you changed, one
-after another in table order, then the group's own details. Pressing
-Enter in a field's text box saves the same way. **Instructions** is
-the one box where Enter starts a new line instead. Once Save ends,
-every open field closes, the ones you did not change too. Only a
+**Save changes** at the top of the page saves every field you changed,
+one after another in table order, then the group's own details.
+Pressing Enter in a field's text box saves the same way.
+**Instructions** is the one box where Enter starts a new line
+instead. Every box stays open to edits while the save runs. Once it
+ends, every open field closes, the ones you did not change too. A
 field that did not save is left open, and it opens if it was closed.
-Once every change saved, a message says the group was updated.
+A field you changed while the save ran stays open too, and that
+change waits for the next save. Once every change saved, a message
+says the group was updated.
 
 When the server rejects a field, the other changes still save. The
 rejected field opens with your edits kept. When it sits inside a
 container, the container opens too, so you see the field in place.
 The reason shows under the setting it names, with that setting's tab
-chosen, or at the top of the field. A message names each field that
-did not save and counts the changes that did.
+chosen, or at the top of the field. A notice above the fields says
+*Your changes couldn’t be saved.*, names each field that did not save
+and counts the changes that did. **Try again** in the notice sends the
+save once more.
 
 A field someone else saved after you opened it keeps your edits too.
 It says so and offers **Load saved version**, which works as it does
 for [the group](#where-a-group-appears).
 
 **Move**, the arrows and the trash in a field's row save on their
-own, without the header **Save**. **Move** is off while the field, or
-a field inside it, holds edits not saved. Save or discard the edits
-first.
+own, without the header **Save changes**. **Move** is off while the
+field, or a field inside it, holds edits not saved. Save or discard
+the edits first.
 
 ## The settings
 
@@ -217,7 +226,7 @@ A choice field lists its answers under **Choices**. Each answer has
 a **Value**, which is what gets stored, and a **Label**, which is
 what the editor reads. **Add choice** adds an empty answer at the
 end. The arrows beside an answer move it up or down, and its trash
-removes it. These changes wait for the header **Save**. When you
+removes it. These changes wait for the header **Save changes**. When you
 save, an answer missing its Value or its Label is dropped. A field
 listing no answers takes whatever is typed, so add them first.
 **Many values** lets an item hold several answers, in a box you add
@@ -275,9 +284,11 @@ In the fields table, a closed section, repeater or layout lists the
 labels of the fields it holds in small text under its kind. A closed
 Team repeater holding a Name and a Role reads *Name, Role* there. A
 closed flexible content field lists its layouts the same way. A label
-you change shows there once you press **Save**. The line hides while
-the container is open, because its own table then lists the same
-fields. A closed container inside it still lists its own.
+you change shows there once you press **Save changes**. Where the
+table shows each field as one item, the line takes its own row under
+the kind and the API name. The line hides while the container is
+open, because its own table then lists the same fields. A closed
+container inside it still lists its own.
 
 Open a section, a repeater or a layout to see the fields it holds.
 Under the container's tabs, **Sub fields** lists them in a table of
@@ -289,7 +300,7 @@ To declare a field inside, use the container's own **Add a field**
 form, under its sub fields. Type a **Label**, pick a **Kind** and
 press **Add field**, or press Enter in the Label box. The Kind list
 offers only the kinds that may stand inside. The field is stored at
-once, without the header **Save**, and edits you have not saved stay
+once, without the header **Save changes**, and edits you have not saved stay
 as they are. Its row stays closed and the form clears. After Enter
 the focus stays in the Label box, so you can type the next label
 straight away. After a click it stays on the button.
@@ -398,7 +409,7 @@ and a reader of the site is never shown it. It stays until you take
 it out yourself, the same as a file taken out of the library, and
 saving the item again in the meantime is never blocked by it.
 
-Tick **Required** in a field's Validation tab, then press **Save**, to
+Tick **Required** in a field's Validation tab, then press **Save changes**, to
 make the field required. It never blocks a draft save, only
 publishing, so an item goes public only once the field holds
 something. A Linked from field and a layout hold no value of their
@@ -424,9 +435,9 @@ name, and a screen reader reads it as **Active**. It shows as soon as
 you add the rule, before you save. A field with no rule always shows,
 and the tab says so.
 
-Rules wait for the header **Save**, like every other setting.
+Rules wait for the header **Save changes**, like every other setting.
 Changing them shows **Unsaved changes** on the field's row, and
-**Discard changes** puts the saved rules back. Save sends the rules
+**Discard changes** puts the saved rules back. Saving sends the rules
 with the field's other edits, and they save or fail together.
 
 A rule reads the fields standing beside it. A field at the top of a
@@ -490,7 +501,7 @@ sits on Categories.
 **Location rules** on that group's page also lists its Linked from
 fields, each with its own **Reads from** and **Through**. To move the
 group onto other content, change the rules and point each Linked from
-field at a relation on that content, then press **Save** once. Both
+field at a relation on that content, then press **Save changes** once. Both
 changes are checked together, and when either one does not fit,
 nothing is saved. A
 Linked from field that reads a relation inside a Section or a
