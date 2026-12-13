@@ -552,8 +552,8 @@ plugin declares.
 
 A hook is a moment where the site lets plugins join in, the way
 WordPress calls `wp_head` while it draws a page. A plugin joins a
-hook by having its method and listing the hook's name under `hooks`
-in its `plugin.json`:
+hook of the site by having its method and listing the hook's name
+under `hooks` in its `plugin.json`:
 
 ```json
 {
@@ -564,12 +564,14 @@ in its `plugin.json`:
 }
 ```
 
-At start, `serve` checks the list against the plugin's methods. A
-listed hook with no method, a method whose hook is not listed, a
-name no hook has or a name listed twice pauses the plugin at the
-step `hooks`. The site then calls each hook only for the plugins
-that started and implement it, in the order the plugins are
-compiled.
+At start, `serve` checks the list against the plugin's methods. It
+pauses the plugin at the step `hooks` when a listed hook of the site
+has no method, a method's hook is not listed, a name is listed twice,
+or neither the site nor a plugin defines the name. A hook that only a
+plugin defines needs no method, see [define a hook](#define-a-hook).
+
+The site calls each of its own hooks only for the plugins that
+started and implement it, in the order the plugins are compiled.
 
 | Hook | Interface and method | When the site calls it |
 | --- | --- | --- |
@@ -655,6 +657,38 @@ page or the save until it returns. An error or a panic inside a hook
 drops what the plugin answered in that call, the site logs it under
 the plugin's name and still draws the page or keeps the save, see
 [a plugin whose hook fails](/self-hosting/configuration/#a-plugin-whose-hook-fails).
+
+### Define a hook
+
+A plugin can offer a hook of its own to other plugins. It lists the
+hook's name under `defines` in its `plugin.json`:
+
+```json
+{
+  "id": "shop",
+  "name": "Shop",
+  "backend": "github.com/gopherium/gophenberg/plugins/shop",
+  "defines": ["shop.order-placed"]
+}
+```
+
+Each entry is a name, or an object whose `hook` holds the name. An
+object may also hold `kind` and `fires` as text, which the site does
+not read. `make generate` stops on an entry with no name:
+
+```text
+pluginwire: plugins/shop/plugin.json: defines[0]: hook is required
+```
+
+A plugin joins a defined hook by listing its name under `hooks`. It
+needs no method for it, and the plugin that defines the hook may list
+it too. `serve` checks only that a compiled plugin defines the name.
+Nothing fires a defined hook. The site and the
+[conformance kit](/extending/test-a-plugin/#hook-calls) call no method
+for it, and the SDK has no call that fires it.
+
+Defining `public.head-tags` or `content.changed` changes nothing. A
+plugin that lists one of them still needs its method.
 
 ## What the SDK withholds
 

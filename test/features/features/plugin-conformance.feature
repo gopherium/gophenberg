@@ -2,12 +2,13 @@ Feature: A plugin author checks a plugin against the plugin rules from its own t
   A plugin author calls the conformance kit from a test in the plugin's
   own module. The kit reads the plugin's plugin.json and Go files, then
   registers, starts and stops the plugin over fakes of the parts only the
-  site builds, and calls each hook method the plugin lists once. Each
-  rule runs as a subtest named after it. Each finding names its rule,
-  what is wrong, how to fix it and the part of the docs that explains the
-  rule. The kit reads its time limits from settings with defaults, and a
-  setting that is not a duration above zero is a finding too. The kit's
-  settings reader also fails the author's own tests on a misread.
+  site builds, and calls the method of each site hook the plugin lists
+  once. It runs every rule first, then reports each rule as a subtest
+  named after it. Each finding names its rule, what is wrong, how to fix
+  it and the part of the docs that explains the rule. The kit reads its
+  time limits from settings with defaults, and a setting that is not a
+  duration above zero is a finding too. The kit's settings reader also
+  fails the author's own tests on a misread.
 
   Scenario: The feed as it ships gives no finding
     Given a copy of the feed plugin

@@ -28,7 +28,8 @@ A plugin is a directory under `plugins/` with a `plugin.json`:
 | `version` | The plugin's version as text, such as `0.0.1`. The Plugins screen shows it as written |
 | `backend` | The Go import path of the plugin package |
 | `frontend` | The package name of an admin screen, if any |
-| `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins, each one a method it has. `serve` pauses a plugin whose list does not match its methods |
+| `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins, each listed once. A hook of the site needs its method. A plugin with that method must list the hook. Any other name needs no method, but a compiled plugin must define it. `serve` pauses a plugin whose list breaks these rules |
+| `defines` | The [hooks](/extending/the-plugin-sdk/#define-a-hook) the plugin offers to other plugins. Each one is a name, such as `shop.order-placed`, or an object whose `hook` holds the name. `make generate` stops on an entry with no name |
 | `settings` | The [settings](/extending/the-plugin-sdk/#settings) the plugin reads. Each has a `key`, a `type` and, for most types, a `default` written as text. A `count` may add `min` and `max`, a `choice` lists its `options`, and `label` and `help` describe it in plain words. `serve` pauses a plugin whose settings break the rules |
 
 At least one of `backend` and `frontend` is required.
@@ -167,8 +168,9 @@ func TestTheHelloPluginKeepsThePluginRules(t *testing.T) {
 go test ./plugins/hello/
 ```
 
-Each rule runs as a subtest named after it. A failure names the rule,
-says what is wrong and how to fix it, and links the rule's part of
+`Check` runs every rule first, then reports each one as a subtest
+named after it. A failure names the rule, says what is wrong and how
+to fix it, and links the rule's part of
 [Test a plugin](/extending/test-a-plugin/). That page also shows the
 fakes the kit lends your other tests.
 

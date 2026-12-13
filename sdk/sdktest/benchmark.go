@@ -37,7 +37,7 @@ type hookTimer interface {
 	Skipf(format string, args ...any)
 }
 
-// Benchmark times each hook method the plugin in dir lists as a sub-benchmark, logging a call over the hook budget.
+// Benchmark runs a sub-benchmark for each site hook the plugin in dir lists, logging a call over the hook budget.
 func Benchmark(b *testing.B, dir string, register RegisterFunc) {
 	b.Helper()
 	benchmarkHooks(b, dir, register, subBenchmarkRunner(b))
@@ -50,7 +50,7 @@ func subBenchmarkRunner(b *testing.B) func(method string, timeCalls func(hookTim
 	}
 }
 
-// benchmarkHooks starts the plugin in dir, runs a sub-benchmark per listed hook method and stops it, skipping if none.
+// benchmarkHooks starts the plugin in dir, runs a sub-benchmark per listed site hook and stops it, skipping if none.
 func benchmarkHooks(
 	reporter benchmarkReporter, dir string, register RegisterFunc,
 	runSubBenchmark func(method string, timeCalls func(hookTimer)),
