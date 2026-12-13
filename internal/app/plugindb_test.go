@@ -154,6 +154,16 @@ func TestAnUnopenedShareRefusesEveryStatement(t *testing.T) {
 	}
 }
 
+func TestAPostgreSQLShareNamesPostgresAsItsEngine(t *testing.T) {
+	t.Parallel()
+
+	share := &pluginShare{}
+
+	if share.Engine() != sdk.Postgres {
+		t.Errorf("Engine() = %q, want postgres", share.Engine())
+	}
+}
+
 func TestASQLiteShareNamesSQLiteAsItsEngine(t *testing.T) {
 	t.Parallel()
 
@@ -161,30 +171,6 @@ func TestASQLiteShareNamesSQLiteAsItsEngine(t *testing.T) {
 
 	if share.Engine() != sdk.SQLite {
 		t.Errorf("Engine() = %q, want sqlite", share.Engine())
-	}
-}
-
-func TestASQLiteShareAnswersEveryStatementWithItsNamedError(t *testing.T) {
-	t.Parallel()
-
-	share := &pluginShare{isSQLite: true}
-	var scanTarget int
-
-	_, execErr := share.Exec(t.Context(), "SELECT 1")
-	rows, queryErr := share.Query(t.Context(), "SELECT 1")
-	row := share.QueryRow(t.Context(), "SELECT 1")
-	tx, beginErr := share.Begin(t.Context())
-
-	if rows != nil || tx != nil {
-		t.Errorf("a SQLite share answered rows %v and tx %v, want neither", rows, tx)
-	}
-	for name, err := range map[string]error{
-		"Exec": execErr, "Query": queryErr, "QueryRow Err": row.Err(), "QueryRow Scan": row.Scan(&scanTarget),
-		"Begin": beginErr,
-	} {
-		if !errors.Is(err, errShareOnSQLite) {
-			t.Errorf("%s on a SQLite share = %v, want %v", name, err, errShareOnSQLite)
-		}
 	}
 }
 
@@ -198,7 +184,7 @@ func TestOpeningAShareTheOptionsRefuseReturnsTheShareError(t *testing.T) {
 	t.Cleanup(func() { _ = handle.Close() })
 	share := &pluginShare{}
 
-	err = share.open(handle, 1, shareSettings{})
+	err = share.open(handle.DB, 4, 1, shareSettings{})
 
 	if err == nil || !strings.Contains(err.Error(), "Slots") {
 		t.Errorf("open() with no slots = %v, want the share's own error naming Slots", err)
