@@ -24,7 +24,7 @@ func pluginMigrationTimeoutFrom(getenv func(string) string) (time.Duration, erro
 // pluginMigrationOptions returns what the site runs each plugin's migration files with, its lines going to logger.
 func (s site) pluginMigrationOptions(logger *slog.Logger) pluginmigrations.Options {
 	return pluginmigrations.Options{
-		Versions: s.migrationVersions, Engine: s.lane.Engine(), EnginesByPlugin: s.pluginEngines,
+		Versions: s.migrationVersions, Engine: s.pluginShare.Engine(), EnginesByPlugin: s.pluginEngines,
 		Lock: s.lockPluginMigrations, Run: s.runPluginMigrations, Timeout: s.pluginMigrationTimeout, Logger: logger,
 	}
 }

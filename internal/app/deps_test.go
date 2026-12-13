@@ -322,7 +322,7 @@ func TestCheckedSwapsTheRegisterOfARejectedPluginAlone(t *testing.T) {
 func TestPluginsAreLentNoDatabaseAddressOnSQLite(t *testing.T) {
 	t.Parallel()
 
-	deps := pluginDeps(siteConfig{databaseURL: sqliteAddress}, site{lane: &pluginLane{sqlite: true}}, nil)
+	deps := pluginDeps(siteConfig{databaseURL: sqliteAddress}, site{pluginShare: &pluginShare{isSQLite: true}}, nil)
 
 	if deps.DatabaseURL != "" {
 		t.Errorf("DatabaseURL = %q, want no address lent on a SQLite database", deps.DatabaseURL)
@@ -332,15 +332,15 @@ func TestPluginsAreLentNoDatabaseAddressOnSQLite(t *testing.T) {
 func TestReadyOpensNoPluginShareOnSQLite(t *testing.T) {
 	t.Parallel()
 
-	built := site{
-		lane: &pluginLane{sqlite: true}, roles: goncierge.New(), defaultRole: role.Member,
-		laneSettings: laneSettings{conns: 4, reserve: 2, queryTimeout: time.Second, txTimeout: time.Second},
+	siteStores := site{
+		pluginShare: &pluginShare{isSQLite: true}, roles: goncierge.New(), defaultRole: role.Member,
+		shareSettings: shareSettings{conns: 4, reserve: 2, queryTimeout: time.Second, txTimeout: time.Second},
 	}
 
-	err := built.ready()
+	err := siteStores.ready()
 
-	if err != nil || built.lane.share.Load() != nil {
-		t.Errorf("ready() = %v with share %v, want nil and the share left closed", err, built.lane.share.Load())
+	if err != nil || siteStores.pluginShare.share.Load() != nil {
+		t.Errorf("ready() = %v with share %v, want nil and the share left closed", err, siteStores.pluginShare.share.Load())
 	}
 }
 

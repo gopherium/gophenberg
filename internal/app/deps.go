@@ -41,7 +41,7 @@ func openSiteWithPlugins(cfg siteConfig, plugins registrations) (site, error) {
 
 // openSite builds the stores the address picks, the account reader and what each plugin is lent, registering none.
 func openSite(cfg siteConfig) (site, error) {
-	pluginLaneSettings, err := laneSettingsFrom(cfg.getenv)
+	pluginShareSettings, err := shareSettingsFrom(cfg.getenv)
 	if err != nil {
 		return site{}, err
 	}
@@ -57,13 +57,13 @@ func openSite(cfg siteConfig) (site, error) {
 	if err != nil {
 		return site{}, err
 	}
-	siteStores.lane = &pluginLane{sqlite: onSQLite(cfg.databaseURL)}
-	siteStores.laneSettings, siteStores.avatars = pluginLaneSettings, avatarOptions
+	siteStores.pluginShare = &pluginShare{isSQLite: onSQLite(cfg.databaseURL)}
+	siteStores.shareSettings, siteStores.avatars = pluginShareSettings, avatarOptions
 	siteStores.pluginMigrationTimeout, siteStores.pluginEngines = pluginMigrationTimeout, cfg.pluginEngines
 	siteStores.roles = cmp.Or(cfg.roles, goncierge.New())
 	siteStores.defaultRole = valueOr(settingsEnv(cfg.getenv), defaultRoleSetting, role.Member)
 	siteStores.accounts = accountbridge.New(siteStores.users, accountbridge.Options{
-		Avatar: avatarOf(avatarOptions), Timeout: pluginLaneSettings.queryTimeout,
+		Avatar: avatarOf(avatarOptions), Timeout: pluginShareSettings.queryTimeout,
 	})
 	siteStores.deps = pluginDeps(cfg, siteStores, siteStores.accounts)
 	siteStores.pluginSettings = pluginsettings.New(cfg.settings, environmentOf(cfg.getenv), cfg.logger)
@@ -132,15 +132,15 @@ func (s site) ready() error {
 	if err := checkDefaultRole(s.roles, s.defaultRole, nil); err != nil {
 		return err
 	}
-	return s.openLane(len(s.registered))
+	return s.openShare(len(s.registered))
 }
 
-// openLane opens the plugins' share of the PostgreSQL pool for count plugins, nothing off PostgreSQL.
-func (s site) openLane(count int) error {
+// openShare opens the plugins' share of the PostgreSQL pool for count plugins, nothing off PostgreSQL.
+func (s site) openShare(count int) error {
 	if s.pgHandle == nil {
 		return nil
 	}
-	return s.lane.open(s.pgHandle, count, s.laneSettings)
+	return s.pluginShare.open(s.pgHandle, count, s.shareSettings)
 }
 
 // depsFor returns what the site lends the plugin id: what every plugin shares and a reader of its own settings.
@@ -174,7 +174,7 @@ func pluginDeps(cfg siteConfig, siteStores site, accounts sdk.AccountReader) sdk
 	}
 	return sdk.Deps{
 		DatabaseURL: databaseURL,
-		DB:          siteStores.lane,
+		DB:          siteStores.pluginShare,
 		Content:     contentbridge.New(siteStores.content, siteStores.registry, siteStores.library, siteStores.settings),
 		Accounts:    accounts,
 	}
