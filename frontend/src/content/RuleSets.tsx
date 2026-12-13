@@ -346,7 +346,7 @@ function RuleRow(props: RuleSetsPropsWithFocus & { rule: Rule; ruleSetIndex: num
 					</div>
 				</div>
 				<RowControls
-					movable={false}
+					isMovable={false}
 					labels={{ remove: sprintf(__('Remove rule %(number)s of set %(set)s', 'gophenberg'), labelNumbers) }}
 					onRemove={() => props.onRemove(rulePosition)}
 				/>

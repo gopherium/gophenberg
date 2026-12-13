@@ -51,7 +51,7 @@ export function ChoicesEditor(props: { pairs: ChoicePair[]; onChange: (pairs: Ch
 					setShownPairs(editedPairs)
 					props.onChange(editedPairs)
 				}}
-				blank={(): ChoicePair => ({ value: '', label: '' })}
+				newRow={(): ChoicePair => ({ value: '', label: '' })}
 				renderRow={(pair, update) => (
 					<div className="godmin-form__row">
 						<InputControl

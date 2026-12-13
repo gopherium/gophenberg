@@ -447,7 +447,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 				<td className="godmin-table__actions">
 					<div className="godmin-table__cell">
 						<RowControls
-							at={props.rowIndex}
+							index={props.rowIndex}
 							count={props.count}
 							labels={{
 								moveUp: sprintf(__('Move %(field)s up', 'gophenberg'), { field: field.label }),
