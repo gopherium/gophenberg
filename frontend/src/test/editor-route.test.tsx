@@ -118,3 +118,54 @@ test('going back to a post shows that post and not the one just left', async () 
 
 	await waitFor(() => expect(titleField()).toHaveValue(storedPost.title))
 })
+
+test('uses the post own type and replaces the address when opened under another type', async () => {
+	const stamp = '2026-08-01T10:00:00Z'
+	server.use(
+		http.get('/api/types', () =>
+			HttpResponse.json({
+				items: [
+					{
+						key: 'post',
+						singular_label: 'Post',
+						plural_label: 'Posts',
+						description: '',
+						route_word: '',
+						hierarchical: false,
+						revisions: true,
+						revision_cap: 100,
+						page_kind: 'single',
+						default: true,
+						active: true,
+						created_at: stamp,
+						updated_at: stamp,
+						fields: [{ key: 'summary', label: 'Post Summary', kind: 'text', many: false, required: false, updated_at: stamp }],
+					},
+					{
+						key: 'page',
+						singular_label: 'Page',
+						plural_label: 'Pages',
+						description: '',
+						route_word: '',
+						hierarchical: true,
+						revisions: true,
+						revision_cap: 100,
+						page_kind: 'single',
+						default: true,
+						active: true,
+						created_at: stamp,
+						updated_at: stamp,
+						fields: [{ key: 'subtitle', label: 'Page Subtitle', kind: 'text', many: false, required: false, updated_at: stamp }],
+					},
+				],
+			}),
+		),
+		http.get('/api/content/:id/autosave', () => HttpResponse.json({}, { status: 404 })),
+	)
+	const { router } = renderRoutedAt(`/content/page/${storedPost.id}/edit`)
+
+	await waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${storedPost.id}/edit`))
+	expect(await screen.findByRole('link', { name: 'Back to posts' })).toBeInTheDocument()
+	expect(await screen.findByLabelText('Post Summary')).toBeInTheDocument()
+	expect(screen.queryByLabelText('Page Subtitle')).not.toBeInTheDocument()
+})
