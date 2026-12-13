@@ -92,8 +92,8 @@ async function save() {
 async function leaveDiscarding() {
 	const trail = within(screen.getByRole('main')).getByRole('navigation', { name: 'Breadcrumbs' })
 	await userEvent.click(within(trail).getByRole('link', { name: 'Field Groups' }))
-	const asking = await screen.findByRole('alertdialog', { name: 'Discard changes?' })
-	await userEvent.click(within(asking).getByRole('button', { name: 'Discard' }))
+	const discardDialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
+	await userEvent.click(within(discardDialog).getByRole('button', { name: 'Discard changes' }))
 }
 
 /** A type a plugin declared under the built-in page key, with the page's shipped names. */

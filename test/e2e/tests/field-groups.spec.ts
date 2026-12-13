@@ -310,7 +310,7 @@ test('renames a group in its details, saves it from the header and reads the new
 	await expect(details.getByRole('textbox', { name: 'Title' })).toHaveValue(newTitle)
 })
 
-test('asks before a draft leaves by the breadcrumb, stays on Keep editing and lands on the list on Discard', async ({
+test('asks before a draft leaves by the breadcrumb, stays on Keep editing and lands on the list on Discard changes', async ({
 	page,
 }) => {
 	const group = await createIsolatedGroup(page, 'Workshop')
@@ -321,14 +321,14 @@ test('asks before a draft leaves by the breadcrumb, stays on Keep editing and la
 	await titleInput.fill(draftTitle)
 
 	await backToList(main).click()
-	const discardDialog = page.getByRole('alertdialog', { name: 'Discard changes?' })
+	const discardDialog = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
 	await discardDialog.getByRole('button', { name: 'Keep editing', exact: true }).click()
 	await expect(discardDialog).toBeHidden()
 	await expect(page).toHaveURL(new RegExp(`/admin/field-groups/${group.id}$`))
 	await expect(titleInput).toHaveValue(draftTitle)
 
 	await backToList(main).click()
-	await discardDialog.getByRole('button', { name: 'Discard', exact: true }).click()
+	await discardDialog.getByRole('button', { name: 'Discard changes', exact: true }).click()
 
 	await expect(page).toHaveURL(/\/admin\/field-groups$/)
 	const list = page.getByRole('region', { name: 'Field Groups' })

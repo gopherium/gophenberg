@@ -474,7 +474,7 @@ test('keeps Save changes on with a blank title, sends nothing, and asks before t
 	await waitFor(() => expect(title).toHaveAccessibleDescription('Please enter a title.'))
 	await userEvent.click(backToList(main))
 
-	expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument()
+	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/3')
 	expect(sent).toEqual([])
 })
@@ -616,23 +616,23 @@ test('sends the rules alone once a rule changes', async () => {
 	await waitFor(() => expect(sent).toEqual([{ location: ON_RECIPES, updated_at: DETAILS.updated_at }]))
 })
 
-test('asks before the breadcrumb leaves a draft, stays on Keep editing and leaves on Discard', async () => {
+test('asks before the breadcrumb leaves a draft, stays on Keep editing and leaves on Discard changes', async () => {
 	const { router } = renderRoutedAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 
 	await userEvent.click(backToList(main))
-	const asking = await screen.findByRole('alertdialog', { name: 'Discard changes?' })
-	expect(within(asking).getByText('The changes to this field group are not saved.')).toBeInTheDocument()
-	await userEvent.click(within(asking).getByRole('button', { name: 'Keep editing' }))
+	const discardDialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
+	expect(within(discardDialog).getByText('If you leave, your changes will be lost.')).toBeInTheDocument()
+	await userEvent.click(within(discardDialog).getByRole('button', { name: 'Keep editing' }))
 
 	await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
 	expect(router.state.location.pathname).toBe('/field-groups/3')
 	expect(title).toHaveValue('Article details here')
 
 	await userEvent.click(backToList(main))
-	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }))
+	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }))
 
 	expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups')
@@ -648,6 +648,63 @@ test('leaves by the breadcrumb without asking while no draft is held', async () 
 	expect(router.state.location.pathname).toBe('/field-groups')
 	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 })
+
+test(
+	'waits for a running header Save before the breadcrumb leaves, then leaves without asking once nothing is unsaved',
+	async () => {
+		const answer = gate()
+		const storedGroup = { ...DETAILS, title: 'Article details here', updated_at: OTHER_SAVE_STAMP }
+		server.use(
+			http.patch('/api/groups/3', async () => {
+				await answer.held
+				listing([storedGroup, EXTRAS, PLUGIN_GROUP])
+				return HttpResponse.json(storedGroup)
+			}),
+		)
+		const { router } = renderRoutedAt('/field-groups/3')
+		const main = await pageTitled('Article details')
+		await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
+		await userEvent.click(saveOf(main))
+
+		await userEvent.click(backToList(main))
+		expect(router.state.location.pathname).toBe('/field-groups/3')
+		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+		answer.release()
+
+		expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
+		expect(router.state.location.pathname).toBe('/field-groups')
+		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+	},
+)
+
+test(
+	'waits for a running header Save before the breadcrumb leaves, then asks once a title typed during it is unsaved',
+	async () => {
+		const answer = gate()
+		const storedGroup = { ...DETAILS, title: 'Article details here', updated_at: OTHER_SAVE_STAMP }
+		server.use(
+			http.patch('/api/groups/3', async () => {
+				await answer.held
+				listing([storedGroup, EXTRAS, PLUGIN_GROUP])
+				return HttpResponse.json(storedGroup)
+			}),
+		)
+		const { router } = renderRoutedAt('/field-groups/3')
+		const main = await pageTitled('Article details')
+		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
+		await userEvent.type(title, ' here')
+		await userEvent.click(saveOf(main))
+		await userEvent.type(title, ' again')
+
+		await userEvent.click(backToList(main))
+		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+		answer.release()
+
+		expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+		expect(router.state.location.pathname).toBe('/field-groups/3')
+		expect(title).toHaveValue('Article details here again')
+	},
+)
 
 test('shows a rejected save in a notice with Try again above the fields, the draft kept, no toast', async () => {
 	const said = 'content: another group already claims those items'

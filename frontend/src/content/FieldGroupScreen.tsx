@@ -286,10 +286,11 @@ function SiteGroupPage(props: SiteGroupProps) {
 			{props.hasTypesReadFailed && <TypesFailure read={props.types !== undefined} />}
 			<GroupFields held={props.group} groups={props.groups} types={types} shadowed={shadowedKeys} work={work} />
 			<UnsavedChangesDialog
-				when={groupSave.isDirty}
-				title={__('Discard changes?', 'gophenberg')}
-				description={__('The changes to this field group are not saved.', 'gophenberg')}
-				discardLabel={__('Discard', 'gophenberg')}
+				isDirty={groupSave.isDirty}
+				isSaving={groupSave.isSaving}
+				title={__('Discard unsaved changes?', 'gophenberg')}
+				description={__('If you leave, your changes will be lost.', 'gophenberg')}
+				discardLabel={__('Discard changes', 'gophenberg')}
 				keepLabel={__('Keep editing', 'gophenberg')}
 			/>
 		</GroupPage>

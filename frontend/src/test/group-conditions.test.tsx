@@ -329,7 +329,7 @@ test('asks before the page is left while only a drafted rule is held', async () 
 	const trail = within(main).getByRole('navigation', { name: 'Breadcrumbs' })
 	await userEvent.click(within(trail).getByRole('link', { name: 'Field Groups' }))
 
-	expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument()
+	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/3')
 })
 
