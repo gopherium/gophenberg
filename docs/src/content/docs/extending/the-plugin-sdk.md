@@ -195,9 +195,13 @@ _, err := p.db.Exec(ctx, "INSERT INTO greetings (name) VALUES ($1)", name)
 ```
 
 - `Exec`, `Query` and `QueryRow` take PostgreSQL's `$1`, `$2`
-  placeholders. `Begin` starts a transaction that offers the same
-  three, plus `Commit` and `Rollback`. `Engine` names the engine,
-  `sdk.Postgres` on PostgreSQL and `sdk.SQLite` on SQLite.
+  placeholders on both engines. `Begin` starts a transaction that
+  offers the same three, plus `Commit` and `Rollback`. `Engine` names
+  the engine, `sdk.Postgres` on PostgreSQL and `sdk.SQLite` on SQLite.
+- On a SQLite database the share rewrites these placeholders for
+  SQLite before the statement runs. It rejects a statement that writes
+  a parameter as `?`, such as `WHERE id = ?`, with
+  `dbkit: write every parameter as $N`.
 - Each statement, open result set and transaction holds one slot
   until it ends, so close every `Rows`. The share holds
   `GOPHENBERG_PLUGIN_DB_CONNS` slots for each plugin, 4 by default.
@@ -208,16 +212,25 @@ _, err := p.db.Exec(ctx, "INSERT INTO greetings (name) VALUES ($1)", name)
   before its deadline fails.
 - A statement ends at `GOPHENBERG_PLUGIN_QUERY_TIMEOUT`, 5 seconds by
   default, its wait for a slot included. A transaction ends at
-  `GOPHENBERG_PLUGIN_TX_TIMEOUT`, 30 seconds by default.
+  `GOPHENBERG_PLUGIN_TX_TIMEOUT`. By default that is 30 seconds on
+  PostgreSQL, and half of `GOPHENBERG_SQLITE_BUSY_TIMEOUT` on SQLite,
+  so 2.5 seconds at its default.
+- On a SQLite database a transaction takes the site's only write lock
+  when it begins, even one that only reads. A statement that writes
+  holds the same lock until it ends. Every other write of the site
+  waits for it, and fails once it has waited
+  `GOPHENBERG_SQLITE_BUSY_TIMEOUT`. So keep each transaction and each
+  write short, and make no network call inside a transaction.
 - The share opens once every plugin registered. Keep `deps.DB` in
   `Register` and use it from `Start` on. A statement during
   `Register` is refused.
-- On a SQLite database the share stays closed for now. `Exec`,
-  `Query`, `QueryRow` and `Begin` each answer
-  `the plugin database share is closed while GOPHENBERG_DATABASE_URL names a SQLite database`.
-  A plugin's migration files still run there, through the site's own
-  connection. `Engine` tells a plugin which database it runs on before
-  it sends a statement.
+- On a SQLite database the share works as on PostgreSQL, with the
+  same slots, reserve and statement timeout. `Engine` tells a plugin
+  which database it runs on before it sends a statement.
+- Never change a connection's settings, such as with `PRAGMA` on
+  SQLite or `SET` on PostgreSQL. The site uses each connection again
+  after your plugin, so the change would stay for the site's own
+  statements.
 - On a SQLite database the content reads and the account reads of
   `Deps` work as on PostgreSQL.
 - Only the site implements the share, so a test takes `sdktest.NewDB`
@@ -1299,6 +1312,19 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
   a `Migrate` method of its own at the step `migrate`.
 - The id `migration` is now reserved, since a plugin under it would
   read its settings beside `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`.
+- New: on a SQLite database `deps.DB` works as on PostgreSQL, with
+  `$1`, `$2` parameters. Before, it answered every statement with an
+  error. See [the database](#the-database).
+- On a SQLite database a plugin transaction ends at half of
+  `GOPHENBERG_SQLITE_BUSY_TIMEOUT` unless `GOPHENBERG_PLUGIN_TX_TIMEOUT`
+  is set, and the site does not start when that setting stands at or
+  above the busy timeout.
+- On a SQLite database the site now also does not start when
+  `GOPHENBERG_PLUGIN_DB_RESERVE` leaves the plugins no connection,
+  even with no plugin. So a cap of 2 needs a reserve of 1.
+- `sdktest.NewDB(sdk.SQLite)` answers statements as on PostgreSQL. It
+  records each one and answers no rows. Before, it rejected every
+  statement and every `Begin`.
 - The frontend SDK hands out each icon under the name
   `@wordpress/icons` gives it, such as `trash` for `trashIcon`. The
   names that end in `Icon` are gone, a breaking change. See
