@@ -658,6 +658,38 @@ drops what the plugin answered in that call, the site logs it under
 the plugin's name and still draws the page or keeps the save, see
 [a plugin whose hook fails](/self-hosting/configuration/#a-plugin-whose-hook-fails).
 
+### Define a hook
+
+A plugin can offer a hook of its own to other plugins. It lists the
+hook's name under `defines` in its `plugin.json`:
+
+```json
+{
+  "id": "shop",
+  "name": "Shop",
+  "backend": "github.com/gopherium/gophenberg/plugins/shop",
+  "defines": ["shop.order-placed"]
+}
+```
+
+Each entry is a name, or an object whose `hook` holds the name. An
+object may also hold `kind` and `fires` as text, which the site does
+not read. `make generate` stops on an entry with no name:
+
+```text
+pluginwire: plugins/shop/plugin.json: defines[0]: hook is required
+```
+
+A plugin joins a defined hook by listing its name under `hooks`. It
+needs no method for it, and the plugin that defines the hook may list
+it too. `serve` checks only that a compiled plugin defines the name.
+Nothing fires a defined hook. The site and the
+[conformance kit](/extending/test-a-plugin/#hook-calls) call no method
+for it, and the SDK has no call that fires it.
+
+Defining `public.head-tags` or `content.changed` changes nothing. A
+plugin that lists one of them still needs its method.
+
 ## What the SDK withholds
 
 The absences are deliberate, so build against them:

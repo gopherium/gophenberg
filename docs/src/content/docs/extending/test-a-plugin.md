@@ -729,10 +729,11 @@ Stop after the hook calls did not return within 1s
 `HeadTags` and `ContentChanged` are the only hook methods the kit
 calls, in `Check`, `Findings` and `Benchmark`, since
 `public.head-tags` and `content.changed` are the only hooks the site
-fires. When your plugin lists another hook, one that a plugin defines,
-the site checks only its name, and neither the site nor the kit calls
-a method of your plugin for it. So test your code for such a hook in a
-test of your own.
+fires. When your plugin lists another hook, one that a plugin
+[defines](/extending/the-plugin-sdk/#define-a-hook), the site checks
+only its name, and neither the site nor the kit calls a method of
+your plugin for it. So test your code for such a hook in a test of
+your own.
 
 The kit calls no hook method of a plugin that has none for a listed
 hook of the site. There, a `Stop` that fails is named under
