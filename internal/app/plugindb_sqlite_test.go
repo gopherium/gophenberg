@@ -9,6 +9,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gopherium/framework/dbkit"
 
@@ -162,5 +163,42 @@ func TestAPluginTransactionOnSQLiteCommitsAndRollsBack(t *testing.T) {
 	}
 	if commitErr != nil || rollbackErr != nil || count != 1 {
 		t.Errorf("commit %v, rollback %v, %d notes left, want the committed note alone", commitErr, rollbackErr, count)
+	}
+}
+
+func TestAPluginTransactionOnSQLiteEndsAtTheTransactionTimeoutAndFreesTheWriteLock(t *testing.T) {
+	t.Parallel()
+
+	notes := &depsKeeper{id: "notes"}
+	siteStores := sqliteSiteWithDepsKeepers(t, map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "500ms"}, notes)
+	pluginDB, siteDB := notes.deps.DB, siteStores.sqliteDB
+	if _, err := pluginDB.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)"); err != nil {
+		t.Fatalf("creating the table: %v", err)
+	}
+	beginStart := time.Now()
+	tx, err := pluginDB.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("Begin() error = %v, want a transaction", err)
+	}
+	if _, err := tx.Exec(t.Context(), "INSERT INTO plugin_notes__notes (body) VALUES ($1)", "dropped"); err != nil {
+		t.Fatalf("inserting inside the transaction: %v", err)
+	}
+
+	_, siteErr := siteDB.ExecContext(contextWithin5s(t), "INSERT INTO plugin_notes__notes (body) VALUES ('kept')")
+
+	siteWriteEndAfterBegin := time.Since(beginStart)
+	commitErr := tx.Commit()
+	var bodies string
+	if err := siteDB.QueryRowContext(t.Context(), "SELECT group_concat(body) FROM plugin_notes__notes").
+		Scan(&bodies); err != nil {
+		t.Fatalf("reading the notes: %v", err)
+	}
+	if siteErr != nil || siteWriteEndAfterBegin < 500*time.Millisecond || siteWriteEndAfterBegin > 3*time.Second {
+		t.Errorf("the site's write behind the plugin transaction = %v after %v, want it written once the 500ms "+
+			"transaction timeout ended the transaction", siteErr, siteWriteEndAfterBegin)
+	}
+	if commitErr == nil || bodies != "kept" {
+		t.Errorf("Commit() after the timeout = %v with notes %q, want an error and the site's note alone",
+			commitErr, bodies)
 	}
 }
