@@ -202,3 +202,32 @@ func TestAPluginTransactionOnSQLiteEndsAtTheTransactionTimeoutAndFreesTheWriteLo
 			commitErr, bodies)
 	}
 }
+
+func TestAPluginStatementThatStartsATransactionOnSQLiteIsRejectedAndTheSiteWriteCommits(t *testing.T) {
+	t.Parallel()
+
+	path := emptySQLiteFile(t)
+	notes := &depsKeeper{id: "notes"}
+	siteStores, err := openSQLiteSiteWithPlugins(t, sqlitePrefix+path, nil, 16, registrationsOf(notes))
+	if err != nil {
+		t.Fatalf("openSQLiteSiteWithPlugins() error = %v, want the plugins lent their share", err)
+	}
+	pluginDB, siteDB := notes.deps.DB, siteStores.sqliteDB
+	if _, err := pluginDB.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)"); err != nil {
+		t.Fatalf("creating the table: %v", err)
+	}
+
+	_, beginErr := pluginDB.Exec(t.Context(), "BEGIN IMMEDIATE")
+	_, siteErr := siteDB.ExecContext(contextWithin5s(t), "INSERT INTO plugin_notes__notes (body) VALUES ('kept')")
+
+	var count int
+	countErr := openSQLiteFile(t, path).QueryRowContext(t.Context(), "SELECT count(*) FROM plugin_notes__notes").
+		Scan(&count)
+	if !errors.Is(beginErr, dbkit.ErrTransactionControl) {
+		t.Errorf("Exec(BEGIN IMMEDIATE) through the share = %v, want %v", beginErr, dbkit.ErrTransactionControl)
+	}
+	if siteErr != nil || countErr != nil || count != 1 {
+		t.Errorf("the site's write = %v, and another connection counts %d notes (%v), want the write committed",
+			siteErr, count, countErr)
+	}
+}
