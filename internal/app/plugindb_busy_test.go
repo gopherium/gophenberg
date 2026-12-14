@@ -21,26 +21,45 @@ func busyTimeoutsOnConns(t *testing.T, share sdk.DB, db *sql.DB, pragma string, 
 	openRows := make([]sdk.Rows, 0, count)
 	busyTimeouts := make([]int, 0, count)
 	for range count {
-		rows, err := share.Query(t.Context(), pragma)
-		if err != nil {
-			t.Fatalf("Query(%q) error = %v, want a free slot", pragma, err)
-		}
+		rows := pragmaRows(t, share, pragma)
 		openRows = append(openRows, rows)
-		var busyTimeout int
-		if !rows.Next() || rows.Scan(&busyTimeout) != nil {
-			t.Fatalf("%q answered no busy timeout (%v)", pragma, rows.Err())
-		}
-		busyTimeouts = append(busyTimeouts, busyTimeout)
+		busyTimeouts = append(busyTimeouts, busyTimeoutOf(t, rows, pragma))
 	}
 	if connsInUse := db.Stats().InUse; connsInUse != count {
 		t.Fatalf("%d connections in use while the share holds %d result sets, want one for each", connsInUse, count)
 	}
+	closeEach(t, openRows)
+	return busyTimeouts
+}
+
+// pragmaRows returns the open result set of pragma on the share, failing the test when no slot is free.
+func pragmaRows(t *testing.T, share sdk.DB, pragma string) sdk.Rows {
+	t.Helper()
+	rows, err := share.Query(t.Context(), pragma)
+	if err != nil {
+		t.Fatalf("Query(%q) error = %v, want a free slot", pragma, err)
+	}
+	return rows
+}
+
+// busyTimeoutOf returns the busy timeout the first row of rows answers, failing the test when it answers none.
+func busyTimeoutOf(t *testing.T, rows sdk.Rows, pragma string) int {
+	t.Helper()
+	var busyTimeout int
+	if !rows.Next() || rows.Scan(&busyTimeout) != nil {
+		t.Fatalf("%q answered no busy timeout (%v)", pragma, rows.Err())
+	}
+	return busyTimeout
+}
+
+// closeEach closes every result set of openRows, failing the test at the first error.
+func closeEach(t *testing.T, openRows []sdk.Rows) {
+	t.Helper()
 	for _, rows := range openRows {
 		if err := rows.Close(); err != nil {
-			t.Fatalf("closing a result set of %q: %v", pragma, err)
+			t.Fatalf("closing a result set: %v", err)
 		}
 	}
-	return busyTimeouts
 }
 
 func TestAPluginsOwnBusyTimeoutOnSQLiteStillEndsAtThePluginQueryTimeout(t *testing.T) {
