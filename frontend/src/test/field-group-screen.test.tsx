@@ -1042,19 +1042,24 @@ test('draws no Save and no details on the page of a group a plugin declared', as
 	expect(within(main).queryByRole('region', { name: 'Field group settings' })).not.toBeInTheDocument()
 })
 
-test('keeps the fields in view after a save that answers the group without them', async () => {
-	const reading = gate()
-	let saved = false
+test('shows the fields as the save answered with them while the groups are read again', async () => {
+	const rereadGate = gate()
+	let isSaveSent = false
 	server.use(
 		http.get('/api/groups', async () => {
-			if (saved) {
-				await reading.held
+			if (isSaveSent) {
+				await rereadGate.held
 			}
 			return HttpResponse.json({ items: [DETAILS, EXTRAS, PLUGIN_GROUP] })
 		}),
 		http.patch('/api/groups/3', () => {
-			saved = true
-			return HttpResponse.json({ ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP, fields: [] })
+			isSaveSent = true
+			return HttpResponse.json({
+				...DETAILS,
+				title: 'Car details',
+				updated_at: OTHER_SAVE_STAMP,
+				fields: [{ ...SUBTITLE, label: 'Subheading', updated_at: OTHER_SAVE_STAMP }, READING_TIME],
+			})
 		}),
 	)
 	renderAt('/field-groups/3')
@@ -1066,9 +1071,9 @@ test('keeps the fields in view after a save that answers the group without them'
 	await userEvent.click(saveOf(main))
 
 	expect(await findToast('Car details updated.')).toBeInTheDocument()
-	expect(await fieldRow(main, 'Subtitle')).toBeInTheDocument()
+	expect(await fieldRow(main, 'Subheading')).toBeInTheDocument()
 	expect(within(main).queryByRole('heading', { name: NO_FIELDS })).not.toBeInTheDocument()
-	reading.release()
+	rereadGate.release()
 })
 
 test('forgets a Linked from pick once its field leaves the group, and saves the other parts alone', async () => {

@@ -314,13 +314,13 @@ interface SavePage {
 }
 
 /**
- * Returns the groups with one group's details as the server stored them and its fields as held.
+ * Returns the groups with one group as the server stored it, its fields included.
  * @param listed - The groups held, none before the first read.
  * @param stored - The group the server answered with.
  * @returns The groups to hold.
  */
 function withStored(listed: FieldGroup[] | undefined, stored: FieldGroup): FieldGroup[] | undefined {
-	return listed?.map((one) => (one.id === stored.id ? { ...one, ...stored, fields: one.fields } : one))
+	return listed?.map((one) => (one.id === stored.id ? stored : one))
 }
 
 /**

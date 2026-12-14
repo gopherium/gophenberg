@@ -932,6 +932,49 @@ test('sends a label typed while a save points its Linked from field elsewhere on
 	)
 })
 
+test('points a Linked from field anew on the stamp the save stored while the groups are read again', async () => {
+	const rereadGate = gate()
+	const storedStamp = '2026-08-02T09:00:00Z'
+	const storedReading = {
+		...READING,
+		fields: [
+			{ ...READING.fields[0], settings: { source_group: 'cars', source_field: ['rival'] }, updated_at: storedStamp },
+		],
+	}
+	const groupEdits: unknown[] = []
+	let isSaveSent = false
+	server.use(
+		http.get('/api/groups', async () => {
+			if (isSaveSent) {
+				await rereadGate.held
+			}
+			return HttpResponse.json({ items: [isSaveSent ? storedReading : READING, CARS] })
+		}),
+		http.patch('/api/groups/3', async ({ request }) => {
+			groupEdits.push(await request.json())
+			isSaveSent = true
+			return HttpResponse.json(storedReading)
+		}),
+	)
+	renderAt('/field-groups')
+	const details = await openRules()
+	const reading = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
+	await save()
+	await waitFor(() => expect(saveButton()).not.toHaveClass(/__is-loading\b/))
+
+	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(await screen.findByRole('option', { name: 'Maker' }))
+	await save()
+
+	await waitFor(() => expect(groupEdits).toHaveLength(2))
+	expect(groupEdits[1]).toMatchObject({
+		backlinks: { 'linked-from': { source_group: 'cars', source_field: ['maker'], updated_at: storedStamp } },
+	})
+	rereadGate.release()
+})
+
 test('points a Linked from field at the first relation of the group picked', async () => {
 	const sent: { body?: unknown } = {}
 	listingAll([READING, CARS, VANS])
