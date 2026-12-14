@@ -550,6 +550,7 @@ var groupSequences = map[string]sequence{
 			sent("UpdateContentField", fieldColumns{
 				GroupID: 1, Key: "author", Label: "Writer", Settings: "{}", UpdatedAt: mintedStamp, Expected: shelvedAt,
 			}),
+			readFields,
 			committed,
 		}),
 	},
@@ -563,6 +564,7 @@ var groupSequences = map[string]sequence{
 			sent("UpdateFieldGroup", groupColumns{
 				ID: 3, Title: "Shared fields", Location: everyLocation, UpdatedAt: mintedStamp, Expected: shelvedAt,
 			}),
+			readFields,
 			committed,
 		},
 	},

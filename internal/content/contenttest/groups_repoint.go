@@ -4,6 +4,7 @@ package contenttest
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -17,6 +18,23 @@ var groupRepointCases = []Case{
 	{"UpdateGroupWritesNothingWhenAPointedFieldMovedOn", updateGroupWritesNothingWhenAPointedFieldMovedOn},
 	{"AFieldEditHoldingTheStampFromBeforeARepointConflicts", aFieldEditHoldingTheStampFromBeforeARepointConflicts},
 	{"UpdateGroupKeepsWhatTheRepointLeavesAlone", updateGroupKeepsWhatTheRepointLeavesAlone},
+	{"UpdateGroupAnswersWithItsFieldsAsStored", updateGroupAnswersWithItsFieldsAsStored},
+}
+
+// updateGroupAnswersWithItsFieldsAsStored answers a repoint with the group's fields as a later read lists them.
+func updateGroupAnswersWithItsFieldsAsStored(t *testing.T, s Stores) {
+	StoreType(t, s.Types, "car")
+	group, field := ReadersOn(t, s.Types, "car", "maker")
+	field.Settings = readingSource("twin")
+
+	answered, err := s.Types.UpdateGroup(t.Context(), group, []content.Field{field}, nil)
+	if err != nil {
+		t.Fatalf("UpdateGroup() error = %v, want nil", err)
+	}
+
+	if listed := GroupAt(t, s.Types, group.ID); !reflect.DeepEqual(answered.Fields, listed.Fields) {
+		t.Errorf("Fields = %+v, want the fields a later read lists %+v", answered.Fields, listed.Fields)
+	}
 }
 
 // aFieldEditHoldingTheStampFromBeforeARepointConflicts turns away a field edit holding the stamp a repoint replaced.

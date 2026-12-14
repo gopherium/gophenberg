@@ -6,12 +6,13 @@ import { UnsavedChangesDialog } from '@gopherium/godmin/router'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { __, sprintf } from '@wordpress/i18n'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { atOrUnder, changedFieldParts, changedPaths } from './fieldDraft'
-import { notesAfterSave, notesStarted, openedRan, withoutPaths } from './fieldNotes'
-import { GroupDetails, SaveNotices, useGroupDetails } from './GroupDetails'
+import { SaveFailedNotice } from '../SaveFailedNotice'
+import { changedFieldParts, changedPaths, draftsAfterSave, isAtOrUnder } from './fieldDraft'
+import { notesAfterSave, notesAtSaveStart, openPathsAfterSave, withoutPaths } from './fieldNotes'
+import { GroupDetails, StaleGroupNotice, useGroupDetails } from './GroupDetails'
 import { GroupFields } from './GroupFields'
 import { useGroupSave } from './groupSave'
 import { shadowings, shadowingSentence } from './GroupsScreen'
@@ -23,7 +24,7 @@ import type { FieldDraft, FieldDrafts, RebasedField } from './fieldDraft'
 import type { FieldFailure, FieldNotes } from './fieldNotes'
 import type { FieldGroup } from './groups'
 import type { Shadowing } from './GroupsScreen'
-import type { ContentType } from './types'
+import type { ContentField, ContentType } from './types'
 
 /**
  * Returns the title the page of a group carries: the group's own, else the name of the kind of record.
@@ -50,25 +51,25 @@ export function FieldGroupScreen() {
  * @returns The page element.
  */
 function GroupScreen(props: { groupId: string }) {
-	const groups = useQuery({ queryKey: groupsQueryKey, queryFn: listGroups })
-	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	const listed = groups.data ?? []
-	const held = listed.find((group) => String(group.id) === props.groupId)
-	const origin = held?.origin ?? ''
-	if (held !== undefined && origin === '') {
+	const groupsQuery = useQuery({ queryKey: groupsQueryKey, queryFn: listGroups })
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const groups = groupsQuery.data ?? []
+	const group = groups.find((candidateGroup) => String(candidateGroup.id) === props.groupId)
+	const origin = group?.origin ?? ''
+	if (group !== undefined && origin === '') {
 		return (
 			<SiteGroupPage
-				held={held}
-				groups={listed}
-				types={types.data}
-				failed={groups.isError}
-				typesFailed={types.isError}
+				group={group}
+				groups={groups}
+				types={typesQuery.data}
+				hasGroupsReadFailed={groupsQuery.isError}
+				hasTypesReadFailed={typesQuery.isError}
 			/>
 		)
 	}
 	return (
-		<GroupPage title={titleOf(held?.title)}>
-			<GroupState held={held} origin={origin} loaded={groups.data !== undefined} failed={groups.isError} />
+		<GroupPage title={titleOf(group?.title)}>
+			<GroupState held={group} origin={origin} loaded={groupsQuery.data !== undefined} failed={groupsQuery.isError} />
 		</GroupPage>
 	)
 }
@@ -121,11 +122,11 @@ function overlapsOf(held: FieldGroup, groups: FieldGroup[], types: ContentType[]
 
 /** What the page of a group the site declared reads. */
 interface SiteGroupProps {
-	held: FieldGroup
+	group: FieldGroup
 	groups: FieldGroup[]
 	types: ContentType[] | undefined
-	failed: boolean
-	typesFailed: boolean
+	hasGroupsReadFailed: boolean
+	hasTypesReadFailed: boolean
 }
 
 /**
@@ -133,28 +134,42 @@ interface SiteGroupProps {
  * @param drafts - The drafts held.
  * @param path - The dotted path of the field.
  * @param draft - The field's draft, none to drop it.
+ * @param isSaveRunning - Whether a run of the header Save is on its way, which keeps a draft holding no change.
  * @returns The drafts to hold.
  */
-function withDraft(drafts: FieldDrafts, path: string, draft: FieldDraft | null): FieldDrafts {
+function withDraft(drafts: FieldDrafts, path: string, draft: FieldDraft | null, isSaveRunning = false): FieldDrafts {
 	const rest = Object.fromEntries(Object.entries(drafts).filter(([held]) => held !== path))
-	return draft === null || changedFieldParts(draft).length === 0 ? rest : { ...rest, [path]: draft }
+	if (draft === null || !shouldKeepDraft(draft, isSaveRunning)) {
+		return rest
+	}
+	return { ...rest, [path]: draft }
+}
+
+/**
+ * Reports whether the page keeps a field's draft: one holding a change, or any while a header Save runs.
+ * @param draft - The field's draft.
+ * @param isSaveRunning - Whether a run of the header Save is on its way.
+ * @returns Whether the draft stays.
+ */
+function shouldKeepDraft(draft: FieldDraft, isSaveRunning: boolean): boolean {
+	return isSaveRunning || changedFieldParts(draft).length > 0
 }
 
 /**
  * Returns the dotted paths of the open fields with one field opened or closed.
- * @param opened - The paths of the fields standing open.
+ * @param openPaths - The paths of the fields standing open.
  * @param path - The dotted path of the field.
- * @param open - Whether the field stands open.
+ * @param isOpen - Whether the field stands open.
  * @returns The paths to hold.
  */
-function withOpen(opened: ReadonlySet<string>, path: string, open: boolean): ReadonlySet<string> {
-	const next = new Set(opened)
-	if (open) {
-		next.add(path)
+function withOpen(openPaths: ReadonlySet<string>, path: string, isOpen: boolean): ReadonlySet<string> {
+	const nextOpenPaths = new Set(openPaths)
+	if (isOpen) {
+		nextOpenPaths.add(path)
 	} else {
-		next.delete(path)
+		nextOpenPaths.delete(path)
 	}
-	return next
+	return nextOpenPaths
 }
 
 /**
@@ -164,34 +179,52 @@ function withOpen(opened: ReadonlySet<string>, path: string, open: boolean): Rea
  */
 function useFieldEdits() {
 	const [drafts, setDrafts] = useState<FieldDrafts>({})
-	const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
+	const [openPaths, setOpenPaths] = useState<ReadonlySet<string>>(() => new Set())
 	const [notes, setNotes] = useState<FieldNotes>({})
+	const isSaveRunningRef = useRef(false)
 	return {
 		drafts,
-		opened,
+		openPaths,
 		notes,
 		onDraft: (path: string, draft: FieldDraft | null) => {
-			setDrafts((held) => withDraft(held, path, draft))
+			const isSaveRunning = isSaveRunningRef.current
+			setDrafts((currentDrafts) => withDraft(currentDrafts, path, draft, isSaveRunning))
 			if (draft === null || changedFieldParts(draft).length === 0) {
-				setNotes((held) => withoutPaths(held, (one) => one === path))
+				setNotes((currentNotes) => withoutPaths(currentNotes, (notePath) => notePath === path))
 			}
 		},
-		onOpen: (path: string, open: boolean) => setOpened((held) => withOpen(held, path, open)),
+		onOpen: (path: string, isOpen: boolean) =>
+			setOpenPaths((currentOpenPaths) => withOpen(currentOpenPaths, path, isOpen)),
 		onDrop: (path: string) => {
-			const gone = (held: string) => atOrUnder(held, path)
-			setDrafts((held) => withoutPaths(held, gone))
-			setNotes((held) => withoutPaths(held, gone))
-			setOpened((held) => new Set([...held].filter((one) => !gone(one))))
+			const isAtOrUnderDroppedField = (fieldPath: string) => isAtOrUnder(fieldPath, path)
+			setDrafts((currentDrafts) => withoutPaths(currentDrafts, isAtOrUnderDroppedField))
+			setNotes((currentNotes) => withoutPaths(currentNotes, isAtOrUnderDroppedField))
+			setOpenPaths(
+				(currentOpenPaths) => new Set([...currentOpenPaths].filter((openPath) => !isAtOrUnderDroppedField(openPath))),
+			)
 		},
-		onRebase: (path: string, moved: RebasedField) => {
-			setDrafts((held) => withDraft(held, path, moved.draft))
-			setNotes((held) => ({ ...held, [path]: { stale: false, lost: moved.lost } }))
+		onRebase: (path: string, rebasedField: RebasedField) => {
+			setDrafts((currentDrafts) => withDraft(currentDrafts, path, rebasedField.draft))
+			setNotes((currentNotes) => ({
+				...currentNotes,
+				[path]: { isStale: false, partsChangedElsewhere: rebasedField.lost },
+			}))
 		},
-		started: () => setNotes(notesStarted),
-		ran: (savedPaths: string[], failures: FieldFailure[]) => {
-			setDrafts((currentDrafts) => withoutPaths(currentDrafts, (path) => savedPaths.includes(path)))
-			setNotes((currentNotes) => notesAfterSave(currentNotes, savedPaths, failures, drafts))
-			setOpened(openedRan(failures))
+		onSaveStart: () => {
+			isSaveRunningRef.current = true
+			setNotes(notesAtSaveStart)
+		},
+		onSaveEnd: (
+			savedFields: Record<string, ContentField>,
+			failures: FieldFailure[],
+			sentDrafts: FieldDrafts,
+			groupFields: Record<string, ContentField>,
+		) => {
+			const draftsToHold = draftsAfterSave(drafts, sentDrafts, savedFields, groupFields)
+			setDrafts(draftsToHold)
+			setNotes((currentNotes) => notesAfterSave(currentNotes, Object.keys(savedFields), failures, sentDrafts))
+			setOpenPaths((currentOpenPaths) => openPathsAfterSave(failures, currentOpenPaths, Object.keys(draftsToHold)))
+			isSaveRunningRef.current = false
 		},
 	}
 }
@@ -202,71 +235,87 @@ function useFieldEdits() {
  * @returns The page element.
  */
 function SiteGroupPage(props: SiteGroupProps) {
-	const form = useId()
+	const detailsFormId = useId()
+	const saveButtonRef = useRef<HTMLButtonElement>(null)
 	const types = props.types ?? []
-	const details = useGroupDetails(props.held)
+	const details = useGroupDetails(props.group)
 	const edits = useFieldEdits()
-	const save = useGroupSave({
-		held: props.held,
+	const groupSave = useGroupSave({
+		group: props.group,
 		groups: props.groups,
 		details,
 		drafts: edits.drafts,
-		fields: { started: edits.started, ran: edits.ran },
+		fieldCallbacks: { onSaveStart: edits.onSaveStart, onSaveEnd: edits.onSaveEnd },
 	})
-	const overlaps = overlapsOf(props.held, props.groups, types)
-	const losing = new Set(overlaps.filter((overlap) => overlap.loserID === props.held.id).map((overlap) => overlap.key))
-	const ready = save.changed && details.draft.title.trim() !== '' && !save.saving
-	const submit = () => {
-		if (ready) {
-			save.save()
+	const overlaps = overlapsOf(props.group, props.groups, types)
+	const shadowedKeys = new Set(
+		overlaps.filter((overlap) => overlap.loserID === props.group.id).map((overlap) => overlap.key),
+	)
+	const canSave = groupSave.isDirty && !groupSave.isSaving
+	const saveChanges = () => {
+		if (canSave) {
+			groupSave.save()
 		}
+	}
+	const submitDetailsForm = () => {
+		const detailsForm = document.getElementById(detailsFormId) as HTMLFormElement | null
+		detailsForm?.requestSubmit()
 	}
 	const work: FieldWork = {
 		drafts: edits.drafts,
-		changed: changedPaths(props.held.fields, edits.drafts),
-		opened: edits.opened,
+		changedPaths: changedPaths(props.group.fields, edits.drafts),
+		openPaths: edits.openPaths,
 		notes: edits.notes,
-		saving: save.saving,
+		isSaving: groupSave.isSaving,
 		onDraft: edits.onDraft,
 		onOpen: edits.onOpen,
 		onDrop: edits.onDrop,
 		onRebase: edits.onRebase,
-		onSave: submit,
+		onSave: submitDetailsForm,
 	}
 	return (
 		<GroupPage
 			title={titleOf(details.draft.title)}
 			actions={
-				<Button type="submit" form={form} size="compact" disabled={!ready} loading={save.saving}>
-					{__('Save', 'gophenberg')}
+				<Button
+					ref={saveButtonRef}
+					type="submit"
+					form={detailsFormId}
+					size="compact"
+					disabled={!canSave}
+					loading={groupSave.isSaving}
+					loadingAnnouncement={__('Saving changes', 'gophenberg')}
+				>
+					{__('Save changes', 'gophenberg')}
 				</Button>
 			}
 			aside={
 				<GroupDetails
-					form={form}
-					held={props.held}
+					formId={detailsFormId}
+					group={props.group}
 					groups={props.groups}
 					types={types}
 					details={details}
-					saving={save.saving}
-					onSave={submit}
+					onSave={saveChanges}
 				/>
 			}
 		>
-			<SaveNotices held={props.held} details={details} />
+			<SaveFailedNotice failureMessage={groupSave.saveFailureMessage} saveButtonRef={saveButtonRef} />
+			<StaleGroupNotice group={props.group} details={details} />
 			{overlaps.map((overlap) => (
 				<Notice.Root key={`${overlap.key}:${overlap.winnerID}:${overlap.loserID}`} intent="warning">
 					<Notice.Description>{shadowingSentence(overlap)}</Notice.Description>
 				</Notice.Root>
 			))}
-			{props.failed && <ReadFailure />}
-			{props.typesFailed && <TypesFailure read={props.types !== undefined} />}
-			<GroupFields held={props.held} groups={props.groups} types={types} shadowed={losing} work={work} />
+			{props.hasGroupsReadFailed && <ReadFailure />}
+			{props.hasTypesReadFailed && <TypesFailure read={props.types !== undefined} />}
+			<GroupFields held={props.group} groups={props.groups} types={types} shadowed={shadowedKeys} work={work} />
 			<UnsavedChangesDialog
-				when={save.changed}
-				title={__('Discard changes?', 'gophenberg')}
-				description={__('The changes to this field group are not saved.', 'gophenberg')}
-				discardLabel={__('Discard', 'gophenberg')}
+				isDirty={groupSave.isDirty}
+				isSaving={groupSave.isSaving}
+				title={__('Discard unsaved changes?', 'gophenberg')}
+				description={__('If you leave, your changes will be lost.', 'gophenberg')}
+				discardLabel={__('Discard changes', 'gophenberg')}
 				keepLabel={__('Keep editing', 'gophenberg')}
 			/>
 		</GroupPage>

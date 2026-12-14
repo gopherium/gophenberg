@@ -228,6 +228,10 @@ msgstr "Gophenberg no tiene ningún guardado automático tuyo de este elemento. 
 msgid "Gophenberg keeps this word for itself, so no content type can answer under it. Pick a different route word."
 msgstr "Gophenberg reserva esta palabra para sí mismo, así que ningún tipo de contenido puede usarla. Elige otra palabra de ruta de URL."
 
+#, fuzzy
+msgid "If you leave, your changes will be lost."
+msgstr "Si sales, se perderán tus cambios."
+
 msgid "Images"
 msgstr "Imágenes"
 
@@ -405,6 +409,10 @@ msgstr "Palabra de ruta"
 msgid "Save"
 msgstr "Guardar"
 
+#, fuzzy
+msgid "Save changes"
+msgstr "Guardar cambios"
+
 msgid "Save draft"
 msgstr "Guardar el borrador"
 
@@ -413,6 +421,10 @@ msgstr "Guardado"
 
 msgid "Saving"
 msgstr "Guardando"
+
+#, fuzzy
+msgid "Saving changes"
+msgstr "Guardando cambios"
 
 msgid "Scheduled"
 msgstr "Programada"
@@ -1040,6 +1052,10 @@ msgid "Settings"
 msgstr "Ajustes"
 
 #, fuzzy
+msgid "Settings saved."
+msgstr "Ajustes guardados."
+
+#, fuzzy
 msgid "Shadowed"
 msgstr "Eclipsado"
 
@@ -1078,6 +1094,10 @@ msgstr "No se han podido cargar los grupos de campos."
 #, fuzzy
 msgid "The field groups could not be reached."
 msgstr "No se ha podido contactar con los grupos de campos."
+
+#, fuzzy
+msgid "The fields order has been saved."
+msgstr "Ha sido guardado el orden de los campos."
 
 #, fuzzy
 msgid "The fields this group holds go with it, and so do the values every item stored in them."
@@ -1470,6 +1490,10 @@ msgstr "Todavía no apunta nada aquí."
 #, fuzzy
 msgid "Open %(field)s in a new tab"
 msgstr "Abrir %(field)s en una pestaña nueva"
+
+#, fuzzy
+msgid "Reading"
+msgstr "Lectura"
 
 #, fuzzy
 msgid "Reads from"
@@ -2252,6 +2276,10 @@ msgid "You have the latest version of Gophenberg."
 msgstr "Tienes la última versión de Gophenberg."
 
 #, fuzzy
+msgid "Your changes couldn’t be saved."
+msgstr "No se han podido guardar tus cambios."
+
+#, fuzzy
 msgid "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 msgstr "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 
@@ -2275,6 +2303,10 @@ msgstr "Cargando los ajustes."
 #, fuzzy
 msgid "Loading the updates."
 msgstr "Cargando las actualizaciones."
+
+#, fuzzy
+msgid "Please enter a title."
+msgstr "Por favor, introduce un título."
 
 #, fuzzy
 msgid "Please enter an email address."
@@ -2319,6 +2351,10 @@ msgstr "No hay elementos publicados"
 #, fuzzy
 msgid "Trash is empty"
 msgstr "La papelera está vacía"
+
+#, fuzzy
+msgid "Try again"
+msgstr "Probar de nuevo"
 
 #, fuzzy
 msgid "Breadcrumbs"
@@ -2557,12 +2593,8 @@ msgid "Created %(date)s"
 msgstr "Creado el %(date)s"
 
 #, fuzzy
-msgid "Discard"
-msgstr "Descartar"
-
-#, fuzzy
-msgid "Discard changes?"
-msgstr "¿Descartar los cambios?"
+msgid "Discard unsaved changes?"
+msgstr "¿Descartar los cambios sin guardar?"
 
 msgid "Done"
 msgstr "Hecho"
@@ -2691,10 +2723,6 @@ msgstr "Ofrece tus entradas publicadas como un feed RSS."
 #, fuzzy
 msgid "Someone saved %(group)s after you opened it."
 msgstr "Alguien guardó %(group)s después de que lo abrieras."
-
-#, fuzzy
-msgid "The changes to this field group are not saved."
-msgstr "Los cambios de este grupo de campos no se han guardado."
 
 #: plugins/feed/plugin.json
 #, fuzzy

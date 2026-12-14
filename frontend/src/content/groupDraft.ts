@@ -25,9 +25,9 @@ export interface GroupDraft {
 export type DraftPart = 'title' | 'active' | 'location' | `link:${string}`
 
 /** A draft moved onto the version saved elsewhere, with the parts where the saved value won over the draft. */
-export interface Rebased {
+interface RebasedGroupDraft {
 	draft: GroupDraft
-	lost: DraftPart[]
+	partsChangedElsewhere: DraftPart[]
 }
 
 /**
@@ -52,7 +52,7 @@ export function linkPart(key: string): DraftPart {
  * Returns the sentence saying a part was changed by someone else too, so the draft took the saved value.
  * @returns The sentence to show under the part.
  */
-export function changedElsewhere(): string {
+export function changedElsewhereSentence(): string {
 	return __('Changed elsewhere too. Your edit was not kept.', 'gophenberg')
 }
 
@@ -141,11 +141,11 @@ function linkedField(group: FieldGroup, key: string): ContentField | undefined {
 /**
  * Returns the draft holding only the picks whose field the group as last read still holds as a Linked from field.
  * @param draft - The draft held.
- * @param live - The group as last read.
+ * @param lastReadGroup - The group as last read.
  * @returns The draft with every pick of a field gone from the group dropped.
  */
-export function withLivePicks(draft: GroupDraft, live: FieldGroup): GroupDraft {
-	const links = Object.entries(draft.links).filter(([key]) => linkedField(live, key) !== undefined)
+export function withPicksOfLinkedFields(draft: GroupDraft, lastReadGroup: FieldGroup): GroupDraft {
+	const links = Object.entries(draft.links).filter(([key]) => linkedField(lastReadGroup, key) !== undefined)
 	return { ...draft, links: Object.fromEntries(links) }
 }
 
@@ -183,6 +183,45 @@ export function editedParts(one: GroupDraft, other: GroupDraft): DraftPart[] {
 		}
 	}
 	return parts
+}
+
+/**
+ * Returns a pick made during a save standing on the source the save stored for its field.
+ * @param pick - The pick the draft holds.
+ * @param sentPick - The pick the save sent for the same field, none when the save left the field reading what it read.
+ * @param storedField - The field as the save stored it, none once the stored group holds no such Linked from field.
+ * @returns The pick to hold.
+ */
+function pickOnStoredSource(
+	pick: LinkPick,
+	sentPick: LinkPick | null,
+	storedField: ContentField | undefined,
+): LinkPick {
+	const storedSource = sentPick === null || storedField === undefined ? null : pickOf(storedField)
+	return { ...pick, was: storedSource ?? pick.was }
+}
+
+/**
+ * Returns the details draft once a save stored the group: each part edited since the send as the draft holds it.
+ * @param draft - The draft the details hold as the save ends.
+ * @param sentDraft - The draft the save sent.
+ * @param storedGroup - The group as the save stored it.
+ * @returns The draft standing on the stored group, every part left alone since the send as stored.
+ */
+export function groupDraftAfterSave(draft: GroupDraft, sentDraft: GroupDraft, storedGroup: FieldGroup): GroupDraft {
+	const unsentParts = editedParts(sentDraft, draft)
+	const unsentPicks = Object.entries(draft.links).filter(([key]) => unsentParts.includes(linkPart(key)))
+	return {
+		title: unsentParts.includes('title') ? draft.title : storedGroup.title,
+		active: unsentParts.includes('active') ? draft.active : storedGroup.active,
+		location: unsentParts.includes('location') ? draft.location : storedGroup.location,
+		links: Object.fromEntries(
+			unsentPicks.map(([key, pick]) => [
+				key,
+				pickOnStoredSource(pick, movingPick(sentDraft, key), linkedField(storedGroup, key)),
+			]),
+		),
+	}
 }
 
 /**
@@ -304,22 +343,32 @@ function rebasedLinks(links: Record<string, LinkPick>, saved: FieldGroup, lost: 
  * Returns the draft moved onto the version saved elsewhere, with the parts where the saved value won.
  * @param base - The group the draft started from.
  * @param draft - The draft held.
- * @param saved - The group as saved elsewhere.
+ * @param savedGroup - The group as saved elsewhere.
  * @returns The draft standing on the saved version, and the parts where the saved value won.
  */
-export function rebased(base: FieldGroup, draft: GroupDraft, saved: FieldGroup): Rebased {
-	const lost: DraftPart[] = []
-	const plain = (one: unknown, other: unknown) => one === other
-	const moved: GroupDraft = {
-		title: settled('title', { base: base.title, mine: draft.title, theirs: saved.title }, plain, lost),
-		active: settled('active', { base: base.active, mine: draft.active, theirs: saved.active }, plain, lost),
+export function rebasedGroupDraft(base: FieldGroup, draft: GroupDraft, savedGroup: FieldGroup): RebasedGroupDraft {
+	const partsChangedElsewhere: DraftPart[] = []
+	const areEqual = (one: unknown, other: unknown) => one === other
+	const draftOnSavedGroup: GroupDraft = {
+		title: settled(
+			'title',
+			{ base: base.title, mine: draft.title, theirs: savedGroup.title },
+			areEqual,
+			partsChangedElsewhere,
+		),
+		active: settled(
+			'active',
+			{ base: base.active, mine: draft.active, theirs: savedGroup.active },
+			areEqual,
+			partsChangedElsewhere,
+		),
 		location: settled(
 			'location',
-			{ base: base.location, mine: draft.location, theirs: saved.location },
+			{ base: base.location, mine: draft.location, theirs: savedGroup.location },
 			sameLocation,
-			lost,
+			partsChangedElsewhere,
 		),
-		links: rebasedLinks(draft.links, saved, lost),
+		links: rebasedLinks(draft.links, savedGroup, partsChangedElsewhere),
 	}
-	return { draft: moved, lost }
+	return { draft: draftOnSavedGroup, partsChangedElsewhere }
 }

@@ -100,6 +100,15 @@ func (s *Store) groupsWithFields(ctx context.Context, queries Queries) ([]conten
 	return groups, nil
 }
 
+// fieldsOfGroup returns the stored fields of one group as trees.
+func (s *Store) fieldsOfGroup(ctx context.Context, queries Queries, groupID int) ([]content.Field, error) {
+	declared, err := queries.ListContentFields(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%s: list content fields: %w", s.backend.Engine, err)
+	}
+	return FieldsByGroup(declared)[groupID], nil
+}
+
 // screenOf returns the location screen of a content type.
 func screenOf(typeKey string) content.Screen {
 	return content.Screen{content.ScreenContentType: typeKey}
@@ -215,6 +224,10 @@ func (s *Store) UpdateGroup(
 			return err
 		}
 		updated, err = s.writeGroup(ctx, queries, g, repointed, found)
+		if err != nil {
+			return err
+		}
+		updated.Fields, err = s.fieldsOfGroup(ctx, queries, g.ID)
 		return err
 	})
 	if err != nil {

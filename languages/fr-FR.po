@@ -298,6 +298,10 @@ msgid "Gophenberg keeps this word for itself, so no content type can answer unde
 msgstr "Gophenberg garde ce mot pour lui, aucun type de contenu ne peut donc répondre sous ce mot. Choisissez un autre mot de route."
 
 #, fuzzy
+msgid "If you leave, your changes will be lost."
+msgstr "Si vous quittez la page, vos modifications seront perdues."
+
+#, fuzzy
 msgid "Images"
 msgstr "Images"
 
@@ -537,6 +541,10 @@ msgid "Save"
 msgstr "Enregistrer"
 
 #, fuzzy
+msgid "Save changes"
+msgstr "Enregistrer les modifications"
+
+#, fuzzy
 msgid "Save draft"
 msgstr "Enregistrer le brouillon"
 
@@ -547,6 +555,10 @@ msgstr "Enregistré"
 #, fuzzy
 msgid "Saving"
 msgstr "Enregistrement"
+
+#, fuzzy
+msgid "Saving changes"
+msgstr "Enregistrement des modifications"
 
 #, fuzzy
 msgid "Scheduled"
@@ -1256,16 +1268,12 @@ msgid "Delete the group"
 msgstr "Supprimer le groupe"
 
 #, fuzzy
-msgid "Discard"
-msgstr "Abandonner"
-
-#, fuzzy
 msgid "Discard changes"
 msgstr "Abandonner les modifications"
 
 #, fuzzy
-msgid "Discard changes?"
-msgstr "Abandonner les modifications ?"
+msgid "Discard unsaved changes?"
+msgstr "Abandonner les modifications non enregistrées ?"
 
 #, fuzzy
 msgid "Every content type"
@@ -1443,6 +1451,10 @@ msgid "Settings"
 msgstr "Réglages"
 
 #, fuzzy
+msgid "Settings saved."
+msgstr "Réglages enregistrés."
+
+#, fuzzy
 msgid "Shadowed"
 msgstr "Masqué"
 
@@ -1483,10 +1495,6 @@ msgid "That field group no longer exists. Reload the page to see the groups your
 msgstr "Ce groupe de champs n'existe plus. Rechargez la page pour voir les groupes que votre site contient maintenant."
 
 #, fuzzy
-msgid "The changes to this field group are not saved."
-msgstr "Les modifications de ce groupe de champs ne sont pas enregistrées."
-
-#, fuzzy
 msgid "The content types could not be loaded, so the group has no content type to start on."
 msgstr "Les types de contenu n'ont pas pu être chargés, donc le groupe n'a aucun type de contenu sur lequel commencer."
 
@@ -1525,6 +1533,10 @@ msgstr "Les définitions n'ont pas pu être jointes."
 #, fuzzy
 msgid "The field groups could not be reached."
 msgstr "Les groupes de champs n'ont pas pu être joints."
+
+#, fuzzy
+msgid "The fields order has been saved."
+msgstr "L’ordre des champs a été enregistré."
 
 #, fuzzy
 msgid "The fields this group holds go with it, and so do the values every item stored in them."
@@ -1933,6 +1945,10 @@ msgstr "Rien ne pointe encore ici."
 #, fuzzy
 msgid "Open %(field)s in a new tab"
 msgstr "Ouvrir %(field)s dans un nouvel onglet"
+
+#, fuzzy
+msgid "Reading"
+msgstr "Lecture"
 
 #, fuzzy
 msgid "Reads from"
@@ -2915,6 +2931,10 @@ msgid "You have the latest version of Gophenberg."
 msgstr "Vous avez la dernière version de Gophenberg."
 
 #, fuzzy
+msgid "Your changes couldn’t be saved."
+msgstr "Vos modifications n’ont pas pu être enregistrées."
+
+#, fuzzy
 msgid "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 msgstr "https://www.w3.org/WAI/tutorials/images/decision-tree/"
 
@@ -2967,6 +2987,10 @@ msgid "No mail server is configured. Use Resend invitation in Users to get an ac
 msgstr "Aucun serveur de messagerie n’est configuré. Utilisez Renvoyer l’invitation dans Comptes pour obtenir un lien d’activation."
 
 #, fuzzy
+msgid "Please enter a title."
+msgstr "Veuillez saisir un titre."
+
+#, fuzzy
 msgid "Please enter an email address."
 msgstr "Veuillez saisir une adresse e-mail."
 
@@ -3013,6 +3037,10 @@ msgstr "Aucun élément publié"
 #, fuzzy
 msgid "Trash is empty"
 msgstr "La corbeille est vide"
+
+#, fuzzy
+msgid "Try again"
+msgstr "Réessayer"
 
 #, fuzzy
 msgid "Every plugin this site holds, and whether it runs."

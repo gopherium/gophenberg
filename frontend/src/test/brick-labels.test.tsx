@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { setViewport } from '@gopherium/godmin/testing'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor, useToaster } from '@gopherium/godmin'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor, useToaster } from '@gopherium/godmin'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { render, screen } from '@testing-library/react'
@@ -34,8 +34,8 @@ function renderToast() {
 }
 
 test('names the menu button in the language the reader loaded, from the words godmin ships', async () => {
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
-	onTestFinished(() => resetLocaleData({}, LIST_CHROME_DOMAIN))
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
+	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
 	setViewport({ matches: true })
 
 	renderAt('/')

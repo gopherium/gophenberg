@@ -75,6 +75,95 @@ export function fieldEditOf(draft: FieldDraft): FieldEdit {
 }
 
 /**
+ * Returns the value a part of a draft takes once a save stored it: the stored one while the draft holds the sent one.
+ * @param sentValue - The value the save sent.
+ * @param currentValue - The value the draft holds as the save ends.
+ * @param storedValue - The value the save stored.
+ * @returns The value to hold.
+ */
+function valueAfterSave<T>(sentValue: T, currentValue: T, storedValue: T): T {
+	return sameSetting(currentValue, sentValue) ? storedValue : currentValue
+}
+
+/**
+ * Returns a draft moved onto the field a save stored, each part edited since the send as the draft holds it.
+ * @param draft - The draft held as the save ends.
+ * @param sentDraft - The draft the save sent.
+ * @param storedField - The field as the save stored it.
+ * @returns The draft standing on the stored field.
+ */
+function draftOnStoredField(draft: FieldDraft, sentDraft: FieldDraft, storedField: ContentField): FieldDraft {
+	const storedDraft = fieldDraftOf(storedField)
+	const settingKeys = new Set([
+		...Object.keys(sentDraft.settings),
+		...Object.keys(draft.settings),
+		...Object.keys(storedField.settings),
+	])
+	const settings = [...settingKeys].map((key) => [
+		key,
+		valueAfterSave(sentDraft.settings[key], draft.settings[key], storedField.settings[key]),
+	])
+	return {
+		base: storedField,
+		label: valueAfterSave(sentDraft.label, draft.label, storedDraft.label),
+		required: valueAfterSave(sentDraft.required, draft.required, storedDraft.required),
+		typed: Object.fromEntries(
+			Object.entries(storedDraft.typed).map(([name, storedText]) => [
+				name,
+				valueAfterSave(sentDraft.typed[name], draft.typed[name], storedText),
+			]),
+		),
+		settings: Object.fromEntries(settings.filter(([, value]) => value !== undefined)),
+	}
+}
+
+/**
+ * Returns the newest field a run of the header Save stored for a draft.
+ * @param draft - The draft held.
+ * @param savedField - The field as the run's save of it stored it, none when the run did not save it.
+ * @param groupField - The field as the run's save of the group stored it last, none when that save left it out.
+ * @returns The field the group save stored once its stamp differs from the draft's base, else the field the run saved.
+ */
+function newestStoredField(
+	draft: FieldDraft,
+	savedField: ContentField | undefined,
+	groupField: ContentField | undefined,
+): ContentField | undefined {
+	const isGroupFieldNewer = groupField !== undefined && groupField.updatedAt !== draft.base.updatedAt
+	return isGroupFieldNewer ? groupField : savedField
+}
+
+/**
+ * Returns the field drafts to hold once a run of the header Save ended.
+ * @param drafts - The drafts the page holds as the run ends.
+ * @param sentDrafts - The drafts the run sent, each under its dotted path, a field it never sent sending it as read.
+ * @param savedFields - The fields the run saved, each under its dotted path.
+ * @param groupFields - The top-level fields as the run's save of the group stored them last, each under its key.
+ * @returns The drafts, each one of a stored field moved onto the field as stored, one whose own save failed as it is,
+ * and each dropped once it holds no change.
+ */
+export function draftsAfterSave(
+	drafts: FieldDrafts,
+	sentDrafts: FieldDrafts,
+	savedFields: Record<string, ContentField>,
+	groupFields: Record<string, ContentField> = {},
+): FieldDrafts {
+	const draftsToHold: FieldDrafts = {}
+	for (const [path, draft] of Object.entries(drafts)) {
+		const savedField = ownValue(savedFields, path)
+		const hasOwnSaveFailed = savedField === undefined && ownValue(sentDrafts, path) !== undefined
+		const groupField = ownValue(groupFields, path)
+		const storedField = hasOwnSaveFailed ? undefined : newestStoredField(draft, savedField, groupField)
+		const sentDraft = ownValue(sentDrafts, path) ?? fieldDraftOf(draft.base)
+		const draftToHold = storedField === undefined ? draft : draftOnStoredField(draft, sentDraft, storedField)
+		if (changedFieldParts(draftToHold).length > 0) {
+			draftsToHold[path] = draftToHold
+		}
+	}
+	return draftsToHold
+}
+
+/**
  * Returns the settings with the draft's choice pairs written in, or as given while the choices are unchanged.
  * @param draft - The draft held.
  * @param settings - The settings as the controls store them.
@@ -224,20 +313,20 @@ export function changedPaths(fields: ContentField[], drafts: FieldDrafts, above 
 
 /**
  * Reports whether a dotted path names a field or a field inside it.
- * @param held - The dotted path to place.
- * @param path - The dotted path of the field.
+ * @param candidatePath - The dotted path to place.
+ * @param fieldPath - The dotted path of the field.
  * @returns Whether the path stands at or under the field.
  */
-export function atOrUnder(held: string, path: string): boolean {
-	return held === path || held.startsWith(`${path}.`)
+export function isAtOrUnder(candidatePath: string, fieldPath: string): boolean {
+	return candidatePath === fieldPath || candidatePath.startsWith(`${fieldPath}.`)
 }
 
 /**
  * Reports whether a field, or a field inside it, holds a changed draft.
- * @param changed - The dotted paths of the fields holding a changed draft.
+ * @param changedDraftPaths - The dotted paths of the fields holding a changed draft.
  * @param path - The dotted path of the field.
  * @returns Whether a changed draft stands at or under the field.
  */
-export function holdsDraft(changed: string[], path: string): boolean {
-	return changed.some((held) => atOrUnder(held, path))
+export function holdsDraft(changedDraftPaths: string[], path: string): boolean {
+	return changedDraftPaths.some((changedDraftPath) => isAtOrUnder(changedDraftPath, path))
 }

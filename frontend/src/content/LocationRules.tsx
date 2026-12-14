@@ -4,7 +4,7 @@ import { Stack, Text } from '@gophenberg/frontend-sdk'
 import { ErrorNotice } from '@gopherium/godmin'
 import { __ } from '@wordpress/i18n'
 
-import { changedElsewhere, linkPart } from './groupDraft'
+import { changedElsewhereSentence, linkPart } from './groupDraft'
 import { backlinkSources, pickOf, typeSource } from './groups'
 import { RuleSets } from './RuleSets'
 import { SourceOfLinks } from './SourceOfLinks'
@@ -62,27 +62,24 @@ interface LocationRulesProps {
 	sources: RuleSource[]
 	types: ContentType[]
 	/** Whether the sources could not be read. */
-	failed: boolean
-	readOnly: boolean
-	onDraft: (next: Location) => void
+	hasSourcesReadFailed: boolean
+	onDraft: (location: Location) => void
 }
 
 /**
  * Renders the rule sets placing a group, read from the sources the server offers.
- * @param props - The rules held, the sources, the types, whether the sources failed or the rules are read only, and
- * what to call with an edit.
+ * @param props - The rules held, the sources, the types, whether the sources failed, and what to call with an edit.
  * @returns The rules element, or the notice that the sources could not be read.
  */
 export function LocationRules(props: LocationRulesProps) {
-	if (props.failed) {
+	if (props.hasSourcesReadFailed) {
 		return <ErrorNotice>{__('The rules could not be loaded.', 'gophenberg')}</ErrorNotice>
 	}
 	return (
 		<RuleSets
 			draft={props.draft}
 			sources={locationSources(props.sources, props.types)}
-			empty={__('Without a rule this group appears nowhere.', 'gophenberg')}
-			readOnly={props.readOnly}
+			emptyMessage={__('Without a rule this group appears nowhere.', 'gophenberg')}
 			onDraft={props.onDraft}
 		/>
 	)
@@ -90,31 +87,32 @@ export function LocationRules(props: LocationRulesProps) {
 
 /**
  * Renders the pickers naming what each Linked from field of the group reads.
- * @param props - The group, the groups a relation may stand in, the pairs picked so far, whether the pickers are read
- *   only, the keys of the fields whose pick the saved version won over, and what to call with a pick.
+ * @param props - The group, the groups a relation may stand in, the pairs picked so far, the parts whose saved
+ *   version won over the draft, and what to call with a pick.
  * @returns The pickers element, or nothing when the group holds no Linked from field.
  */
 export function LinkedSources(props: {
-	held: FieldGroup
+	group: FieldGroup
 	groups: FieldGroup[]
-	picked: Record<string, BacklinkPick>
-	readOnly: boolean
-	lost: DraftPart[]
+	picks: Record<string, BacklinkPick>
+	partsChangedElsewhere: DraftPart[]
 	onPick: (field: ContentField, pick: BacklinkPick) => void
 }) {
-	const reading = props.held.fields.filter((field) => field.kind === 'backlinks')
-	if (reading.length === 0) {
+	const linkedFields = props.group.fields.filter((field) => field.kind === 'backlinks')
+	if (linkedFields.length === 0) {
 		return null
 	}
 	return (
 		<Stack direction="column" gap="sm">
 			<Text>{__('What each Linked from field reads', 'gophenberg')}</Text>
-			{reading.map((field) => {
-				const pick = ownValue(props.picked, field.key) ?? pickOf(field)
+			{linkedFields.map((field) => {
+				const pick = ownValue(props.picks, field.key) ?? pickOf(field)
 				return (
 					<Stack key={field.key} direction="column" gap="sm" role="group" aria-label={field.label}>
 						<Text variant="body-sm">{field.label}</Text>
-						{props.lost.includes(linkPart(field.key)) && <Text variant="body-sm">{changedElsewhere()}</Text>}
+						{props.partsChangedElsewhere.includes(linkPart(field.key)) && (
+							<Text variant="body-sm">{changedElsewhereSentence()}</Text>
+						)}
 						{pick === null ? (
 							<Text variant="body-sm">
 								{__(
@@ -126,9 +124,8 @@ export function LinkedSources(props: {
 							<Stack direction="row" gap="sm" align="end" wrap="wrap">
 								<SourceOfLinks
 									sources={backlinkSources(props.groups, pick.group, pick.field)}
-									readOnly={props.readOnly}
-									onGroup={(group) => props.onPick(field, { ...pick, group })}
-									onField={(through) => props.onPick(field, { ...pick, field: through })}
+									onGroup={(groupKey) => props.onPick(field, { ...pick, group: groupKey })}
+									onField={(relationKey) => props.onPick(field, { ...pick, field: relationKey })}
 								/>
 							</Stack>
 						)}

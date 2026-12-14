@@ -8,6 +8,7 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { groupsQueryKey } from '../content/groups'
 import { DEFAULT_LOCALE } from '../i18n/catalog'
+import { findVisibleAlert, listenAt } from './announcements'
 import { gate } from './gate'
 import {
 	DETAILS,
@@ -617,7 +618,7 @@ test('drops the draft of a deleted field, so a field added later under its key s
 
 	const row = await fieldRow(main, 'Summary')
 	expect(within(labelCell(row)).queryByText('Unsaved changes')).toBeNull()
-	expect(within(main).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
+	expect(within(main).getByRole('button', { name: 'Save changes' })).toHaveAttribute('aria-disabled', 'true')
 	expect(toggleOf(row, 'Summary')).toHaveAttribute('aria-expanded', 'false')
 })
 
@@ -699,7 +700,32 @@ test('stores a new order with no toast, then reads the groups again', async () =
 
 	await waitFor(() => expect(groupReads.count).toBeGreaterThan(readCountBefore))
 	await act(async () => {})
-	expect(screen.queryByText('Order stored.')).toBeNull()
+	expect(document.querySelector('.godmin-toast')).toBeNull()
+})
+
+test('speaks that the fields order has been saved, politely, once the last order is stored', async () => {
+	const firstOrderAnswer = gate()
+	const secondOrderAnswer = gate()
+	let orderRequestCount = 0
+	server.use(
+		http.put('/api/groups/3/fields/order', async () => {
+			orderRequestCount += 1
+			await (orderRequestCount === 1 ? firstOrderAnswer : secondOrderAnswer).held
+			return HttpResponse.json({ items: [READING_TIME, SUBTITLE] })
+		}),
+	)
+	renderAt('/field-groups')
+	const main = await openFields()
+	const politeMessages = listenAt('polite')
+
+	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle down' }))
+	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle up' }))
+	firstOrderAnswer.release()
+	await waitFor(() => expect(orderRequestCount).toBe(2))
+	expect(politeMessages()).toEqual([])
+	secondOrderAnswer.release()
+
+	await waitFor(() => expect(politeMessages()).toEqual(['The fields order has been saved.']))
 })
 
 test('stores the order a field is moved down into', async () => {
@@ -803,11 +829,11 @@ test('puts a field back in its stored place when the order it asked for is rejec
 
 	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle down' }))
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent(/every field/)
+	expect(await findVisibleAlert(main)).toHaveTextContent(/every field/)
 	expect(standsAbove(await fieldRow(main, 'Subtitle'), await fieldRow(main, 'Reading time'))).toBe(true)
 })
 
-test('keeps the order the server holds and reads nothing again when an order never arrives', async () => {
+test('keeps the order the server holds and reads the groups again when an order gets no answer', async () => {
 	const groupReads = countedReads()
 	server.use(http.put('/api/groups/3/fields/order', () => HttpResponse.error()))
 	renderAt('/field-groups')
@@ -816,20 +842,19 @@ test('keeps the order the server holds and reads nothing again when an order nev
 
 	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle down' }))
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent('The field groups could not be reached.')
+	expect(await findVisibleAlert(main)).toHaveTextContent('The field groups could not be reached.')
 	expect(standsAbove(await fieldRow(main, 'Subtitle'), await fieldRow(main, 'Reading time'))).toBe(true)
-	await act(async () => {})
-	expect(groupReads.count).toBe(readCountBefore)
+	await waitFor(() => expect(groupReads.count).toBeGreaterThan(readCountBefore))
 })
 
-test('shows the order the first store landed and reads nothing again when the next order never arrives', async () => {
+test('shows the order the first save stored and reads the groups again when a later order gets no answer', async () => {
 	const answer = gate()
 	const groupReads = countedReads()
-	let orders = 0
+	let orderRequestCount = 0
 	server.use(
 		http.put('/api/groups/3/fields/order', async () => {
-			orders += 1
-			if (orders > 1) {
+			orderRequestCount += 1
+			if (orderRequestCount > 1) {
 				return HttpResponse.error()
 			}
 			await answer.held
@@ -845,41 +870,54 @@ test('shows the order the first store landed and reads nothing again when the ne
 	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle up' }))
 	answer.release()
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent('The field groups could not be reached.')
+	expect(await findVisibleAlert(main)).toHaveTextContent('The field groups could not be reached.')
 	expect(standsAbove(await fieldRow(main, 'Reading time'), await fieldRow(main, 'Subtitle'))).toBe(true)
-	await act(async () => {})
-	expect(groupReads.count).toBe(readCountBefore)
-})
-
-test('reads the groups again once a later order is rejected, showing the order the first one stored', async () => {
-	const answer = gate()
-	const groupReads = countedReads()
-	let orders = 0
-	server.use(
-		http.put('/api/groups/3/fields/order', async () => {
-			orders += 1
-			if (orders > 1) {
-				return HttpResponse.json(ORDER_REJECTED, { status: 422 })
-			}
-			await answer.held
-			groupReads.groups = [{ ...DETAILS, fields: [READING_TIME, SUBTITLE] }, EXTRAS]
-			return HttpResponse.json({ items: [READING_TIME, SUBTITLE] })
-		}),
-	)
-	renderAt('/field-groups')
-	const main = await openFields()
-	const readCountBefore = groupReads.count
-
-	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle down' }))
-	await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle up' }))
-	answer.release()
-
-	expect(await within(main).findByRole('alert')).toHaveTextContent(/every field/)
 	await waitFor(() => expect(groupReads.count).toBeGreaterThan(readCountBefore))
-	await waitFor(async () =>
-		expect(standsAbove(await fieldRow(main, 'Reading time'), await fieldRow(main, 'Subtitle'))).toBe(true),
-	)
 })
+
+test(
+	'shows the order the first one stored at once when a later order is rejected, before the groups are read again',
+	async () => {
+		const answer = gate()
+		const groupsReadGate = gate()
+		let orderRequestCount = 0
+		let hasGroupsReadStartedAfterRejection = false
+		server.use(
+			http.get('/api/groups', async () => {
+				if (orderRequestCount > 1) {
+					hasGroupsReadStartedAfterRejection = true
+					await groupsReadGate.held
+				}
+				const storedFields = orderRequestCount > 0 ? [READING_TIME, SUBTITLE] : [SUBTITLE, READING_TIME]
+				return HttpResponse.json({ items: [{ ...DETAILS, fields: storedFields }, EXTRAS] })
+			}),
+			http.put('/api/groups/3/fields/order', async () => {
+				orderRequestCount += 1
+				if (orderRequestCount > 1) {
+					return HttpResponse.json(ORDER_REJECTED, { status: 422 })
+				}
+				await answer.held
+				return HttpResponse.json({ items: [READING_TIME, SUBTITLE] })
+			}),
+		)
+		const client = renderAt('/field-groups')
+		const main = await openFields()
+
+		await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle down' }))
+		await userEvent.click(within(await fieldRow(main, 'Subtitle')).getByRole('button', { name: 'Move Subtitle up' }))
+		answer.release()
+
+		expect(await findVisibleAlert(main)).toHaveTextContent(/every field/)
+		await waitFor(() => expect(hasGroupsReadStartedAfterRejection).toBe(true))
+		expect(standsAbove(await fieldRow(main, 'Reading time'), await fieldRow(main, 'Subtitle'))).toBe(true)
+		const groupsUpdateCountBefore = client.getQueryState(groupsQueryKey)?.dataUpdateCount ?? 0
+		groupsReadGate.release()
+		await waitFor(() =>
+			expect(client.getQueryState(groupsQueryKey)?.dataUpdateCount).toBeGreaterThan(groupsUpdateCountBefore),
+		)
+		expect(standsAbove(await fieldRow(main, 'Reading time'), await fieldRow(main, 'Subtitle'))).toBe(true)
+	},
+)
 
 test('leaves the first field with no way up and the last with no way down', async () => {
 	renderAt('/field-groups')
@@ -909,7 +947,7 @@ test('closes the warning and reports why a delete was turned away', async () => 
 	const warning = await screen.findByRole('alertdialog', { name: 'Delete "Subtitle"?' })
 	await userEvent.click(within(warning).getByRole('button', { name: 'Delete the field' }))
 
-	expect(await within(dialog).findByRole('alert')).toHaveTextContent(/field/i)
+	expect(await findVisibleAlert(dialog)).toHaveTextContent(/field/i)
 })
 
 test('keeps a field when the delete warning is dismissed', async () => {
@@ -964,5 +1002,5 @@ test('reports a refused reorder inside the dialog', async () => {
 
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Move Subtitle down' }))
 
-	expect(await within(dialog).findByRole('alert')).toHaveTextContent(/every field/)
+	expect(await findVisibleAlert(dialog)).toHaveTextContent(/every field/)
 })

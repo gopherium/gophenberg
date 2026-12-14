@@ -816,13 +816,10 @@ msgstr ""
 msgid "Dimensions"
 msgstr ""
 
-msgid "Discard"
-msgstr ""
-
 msgid "Discard changes"
 msgstr ""
 
-msgid "Discard changes?"
+msgid "Discard unsaved changes?"
 msgstr ""
 
 msgid "Dismiss"
@@ -1030,6 +1027,9 @@ msgstr ""
 
 #: plugins/feed/plugin.json
 msgid "How many posts the feed carries"
+msgstr ""
+
+msgid "If you leave, your changes will be lost."
 msgstr ""
 
 msgid "Images"
@@ -1461,6 +1461,9 @@ msgstr ""
 msgid "Placeholder"
 msgstr ""
 
+msgid "Please enter a title."
+msgstr ""
+
 msgid "Please enter an email address."
 msgstr ""
 
@@ -1505,6 +1508,9 @@ msgid "Radio group"
 msgstr ""
 
 msgid "Re-install version %(version)s"
+msgstr ""
+
+msgid "Reading"
 msgstr ""
 
 msgid "Reads from"
@@ -1567,6 +1573,9 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
+msgid "Save changes"
+msgstr ""
+
 msgid "Save draft"
 msgstr ""
 
@@ -1579,6 +1588,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Saving"
+msgstr ""
+
+msgid "Saving changes"
 msgstr ""
 
 msgid "Scheduled"
@@ -1619,6 +1631,9 @@ msgid "Serving"
 msgstr ""
 
 msgid "Settings"
+msgstr ""
+
+msgid "Settings saved."
 msgstr ""
 
 msgid "Shadowed"
@@ -1767,9 +1782,6 @@ msgstr ""
 msgid "The built-in renderer is serving the public site."
 msgstr ""
 
-msgid "The changes to this field group are not saved."
-msgstr ""
-
 #: plugins/feed/plugin.json
 msgid "The channel title feed readers display"
 msgstr ""
@@ -1844,6 +1856,9 @@ msgid "The field groups could not be reached."
 msgstr ""
 
 msgid "The field keeps its values on the content both groups reach."
+msgstr ""
+
+msgid "The fields order has been saved."
 msgstr ""
 
 msgid "The fields this group holds go with it, and so do the values every item stored in them."
@@ -2188,6 +2203,9 @@ msgstr ""
 msgid "Trash is empty"
 msgstr ""
 
+msgid "Try again"
+msgstr ""
+
 msgid "Two field groups in this file share the key %(key)s. Give one of them a different key and import again."
 msgstr ""
 
@@ -2303,6 +2321,9 @@ msgid "You cannot update because <notes>Gophenberg %(version)s</notes> requires 
 msgstr ""
 
 msgid "You have the latest version of Gophenberg."
+msgstr ""
+
+msgid "Your changes couldn’t be saved."
 msgstr ""
 
 msgid "Your language"

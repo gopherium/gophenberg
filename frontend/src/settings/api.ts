@@ -94,14 +94,16 @@ async function servedSettings(): Promise<unknown> {
 
 /**
  * Stores the settings an administrator chose, sending only the named ones.
- * @param asked - The settings to store.
+ * @param typedSettings - The settings to store.
+ * @param signal - The signal that stops the request, none for no limit.
  * @returns The settings the server stored.
  */
-export async function chooseSiteSettings(asked: SettingsAsked): Promise<SiteSettings> {
+export async function chooseSiteSettings(typedSettings: SettingsAsked, signal?: AbortSignal): Promise<SiteSettings> {
 	const response = await fetch('/api/settings', {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(asked),
+		body: JSON.stringify(typedSettings),
+		signal,
 	})
 	if (!response.ok) {
 		throw await errorFrom(response)

@@ -2,7 +2,7 @@
 
 import { Icon, trash } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
 import { badgeClasses, buttonClasses, setViewport } from '@gopherium/godmin/testing'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -356,8 +356,8 @@ test('draws the trash icon above an empty trash', async () => {
 })
 
 test('says a search found nothing in the Spanish godmin ships for a Spanish reader', async () => {
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
-	onTestFinished(() => resetLocaleData({}, LIST_CHROME_DOMAIN))
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
+	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
 	serveRows([], 0, 20)
 	renderAt('/content/post?search=nothing')
 

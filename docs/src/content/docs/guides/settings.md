@@ -5,7 +5,8 @@ description: The page size and the picture quality the whole site follows.
 
 Two settings decide how the site serves what you publish. Both live
 on the **Settings** screen, which only a role carrying
-`manage_settings` reaches, such as admin.
+`manage_settings` reaches, such as admin. **Posts per page** sits in
+the **Reading** card and **Picture quality** in the **Media** card.
 
 ## Posts per page
 
@@ -13,7 +14,7 @@ on the **Settings** screen, which only a role carrying
 counts for the front page, for every archive, for the listings the
 [content API](/reference/content-api/) answers, and for the items a
 **Linked from** field lists. It starts at 20 and takes a whole
-number from 1 to 100. A number outside that range is refused, and
+number from 1 to 100. A number outside that range is rejected, and
 the box says why.
 
 This is the site's default rather than the last word. A theme that
@@ -34,7 +35,7 @@ whoever runs the server sets.
 picture are saved. It starts at 82 and takes a whole number from 1
 to 100. A lower number makes lighter files that look rougher, and a
 higher number makes heavier files that look better. A number
-outside the range is refused the same way.
+outside the range is rejected the same way.
 
 It reaches only the copies written as JPEG, and only pictures
 uploaded after you change it. A picture sent as PNG or as a still
@@ -45,6 +46,25 @@ stay as they were, so lowering the number to save room frees
 nothing until new pictures arrive. A JPEG that arrives sideways
 gains an upright copy saved at the quality you chose, which
 [media](/guides/media/) explains.
+
+## Saving the settings
+
+**Save changes** at the top of the screen stays off until a box holds
+something other than the number the site stores. Press it to save
+both boxes. A box that holds no whole number shows *Type a whole
+number.* under it, and nothing is sent. The boxes stay open to edits
+while the save runs, and a message says *Settings saved.* once it
+worked.
+
+When the server rejects the number still in a box, the reason shows
+under that box. Any other failed save shows in a notice above the
+cards, which says *Your changes couldn’t be saved.* and why. **Try
+again** in the notice sends the save once more, and the notice goes
+once the boxes hold what the site stores again.
+
+Leaving the screen while a box holds a change not saved asks first.
+Leaving while a save runs waits for the save to end, then asks only
+if a box still holds a change not saved.
 
 ## When a change reaches readers
 

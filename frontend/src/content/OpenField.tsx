@@ -23,7 +23,7 @@ import { ConditionsTabName, conditionSources, FieldConditions } from './FieldCon
 import { TickBox } from './fieldControls'
 import { fieldDraftOf, rebasedField, settingPart } from './fieldDraft'
 import { fieldAt } from './fieldNotes'
-import { changedElsewhere } from './groupDraft'
+import { changedElsewhereSentence } from './groupDraft'
 import { groupsQueryKey, pickOf, staleFieldMessage } from './groups'
 import { chosenOf } from './select'
 import { LISTABLE, settingAnswers, settingsOffered } from './settingControls'
@@ -54,7 +54,7 @@ interface OpenFieldProps {
 	siblings: ContentField[]
 	work: FieldWork
 	/** The fields it holds and the form declaring another, none for a field holding none. */
-	nested: ReactNode
+	subFieldsPart: ReactNode
 	/** Closes the field, moving the focus to its label when the focus sat inside. */
 	onClose: () => void
 }
@@ -83,16 +83,15 @@ export function OpenField(props: OpenFieldProps) {
 					field={field}
 					draft={draft}
 					note={note}
-					top={!path.includes('.')}
+					isTopLevel={!path.includes('.')}
 					types={props.types}
 					groups={props.groups}
 					siblings={props.siblings}
-					readOnly={work.saving}
-					onDraft={(next) => work.onDraft(path, next)}
+					onDraft={(editedDraft) => work.onDraft(path, editedDraft)}
 				/>
 				<button type="submit" hidden />
 			</form>
-			{props.nested}
+			{props.subFieldsPart}
 			<FieldActions path={path} work={work} hasDraft={pageDraft !== undefined} onClose={props.onClose} />
 		</Stack>
 	)
@@ -115,7 +114,7 @@ function FieldActions(props: Pick<OpenFieldProps, 'path' | 'work' | 'onClose'> &
 					variant="minimal"
 					tone="neutral"
 					size="compact"
-					disabled={work.saving}
+					disabled={work.isSaving}
 					onClick={() => {
 						props.onClose()
 						work.onDraft(path, null)
@@ -155,7 +154,7 @@ function boxOf(offered: SettingControl[], rejected: Rejection | undefined): Sett
  * @returns The message, empty while it shows under a box or no rejection stands.
  */
 function noticeMessage(draft: FieldDraft, note: FieldNote | undefined): string {
-	const rejection = note?.rejected
+	const rejection = note?.rejection
 	if (rejection === undefined || boxOf(settingsOffered(draft.base), rejection) !== undefined) {
 		return ''
 	}
@@ -192,15 +191,18 @@ function useLoadSaved(group: number, path: string, work: FieldWork) {
  * @returns The notice that someone saved it first, the server's message no box takes, or nothing while none stands.
  */
 function FieldNotices(props: NoticesProps) {
-	const loadSaved = useLoadSaved(props.group, props.path, props.work)
+	const loadSavedVersionMutation = useLoadSaved(props.group, props.path, props.work)
 	const message = noticeMessage(props.draft, props.note)
 	return (
 		<>
-			{props.note?.stale === true && (
+			{props.note?.isStale === true && (
 				<Notice.Root intent="warning" role="alert">
 					<Notice.Description>{staleFieldMessage(props.field.label)}</Notice.Description>
 					<Notice.Actions>
-						<Notice.ActionButton loading={loadSaved.isPending} onClick={() => loadSaved.mutate()}>
+						<Notice.ActionButton
+							loading={loadSavedVersionMutation.isPending}
+							onClick={() => loadSavedVersionMutation.mutate()}
+						>
 							{__('Load saved version', 'gophenberg')}
 						</Notice.ActionButton>
 					</Notice.Actions>
@@ -219,17 +221,16 @@ interface TabsProps {
 	/** What the field shows of its last save. */
 	note: FieldNote | undefined
 	/** Whether the field stands at the top of its group, where the admin list reaches. */
-	top: boolean
+	isTopLevel: boolean
 	types: ContentType[]
 	groups: FieldGroup[]
 	/** The fields standing beside it, which its rules may read. */
 	siblings: ContentField[]
-	readOnly: boolean
-	onDraft: (next: FieldDraft) => void
+	onDraft: (editedDraft: FieldDraft) => void
 }
 
 /** The tabs of an open field and the settings its kind takes. */
-type TabProps = TabsProps & { offered: SettingControl[] }
+type TabProps = TabsProps & { settingControls: SettingControl[] }
 
 /**
  * Returns the tab an open field shows, moved to the tab of the setting a new rejection names, and to General once
@@ -263,44 +264,40 @@ function useShownTab(offered: SettingControl[], rejected: Rejection | undefined,
  * @returns The tabs.
  */
 function FieldTabs(props: TabsProps) {
-	const offered = settingsOffered(props.draft.base)
+	const settingControls = settingsOffered(props.draft.base)
 	const sources = conditionSources(props.siblings, props.draft.base)
-	const ruled = sources.length > 0
-	const shown = useShownTab(offered, props.note?.rejected, ruled)
-	const validates = requirable(props.draft.base.kind) || offered.some((setting) => setting.tab === 'validation')
+	const hasConditionSources = sources.length > 0
+	const shownTab = useShownTab(settingControls, props.note?.rejection, hasConditionSources)
+	const hasValidationTab =
+		requirable(props.draft.base.kind) || settingControls.some((setting) => setting.tab === 'validation')
 	return (
-		<Tabs.Root value={shown.tab} onValueChange={(value: FieldTab) => shown.show(value)}>
+		<Tabs.Root value={shownTab.tab} onValueChange={(value: FieldTab) => shownTab.show(value)}>
 			<Stack direction="column" gap="lg">
 				<Tabs.List variant="minimal">
 					<Tabs.Tab value="general">{__('General', 'gophenberg')}</Tabs.Tab>
-					{validates && <Tabs.Tab value="validation">{__('Validation', 'gophenberg')}</Tabs.Tab>}
+					{hasValidationTab && <Tabs.Tab value="validation">{__('Validation', 'gophenberg')}</Tabs.Tab>}
 					<Tabs.Tab value="presentation">{__('Presentation', 'gophenberg')}</Tabs.Tab>
-					{ruled && (
+					{hasConditionSources && (
 						<Tabs.Tab value="conditions">
 							<ConditionsTabName draft={props.draft} />
 						</Tabs.Tab>
 					)}
 				</Tabs.List>
 				<Tabs.Panel value="general" className="godmin-form">
-					<GeneralTab {...props} offered={offered} />
+					<GeneralTab {...props} settingControls={settingControls} />
 				</Tabs.Panel>
-				{validates && (
+				{hasValidationTab && (
 					<Tabs.Panel value="validation" className="godmin-form">
-						<ValidationTab {...props} offered={offered} />
+						<ValidationTab {...props} settingControls={settingControls} />
 					</Tabs.Panel>
 				)}
 				<Tabs.Panel value="presentation" className="godmin-form">
-					<PresentationTab {...props} offered={offered} />
+					<PresentationTab {...props} settingControls={settingControls} />
 				</Tabs.Panel>
-				{ruled && (
+				{hasConditionSources && (
 					<Tabs.Panel value="conditions" className="godmin-form">
-						<FieldConditions
-							draft={props.draft}
-							sources={sources}
-							readOnly={props.readOnly}
-							onDraft={props.onDraft}
-						/>
-						<LostLine note={props.note} part={settingPart('conditions')} />
+						<FieldConditions draft={props.draft} sources={sources} onDraft={props.onDraft} />
+						<ChangedElsewhereLine note={props.note} part={settingPart('conditions')} />
 					</Tabs.Panel>
 				)}
 			</Stack>
@@ -314,8 +311,8 @@ function FieldTabs(props: TabsProps) {
  * @param part - The part.
  * @returns The line, none while the draft kept its own value or never moved.
  */
-function lostLine(note: FieldNote | undefined, part: FieldPart): string | undefined {
-	return note?.lost.includes(part) === true ? changedElsewhere() : undefined
+function changedElsewhereLine(note: FieldNote | undefined, part: FieldPart): string | undefined {
+	return note?.partsChangedElsewhere.includes(part) === true ? changedElsewhereSentence() : undefined
 }
 
 /**
@@ -323,9 +320,9 @@ function lostLine(note: FieldNote | undefined, part: FieldPart): string | undefi
  * @param props - What the field shows of its last save, and the part.
  * @returns The line, or nothing while the draft kept its own value.
  */
-function LostLine(props: { note: FieldNote | undefined; part: FieldPart }) {
-	const words = lostLine(props.note, props.part)
-	return words === undefined ? null : <Text variant="body-sm">{words}</Text>
+function ChangedElsewhereLine(props: { note: FieldNote | undefined; part: FieldPart }) {
+	const line = changedElsewhereLine(props.note, props.part)
+	return line === undefined ? null : <Text variant="body-sm">{line}</Text>
 }
 
 /**
@@ -341,11 +338,11 @@ function GeneralTab(props: TabProps) {
 			<InputControl
 				label={__('Label', 'gophenberg')}
 				description={
-					lostLine(props.note, 'label') ?? __('The name changes. Nothing stored under this field moves.', 'gophenberg')
+					changedElsewhereLine(props.note, 'label') ??
+					__('The name changes. Nothing stored under this field moves.', 'gophenberg')
 				}
 				autoComplete="off"
 				value={draft.label}
-				readOnly={props.readOnly}
 				onValueChange={(label) => props.onDraft({ ...draft, label })}
 			/>
 			<FieldFacts field={props.field} types={props.types} groups={props.groups} />
@@ -353,10 +350,9 @@ function GeneralTab(props: TabProps) {
 				<>
 					<ChoicesEditor
 						pairs={pairsOf(draft.settings)}
-						readOnly={props.readOnly}
 						onChange={(choices) => props.onDraft({ ...draft, settings: { ...draft.settings, choices } })}
 					/>
-					<LostLine note={props.note} part={settingPart('choices')} />
+					<ChangedElsewhereLine note={props.note} part={settingPart('choices')} />
 				</>
 			)}
 			<SettingBoxes {...props} tab="general" />
@@ -366,8 +362,7 @@ function GeneralTab(props: TabProps) {
 
 /**
  * Renders the Validation tab: whether the field is required, then the bounds its kind takes.
- * @param props - The draft, what its last save left, the settings its kind takes, whether it is read only, and what
- * changes the draft.
+ * @param props - The draft, what its last save left, the settings its kind takes, and what changes the draft.
  * @returns The tab's controls.
  */
 function ValidationTab(props: TabProps) {
@@ -378,7 +373,6 @@ function ValidationTab(props: TabProps) {
 				<TickBox
 					label={__('Required', 'gophenberg')}
 					checked={draft.required}
-					readOnly={props.readOnly}
 					onChange={(required) => props.onDraft({ ...draft, required })}
 				/>
 			)}
@@ -398,15 +392,14 @@ function PresentationTab(props: TabProps) {
 	return (
 		<>
 			<SettingBoxes {...props} tab="presentation" />
-			{props.top && LISTABLE.includes(draft.base.kind) && (
+			{props.isTopLevel && LISTABLE.includes(draft.base.kind) && (
 				<>
 					<TickBox
 						label={__('Show in the list', 'gophenberg')}
 						checked={draft.settings.listed === true}
-						readOnly={props.readOnly}
-						onChange={(listed) => props.onDraft({ ...draft, settings: listedSettings(draft, listed) })}
+						onChange={(isListed) => props.onDraft({ ...draft, settings: listedSettings(draft, isListed) })}
 					/>
-					<LostLine note={props.note} part={settingPart('listed')} />
+					<ChangedElsewhereLine note={props.note} part={settingPart('listed')} />
 				</>
 			)}
 		</>
@@ -428,23 +421,21 @@ function listedSettings(draft: FieldDraft, listed: boolean): Record<string, unkn
 
 /**
  * Renders the controls of the settings one tab shows.
- * @param props - The draft, what its last save left, the settings its kind takes, the tab, whether they are read
- * only, and what changes them.
+ * @param props - The draft, what its last save left, the settings its kind takes, the tab, and what changes them.
  * @returns The controls.
  */
 function SettingBoxes(props: TabProps & { tab: SettingTab }) {
 	const { draft, note } = props
-	return props.offered
+	return props.settingControls
 		.filter((setting) => setting.tab === props.tab)
 		.map((setting) => (
 			<SettingBox
 				key={setting.name}
 				setting={setting}
-				typed={draft.typed[setting.name]}
-				readOnly={props.readOnly}
-				lost={lostLine(note, settingPart(setting.name))}
-				rejected={note?.rejected?.setting === setting.name ? note.rejected : undefined}
-				onType={(written) => props.onDraft({ ...draft, typed: { ...draft.typed, [setting.name]: written } })}
+				controlText={draft.typed[setting.name]}
+				changedElsewhereLine={changedElsewhereLine(note, settingPart(setting.name))}
+				rejection={note?.rejection?.setting === setting.name ? note.rejection : undefined}
+				onType={(controlText) => props.onDraft({ ...draft, typed: { ...draft.typed, [setting.name]: controlText } })}
 			/>
 		))
 }
@@ -453,19 +444,17 @@ function SettingBoxes(props: TabProps & { tab: SettingTab }) {
 interface BoxProps {
 	setting: SettingControl
 	/** The text the control holds. */
-	typed: string
-	readOnly: boolean
+	controlText: string
 	/** The line saying the saved version won over the draft on this setting, none while it did not. */
-	lost: string | undefined
+	changedElsewhereLine: string | undefined
 	/** Why the last save was rejected on this setting, none while no rejection names it. */
-	rejected: Rejection | undefined
-	onType: (written: string) => void
+	rejection: Rejection | undefined
+	onType: (controlText: string) => void
 }
 
 /**
  * Renders the control of one setting in the shape it takes.
- * @param props - The setting, the text its control holds, whether it is read only, the lines under it, and what to
- * call with new text.
+ * @param props - The setting, the text its control holds, the lines under it, and what to call with new text.
  * @returns The control.
  */
 function SettingBox(props: BoxProps) {
@@ -475,10 +464,9 @@ function SettingBox(props: BoxProps) {
 		return (
 			<SelectControl
 				label={setting.label}
-				description={props.lost}
+				description={props.changedElsewhereLine}
 				items={answers}
-				value={chosenOf({ value: props.typed }, answers, answers[0])}
-				readOnly={props.readOnly}
+				value={chosenOf({ value: props.controlText }, answers, answers[0])}
 				onValueChange={(item) => props.onType(chosenOf(item, answers, answers[0]).value)}
 			/>
 		)
@@ -487,9 +475,8 @@ function SettingBox(props: BoxProps) {
 		return (
 			<TextareaControl
 				label={setting.label}
-				description={props.lost}
-				value={props.typed}
-				readOnly={props.readOnly}
+				description={props.changedElsewhereLine}
+				value={props.controlText}
 				onValueChange={props.onType}
 			/>
 		)
@@ -499,28 +486,26 @@ function SettingBox(props: BoxProps) {
 
 /**
  * Renders the box of a text or number setting, the server's words under it once a save the box sent was rejected.
- * @param props - The setting, the text its box holds, whether it is read only, the lines under it, and what to call
- * with new text.
- * @returns The box.
+ * @param props - The setting, the text its box holds, the lines under it, and what to call with new text.
+ * @returns The box, leaving the server's words off once its text changed after the save went.
  */
 function SettingInput(props: BoxProps) {
-	const { ref, validity, reject } = useRejectedField(props.typed)
-	const { rejected, readOnly } = props
+	const { ref, validity, reject } = useRejectedField(props.controlText)
+	const { rejection } = props
 	useEffect(() => {
-		if (rejected !== undefined && !readOnly) {
-			reject(rejected.words, rejected.sent)
+		if (rejection !== undefined) {
+			reject(rejection.words, rejection.sentText)
 		}
-	}, [rejected, readOnly, reject])
+	}, [rejection, reject])
 	return (
 		<ValidatedInputControl
 			ref={ref}
 			customValidity={validity}
 			label={props.setting.label}
-			description={props.lost}
+			description={props.changedElsewhereLine}
 			type={props.setting.shape}
 			autoComplete="off"
-			value={props.typed}
-			readOnly={readOnly}
+			value={props.controlText}
 			onValueChange={props.onType}
 		/>
 	)

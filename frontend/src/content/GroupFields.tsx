@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Badge, Collapsible, Icon, Stack, Text, VisuallyHidden, chevronDown, list } from '@gophenberg/frontend-sdk'
-import { ErrorNotice, ListEmpty, RowControls, SectionTitle, useToaster } from '@gopherium/godmin'
+import { ErrorNotice, ListEmpty, RowControls, SectionTitle, useRowOrder, useToaster } from '@gopherium/godmin'
 import { formatList } from '@gopherium/gottext'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,7 +15,6 @@ import { holdsDraft } from './fieldDraft'
 import { CarryField } from './MoveField'
 import { OpenField } from './OpenField'
 import { holdsFields, holdsLayouts, pickedLabel } from './types'
-import { useFieldOrder } from './useFieldOrder'
 import { typesQueryKey } from './nav'
 import type { FieldPlace } from './AddField'
 import type { FieldWork, FieldWrite, Reporter } from './fieldControls'
@@ -166,17 +165,17 @@ function AddSection(props: Reporter & { place: FieldPlace; title: ReactNode; lev
  */
 function FieldList(props: Reporter & FieldsWork) {
 	const region = useRef<HTMLDivElement>(null)
-	const onGone = useFocusKept(region, props.held.fields)
-	const empty = props.held.fields.length === 0
+	const noteDeletedField = useFocusKept(region, props.held.fields)
+	const hasNoFields = props.held.fields.length === 0
 	return (
 		<div
 			ref={region}
 			className="godmin-table-scroll"
 			role="region"
 			aria-label={__('Fields', 'gophenberg')}
-			tabIndex={empty ? -1 : 0}
+			tabIndex={hasNoFields ? -1 : 0}
 		>
-			{empty ? (
+			{hasNoFields ? (
 				<NoFields />
 			) : (
 				<FieldTable
@@ -185,9 +184,9 @@ function FieldList(props: Reporter & FieldsWork) {
 					types={props.types}
 					shadowed={props.shadowed}
 					work={props.work}
-					above=""
+					parentPath=""
 					fields={props.held.fields}
-					onGone={onGone}
+					noteDeletedField={noteDeletedField}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
 				/>
@@ -278,10 +277,10 @@ function NoFields() {
 
 /** One level of the fields table: the dotted path holding its fields, empty at the group's top, and those fields. */
 interface Level {
-	above: string
+	parentPath: string
 	fields: ContentField[]
 	/** Notes the key and the place of a field whose delete landed, so the focus stays in the table. */
-	onGone: (key: string, at: number) => void
+	noteDeletedField: (key: string, rowIndex: number) => void
 }
 
 /**
@@ -291,17 +290,18 @@ interface Level {
  */
 function FieldTable(props: Reporter & FieldsWork & Level) {
 	const queryClient = useQueryClient()
-	const { above } = props
+	const { parentPath } = props
 	const groupId = props.held.id
-	const order = useFieldOrder(props.fields, {
-		store: (keys) => (above === '' ? reorderFieldsInGroup(groupId, keys) : reorderSubFields(groupId, above, keys)),
-		onStored: () => props.onDone(),
-		onFailed: async (cause, hasAnswer) => {
-			await props.onRefused(cause, 'order')
-			if (hasAnswer) {
-				await queryClient.invalidateQueries({ queryKey: groupsQueryKey })
-			}
+	const fieldOrder = useRowOrder(props.fields, {
+		getItemId: (field) => field.key,
+		saveOrder: (keys) =>
+			parentPath === '' ? reorderFieldsInGroup(groupId, keys) : reorderSubFields(groupId, parentPath, keys),
+		onSuccess: () => props.onDone(),
+		onError: async (error) => {
+			await props.onRefused(error, 'order')
+			await queryClient.invalidateQueries({ queryKey: groupsQueryKey })
 		},
+		successMessage: __('The fields order has been saved.', 'gophenberg'),
 	})
 
 	return (
@@ -322,7 +322,7 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 					</th>
 				</tr>
 			</thead>
-			{order.rows.map((field, index) => (
+			{fieldOrder.rows.map((field, index) => (
 				<FieldRows
 					key={field.key}
 					held={props.held}
@@ -330,13 +330,13 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 					types={props.types}
 					shadowed={props.shadowed}
 					work={props.work}
-					above={props.above}
+					parentPath={props.parentPath}
 					fields={props.fields}
 					field={field}
-					index={index}
-					count={order.rows.length}
-					onMove={(offset) => order.move(index, offset)}
-					onGone={props.onGone}
+					rowIndex={index}
+					count={fieldOrder.rows.length}
+					onMove={(offset) => fieldOrder.move(field.key, offset)}
+					noteDeletedField={props.noteDeletedField}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
 				/>
@@ -346,9 +346,9 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 }
 
 /** One field of a table: the field, its place, how many fields the table holds, and the move it asks for. */
-interface Placed {
+interface FieldInTable {
 	field: ContentField
-	index: number
+	rowIndex: number
 	count: number
 	onMove: (offset: number) => void
 }
@@ -388,35 +388,35 @@ function useFocusBackOnClose(
  * length, its move, and what to report.
  * @returns The row group element.
  */
-function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
+function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 	const { field, work } = props
-	const path = props.above === '' ? field.key : `${props.above}.${field.key}`
+	const path = props.parentPath === '' ? field.key : `${props.parentPath}.${field.key}`
 	const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
 	const toggleRef = useRef<HTMLButtonElement>(null)
 	const detailBodyRef = useRef<HTMLDivElement>(null)
-	const isOpen = work.opened.has(path)
-	const hasDraft = holdsDraft(work.changed, path)
-	useFocusBackOnClose(isOpen, detailBodyRef, toggleRef)
+	const isRowOpen = work.openPaths.has(path)
+	const hasDraft = holdsDraft(work.changedPaths, path)
+	useFocusBackOnClose(isRowOpen, detailBodyRef, toggleRef)
 
 	/**
 	 * Opens or closes the field, first moving the focus to its label when it sat inside the closing part.
-	 * @param shouldOpen - Whether the field stands open.
+	 * @param isOpen - Whether the field is to stand open.
 	 */
-	function setFieldOpen(shouldOpen: boolean) {
-		if (!shouldOpen) {
+	function setRowOpen(isOpen: boolean) {
+		if (!isOpen) {
 			focusToggleFrom(detailBodyRef.current, toggleRef.current)
 		}
-		work.onOpen(path, shouldOpen)
+		work.onOpen(path, isOpen)
 	}
 
 	/** Drops what the page held for the deleted field and keeps the focus in its table. */
 	function dropDeletedField() {
 		work.onDrop(path)
-		props.onGone(field.key, props.index)
+		props.noteDeletedField(field.key, props.rowIndex)
 	}
 
 	return (
-		<Collapsible.Root render={<tbody />} open={isOpen} onOpenChange={setFieldOpen}>
+		<Collapsible.Root render={<tbody />} open={isRowOpen} onOpenChange={setRowOpen}>
 			<tr>
 				<td>
 					<LabelCell
@@ -424,8 +424,8 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 						groups={props.groups}
 						field={field}
 						path={path}
-						drafted={hasDraft}
-						shadowed={props.above === '' && props.shadowed.has(field.key)}
+						hasDraft={hasDraft}
+						isShadowed={props.parentPath === '' && props.shadowed.has(field.key)}
 						onDone={props.onDone}
 						onRefused={props.onRefused}
 					>
@@ -436,7 +436,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 					</LabelCell>
 				</td>
 				<td>
-					<KindCell field={field} open={isOpen} />
+					<KindCell field={field} isRowOpen={isRowOpen} />
 				</td>
 				<td>
 					<div className="godmin-table__cell">
@@ -446,7 +446,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 				<td className="godmin-table__actions">
 					<div className="godmin-table__cell">
 						<RowControls
-							at={props.index}
+							index={props.rowIndex}
 							count={props.count}
 							labels={{
 								moveUp: sprintf(__('Move %(field)s up', 'gophenberg'), { field: field.label }),
@@ -461,7 +461,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 						<DeleteConfirm
 							group={props.held.id}
 							field={field}
-							path={props.above === '' ? undefined : path}
+							path={props.parentPath === '' ? undefined : path}
 							held={hasDraft}
 							onDeleted={dropDeletedField}
 							onDone={props.onDone}
@@ -484,7 +484,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 									path={path}
 									siblings={props.fields}
 									work={work}
-									nested={
+									subFieldsPart={
 										<SubFieldsPart
 											held={props.held}
 											groups={props.groups}
@@ -498,7 +498,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & Placed) {
 											onRefused={props.onRefused}
 										/>
 									}
-									onClose={() => setFieldOpen(false)}
+									onClose={() => setRowOpen(false)}
 								/>
 							</div>
 						</div>
@@ -516,8 +516,8 @@ interface LabelProps extends Reporter {
 	field: ContentField
 	path: string
 	/** Whether the field, or a field inside it, holds unsaved changes. */
-	drafted: boolean
-	shadowed: boolean
+	hasDraft: boolean
+	isShadowed: boolean
 	/** The label that opens and closes the field. */
 	children: ReactNode
 }
@@ -538,11 +538,11 @@ function LabelCell(props: LabelProps) {
 					field={field}
 					path={props.path}
 					groups={props.groups}
-					held={props.drafted}
+					held={props.hasDraft}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
 				/>
-				<FieldBadges field={field} drafted={props.drafted} shadowed={props.shadowed} />
+				<FieldBadges field={field} hasDraft={props.hasDraft} isShadowed={props.isShadowed} />
 			</Stack>
 		</>
 	)
@@ -553,14 +553,14 @@ function LabelCell(props: LabelProps) {
  * @param props - The field and whether it stands open.
  * @returns The cell's content.
  */
-function KindCell(props: { field: ContentField; open: boolean }) {
+function KindCell(props: { field: ContentField; isRowOpen: boolean }) {
 	const { field } = props
 	return (
 		<>
 			<div className="godmin-table__cell">
 				<Badge intent="stable">{pickedLabel(field)}</Badge>
 			</div>
-			{!props.open && field.fields.length > 0 && <Text variant="body-sm">{labelList(field.fields)}</Text>}
+			{!props.isRowOpen && field.fields.length > 0 && <Text variant="body-sm">{labelList(field.fields)}</Text>}
 		</>
 	)
 }
@@ -579,16 +579,16 @@ function labelList(fields: ContentField[]) {
  * @param props - The field, whether it or a field inside it holds a draft, and whether an earlier group serves its key.
  * @returns The badges, or nothing when the field carries none.
  */
-function FieldBadges(props: { field: ContentField; drafted: boolean; shadowed: boolean }) {
-	const showsNoBadges = !props.field.required && !props.drafted && !props.shadowed
+function FieldBadges(props: { field: ContentField; hasDraft: boolean; isShadowed: boolean }) {
+	const showsNoBadges = !props.field.required && !props.hasDraft && !props.isShadowed
 	if (showsNoBadges) {
 		return null
 	}
 	return (
 		<Stack direction="row" gap="xs" align="center" wrap="wrap">
 			{props.field.required && <Badge>{__('Required', 'gophenberg')}</Badge>}
-			{props.drafted && <Badge intent="draft">{__('Unsaved changes', 'gophenberg')}</Badge>}
-			{props.shadowed && <Badge intent="high">{__('Shadowed', 'gophenberg')}</Badge>}
+			{props.hasDraft && <Badge intent="draft">{__('Unsaved changes', 'gophenberg')}</Badge>}
+			{props.isShadowed && <Badge intent="high">{__('Shadowed', 'gophenberg')}</Badge>}
 		</Stack>
 	)
 }
@@ -661,14 +661,14 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
 	if (!holdsFields(container.kind)) {
 		return null
 	}
-	const words = partWords(container)
+	const sectionLabels = partWords(container)
 	return (
 		<Stack direction="column" gap="lg">
 			<Stack direction="column" gap="sm">
 				<SectionTitle>
-					<Heard shown={words.title} heard={words.region} />
+					<Heard shown={sectionLabels.title} heard={sectionLabels.region} />
 				</SectionTitle>
-				<SubFieldList {...props} words={words} />
+				<SubFieldList {...props} sectionLabels={sectionLabels} />
 			</Stack>
 			<AddSection
 				place={{
@@ -678,7 +678,7 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
 					parent: container.kind,
 					container: container.label,
 				}}
-				title={<Heard shown={words.add} heard={words.addHeard} />}
+				title={<Heard shown={sectionLabels.add} heard={sectionLabels.addHeard} />}
 				level={3}
 				onDone={props.onDone}
 				onRefused={props.onRefused}
@@ -693,18 +693,18 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
  * once its last sub field left, the words around them, and what to report.
  * @returns The region, or the line saying the container holds none yet.
  */
-function SubFieldList(props: Reporter & FieldsWork & Container & { words: PartWords }) {
+function SubFieldList(props: Reporter & FieldsWork & Container & { sectionLabels: PartWords }) {
 	const region = useRef<HTMLDivElement>(null)
-	const onGone = useFocusKept(region, props.container.fields, props.onEmpty)
+	const noteDeletedField = useFocusKept(region, props.container.fields, props.onEmpty)
 	if (props.container.fields.length === 0) {
-		return <Text>{props.words.empty}</Text>
+		return <Text>{props.sectionLabels.empty}</Text>
 	}
 	return (
 		<div
 			ref={region}
 			className="godmin-table-scroll"
 			role="region"
-			aria-label={props.words.region}
+			aria-label={props.sectionLabels.region}
 			tabIndex={0}
 		>
 			<FieldTable
@@ -713,9 +713,9 @@ function SubFieldList(props: Reporter & FieldsWork & Container & { words: PartWo
 				types={props.types}
 				shadowed={props.shadowed}
 				work={props.work}
-				above={props.path}
+				parentPath={props.path}
 				fields={props.container.fields}
-				onGone={onGone}
+				noteDeletedField={noteDeletedField}
 				onDone={props.onDone}
 				onRefused={props.onRefused}
 			/>

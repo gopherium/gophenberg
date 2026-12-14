@@ -302,7 +302,7 @@ test('renames a group in its details, saves it from the header and reads the new
 
 	await details.getByRole('textbox', { name: 'Title' }).fill(newTitle)
 	await expect(main.getByRole('heading', { level: 2, name: newTitle })).toBeVisible()
-	await main.getByRole('button', { name: 'Save', exact: true }).click()
+	await main.getByRole('button', { name: 'Save changes', exact: true }).click()
 	await expect(page.locator('.godmin-toast', { hasText: `${newTitle} updated.` })).toBeVisible()
 	await page.reload()
 
@@ -310,7 +310,7 @@ test('renames a group in its details, saves it from the header and reads the new
 	await expect(details.getByRole('textbox', { name: 'Title' })).toHaveValue(newTitle)
 })
 
-test('asks before a draft leaves by the breadcrumb, stays on Keep editing and lands on the list on Discard', async ({
+test('asks before a draft leaves by the breadcrumb, stays on Keep editing and leaves on Discard changes', async ({
 	page,
 }) => {
 	const group = await createIsolatedGroup(page, 'Workshop')
@@ -321,14 +321,14 @@ test('asks before a draft leaves by the breadcrumb, stays on Keep editing and la
 	await titleInput.fill(draftTitle)
 
 	await backToList(main).click()
-	const discardDialog = page.getByRole('alertdialog', { name: 'Discard changes?' })
+	const discardDialog = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
 	await discardDialog.getByRole('button', { name: 'Keep editing', exact: true }).click()
 	await expect(discardDialog).toBeHidden()
 	await expect(page).toHaveURL(new RegExp(`/admin/field-groups/${group.id}$`))
 	await expect(titleInput).toHaveValue(draftTitle)
 
 	await backToList(main).click()
-	await discardDialog.getByRole('button', { name: 'Discard', exact: true }).click()
+	await discardDialog.getByRole('button', { name: 'Discard changes', exact: true }).click()
 
 	await expect(page).toHaveURL(/\/admin\/field-groups$/)
 	const list = page.getByRole('region', { name: 'Field Groups' })
@@ -382,7 +382,7 @@ test('opens a field in place, saves it from Enter and from the header, and reads
 	await textFieldIn(page, group, 'Phone')
 	await page.goto(`/admin/field-groups/${group.id}`)
 	const main = page.getByRole('main')
-	const saveButton = main.getByRole('button', { name: 'Save', exact: true })
+	const saveButton = main.getByRole('button', { name: 'Save changes', exact: true })
 
 	const detailRow = await openField(page, 'Phone')
 	await expect(fieldRow(page, 'Phone').getByRole('button', { name: 'Phone', exact: true })).toBeFocused()
@@ -420,11 +420,14 @@ test('keeps a field whose save was rejected open, the server words under the set
 	await detailRow.getByRole('textbox', { name: 'Default' }).fill('Maria Perez')
 	await detailRow.getByRole('tab', { name: 'Validation' }).click()
 	await detailRow.getByRole('spinbutton', { name: 'Longest' }).fill('5')
-	await main.getByRole('button', { name: 'Save', exact: true }).click()
+	await main.getByRole('button', { name: 'Save changes', exact: true }).click()
 
 	const rejectionMessage =
 		'The setting default falls outside the others. Keep min below max and the default inside the bounds.'
-	await expect(page.locator('.godmin-toast', { hasText: `Could not save Phone. ${rejectionMessage}` })).toBeVisible()
+	const noticeList = main.locator('[data-wp-ui-notice-list]')
+	await expect(noticeList.getByText(`Could not save Phone. ${rejectionMessage}`, { exact: true })).toBeVisible()
+	await expect(noticeList.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
+	await expect(page.locator('.godmin-toast')).toHaveCount(0)
 	await expect(detailRow.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
 	const defaultInput = detailRow.getByRole('textbox', { name: 'Default' })
 	await expect(defaultInput).toHaveAccessibleDescription(rejectionMessage)

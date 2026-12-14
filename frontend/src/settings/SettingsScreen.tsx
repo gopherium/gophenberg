@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, Text, ValidatedInputControl, speak } from '@gophenberg/frontend-sdk'
-import { __, sprintf } from '@wordpress/i18n'
+import { Button, Stack, Text, ValidatedInputControl, speak } from '@gophenberg/frontend-sdk'
+import { __, _x, sprintf } from '@wordpress/i18n'
 import { ErrorNotice, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
+import { UnsavedChangesDialog } from '@gopherium/godmin/router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { UseQueryResult } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
-import type { ComponentProps } from 'react'
+import { Card } from '@wordpress/ui'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 
 import { errorText } from '../i18n/errors'
+import { SaveFailedNotice } from '../SaveFailedNotice'
 import { SettingError, chooseSiteSettings, fetchSiteSettings } from './api'
 import type { SettingField, SettingsAsked, SiteSettings } from './api'
+import { useWriteTimeout } from './useListSettings'
 
 /** The query naming the settings the site chose for itself. */
 const settingsQueryKey = ['site-settings']
@@ -28,7 +31,7 @@ const minQuality = 1
 const maxQuality = 100
 
 /** What a box holds when it names a whole number. */
-const wholeNumber = /^-?\d+$/
+const wholeNumberPattern = /^-?\d+$/
 
 /** The server's message about one setting, shown while its box holds the value it is about. */
 interface FieldMessage {
@@ -45,16 +48,16 @@ type NumberBoxProps = Omit<
 	/** The text the box holds. */
 	value: string
 	/** The server's message about the value the box holds, if any. */
-	refused?: string
+	rejectionMessage?: string
 }
 
 /**
  * Returns the whole number the typed text names, or nothing when it names none.
- * @param typed - The text an administrator typed.
+ * @param text - The text an administrator typed.
  * @returns The number, or undefined.
  */
-function numberTyped(typed: string): number | undefined {
-	return wholeNumber.test(typed) ? Number(typed) : undefined
+function wholeNumberOf(text: string): number | undefined {
+	return wholeNumberPattern.test(text) ? Number(text) : undefined
 }
 
 /**
@@ -62,12 +65,13 @@ function numberTyped(typed: string): number | undefined {
  * @param props - The text, the server's message about it and the field's own props.
  * @returns The box.
  */
-function NumberBox({ refused, ...box }: NumberBoxProps) {
-	const notWhole = numberTyped(box.value) === undefined ? __('Type a whole number.', 'gophenberg') : undefined
-	const message = refused ?? notWhole
+function NumberBox({ rejectionMessage, ...fieldProps }: NumberBoxProps) {
+	const notWholeMessage =
+		wholeNumberOf(fieldProps.value) === undefined ? __('Type a whole number.', 'gophenberg') : undefined
+	const message = rejectionMessage ?? notWholeMessage
 	return (
 		<ValidatedInputControl
-			{...box}
+			{...fieldProps}
 			customValidity={message === undefined ? undefined : { type: 'invalid', message }}
 		/>
 	)
@@ -96,133 +100,216 @@ function settingFailure(error: Error): SettingError {
 
 /**
  * Returns the box a failure names while that box still holds the value sent, or nothing.
- * @param field - The setting the failure names, if any.
- * @param asked - What each box holds now.
- * @param sent - What the save sent.
+ * @param fieldName - The setting the failure names, if any.
+ * @param typedSettings - What each box holds now.
+ * @param sentSettings - What the save sent.
  * @returns The box that can show the failure.
  */
-function boxStillHolding(field: SettingField | undefined, asked: SettingsAsked, sent: SettingsAsked) {
-	if (field === undefined || asked[field] !== sent[field]) {
+function fieldStillHoldingSentValue(
+	fieldName: SettingField | undefined,
+	typedSettings: SettingsAsked,
+	sentSettings: SettingsAsked,
+) {
+	if (fieldName === undefined || typedSettings[fieldName] !== sentSettings[fieldName]) {
 		return undefined
 	}
-	return field
+	return fieldName
+}
+
+/**
+ * Returns a signal that fires once a time limit passes, none for no limit.
+ * @param limit - The time limit in milliseconds, Infinity for none.
+ * @returns The signal, or undefined.
+ */
+function timeLimitSignal(limit: number): AbortSignal | undefined {
+	return Number.isFinite(limit) ? AbortSignal.timeout(limit) : undefined
 }
 
 /**
  * Returns the server's message about a box while the box holds the value it is about.
- * @param refused - The server's last message about one box, if any.
+ * @param fieldRejection - The server's last rejection of one box, if any.
  * @param field - The box asking.
- * @param held - The number the box holds.
+ * @param typedNumber - The number the box names.
  * @returns The message, or undefined.
  */
-function messageFor(refused: FieldMessage | undefined, field: SettingField, held: number | undefined) {
-	return refused?.field === field && refused.value === held ? refused.message : undefined
+function messageFor(fieldRejection: FieldMessage | undefined, field: SettingField, typedNumber: number | undefined) {
+	return fieldRejection?.field === field && fieldRejection.value === typedNumber ? fieldRejection.message : undefined
 }
 
 /**
- * Renders the fields an administrator edits, starting from what the site holds.
- * @param props - The settings the site holds.
- * @returns The settings form element.
+ * Renders the Settings page with the fields an administrator edits, starting from what the site stores.
+ * @param props - The settings the site stores.
+ * @returns The page element, Save changes in its header and a failed save in a notice above the cards.
  */
-function SettingsForm({ held }: { held: SiteSettings }) {
-	const client = useQueryClient()
+function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }) {
+	const formId = useId()
+	const queryClient = useQueryClient()
 	const toaster = useToaster()
-	const [refused, setRefused] = useState<FieldMessage>()
-	const [perPage, setPerPage] = useState(String(held.content_per_page))
-	const [quality, setQuality] = useState(String(held.jpeg_quality))
-	const form = useRef<HTMLFormElement>(null)
+	const writeTimeout = useWriteTimeout()
+	const [fieldRejection, setFieldRejection] = useState<FieldMessage>()
+	const [saveFailureMessage, setSaveFailureMessage] = useState<string>()
+	const [perPage, setPerPage] = useState(String(storedSettings.content_per_page))
+	const [quality, setQuality] = useState(String(storedSettings.jpeg_quality))
+	const formRef = useRef<HTMLFormElement>(null)
+	const saveButtonRef = useRef<HTMLButtonElement>(null)
 	useEffect(() => {
-		if (refused !== undefined) {
-			reportBoxes(form.current)
+		if (fieldRejection !== undefined) {
+			reportBoxes(formRef.current)
 		}
-	}, [refused])
-	const asked = { content_per_page: numberTyped(perPage), jpeg_quality: numberTyped(quality) }
-	const save = useMutation({
-		mutationFn: chooseSiteSettings,
-		onSuccess: async () => {
-			setRefused(undefined)
-			await client.invalidateQueries({ queryKey: settingsQueryKey })
+	}, [fieldRejection])
+	const typedSettings = { content_per_page: wholeNumberOf(perPage), jpeg_quality: wholeNumberOf(quality) }
+	const hasChanges =
+		typedSettings.content_per_page !== storedSettings.content_per_page ||
+		typedSettings.jpeg_quality !== storedSettings.jpeg_quality
+	if (saveFailureMessage !== undefined && !hasChanges) {
+		setSaveFailureMessage(undefined)
+	}
+	const settingsMutation = useMutation({
+		mutationFn: (typedSettings: SettingsAsked) => chooseSiteSettings(typedSettings, timeLimitSignal(writeTimeout)),
+		onMutate: () => setSaveFailureMessage(undefined),
+		onSuccess: async (savedSettings) => {
+			setFieldRejection(undefined)
+			toaster.show(__('Settings saved.', 'gophenberg'))
+			await queryClient.cancelQueries({ queryKey: settingsQueryKey })
+			queryClient.setQueryData(settingsQueryKey, savedSettings)
 		},
-		onError: (error, sent) => {
-			const { field: named, message } = settingFailure(error)
-			const field = form.current === null ? undefined : boxStillHolding(named, asked, sent)
-			if (field === undefined) {
+		onError: (error, sentSettings) => {
+			const { field: rejectedFieldName, message } = settingFailure(error)
+			if (formRef.current === null) {
 				toaster.show(sprintf(__('Could not save the settings. %s', 'gophenberg'), message))
 				return
 			}
-			setRefused({ field, message, value: sent[field] })
+			const field = fieldStillHoldingSentValue(rejectedFieldName, typedSettings, sentSettings)
+			if (field === undefined) {
+				setSaveFailureMessage(message)
+				return
+			}
+			setFieldRejection({ field, message, value: sentSettings[field] })
 		},
 	})
-	const messageOf = (field: SettingField) => messageFor(refused, field, asked[field])
-	const store = () => {
-		if (asked.content_per_page === undefined || asked.jpeg_quality === undefined) {
-			reportBoxes(form.current)
+	const rejectionMessageOf = (field: SettingField) => messageFor(fieldRejection, field, typedSettings[field])
+	const canSave = hasChanges && !settingsMutation.isPending
+	const submitSettings = () => {
+		if (typedSettings.content_per_page === undefined || typedSettings.jpeg_quality === undefined) {
+			reportBoxes(formRef.current)
 			return
 		}
-		save.mutate(asked)
+		settingsMutation.mutate(typedSettings)
 	}
 	return (
-		<form
-			ref={form}
-			className="godmin-form"
-			noValidate
-			onSubmit={(event) => {
-				event.preventDefault()
-				store()
-			}}
+		<SettingsPage
+			actions={
+				<Button
+					ref={saveButtonRef}
+					type="submit"
+					form={formId}
+					size="compact"
+					disabled={!canSave}
+					loading={settingsMutation.isPending}
+					loadingAnnouncement={__('Saving changes', 'gophenberg')}
+				>
+					{__('Save changes', 'gophenberg')}
+				</Button>
+			}
 		>
-			<NumberBox
-				label={__('Posts per page', 'gophenberg')}
-				type="number"
-				min={minPerPage}
-				max={maxPerPage}
-				step={1}
-				autoComplete="off"
-				value={perPage}
-				onValueChange={setPerPage}
-				refused={messageOf('content_per_page')}
+			<form
+				id={formId}
+				ref={formRef}
+				className="gophenberg-settings"
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault()
+					submitSettings()
+				}}
+			>
+				<SaveFailedNotice failureMessage={saveFailureMessage} saveButtonRef={saveButtonRef} />
+				<SettingsCard title={__('Reading', 'gophenberg')}>
+					<NumberBox
+						label={__('Posts per page', 'gophenberg')}
+						type="number"
+						min={minPerPage}
+						max={maxPerPage}
+						step={1}
+						autoComplete="off"
+						value={perPage}
+						onValueChange={setPerPage}
+						rejectionMessage={rejectionMessageOf('content_per_page')}
+					/>
+					<Text variant="body-sm">
+						{__('A theme naming its own page size uses that instead.', 'gophenberg')}
+					</Text>
+				</SettingsCard>
+				<SettingsCard title={_x('Media', 'admin section', 'gophenberg')}>
+					<NumberBox
+						label={__('Picture quality', 'gophenberg')}
+						type="number"
+						min={minQuality}
+						max={maxQuality}
+						step={1}
+						autoComplete="off"
+						value={quality}
+						onValueChange={setQuality}
+						rejectionMessage={rejectionMessageOf('jpeg_quality')}
+					/>
+					<Text variant="body-sm">
+						{__('A higher quality stores larger files, and it applies to pictures uploaded from now on.', 'gophenberg')}
+					</Text>
+				</SettingsCard>
+			</form>
+			<UnsavedChangesDialog
+				isDirty={hasChanges}
+				isSaving={settingsMutation.isPending}
+				title={__('Discard unsaved changes?', 'gophenberg')}
+				description={__('If you leave, your changes will be lost.', 'gophenberg')}
+				discardLabel={__('Discard changes', 'gophenberg')}
+				keepLabel={__('Keep editing', 'gophenberg')}
 			/>
-			<Text variant="body-sm">
-				{__('A theme naming its own page size uses that instead.', 'gophenberg')}
-			</Text>
-			<NumberBox
-				label={__('Picture quality', 'gophenberg')}
-				type="number"
-				min={minQuality}
-				max={maxQuality}
-				step={1}
-				autoComplete="off"
-				value={quality}
-				onValueChange={setQuality}
-				refused={messageOf('jpeg_quality')}
-			/>
-			<Text variant="body-sm">
-				{__('A higher quality stores larger files, and it applies to pictures uploaded from now on.', 'gophenberg')}
-			</Text>
-			<Button type="submit" loading={save.isPending}>
-				{__('Save', 'gophenberg')}
-			</Button>
-		</form>
+		</SettingsPage>
 	)
 }
 
 /**
- * Returns what the screen shows for the settings it asked for.
- * @param held - The query holding the site settings.
- * @returns The element to render inside the page.
+ * Renders a card of the Settings page, its title at the third level over the boxes it holds.
+ * @param props - The title and the boxes.
+ * @returns The card.
  */
-function settingsBody(held: UseQueryResult<SiteSettings>) {
-	if (held.isError) {
-		return (
-			<ErrorNotice>
-				{__('The settings could not be read, so nothing can be changed here yet.', 'gophenberg')}
-			</ErrorNotice>
-		)
-	}
-	if (held.data === undefined) {
-		return <LoadingScreen label={__('Loading the settings.', 'gophenberg')} />
-	}
-	return <SettingsForm held={held.data} />
+function SettingsCard(props: { title: string; children: ReactNode }) {
+	return (
+		<Card.Root>
+			<Card.Header>
+				<Card.Title render={<h3 />}>{props.title}</Card.Title>
+			</Card.Header>
+			<Card.Content>
+				<Stack direction="column" gap="md">
+					{props.children}
+				</Stack>
+			</Card.Content>
+		</Card.Root>
+	)
+}
+
+/** What the frame of the Settings page holds beside its content. */
+interface SettingsPageProps {
+	actions?: ReactNode
+	children: ReactNode
+}
+
+/**
+ * Renders the Settings title, subtitle and level around what it is given, with optional actions.
+ * @param props - The header actions, absent while the page edits nothing, and the content.
+ * @returns The page element.
+ */
+function SettingsPage(props: SettingsPageProps) {
+	return (
+		<Page
+			title={__('Settings', 'gophenberg')}
+			headingLevel={2}
+			subtitle={__('Choose how the site serves its content.', 'gophenberg')}
+			actions={props.actions}
+		>
+			{props.children}
+		</Page>
+	)
 }
 
 /**
@@ -230,14 +317,22 @@ function settingsBody(held: UseQueryResult<SiteSettings>) {
  * @returns The settings screen element.
  */
 export function SettingsScreen() {
-	const held = useQuery({ queryKey: settingsQueryKey, queryFn: fetchSiteSettings })
-	return (
-		<Page
-			title={__('Settings', 'gophenberg')}
-			headingLevel={2}
-			subtitle={__('Choose how the site serves its content.', 'gophenberg')}
-		>
-			{settingsBody(held)}
-		</Page>
-	)
+	const settingsQuery = useQuery({ queryKey: settingsQueryKey, queryFn: fetchSiteSettings })
+	if (settingsQuery.isError) {
+		return (
+			<SettingsPage>
+				<ErrorNotice>
+					{__('The settings could not be read, so nothing can be changed here yet.', 'gophenberg')}
+				</ErrorNotice>
+			</SettingsPage>
+		)
+	}
+	if (settingsQuery.data === undefined) {
+		return (
+			<SettingsPage>
+				<LoadingScreen label={__('Loading the settings.', 'gophenberg')} />
+			</SettingsPage>
+		)
+	}
+	return <SiteSettingsEditor storedSettings={settingsQuery.data} />
 }

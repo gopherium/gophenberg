@@ -25,16 +25,16 @@ async function draftBeatenByAnotherSave() {
 	renderAt('/field-groups/3')
 	const main = await screen.findByRole('main')
 	const details = await within(main).findByRole('region', { name: 'Field group settings' })
-	await userEvent.type(within(details).getByRole('textbox', { name: 'Title' }), ' here')
+	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(within(details).getByRole('checkbox', { name: 'Active' }))
-	await userEvent.click(within(main).getByRole('button', { name: 'Save' }))
+	await userEvent.click(within(main).getByRole('button', { name: 'Save changes' }))
 	await within(main).findByText(STALE)
 	return { main, details }
 }
 
 /** Expects the details column to hold the title and the active flag as the draft edited them. */
 function expectDraftKept(details: HTMLElement) {
-	expect(within(details).getByRole('textbox', { name: 'Title' })).toHaveValue('Article details here')
+	expect(within(details).getByRole('textbox', { name: 'Title (Required)' })).toHaveValue('Article details here')
 	expect(within(details).getByRole('checkbox', { name: 'Active' })).not.toBeChecked()
 }
 

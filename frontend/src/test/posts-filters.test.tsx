@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
-import { startListDates } from '@gopherium/godmin/dates'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
+import { startDates } from '@gopherium/godmin/dates'
 import { rememberLocale } from '@gopherium/gottext'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -174,9 +174,9 @@ test('writes the moment of a date chip in the full date and time format, as the 
 })
 
 test('writes the moment of a date chip in the full date and time format of the reader language', async () => {
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
-	onTestFinished(() => resetLocaleData({}, LIST_CHROME_DOMAIN))
-	startListDates('es-ES')
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
+	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
+	startDates('es-ES')
 	renderAt(narrowedAt([{ field: 'date', operator: 'after', value: '2026-08-16T12:00:00.000Z' }]))
 	await screen.findByText('Welcome to Gophenberg')
 
@@ -252,8 +252,8 @@ const DATE_DEFAULTS = getSettings()
  */
 async function bootIn(locale: string) {
 	server.use(http.get('/api/locale', () => HttpResponse.json({ locale, supported: [DEFAULT_LOCALE, locale] })))
-	const none = async () => undefined
-	await startLocale({ own: none, editor: none, brick: none, chrome: none })
+	const noCatalog = async () => undefined
+	await startLocale({ gophenberg: noCatalog, editor: noCatalog, reactAuth: noCatalog, godmin: noCatalog })
 }
 
 /** Sets the reader's clock to Paris, two hours ahead of UTC in summer, wherever the runner lets Node move the zone. */

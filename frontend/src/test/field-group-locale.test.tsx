@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { findSaveFailedNotice } from './announcements'
 import {
 	DETAILS,
 	EXTRAS,
@@ -18,7 +19,6 @@ import {
 	SUBTITLE,
 } from './groupFieldsFixtures'
 import { renderAt } from './render'
-import { findToast } from './typeFixtures'
 
 const BYLINE = { ...SUBTITLE, key: 'byline', label: 'Byline' }
 
@@ -64,7 +64,7 @@ const READERS = [
 		choice: 'Opción 1',
 		choiceButtons: ['Subir la opción', 'Bajar la opción', 'Quitar la opción'],
 		noChoices: 'Todavía no hay opciones.',
-		save: 'Guardar',
+		save: 'Guardar cambios',
 		ran: [
 			'Cambios guardados: 1 de 2.',
 			'Error al guardar Subtitle.',
@@ -99,7 +99,7 @@ const READERS = [
 		choice: 'Choix 1',
 		choiceButtons: ['Monter le choix', 'Descendre le choix', 'Retirer le choix'],
 		noChoices: "Aucun choix pour l'instant.",
-		save: 'Enregistrer',
+		save: 'Enregistrer les modifications',
 		ran: [
 			'Modifications enregistrées : 1 sur 2.',
 			"Impossible d'enregistrer Subtitle.",
@@ -319,7 +319,8 @@ test.each(READERS)('counts what the header Save stored and names the field it co
 	await userEvent.type(within(stale).getByRole('textbox', { name: texts.label }), ' line')
 	await userEvent.type(within(saving).getByRole('textbox', { name: texts.label }), ' in minutes')
 
-	await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: texts.save }))
+	const main = screen.getByRole('main')
+	await userEvent.click(within(main).getByRole('button', { name: texts.save }))
 
-	expect(await findToast(texts.ran.join(' '))).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, texts.ran.join(' '))).toBeInTheDocument()
 })

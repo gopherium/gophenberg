@@ -144,8 +144,10 @@ role of Maria Perez.* Its menu offers only the roles your own role
 reaches, the one with the fewest capabilities first, so a role
 carrying a capability yours lacks is not there. For one account the
 menu starts on that account's role when you may give it. Otherwise,
-and for several accounts, it starts on *Change role to…*, and
-**Change role** stays off until you pick a role.
+and for several accounts, it starts on *Change role to…*.
+**Change role** stays off until the role you pick would change at
+least one account, so picking the role every chosen account already
+holds leaves it off.
 
 Press **Change role** and the button spins while the server works.
 The dialog stays open until the server answers, and until then
@@ -191,8 +193,9 @@ the fewest capabilities first. It starts on the site's default role,
 unless set. When you may not give that role, it starts on the role
 with the fewest capabilities you may give.
 
-Press **Send invitation** or Enter to add the account. The button is
-on even while a field is empty. Press it then and nothing is sent:
+Press **Send invitation** at the top of the page, or Enter, to add
+the account. The button is on even while a field is empty. Press it
+then and nothing is sent:
 *Please enter an email address.* or *Please provide a name.* shows
 in red under each empty field, and the cursor moves to the first
 one. While the

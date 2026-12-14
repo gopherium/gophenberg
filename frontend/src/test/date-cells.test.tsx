@@ -2,8 +2,8 @@
 
 import { DataViews } from '@gophenberg/frontend-sdk/dataviews'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
-import { startListDates } from '@gopherium/godmin/dates'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
+import { startDates } from '@gopherium/godmin/dates'
 import { render, screen } from '@testing-library/react'
 import { getSettings, setSettings } from '@wordpress/date'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
@@ -83,7 +83,7 @@ const item: MediaItem = {
 
 test('shows a post date in the abbreviated date and time format WordPress lists dates in, not the site format', () => {
 	rememberFormatLocale('es-ES')
-	startListDates(DEFAULT_LOCALE)
+	startDates(DEFAULT_LOCALE)
 
 	renderDate(postFields(placeholderType('post')), post)
 
@@ -92,27 +92,35 @@ test('shows a post date in the abbreviated date and time format WordPress lists 
 
 test('captions and writes a publication date as WordPress es_ES does for a Spanish reader', async () => {
 	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
-	onTestFinished(() => resetLocaleData({}, LIST_CHROME_DOMAIN))
+	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
 	rememberFormatLocale('es-ES')
-	startListDates('es-ES')
+	startDates('es-ES')
 
 	renderDate(postFields(placeholderType('post')), post)
 
 	expect(screen.getByText('Publicado: 16 Ago 2026 12:00')).toBeInTheDocument()
 })
 
-test('writes a post date in the words of the list chrome catalogue when its own catalogue lacks them', async () => {
+test("writes a post date in the words of godmin's catalogue when the Gophenberg catalogue lacks them", async () => {
 	server.use(
 		http.get('/api/locale', () => HttpResponse.json({ locale: 'es-ES', supported: [DEFAULT_LOCALE, 'es-ES'] })),
 	)
-	const own = { '': { 'plural-forms': 'nplurals=2; plural=(n != 1);' }, 'Published: %s': ['Publicado: %s'] }
-	const none = async () => undefined
+	const gophenbergCatalog = {
+		'': { 'plural-forms': 'nplurals=2; plural=(n != 1);' },
+		'Published: %s': ['Publicado: %s'],
+	}
+	const noCatalog = async () => undefined
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
-	onTestFinished(() => resetLocaleData({}, LIST_CHROME_DOMAIN))
+	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
 
-	await startLocale({ own: async () => own, editor: none, brick: none, chrome: listChromeCatalogFor })
+	await startLocale({
+		gophenberg: async () => gophenbergCatalog,
+		editor: noCatalog,
+		reactAuth: noCatalog,
+		godmin: defaultDomainCatalogFor,
+	})
 	renderDate(postFields(placeholderType('post')), { ...post, date: WINTER_MORNING })
 
 	expect(screen.getByText('Publicado: 5 Ene 2026 08:09')).toBeInTheDocument()
@@ -137,7 +145,7 @@ function renderMediaDates(held: MediaItem) {
 }
 
 test('writes both media dates in the full date and time format WordPress media fields use', () => {
-	startListDates(DEFAULT_LOCALE)
+	startDates(DEFAULT_LOCALE)
 
 	renderMediaDates({ ...item, updatedAt: WINTER_MORNING })
 
@@ -146,9 +154,9 @@ test('writes both media dates in the full date and time format WordPress media f
 })
 
 test('writes both media dates in the full format of the language the admin booted in', async () => {
-	setLocaleData(await listChromeCatalogFor('es-ES'), LIST_CHROME_DOMAIN)
-	onTestFinished(() => resetLocaleData({}, LIST_CHROME_DOMAIN))
-	startListDates('es-ES')
+	setLocaleData(await defaultDomainCatalogFor('es-ES'), DEFAULT_TEXT_DOMAIN)
+	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
+	startDates('es-ES')
 
 	renderMediaDates({ ...item, updatedAt: WINTER_MORNING })
 
@@ -157,7 +165,7 @@ test('writes both media dates in the full format of the language the admin boote
 })
 
 test('writes no date for a media item that carries no moment', () => {
-	startListDates(DEFAULT_LOCALE)
+	startDates(DEFAULT_LOCALE)
 
 	renderMediaDates({ ...item, createdAt: '', updatedAt: '' })
 

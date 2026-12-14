@@ -5,6 +5,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 
+import { findVisibleAlert, visibleAlerts } from './announcements'
 import { gate } from './gate'
 import {
 	addFormOf,
@@ -26,7 +27,7 @@ import {
 } from './groupFieldsFixtures'
 import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
-import { expectReadOnly, findToast, waitBusy } from './typeFixtures'
+import { findToast, waitBusy } from './typeFixtures'
 
 /** A time limit far shorter than any test. */
 const SHORT_LIMIT = 20
@@ -559,7 +560,7 @@ test('reports a rejected order inside a container', async () => {
 
 	await userEvent.click(within(part).getByRole('button', { name: 'Move Bio up' }))
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent(/field/i)
+	expect(await findVisibleAlert(main)).toHaveTextContent(/field/i)
 })
 
 test('removes a sub field from the container that holds it', async () => {
@@ -714,7 +715,7 @@ test('shows a name taken inside a container under the Label box of its form, wit
 
 	const said = 'A field with that name already exists on the items this group reaches. Pick another name.'
 	await waitFor(() => expect(label).toHaveAccessibleDescription(said))
-	expect(within(main).queryByRole('alert')).toBeNull()
+	expect(visibleAlerts(main)).toEqual([])
 	expect(screen.queryByText(/^Could not add the field\./, { selector: '.godmin-toast' })).toBeNull()
 	expect(label).toHaveValue('Full name')
 })
@@ -741,7 +742,7 @@ test('reports a name taken in a toast and above the fields once its container cl
 
 	const said = 'A field with that name already exists on the items this group reaches. Pick another name.'
 	expect(await findToast(`Could not add the field. ${said}`)).toBeInTheDocument()
-	expect(within(main).getByRole('alert')).toHaveTextContent(said)
+	expect(await findVisibleAlert(main)).toHaveTextContent(said)
 	expect(label).toHaveAccessibleDescription('')
 })
 
@@ -766,7 +767,7 @@ test("stops a field declared into a container past the site's time limit, keepin
 	expect(within(addForm).getByRole('textbox', { name: 'Label' })).not.toHaveAttribute('readonly')
 })
 
-test('keeps the controls of the form inside a container read only while its field is declared', async () => {
+test('keeps the form inside a container live while its field is declared, then empties the sent label', async () => {
 	const answerGate = gate()
 	listing([{ ...DETAILS, fields: [EMPTY_AUTHOR] }, EXTRAS])
 	server.use(
@@ -784,8 +785,12 @@ test('keeps the controls of the form inside a container read only while its fiel
 	await userEvent.click(within(addForm).getByRole('button', { name: 'Add field to Author' }))
 	await waitBusy(addForm, 'Add field to Author')
 
-	expectReadOnly(addForm)
+	for (const box of within(addForm).getAllByRole('textbox')) {
+		expect(box).not.toHaveAttribute('readonly')
+	}
+	for (const select of within(addForm).getAllByRole('combobox')) {
+		expect(select).not.toHaveAttribute('aria-readonly', 'true')
+	}
 	answerGate.release()
 	await waitFor(() => expect(within(addForm).getByRole('textbox', { name: 'Label' })).toHaveValue(''))
-	expect(within(addForm).getByRole('textbox', { name: 'Label' })).not.toHaveAttribute('readonly')
 })

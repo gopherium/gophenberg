@@ -3,12 +3,13 @@
 import { expect, test } from 'vitest'
 
 import {
-	atOrUnder,
 	changedFieldParts,
 	changedPaths,
+	draftsAfterSave,
 	fieldDraftOf,
 	fieldEditOf,
 	holdsDraft,
+	isAtOrUnder,
 	rebasedField,
 	settingPart,
 } from '../content/fieldDraft'
@@ -18,6 +19,8 @@ import type { ContentField } from '../content/types'
 const READ_STAMP = '2026-08-01T10:00:00Z'
 
 const NEWER_STAMP = '2026-08-02T09:30:00Z'
+
+const LATER_STAMP = '2026-08-02T09:31:00Z'
 
 const WITH_PHONE = [[{ source: 'phone', operator: '!=', value: '' }]]
 
@@ -256,6 +259,93 @@ test('takes the saved conditions where both changed them and names them', () => 
 	expect(moved.lost).toEqual([settingPart('conditions')])
 })
 
+test(
+	'drops the draft of a field the save stored while it still holds the edit the save sent, ' +
+		'and keeps a label typed during the save as a draft standing on the field as stored',
+	() => {
+		const sentEmail = typing(fieldDraftOf(EMAIL), 'placeholder', 'team@example.com')
+		const sentPhone = { ...fieldDraftOf(PHONE), label: 'Mobile' }
+		const storedPhone = { ...PHONE, label: 'Mobile', updatedAt: NEWER_STAMP }
+		const unsentRole = { ...fieldDraftOf(ROLE), required: true }
+
+		const draftsToHold = draftsAfterSave(
+			{ email: sentEmail, phone: { ...sentPhone, label: 'Mobile phone' }, 'team.role': unsentRole },
+			{ email: sentEmail, phone: sentPhone },
+			{ email: savedWith({ placeholder: 'team@example.com' }), phone: storedPhone },
+		)
+
+		expect(draftsToHold).toEqual({
+			phone: { ...fieldDraftOf(storedPhone), label: 'Mobile phone' },
+			'team.role': unsentRole,
+		})
+		expect(changedFieldParts(draftsToHold.phone)).toEqual(['label'])
+	},
+)
+
+test('moves a draft the save never sent onto its field as stored, keeping the edit and taking the rest', () => {
+	const labelTypedDuringSave = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+	const storedEmail = savedWith({ instructions: 'Where answers go.' })
+
+	const draftsToHold = draftsAfterSave({ email: labelTypedDuringSave }, {}, { email: storedEmail })
+
+	expect(draftsToHold).toEqual({ email: { ...fieldDraftOf(storedEmail), label: 'Reply address' } })
+})
+
+test('moves a draft onto its field as the group save stored it last, once that field carries a newer stamp', () => {
+	const sentEmail = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+	const savedEmail = { ...EMAIL, label: 'Reply address', updatedAt: NEWER_STAMP }
+	const groupStoredEmail = {
+		...savedEmail,
+		settings: { ...EMAIL.settings, instructions: 'Answers.' },
+		updatedAt: LATER_STAMP,
+	}
+	const labelTypedDuringSave = { ...sentEmail, label: 'Reply-to address' }
+
+	const draftsToHold = draftsAfterSave(
+		{ email: labelTypedDuringSave },
+		{ email: sentEmail },
+		{ email: savedEmail },
+		{ email: groupStoredEmail },
+	)
+
+	expect(draftsToHold).toEqual({ email: { ...fieldDraftOf(groupStoredEmail), label: 'Reply-to address' } })
+})
+
+test('keeps a draft whose own save failed as it is, though the group save stored that field unchanged', () => {
+	const failedEmail = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+
+	const draftsToHold = draftsAfterSave({ email: failedEmail }, { email: failedEmail }, {}, { email: EMAIL })
+
+	expect(draftsToHold).toEqual({ email: failedEmail })
+})
+
+test('keeps a draft whose own save failed as it is, though the group save stored that field with a newer stamp', () => {
+	const failedEmail = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+	const groupStoredEmail = { ...EMAIL, label: 'Contact email', updatedAt: LATER_STAMP }
+
+	const draftsToHold = draftsAfterSave({ email: failedEmail }, { email: failedEmail }, {}, { email: groupStoredEmail })
+
+	expect(draftsToHold).toEqual({ email: failedEmail })
+})
+
+test('keeps the conditions taken away during the save out of a draft standing on the field as stored', () => {
+	const sentEmail = typing(fieldDraftOf(EMAIL), 'placeholder', 'team@example.com')
+	const { conditions: _sentConditions, ...settingsWithoutConditions } = sentEmail.settings
+	const storedEmail = savedWith({ placeholder: 'team@example.com' })
+	const { conditions: _storedConditions, ...storedSettingsWithoutConditions } = storedEmail.settings
+
+	const draftsToHold = draftsAfterSave(
+		{ email: { ...sentEmail, settings: settingsWithoutConditions } },
+		{ email: sentEmail },
+		{ email: storedEmail },
+	)
+
+	expect(draftsToHold).toEqual({
+		email: { ...fieldDraftOf(storedEmail), settings: storedSettingsWithoutConditions },
+	})
+	expect(changedFieldParts(draftsToHold.email)).toEqual([settingPart('conditions')])
+})
+
 test('lists the paths of the changed drafts in page order, leaving out a path no field stands at', () => {
 	const drafts: FieldDrafts = {
 		email: { ...fieldDraftOf(EMAIL), label: 'Work email' },
@@ -286,8 +376,8 @@ test('tells whether a field or a field inside it holds a changed draft', () => {
 })
 
 test('places a path at or under a field, never under a field whose key only starts the same', () => {
-	expect(atOrUnder('team', 'team')).toBe(true)
-	expect(atOrUnder('team.role', 'team')).toBe(true)
-	expect(atOrUnder('teammate', 'team')).toBe(false)
-	expect(atOrUnder('team', 'team.role')).toBe(false)
+	expect(isAtOrUnder('team', 'team')).toBe(true)
+	expect(isAtOrUnder('team.role', 'team')).toBe(true)
+	expect(isAtOrUnder('teammate', 'team')).toBe(false)
+	expect(isAtOrUnder('team', 'team.role')).toBe(false)
 })

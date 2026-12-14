@@ -6,6 +6,7 @@ import { formatList, formatNumber } from '@gopherium/gottext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { __, _n, sprintf } from '@wordpress/i18n'
+import { useState } from 'react'
 
 import { useWriteTimeout } from '../settings/useListSettings'
 import { changedPaths, fieldEditOf } from './fieldDraft'
@@ -178,6 +179,15 @@ function groupsWithSaved(
 }
 
 /**
+ * Returns the top-level fields of a group each under its key, none when the run stored no change of the group.
+ * @param storedGroup - The group as the run stored it, none when the run stored no change of the group.
+ * @returns The fields by their key.
+ */
+function fieldsByKey(storedGroup: FieldGroup | undefined): Record<string, ContentField> {
+	return Object.fromEntries((storedGroup?.fields ?? []).map((field) => [field.key, field]))
+}
+
+/**
  * Sends the parts of the group its details changed, after the fields.
  * @param asked - What the header Save sends.
  * @param saved - The fields the run saved, each under its dotted path.
@@ -281,97 +291,122 @@ export function saveNotes(ran: SaveRun): BulkNotes {
 }
 
 /** What the fields of a group's page hear of a run of the header Save. */
-interface FieldsWatch {
+interface SaveRunCallbacks {
 	/** Runs as the header Save starts. */
-	started: () => void
-	/** Hands over the dotted paths of the fields the run saved, and the fields it could not save with why. */
-	ran: (saved: string[], failures: FieldFailure[]) => void
+	onSaveStart: () => void
+	/** Hands over what the run saved, what it could not save with why, the drafts it sent and the group's fields. */
+	onSaveEnd: (
+		savedFields: Record<string, ContentField>,
+		failures: FieldFailure[],
+		sentDrafts: FieldDrafts,
+		groupFields: Record<string, ContentField>,
+	) => void
 }
 
 /** What the header Save of a group's page works on. */
 interface SavePage {
-	held: FieldGroup
+	group: FieldGroup
 	groups: FieldGroup[]
 	details: GroupDetailsState
 	drafts: FieldDrafts
 	/** What the fields hear of each run. */
-	fields: FieldsWatch
+	fieldCallbacks: SaveRunCallbacks
 }
 
 /**
- * Returns the groups with one group's details as the server stored them and its fields as held.
+ * Returns the groups with one group as the server stored it, its fields included.
  * @param listed - The groups held, none before the first read.
  * @param stored - The group the server answered with.
  * @returns The groups to hold.
  */
 function withStored(listed: FieldGroup[] | undefined, stored: FieldGroup): FieldGroup[] | undefined {
-	return listed?.map((one) => (one.id === stored.id ? { ...one, ...stored, fields: one.fields } : one))
+	return listed?.map((one) => (one.id === stored.id ? stored : one))
 }
 
 /**
  * Returns the fields a run of the header Save could not store, each by its dotted path with what it failed with.
- * @param ran - What the run reached.
+ * @param saveRun - What the run reached.
  * @returns The failed fields, the group's own parts left out.
  */
-function fieldFailures(ran: SaveRun): FieldFailure[] {
-	return ran.outcome.failures
+function fieldFailures(saveRun: SaveRun): FieldFailure[] {
+	return saveRun.outcome.failures
 		.filter((failure) => failure.item.path !== '')
 		.map((failure) => ({ path: failure.item.path, error: failure.error }))
 }
 
 /**
- * Hands the details what the run did to the group: stored it, failed, or left it alone.
- * @param ran - What the run reached.
+ * Hands the details what the run did to the group: stored it, found that someone saved it first, or neither.
+ * @param saveRun - What the run reached.
+ * @param sentDraft - The details draft the run sent.
  * @param details - The details of the group.
  * @param client - The query client holding the groups.
  */
-function settleDetails(ran: SaveRun, details: GroupDetailsState, client: QueryClient) {
-	const { stored } = ran
-	if (stored !== undefined) {
-		client.setQueryData<FieldGroup[]>(groupsQueryKey, (listed) => withStored(listed, stored))
-		details.saveLanded()
+function settleDetails(saveRun: SaveRun, sentDraft: GroupDraft, details: GroupDetailsState, client: QueryClient) {
+	const groupAsStored = saveRun.stored
+	if (groupAsStored !== undefined) {
+		client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) => withStored(cachedGroups, groupAsStored))
+		details.keepUnsentEdits(sentDraft, groupAsStored)
 	}
-	const failed = ran.outcome.failures.find((failure) => failure.item.path === '')
-	if (failed !== undefined) {
-		details.saveFailed(failed.error)
+	const groupFailure = saveRun.outcome.failures.find((failure) => failure.item.path === '')
+	if (groupFailure?.error instanceof StaleWriteError) {
+		details.showStaleNotice()
 	}
 }
 
 /**
- * Returns the header Save of a group's page: whether any part changed, whether it runs, and what runs it.
+ * Returns the header Save of a group's page: whether any part changed, whether it runs, why it last failed, and what
+ * runs it.
  * @param page - The group, every group read, its details, the drafts of its fields, and what changes those drafts.
- * @returns Whether the details or a field at a path that still exists changed, whether the run is on its way, and
- * what starts it.
+ * @returns Whether the details or a field at a path that still exists changed, whether the run is on its way, the
+ * words naming what the last run could not store while something is still unsaved, and what starts it.
  */
 export function useGroupSave(page: SavePage) {
 	const client = useQueryClient()
 	const toaster = useToaster()
 	const limit = useWriteTimeout()
-	const { held: group, details, drafts } = page
+	const { group, details, drafts } = page
+	const [saveFailureMessage, setSaveFailureMessage] = useState<string>()
+	const isDirty = details.isDirty || changedPaths(group.fields, drafts).length > 0
+	if (saveFailureMessage !== undefined && !isDirty) {
+		setSaveFailureMessage(undefined)
+	}
 	const saveMutation = useMutation({
-		mutationFn: () =>
-			runSave({ held: group, groups: page.groups, base: details.base, draft: details.draft, drafts }, limit),
+		mutationFn: (sentEdits: SaveAsked) => runSave(sentEdits, limit),
 		onMutate: () => {
-			details.saveStarted()
-			page.fields.started()
+			setSaveFailureMessage(undefined)
+			details.hideStaleNotice()
+			details.setSaveRunning(true)
+			page.fieldCallbacks.onSaveStart()
 		},
-		onSuccess: async (saveRun) => {
-			client.setQueryData<FieldGroup[]>(groupsQueryKey, (cached) => groupsWithSaved(cached, group.id, saveRun.saved))
-			settleDetails(saveRun, details, client)
-			page.fields.ran(Object.keys(saveRun.saved), fieldFailures(saveRun))
+		onSuccess: (saveRun, sentEdits) => {
+			client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) =>
+				groupsWithSaved(cachedGroups, group.id, saveRun.saved),
+			)
+			settleDetails(saveRun, sentEdits.draft, details, client)
+			page.fieldCallbacks.onSaveEnd(
+				saveRun.saved,
+				fieldFailures(saveRun),
+				sentEdits.drafts,
+				fieldsByKey(saveRun.stored),
+			)
 			const notes = saveNotes(saveRun)
-			toaster.show((notes.notice ?? notes.toast) as string)
+			if (notes.notice === undefined) {
+				toaster.show(notes.toast as string)
+			} else {
+				setSaveFailureMessage(notes.notice)
+			}
 			if (saveRun.outcome.done > 0) {
-				await Promise.all([
-					client.invalidateQueries({ queryKey: groupsQueryKey }),
-					client.invalidateQueries({ queryKey: typesQueryKey }),
-				])
+				void client.invalidateQueries({ queryKey: groupsQueryKey })
+				void client.invalidateQueries({ queryKey: typesQueryKey })
 			}
 		},
+		onSettled: () => details.setSaveRunning(false),
 	})
 	return {
-		changed: details.changed || changedPaths(group.fields, drafts).length > 0,
-		saving: saveMutation.isPending,
-		save: () => saveMutation.mutate(),
+		isDirty,
+		isSaving: saveMutation.isPending,
+		saveFailureMessage,
+		save: () =>
+			saveMutation.mutate({ held: group, groups: page.groups, base: details.base, draft: details.draft, drafts }),
 	}
 }

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { LIST_CHROME_DOMAIN, listChromeCatalogFor } from '@gopherium/godmin'
-import { startListDates } from '@gopherium/godmin/dates'
-import { DOMAIN as BRICK_DOMAIN, catalogFor as brickCatalogFor } from '@gopherium/react-auth'
+import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
+import { startDates } from '@gopherium/godmin/dates'
+import { DOMAIN as REACT_AUTH_DOMAIN, catalogFor as reactAuthCatalogFor } from '@gopherium/react-auth'
 
-import { startLocale as start } from '@gopherium/gottext'
+import { startLocale as startGottextLocale } from '@gopherium/gottext'
 
 import { fetchLocale } from './api'
 import { DEFAULT_LOCALE, catalogFor, editorCatalogFor, type Catalog } from './catalog'
@@ -14,36 +14,36 @@ export const DOMAIN = 'gophenberg'
 
 /** Where the catalogues a language reads come from. */
 export interface Catalogs {
-	own: (locale: string) => Promise<Catalog | undefined>
+	gophenberg: (locale: string) => Promise<Catalog | undefined>
 	editor: (locale: string) => Promise<Catalog | undefined>
-	brick: (locale: string) => Promise<Catalog | undefined>
-	chrome: (locale: string) => Promise<Catalog | undefined>
+	reactAuth: (locale: string) => Promise<Catalog | undefined>
+	godmin: (locale: string) => Promise<Catalog | undefined>
 }
 
 /** The catalogues the admin reads in a browser. */
-const shipped: Catalogs = {
-	own: catalogFor,
+const browserCatalogs: Catalogs = {
+	gophenberg: catalogFor,
 	editor: editorCatalogFor,
-	brick: brickCatalogFor,
-	chrome: listChromeCatalogFor,
+	reactAuth: reactAuthCatalogFor,
+	godmin: defaultDomainCatalogFor,
 }
 
 /**
  * Loads the catalogues the admin reads, hands the dates their words and clock, and returns the language it settled on.
- * @param from - Where the catalogues come from, the shipped ones by default.
+ * @param catalogs - Where the catalogues come from, the browser's by default.
  * @returns The language the admin reads in.
  */
-export async function startLocale(from: Catalogs = shipped): Promise<string> {
-	const locale = await start(
+export async function startLocale(catalogs: Catalogs = browserCatalogs): Promise<string> {
+	const locale = await startGottextLocale(
 		async () => (await fetchLocale()).locale,
 		[
-			{ domain: DOMAIN, load: from.own },
-			{ load: from.editor },
-			{ domain: BRICK_DOMAIN, load: from.brick },
-			{ domain: LIST_CHROME_DOMAIN, load: from.chrome },
+			{ domain: DOMAIN, load: catalogs.gophenberg },
+			{ load: catalogs.editor },
+			{ domain: REACT_AUTH_DOMAIN, load: catalogs.reactAuth },
+			{ domain: DEFAULT_TEXT_DOMAIN, load: catalogs.godmin },
 		],
 		{ defaultLocale: DEFAULT_LOCALE },
 	)
-	startListDates(locale)
+	startDates(locale)
 	return locale
 }
