@@ -625,6 +625,41 @@ test('ends a settings save once the settings are stored, though the read after i
 	settingsReadGate.release()
 })
 
+test('keeps a box typed back during a save as unsaved, though a settings read answers after the save', async () => {
+	const answer = gate()
+	const settingsReadGate = gate()
+	let isSaveSent = false
+	server.use(
+		http.get('/api/settings', async () => {
+			if (isSaveSent) {
+				await settingsReadGate.held
+			}
+			return HttpResponse.json({ ...siteSettings, locale_default: '', content_per_page: 20, jpeg_quality: 82 })
+		}),
+		http.patch('/api/settings', async () => {
+			isSaveSent = true
+			await answer.held
+			return HttpResponse.json({ ...siteSettings, locale_default: '', content_per_page: 5, jpeg_quality: 82 })
+		}),
+	)
+	const { client, router } = renderRoutedAt(PATH, adminUser)
+	const field = await saveFivePerPage()
+	await userEvent.clear(field)
+	await userEvent.type(field, '20')
+	const settingsRead = client.refetchQueries({ queryKey: ['site-settings'] })
+	answer.release()
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+	settingsReadGate.release()
+	await act(async () => {
+		await settingsRead
+	})
+
+	await followMediaLink()
+
+	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+	expect(router.state.location.pathname).toBe(PATH)
+})
+
 test('waits for a running save before a link leaves, then asks once it failed', async () => {
 	const answer = gate()
 	refuseSize(answer.held)

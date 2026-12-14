@@ -167,9 +167,10 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 	const settingsMutation = useMutation({
 		mutationFn: (typedSettings: SettingsAsked) => chooseSiteSettings(typedSettings, timeLimitSignal(writeTimeout)),
 		onMutate: () => setSaveFailureMessage(undefined),
-		onSuccess: (savedSettings) => {
+		onSuccess: async (savedSettings) => {
 			setFieldRejection(undefined)
 			toaster.show(__('Settings saved.', 'gophenberg'))
+			await queryClient.cancelQueries({ queryKey: settingsQueryKey })
 			queryClient.setQueryData(settingsQueryKey, savedSettings)
 		},
 		onError: (error, sentSettings) => {
