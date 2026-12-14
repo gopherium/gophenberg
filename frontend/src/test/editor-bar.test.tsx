@@ -176,6 +176,42 @@ test('shows a type it holds no label for as the server named it', async () => {
 	expect(await screen.findByTestId('document-bar')).toHaveTextContent('briefing')
 })
 
+test('keeps the raw type key after the registry loads without a matching entry', async () => {
+	let typesFetched = false
+	server.use(
+		http.get('/api/types', () => {
+			typesFetched = true
+			return HttpResponse.json({ items: [PAGE_TYPE] })
+		}),
+		http.get(`/api/content/${storedPost.id}`, () =>
+			HttpResponse.json({ ...storedPost, type: 'briefing' }),
+		),
+	)
+	renderAt(EDITOR_PATH)
+
+	const bar = await screen.findByTestId('document-bar')
+	await waitFor(() => expect(typesFetched).toBe(true))
+	expect(bar).toHaveTextContent('briefing')
+})
+
+test('keeps the raw type key when the type registry request fails', async () => {
+	let typesFailed = false
+	server.use(
+		http.get('/api/types', () => {
+			typesFailed = true
+			return HttpResponse.json({ error: 'failed' }, { status: 500 })
+		}),
+		http.get(`/api/content/${storedPost.id}`, () =>
+			HttpResponse.json({ ...storedPost, type: 'briefing' }),
+		),
+	)
+	renderAt(EDITOR_PATH)
+
+	const bar = await screen.findByTestId('document-bar')
+	await waitFor(() => expect(typesFailed).toBe(true))
+	expect(bar).toHaveTextContent('briefing')
+})
+
 test('lays the header out as three cells with the bar in the middle one', async () => {
 	renderAt(EDITOR_PATH)
 	await screen.findByTestId('document-bar')
