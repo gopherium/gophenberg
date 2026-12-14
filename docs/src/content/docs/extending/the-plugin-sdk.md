@@ -197,6 +197,11 @@ _, err := p.db.Exec(ctx, "INSERT INTO greetings (name) VALUES ($1)", name)
   placeholders on both engines. `Begin` starts a transaction that
   offers the same three, plus `Commit` and `Rollback`. `Engine` names
   the engine, `sdk.Postgres` on PostgreSQL and `sdk.SQLite` on SQLite.
+- Start and end a transaction with `Begin`, `Commit` and `Rollback`
+  only. The share rejects a statement that does it, such as `BEGIN`,
+  `COMMIT` or `ROLLBACK`, with
+  `dbkit: start and end a transaction with Begin, Commit and Rollback`.
+  Inside a transaction, `SAVEPOINT`, `RELEASE` and `ROLLBACK TO` work.
 - On a SQLite database the share rewrites these placeholders for
   SQLite before the statement runs. It rejects a statement that writes
   a parameter as `?`, such as `WHERE id = ?`, with
@@ -1276,6 +1281,9 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
 - On a SQLite database the site now also does not start when
   `GOPHENBERG_PLUGIN_DB_RESERVE` leaves the plugins no connection,
   even with no plugin. So a cap of 2 needs a reserve of 1.
+- On both engines `deps.DB` rejects a statement that starts or ends a
+  transaction, such as `BEGIN` or `COMMIT`. Use `Begin`, `Commit` and
+  `Rollback`, see [the database](#the-database).
 - `sdktest.NewDB(sdk.SQLite)` answers statements as on PostgreSQL. It
   records each one and answers no rows. Before, it rejected every
   statement and every `Begin`.
