@@ -319,6 +319,15 @@ test('keeps a draft whose own save failed as it is, though the group save stored
 	expect(draftsToHold).toEqual({ email: failedEmail })
 })
 
+test('keeps a draft whose own save failed as it is, though the group save stored that field with a newer stamp', () => {
+	const failedEmail = { ...fieldDraftOf(EMAIL), label: 'Reply address' }
+	const groupStoredEmail = { ...EMAIL, label: 'Contact email', updatedAt: LATER_STAMP }
+
+	const draftsToHold = draftsAfterSave({ email: failedEmail }, { email: failedEmail }, {}, { email: groupStoredEmail })
+
+	expect(draftsToHold).toEqual({ email: failedEmail })
+})
+
 test('keeps the conditions taken away during the save out of a draft standing on the field as stored', () => {
 	const sentEmail = typing(fieldDraftOf(EMAIL), 'placeholder', 'team@example.com')
 	const { conditions: _sentConditions, ...settingsWithoutConditions } = sentEmail.settings

@@ -118,12 +118,29 @@ function draftOnStoredField(draft: FieldDraft, sentDraft: FieldDraft, storedFiel
 }
 
 /**
+ * Returns the newest field a run of the header Save stored for a draft.
+ * @param draft - The draft held.
+ * @param savedField - The field as the run's save of it stored it, none when the run did not save it.
+ * @param groupField - The field as the run's save of the group stored it last, none when that save left it out.
+ * @returns The field the group save stored once its stamp differs from the draft's base, else the field the run saved.
+ */
+function newestStoredField(
+	draft: FieldDraft,
+	savedField: ContentField | undefined,
+	groupField: ContentField | undefined,
+): ContentField | undefined {
+	const isGroupFieldNewer = groupField !== undefined && groupField.updatedAt !== draft.base.updatedAt
+	return isGroupFieldNewer ? groupField : savedField
+}
+
+/**
  * Returns the field drafts to hold once a run of the header Save ended.
  * @param drafts - The drafts the page holds as the run ends.
  * @param sentDrafts - The drafts the run sent, each under its dotted path, a field it never sent sending it as read.
  * @param savedFields - The fields the run saved, each under its dotted path.
  * @param groupFields - The top-level fields as the run's save of the group stored them last, each under its key.
- * @returns The drafts, each one of a saved field moved onto the field as stored and dropped once it holds no change.
+ * @returns The drafts, each one of a stored field moved onto the field as stored, one whose own save failed as it is,
+ * and each dropped once it holds no change.
  */
 export function draftsAfterSave(
 	drafts: FieldDrafts,
@@ -133,9 +150,10 @@ export function draftsAfterSave(
 ): FieldDrafts {
 	const draftsToHold: FieldDrafts = {}
 	for (const [path, draft] of Object.entries(drafts)) {
+		const savedField = ownValue(savedFields, path)
+		const hasOwnSaveFailed = savedField === undefined && ownValue(sentDrafts, path) !== undefined
 		const groupField = ownValue(groupFields, path)
-		const isGroupFieldNewer = groupField !== undefined && groupField.updatedAt !== draft.base.updatedAt
-		const storedField = isGroupFieldNewer ? groupField : ownValue(savedFields, path)
+		const storedField = hasOwnSaveFailed ? undefined : newestStoredField(draft, savedField, groupField)
 		const sentDraft = ownValue(sentDrafts, path) ?? fieldDraftOf(draft.base)
 		const draftToHold = storedField === undefined ? draft : draftOnStoredField(draft, sentDraft, storedField)
 		if (changedFieldParts(draftToHold).length > 0) {
