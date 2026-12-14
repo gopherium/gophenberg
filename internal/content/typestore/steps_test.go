@@ -382,10 +382,15 @@ var groupArms = map[string]arm{
 			sent("UpdateFieldGroup", groupColumns{
 				ID: 3, Title: "Shared fields", Location: everyLocation, UpdatedAt: mintedStamp, Expected: shelvedAt,
 			}),
+			readFields,
 			committed,
 		},
 		kept: content.Group{
 			ID: 3, Key: "shared", Title: "Shared fields", Location: everyTypeRules, Position: 3,
+			Fields: []content.Field{{
+				ID: 30, GroupID: 3, Key: "subtitle", Label: "Subtitle", Kind: content.FieldKindText,
+				Settings: map[string]any{"max": float64(80)}, CreatedAt: shelvedAt, UpdatedAt: shelvedAt,
+			}},
 			CreatedAt: shelvedAt, UpdatedAt: mintedStamp,
 		},
 	},
