@@ -25,6 +25,44 @@ test('puts the data an error carries into its message', () => {
 	expect(held).toContain('colour')
 })
 
+test('separates allowed values in a validation message with a comma and a space', () => {
+	const meta = { value: 'gallery', allowed: ['single', 'archive'] }
+	const held = errorText({ error: 'content: page kind unknown', code: 'page_kind_unknown', meta })
+
+	expect(held).toBe('There is no page kind called gallery. Pick one of these instead: single, archive.')
+	expect(meta).toEqual({ value: 'gallery', allowed: ['single', 'archive'] })
+})
+
+test('names the rejected field kind and the allowed kinds', () => {
+	const held = errorText({
+		error: 'content: invalid field kind',
+		code: 'field_kind_unknown',
+		meta: { value: 'sonnet', allowed: ['text', 'number'] },
+	})
+
+	expect(held).toBe('There is no kind of field called sonnet. Pick one of these instead: text, number.')
+})
+
+test('names the rejected status and the allowed statuses', () => {
+	const held = errorText({
+		error: 'content: invalid status',
+		code: 'status_unknown',
+		meta: { value: 'archived', allowed: ['draft', 'published'] },
+	})
+
+	expect(held).toBe('There is no status called archived. Pick one of these instead: draft, published.')
+})
+
+test('leaves other arrays and prewritten allowed values unchanged', () => {
+	const held = errorText({
+		error: 'content: page kind unknown',
+		code: 'page_kind_unknown',
+		meta: { value: ['gallery', 'catalog'], allowed: 'single,archive' },
+	})
+
+	expect(held).toBe('There is no page kind called gallery,catalog. Pick one of these instead: single,archive.')
+})
+
 test('names the capability a refused request lacks', () => {
 	const held = errorText({
 		error: 'capability missing',
