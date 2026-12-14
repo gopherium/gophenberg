@@ -56,8 +56,8 @@ github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqf
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
-github.com/gopherium/framework/dbkit v0.3.0 h1:EkMU4dg6YkiIrn3SJH0oJ2KzLNIXrDMu4K+HHoraEIs=
-github.com/gopherium/framework/dbkit v0.3.0/go.mod h1:sGsNkpbHe1LRW7k1qEjTzqbeHVYOnoCI5e1l/81TAvQ=
+github.com/gopherium/framework/dbkit v0.3.1-0.20261213231134-9d0e476aae75 h1:Ne3YXS77AIDZcF/8Y80TaTpeDp2VgX6eHOeSCAuq34w=
+github.com/gopherium/framework/dbkit v0.3.1-0.20261213231134-9d0e476aae75/go.mod h1:gJPWi8QkGN0R+sVD1xf1mHgfpAsOy9Y0FT5Um3zNVWk=
 github.com/gopherium/framework/dbkit/postgres v0.4.0 h1:OZoA9HimFbZ893qfzvH/24ubuyS9BNqvupxUmif/usE=
 github.com/gopherium/framework/dbkit/postgres v0.4.0/go.mod h1:3yVtsgnk6iuj8ThK+K3ifVIuFJNT5U/8ka8cLfw8onU=
 github.com/gopherium/framework/dbkit/sqlite v0.5.0 h1:4HaGyCukHg1gaNAKtcM1lbZNPRA1d0P2IpuQ2EtmfnI=
