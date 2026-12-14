@@ -139,10 +139,20 @@ interface SiteGroupProps {
  */
 function withDraft(drafts: FieldDrafts, path: string, draft: FieldDraft | null, isSaveRunning = false): FieldDrafts {
 	const rest = Object.fromEntries(Object.entries(drafts).filter(([held]) => held !== path))
-	if (draft === null || (!isSaveRunning && changedFieldParts(draft).length === 0)) {
+	if (draft === null || !shouldKeepDraft(draft, isSaveRunning)) {
 		return rest
 	}
 	return { ...rest, [path]: draft }
+}
+
+/**
+ * Reports whether the page keeps a field's draft: one holding a change, or any while a header Save runs.
+ * @param draft - The field's draft.
+ * @param isSaveRunning - Whether a run of the header Save is on its way.
+ * @returns Whether the draft stays.
+ */
+function shouldKeepDraft(draft: FieldDraft, isSaveRunning: boolean): boolean {
+	return isSaveRunning || changedFieldParts(draft).length > 0
 }
 
 /**
