@@ -309,7 +309,7 @@ function SiteGroupPage(props: SiteGroupProps) {
 			))}
 			{props.hasGroupsReadFailed && <ReadFailure />}
 			{props.hasTypesReadFailed && <TypesFailure read={props.types !== undefined} />}
-			<GroupFields held={props.group} groups={props.groups} types={types} shadowed={shadowedKeys} work={work} />
+			<GroupFields group={props.group} groups={props.groups} types={types} shadowed={shadowedKeys} work={work} />
 			<UnsavedChangesDialog
 				isDirty={groupSave.isDirty}
 				isSaving={groupSave.isSaving}

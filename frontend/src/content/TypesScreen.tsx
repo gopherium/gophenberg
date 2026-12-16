@@ -17,7 +17,7 @@ import { useListSettings } from '../settings/useListSettings'
 import { typesQueryKey } from './nav'
 import { TYPE_COLUMNS, TYPE_PHONE_COLUMNS, TYPE_SORT, TYPE_VIEW_GUARD, originsOf, typeFields } from './typeFields'
 import { OpenTypeDialog, useTypeActions, useTypeTools } from './typeActions'
-import type { OpenedTypes } from './typeActions'
+import type { TypeDialogState } from './typeActions'
 import { AddTypeDialog } from './TypeModals'
 import { listTypes } from './types'
 import type { ContentType } from './types'
@@ -128,8 +128,8 @@ export function TypesScreen() {
 	const { run, region, refreshing } = useListRun('content-types', list.onChangeSelection)
 	const focusBack = useFocusBack(types.isFetching, region)
 	const tools = useTypeTools(run)
-	const [opened, setOpened] = useState<OpenedTypes>()
-	const actions = useTypeActions(tools, setOpened)
+	const [dialog, setDialog] = useState<TypeDialogState>()
+	const actions = useTypeActions(tools, setDialog)
 	return (
 		<Page
 			title={__('Content Types', 'gophenberg')}
@@ -149,7 +149,7 @@ export function TypesScreen() {
 				actions={actions}
 				refreshing={refreshing}
 			/>
-			<OpenTypeDialog opened={opened} tools={tools} onClose={() => setOpened(undefined)} onBack={focusBack} />
+			<OpenTypeDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} onBack={focusBack} />
 		</Page>
 	)
 }

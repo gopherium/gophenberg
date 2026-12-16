@@ -23,7 +23,7 @@ import type { ContentField, ContentType } from './types'
 
 /** Where the fields of a group stand: the group, every group, the types, and the keys an earlier group serves. */
 interface FieldsPlace {
-	held: FieldGroup
+	group: FieldGroup
 	groups: FieldGroup[]
 	types: ContentType[]
 	shadowed: Set<string>
@@ -105,7 +105,7 @@ export function GroupFields(props: FieldsWork) {
 		<Stack direction="column" gap="md">
 			{notice !== '' && <ErrorNotice>{notice}</ErrorNotice>}
 			<FieldsBody
-				held={props.held}
+				group={props.group}
 				groups={props.groups}
 				types={props.types}
 				shadowed={props.shadowed}
@@ -126,7 +126,7 @@ function FieldsBody(props: Reporter & FieldsWork) {
 	return (
 		<Stack direction="column" gap="lg">
 			<FieldList
-				held={props.held}
+				group={props.group}
 				groups={props.groups}
 				types={props.types}
 				shadowed={props.shadowed}
@@ -135,7 +135,7 @@ function FieldsBody(props: Reporter & FieldsWork) {
 				onRefused={props.onRefused}
 			/>
 			<AddSection
-				place={{ group: props.held.id, types: props.types, groups: props.groups }}
+				place={{ group: props.group.id, types: props.types, groups: props.groups }}
 				title={__('Add a field', 'gophenberg')}
 				onDone={props.onDone}
 				onRefused={props.onRefused}
@@ -165,8 +165,8 @@ function AddSection(props: Reporter & { place: FieldPlace; title: ReactNode; lev
  */
 function FieldList(props: Reporter & FieldsWork) {
 	const region = useRef<HTMLDivElement>(null)
-	const noteDeletedField = useFocusKept(region, props.held.fields)
-	const hasNoFields = props.held.fields.length === 0
+	const noteDeletedField = useFocusKept(region, props.group.fields)
+	const hasNoFields = props.group.fields.length === 0
 	return (
 		<div
 			ref={region}
@@ -179,13 +179,13 @@ function FieldList(props: Reporter & FieldsWork) {
 				<NoFields />
 			) : (
 				<FieldTable
-					held={props.held}
+					group={props.group}
 					groups={props.groups}
 					types={props.types}
 					shadowed={props.shadowed}
 					work={props.work}
 					parentPath=""
-					fields={props.held.fields}
+					fields={props.group.fields}
 					noteDeletedField={noteDeletedField}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
@@ -291,7 +291,7 @@ interface Level {
 function FieldTable(props: Reporter & FieldsWork & Level) {
 	const queryClient = useQueryClient()
 	const { parentPath } = props
-	const groupId = props.held.id
+	const groupId = props.group.id
 	const fieldOrder = useRowOrder(props.fields, {
 		getItemId: (field) => field.key,
 		saveOrder: (keys) =>
@@ -325,7 +325,7 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 			{fieldOrder.rows.map((field, index) => (
 				<FieldRows
 					key={field.key}
-					held={props.held}
+					group={props.group}
 					groups={props.groups}
 					types={props.types}
 					shadowed={props.shadowed}
@@ -420,7 +420,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 			<tr>
 				<td>
 					<LabelCell
-						group={props.held.id}
+						group={props.group.id}
 						groups={props.groups}
 						field={field}
 						path={path}
@@ -459,10 +459,10 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 					</div>
 					{isDeleteConfirmOpen && (
 						<DeleteConfirm
-							group={props.held.id}
+							group={props.group.id}
 							field={field}
 							path={props.parentPath === '' ? undefined : path}
-							held={hasDraft}
+							hasDraft={hasDraft}
 							onDeleted={dropDeletedField}
 							onDone={props.onDone}
 							onRefused={props.onRefused}
@@ -477,7 +477,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 						<div>
 							<div ref={detailBodyRef} className="godmin-table__detail-body">
 								<OpenField
-									group={props.held.id}
+									group={props.group.id}
 									groups={props.groups}
 									types={props.types}
 									field={field}
@@ -486,7 +486,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 									work={work}
 									subFieldsPart={
 										<SubFieldsPart
-											held={props.held}
+											group={props.group}
 											groups={props.groups}
 											types={props.types}
 											shadowed={props.shadowed}
@@ -538,7 +538,7 @@ function LabelCell(props: LabelProps) {
 					field={field}
 					path={props.path}
 					groups={props.groups}
-					held={props.hasDraft}
+					hasDraft={props.hasDraft}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
 				/>
@@ -672,7 +672,7 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
 			</Stack>
 			<AddSection
 				place={{
-					group: props.held.id,
+					group: props.group.id,
 					types: props.types,
 					path: props.path,
 					parent: container.kind,
@@ -708,7 +708,7 @@ function SubFieldList(props: Reporter & FieldsWork & Container & { sectionLabels
 			tabIndex={0}
 		>
 			<FieldTable
-				held={props.held}
+				group={props.group}
 				groups={props.groups}
 				types={props.types}
 				shadowed={props.shadowed}

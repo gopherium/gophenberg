@@ -117,8 +117,8 @@ function MakeDefault({ type }: { type: ContentType }) {
  */
 function DeleteTypes({ items, list }: { items: ContentType[], list: ListRun }) {
 	const tools = useTypeTools(list)
-	const opened = { action: 'delete', items, trigger: 'bulk' } as const
-	return <OpenTypeDialog opened={opened} tools={tools} onClose={() => {}} onBack={() => {}} />
+	const dialog = { action: 'delete', items, trigger: 'bulk' } as const
+	return <OpenTypeDialog dialog={dialog} tools={tools} onClose={() => {}} onBack={() => {}} />
 }
 
 /**
@@ -128,8 +128,8 @@ function DeleteTypes({ items, list }: { items: ContentType[], list: ListRun }) {
  */
 function DeletePosts({ items }: { items: Post[] }) {
 	const tools = usePostTools(QUIET_LIST, () => {})
-	const opened = { action: 'delete', items, trigger: 'bulk' } as const
-	return <OpenPostDialog opened={opened} tools={tools} onClose={() => {}} onBack={() => {}} />
+	const dialog = { action: 'delete', items, trigger: 'bulk' } as const
+	return <OpenPostDialog dialog={dialog} tools={tools} onClose={() => {}} onBack={() => {}} />
 }
 
 /**
@@ -139,8 +139,8 @@ function DeletePosts({ items }: { items: Post[] }) {
  */
 function DeleteMedia({ items }: { items: MediaItem[] }) {
 	const tools = useMediaTools(QUIET_LIST)
-	const opened = { action: 'delete', items, trigger: 'bulk' } as const
-	return <OpenMediaDialog opened={opened} tools={tools} onClose={() => {}} onBack={() => {}} />
+	const dialog = { action: 'delete', items, trigger: 'bulk' } as const
+	return <OpenMediaDialog dialog={dialog} tools={tools} onClose={() => {}} onBack={() => {}} />
 }
 
 /**

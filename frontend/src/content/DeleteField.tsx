@@ -22,15 +22,15 @@ export function deleteName(field: ContentField): string {
 /**
  * Returns the words of the red confirm removing a field, saying the unsaved changes inside it go too while any is held.
  * @param field - The field the confirm removes.
- * @param held - Whether the field or a field inside it holds unsaved changes.
+ * @param hasDraft - Whether the field or a field inside it holds unsaved changes.
  * @returns The words.
  */
-function deleteWords(field: ContentField, held: boolean): string {
+function deleteWords(field: ContentField, hasDraft: boolean): string {
 	const warning = __(
 		'Every value stored under this field goes with it, in every item the group reaches and in the revisions behind them.',
 		'gophenberg',
 	)
-	if (!held) {
+	if (!hasDraft) {
 		return `${warning} ${irreversible()}`
 	}
 	const lost = sprintf(__('Unsaved changes inside %(field)s are lost too.', 'gophenberg'), { field: field.label })
@@ -40,7 +40,7 @@ function deleteWords(field: ContentField, held: boolean): string {
 /** What the red confirm removing a field takes beyond the field. */
 interface DeleteAsked extends Pick<Asked, 'onClose'> {
 	/** Whether the field or a field inside it holds unsaved changes. */
-	held: boolean
+	hasDraft: boolean
 	/** Runs once the delete landed, before the toast saying so. */
 	onDeleted: () => void
 }
@@ -63,7 +63,7 @@ export function DeleteConfirm(props: Inside & DeleteAsked) {
 		<ConfirmDialog
 			intent="irreversible"
 			title={sprintf(__('Delete "%(field)s"?', 'gophenberg'), { field: props.field.label })}
-			description={deleteWords(props.field, props.held)}
+			description={deleteWords(props.field, props.hasDraft)}
 			confirmLabel={__('Delete the field', 'gophenberg')}
 			cancelLabel={__('Cancel', 'gophenberg')}
 			onConfirm={(signal) =>

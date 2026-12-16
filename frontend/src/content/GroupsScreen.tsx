@@ -359,12 +359,12 @@ function GroupsBody(
 					</tr>
 				</thead>
 				<tbody>
-					{props.groups.map((held, at) => (
+					{props.groups.map((group, at) => (
 						<GroupRow
-							key={held.id}
-							held={held}
+							key={group.id}
+							group={group}
 							types={props.types}
-							shadowed={props.shadowed.has(held.id)}
+							shadowed={props.shadowed.has(group.id)}
 							order={props.groups.map((listed) => listed.id)}
 							at={at}
 							onDone={props.onDone}
@@ -384,22 +384,22 @@ function GroupsBody(
  */
 function GroupRow(
 	props: Reporter & {
-		held: FieldGroup
+		group: FieldGroup
 		types: ContentType[]
 		shadowed: boolean
 		order: number[]
 		at: number
 	},
 ) {
-	const { held } = props
-	const origin = held.origin ?? ''
+	const { group } = props
+	const origin = group.origin ?? ''
 	const declared = origin !== ''
 	const edit = useMutation({
-		mutationFn: (asked: GroupEdit) => updateGroup(held, asked),
-		onSuccess: () => props.onDone(sprintf(__('%(group)s updated.', 'gophenberg'), { group: held.title })),
+		mutationFn: (asked: GroupEdit) => updateGroup(group, asked),
+		onSuccess: () => props.onDone(sprintf(__('%(group)s updated.', 'gophenberg'), { group: group.title })),
 		onError: (cause: unknown) => {
 			if (cause instanceof StaleWriteError) {
-				props.onDone(sprintf(__('Could not save the field group. %s', 'gophenberg'), staleGroupMessage(held.title)))
+				props.onDone(sprintf(__('Could not save the field group. %s', 'gophenberg'), staleGroupMessage(group.title)))
 				return
 			}
 			props.onRefused(cause)
@@ -412,31 +412,31 @@ function GroupRow(
 	})
 	return (
 		<tr>
-			<GroupTitle held={held} declared={declared} />
+			<GroupTitle group={group} declared={declared} />
 			<td>
-				<div className="godmin-table__cell">{placementOf(held.location, props.types)}</div>
+				<div className="godmin-table__cell">{placementOf(group.location, props.types)}</div>
 			</td>
 			<td>
 				<div className="godmin-table__cell gophenberg-groups__count">
-					{sprintf(_n('%(count)s field', '%(count)s fields', held.fields.length, 'gophenberg'), {
-						count: formatNumber(held.fields.length),
+					{sprintf(_n('%(count)s field', '%(count)s fields', group.fields.length, 'gophenberg'), {
+						count: formatNumber(group.fields.length),
 					})}
 				</div>
 			</td>
 			<td>
 				<div className="godmin-table__cell">
-					<GroupStatus active={held.active} shadowed={props.shadowed} origin={origin} />
+					<GroupStatus active={group.active} shadowed={props.shadowed} origin={origin} />
 				</div>
 			</td>
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
 					<Stack direction="row" gap="xs" className="gophenberg-groups__actions">
-						<MoveGroup group={held} order={props.order} index={props.at} isPending={move.isPending} onMove={move.mutate} />
-						{declared && <PluginFieldsDialog held={held} origin={origin} />}
-						<Button variant="outline" size="compact" onClick={() => edit.mutate({ active: !held.active })}>
-							{held.active ? __('Deactivate', 'gophenberg') : __('Activate', 'gophenberg')}
+						<MoveGroup group={group} order={props.order} index={props.at} isPending={move.isPending} onMove={move.mutate} />
+						{declared && <PluginFieldsDialog group={group} origin={origin} />}
+						<Button variant="outline" size="compact" onClick={() => edit.mutate({ active: !group.active })}>
+							{group.active ? __('Deactivate', 'gophenberg') : __('Activate', 'gophenberg')}
 						</Button>
-						{!declared && <RemoveGroup held={held} onDone={props.onDone} onRefused={props.onRefused} />}
+						{!declared && <RemoveGroup group={group} onDone={props.onDone} onRefused={props.onRefused} />}
 					</Stack>
 				</div>
 			</td>
@@ -469,15 +469,15 @@ function GroupStatus(props: { active: boolean; shadowed: boolean; origin: string
  * @param props - The group and whether a plugin declared it.
  * @returns The title cell.
  */
-function GroupTitle(props: { held: FieldGroup; declared: boolean }) {
+function GroupTitle(props: { group: FieldGroup; declared: boolean }) {
 	return (
 		<td className="godmin-table__title">
 			<div className="godmin-table__cell">
 				{props.declared ? (
-					props.held.title
+					props.group.title
 				) : (
-					<Link to="/field-groups/$groupId" params={{ groupId: String(props.held.id) }}>
-						{props.held.title}
+					<Link to="/field-groups/$groupId" params={{ groupId: String(props.group.id) }}>
+						{props.group.title}
 					</Link>
 				)}
 			</div>
@@ -535,10 +535,10 @@ function MoveGroup(props: {
  * @param props - The group and the reporter.
  * @returns The control and its confirm, busy until the delete ends.
  */
-function RemoveGroup(props: Reporter & { held: FieldGroup }) {
+function RemoveGroup(props: Reporter & { group: FieldGroup }) {
 	const [asking, setAsking] = useState(false)
-	const remove = useMutation({ mutationFn: (signal: AbortSignal) => deleteGroup(props.held.id, signal) })
-	const said = sprintf(__('%(group)s removed.', 'gophenberg'), { group: props.held.title })
+	const remove = useMutation({ mutationFn: (signal: AbortSignal) => deleteGroup(props.group.id, signal) })
+	const said = sprintf(__('%(group)s removed.', 'gophenberg'), { group: props.group.title })
 	const warning = __(
 		'The fields this group holds go with it, and so do the values every item stored in them.',
 		'gophenberg',
@@ -551,7 +551,7 @@ function RemoveGroup(props: Reporter & { held: FieldGroup }) {
 			{asking ? (
 				<ConfirmDialog
 					intent="irreversible"
-					title={sprintf(__('Delete "%(group)s"?', 'gophenberg'), { group: props.held.title })}
+					title={sprintf(__('Delete "%(group)s"?', 'gophenberg'), { group: props.group.title })}
 					description={`${warning} ${irreversible()}`}
 					confirmLabel={__('Delete the group', 'gophenberg')}
 					cancelLabel={__('Cancel', 'gophenberg')}

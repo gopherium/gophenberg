@@ -255,7 +255,7 @@ export function MediaLibraryPicker({
 								selection={state.selection}
 								onChangeSelection={state.setSelection}
 								sizes={sizes}
-								narrowed={viewNarrows(view) || allowedMimes(allowedTypes).length > 0}
+								isNarrowed={viewNarrows(view) || allowedMimes(allowedTypes).length > 0}
 								choiceNote={state.choiceNote}
 								uploads={uploads}
 								toast={state.isOpen ? uploads.toast : null}
