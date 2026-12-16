@@ -15,12 +15,12 @@ import type { EditorBuffer } from './useEditorBuffer'
 export function EditorSidebar({
 	postId,
 	buffer,
-	parkNow,
+	pauseAutosave,
 	onClose,
 }: {
 	postId: string
 	buffer: EditorBuffer
-	parkNow: () => Promise<() => void>
+	pauseAutosave: () => Promise<() => void>
 	onClose: () => void
 }) {
 	return (
@@ -40,7 +40,7 @@ export function EditorSidebar({
 				/>
 			</div>
 			<Tabs.Panel value="document" className="gophenberg-editor__sidebar-panel">
-				<DocumentPanels postId={postId} buffer={buffer} parkNow={parkNow} />
+				<DocumentPanels postId={postId} buffer={buffer} pauseAutosave={pauseAutosave} />
 			</Tabs.Panel>
 			<Tabs.Panel value="block">
 				<BlockInspector />

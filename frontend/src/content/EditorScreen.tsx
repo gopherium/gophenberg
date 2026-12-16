@@ -96,13 +96,13 @@ export function EditorScreen() {
 function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 	const contentType = useContentType(stored.type)
 	const buffer = useEditorBuffer(postId, stored, contentType.fields)
-	const width = useEditorWidth()
-	const views = useEditorViews(width.narrow)
+	const breakpoints = useEditorWidth()
+	const views = useEditorViews(breakpoints.isNarrow)
 	const settingsRef = useRef<HTMLButtonElement>(null)
-	const settings = useMemo(() => editorSettings(width.narrow), [width.narrow])
+	const settings = useMemo(() => editorSettings(breakpoints.isNarrow), [breakpoints.isNarrow])
 	const toaster = useToaster()
 	useBlockNotices(toaster.show)
-	const parkNow = useAutosave(postId, buffer)
+	const pauseAutosave = useAutosave(postId, buffer)
 	const closeSettings = () => {
 		const settingsButton = settingsRef.current as HTMLButtonElement
 		views.closeSidebar()
@@ -118,12 +118,12 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 						onChange={buffer.onChange}
 						settings={settings}
 					>
-						<div className={editorClass(width.narrow)}>
+						<div className={editorClass(breakpoints.isNarrow)}>
 							<EditorHeader
 								buffer={buffer}
 								type={stored.type}
 								views={views}
-								width={width}
+								breakpoints={breakpoints}
 								settingsRef={settingsRef}
 							/>
 							<div className="gophenberg-editor__main">
@@ -138,7 +138,7 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 										stored={stored}
 										onRestore={buffer.restore}
 									/>
-									{width.narrow ? <BlockToolbar hideDragHandle showPlaceholder /> : null}
+									{breakpoints.isNarrow ? <BlockToolbar hideDragHandle showPlaceholder /> : null}
 									<div className="gophenberg-editor__title">
 										<InputControl
 											label={__('Title', 'gophenberg')}
@@ -157,12 +157,12 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 									<EditorSidebar
 										postId={postId}
 										buffer={buffer}
-										parkNow={parkNow}
+										pauseAutosave={pauseAutosave}
 										onClose={closeSettings}
 									/>
 								</div>
 							</div>
-							{width.narrow ? null : (
+							{breakpoints.isNarrow ? null : (
 								<div className="gophenberg-editor__foot">
 									<BlockBreadcrumb rootLabelText={singularOf(contentType)} />
 								</div>

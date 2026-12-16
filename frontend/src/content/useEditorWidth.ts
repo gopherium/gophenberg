@@ -3,10 +3,10 @@
 import { EDGE_BREAKPOINT, SHEET_BREAKPOINT, TITLE_BREAKPOINT, useMediaQuery } from '@gopherium/godmin'
 
 export interface EditorWidth {
-	narrow: boolean
-	iconSave: boolean
-	shortPill: boolean
-	noPill: boolean
+	isNarrow: boolean
+	savesAsIcon: boolean
+	shortensDocumentBar: boolean
+	hidesDocumentBar: boolean
 }
 
 /**
@@ -15,9 +15,9 @@ export interface EditorWidth {
  */
 export function useEditorWidth(): EditorWidth {
 	return {
-		narrow: useMediaQuery(`(max-width: ${EDGE_BREAKPOINT - 1}px)`),
-		iconSave: useMediaQuery(`(max-width: ${SHEET_BREAKPOINT - 1}px)`),
-		shortPill: useMediaQuery(`(max-width: ${SHEET_BREAKPOINT}px)`),
-		noPill: useMediaQuery(`(max-width: ${TITLE_BREAKPOINT - 1}px)`),
+		isNarrow: useMediaQuery(`(max-width: ${EDGE_BREAKPOINT - 1}px)`),
+		savesAsIcon: useMediaQuery(`(max-width: ${SHEET_BREAKPOINT - 1}px)`),
+		shortensDocumentBar: useMediaQuery(`(max-width: ${SHEET_BREAKPOINT}px)`),
+		hidesDocumentBar: useMediaQuery(`(max-width: ${TITLE_BREAKPOINT - 1}px)`),
 	}
 }

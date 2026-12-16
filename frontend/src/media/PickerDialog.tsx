@@ -45,7 +45,7 @@ interface PickerDialogProps extends PickerFootProps {
 	selection: string[]
 	onChangeSelection: (selection: string[]) => void
 	sizes: number[] | undefined
-	narrowed: boolean
+	isNarrowed: boolean
 	choiceNote: string
 	toast: UploadNotice | null
 }
@@ -186,7 +186,7 @@ function PickerList(props: PickerDialogProps) {
 			config={{ perPageSizes: props.sizes ?? [], mediaFitControl: true }}
 			paginationInfo={paginationOf({ total: page.total, limit: page.perPage })}
 			defaultLayouts={LAYOUTS}
-			empty={<PickerEmpty isNarrowed={props.narrowed} />}
+			empty={<PickerEmpty isNarrowed={props.isNarrowed} />}
 		>
 			<Stack direction="row" align="top" justify="space-between" className="dataviews__view-actions" gap="xs">
 				<Stack direction="row" gap="sm" justify="start" className="dataviews__search">

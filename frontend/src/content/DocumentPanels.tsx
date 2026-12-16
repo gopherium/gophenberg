@@ -74,7 +74,7 @@ export function chosenStatus(item: { value: string | null } | null, current: str
  * @returns The panels element.
  */
 export function DocumentPanels(
-	{ postId, buffer, parkNow }: { postId: string, buffer: EditorBuffer, parkNow: () => Promise<() => void> },
+	{ postId, buffer, pauseAutosave }: { postId: string, buffer: EditorBuffer, pauseAutosave: () => Promise<() => void> },
 ) {
 	const { items, selected } = useMemo(() => statusItems(buffer.status), [buffer.status])
 	const listed = useContentType()
@@ -102,7 +102,7 @@ export function DocumentPanels(
 					onValueChange={buffer.setExcerpt}
 				/>
 			</Stack>
-			<TrashPost postId={postId} title={buffer.title} parkNow={parkNow} />
+			<TrashPost postId={postId} title={buffer.title} pauseAutosave={pauseAutosave} />
 			<FieldsPanel postId={postId} declared={listed.fields} buffer={buffer} />
 		</Stack>
 	)

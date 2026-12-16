@@ -32,7 +32,7 @@ import type { ReactNode } from 'react'
 import type { ListSettings } from '../settings/api'
 import { useListSettings } from '../settings/useListSettings'
 import { OpenPostDialog, usePostActions, usePostTools } from './actions'
-import type { OpenedPosts } from './actions'
+import type { PostDialogState } from './actions'
 import { listPosts } from './api'
 import type { Post, PostPage, PostQuery } from './api'
 import { EmptyTrash } from './EmptyTrash'
@@ -346,13 +346,13 @@ function useUnpick(list: ListView<View>): (ids: string[]) => void {
  * @returns The open dialog, none while no dialog is open, beside the setter that opens or closes one.
  */
 function useRowDialog(type: string) {
-	const [opened, setOpened] = useState<OpenedPosts>()
+	const [dialog, setDialog] = useState<PostDialogState>()
 	const [openedFor, setOpenedFor] = useState(type)
 	if (openedFor !== type) {
 		setOpenedFor(type)
-		setOpened(undefined)
+		setDialog(undefined)
 	}
-	return [opened, setOpened] as const
+	return [dialog, setDialog] as const
 }
 
 /**
@@ -368,8 +368,8 @@ export function PostsScreen() {
 	useShareListRun(run)
 	const focusBack = useFocusBack(posts.isFetching, region)
 	const tools = usePostTools(run, useUnpick(list))
-	const [opened, setOpened] = useRowDialog(listed.key)
-	const actions = usePostActions(status, listed, tools, setOpened)
+	const [dialog, setDialog] = useRowDialog(listed.key)
+	const actions = usePostActions(status, listed, tools, setDialog)
 	const held = useTrashTotal(listed.key, status)
 	const session = useSession().data
 	const addNew = useAddNew(listed)
@@ -404,7 +404,7 @@ export function PostsScreen() {
 				actions={actions}
 				refreshing={refreshing}
 			/>
-			<OpenPostDialog opened={opened} tools={tools} onClose={() => setOpened(undefined)} onBack={focusBack} />
+			<OpenPostDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} onBack={focusBack} />
 		</Page>
 	)
 }

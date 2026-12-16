@@ -39,7 +39,7 @@ import { listMedia, mediaQueryKey, uploadMedia } from './api'
 import type { MediaItem, MediaPage, MediaQuery } from './api'
 import { MEDIA_SORT, MEDIA_VIEW_GUARD, libraryFields, mediaListing } from './fields'
 import { OpenMediaDialog } from './MediaModals'
-import type { OpenedDialog } from './MediaModals'
+import type { MediaDialogState } from './MediaModals'
 import { refusedLines, uploadWords } from './uploadWords'
 
 /** The width a card of the grid opens at, the one DataViews draws by default. */
@@ -250,7 +250,7 @@ function MediaList(props: {
 	fields: Field<MediaItem>[]
 	settings: ListSettings | undefined
 	mayChange: (item: MediaItem) => boolean
-	open: (opened: OpenedDialog) => void
+	open: (dialog: MediaDialogState) => void
 	busy: boolean
 	upload: (files: File[]) => void
 	refreshing: boolean
@@ -292,7 +292,7 @@ export function MediaScreen() {
 	const { run, region, refreshing } = useListRun('media', list.onChangeSelection)
 	const tools = useMediaTools(run)
 	const mayChange = useMayChange()
-	const [opened, setOpened] = useState<OpenedDialog>()
+	const [dialog, setDialog] = useState<MediaDialogState>()
 	const focusBack = useFocusBack(media.isFetching, region)
 	const { busy, notice, upload } = useUpload(run, region)
 	const title = _x('Media', 'admin section', 'gophenberg')
@@ -323,13 +323,13 @@ export function MediaScreen() {
 				fields={fields}
 				settings={settings}
 				mayChange={mayChange}
-				open={setOpened}
+				open={setDialog}
 				busy={busy}
 				upload={upload}
 				refreshing={refreshing}
 			/>
 			<DropZone className="godmin-list-overlay" label={__('Drop files to upload', 'gophenberg')} onFilesDrop={upload} />
-			<OpenMediaDialog opened={opened} tools={tools} onClose={() => setOpened(undefined)} onBack={focusBack} />
+			<OpenMediaDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} onBack={focusBack} />
 		</Page>
 	)
 }

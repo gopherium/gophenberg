@@ -169,9 +169,9 @@ function StateAndPreview({ buffer, views }: { buffer: EditorBuffer, views: Edito
  * @param props - The buffer it saves and the window it sits in.
  * @returns The save control, in words or, below 600 pixels, as an icon.
  */
-function SaveDraft({ buffer, width }: { buffer: EditorBuffer, width: EditorWidth }) {
+function SaveDraft({ buffer, breakpoints }: { buffer: EditorBuffer, breakpoints: EditorWidth }) {
 	const isSaveDisabled = !buffer.dirty || buffer.saving
-	if (!width.narrow) {
+	if (!breakpoints.isNarrow) {
 		return (
 			<Button variant="outline" disabled={isSaveDisabled} loading={buffer.saving} onClick={buffer.save}>
 				{__('Save draft', 'gophenberg')}
@@ -180,7 +180,7 @@ function SaveDraft({ buffer, width }: { buffer: EditorBuffer, width: EditorWidth
 	}
 	const saveButtonLabel = saveStateName(buffer.dirty, buffer.saving)
 	const pulseClass = buffer.saving ? SAVING_PULSE : undefined
-	if (width.iconSave) {
+	if (breakpoints.savesAsIcon) {
 		return (
 			<IconButton
 				label={saveButtonLabel}
@@ -226,11 +226,11 @@ function SettingsToggle({ views, settingsRef }: { views: EditorViews, settingsRe
  * @returns The header element.
  */
 export function EditorHeader(
-	{ buffer, type, views, width, settingsRef }: {
+	{ buffer, type, views, breakpoints, settingsRef }: {
 		buffer: EditorBuffer,
 		type: string,
 		views: EditorViews,
-		width: EditorWidth,
+		breakpoints: EditorWidth,
 		settingsRef: Ref<HTMLButtonElement>,
 	},
 ) {
@@ -241,7 +241,7 @@ export function EditorHeader(
 			<Stack direction="row" gap="xs" align="center" className="gophenberg-editor__tools">
 				<BackLink typeKey={type} />
 				<Inserter position="bottom right" toggleProps={{ label: __('Add block', 'gophenberg') }} />
-				{width.narrow ? null : <HistoryButtons buffer={buffer} />}
+				{breakpoints.isNarrow ? null : <HistoryButtons buffer={buffer} />}
 				<IconButton
 					label={__('List view', 'gophenberg')}
 					icon={listView}
@@ -251,10 +251,12 @@ export function EditorHeader(
 					onClick={views.toggleList}
 				/>
 			</Stack>
-			{width.noPill ? null : <DocumentBar title={buffer.title} typeKey={type} short={width.shortPill} />}
+			{breakpoints.hidesDocumentBar ? null : (
+				<DocumentBar title={buffer.title} typeKey={type} short={breakpoints.shortensDocumentBar} />
+			)}
 			<Stack direction="row" gap="sm" align="center" className="gophenberg-editor__actions">
-				{width.narrow ? null : <StateAndPreview buffer={buffer} views={views} />}
-				{canSaveDraft && <SaveDraft buffer={buffer} width={width} />}
+				{breakpoints.isNarrow ? null : <StateAndPreview buffer={buffer} views={views} />}
+				{canSaveDraft && <SaveDraft buffer={buffer} breakpoints={breakpoints} />}
 				<SettingsToggle views={views} settingsRef={settingsRef} />
 				<Button loading={buffer.saving} onClick={primaryButton.write}>
 					{primaryButton.label}
