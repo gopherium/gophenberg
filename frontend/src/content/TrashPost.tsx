@@ -16,7 +16,7 @@ import { useListOnShow } from './listOnShow'
  * @returns The trash control, busy while the trash runs.
  */
 export function TrashPost(
-	{ postId, title, parkNow }: { postId: string, title: string, parkNow: () => Promise<() => void> },
+	{ postId, title, pauseAutosave }: { postId: string, title: string, pauseAutosave: () => Promise<() => void> },
 ) {
 	const navigate = useNavigate()
 	const router = useRouter()
@@ -48,7 +48,7 @@ export function TrashPost(
 	const trash = () => {
 		setTrashing(true)
 		const editing = router.latestLocation.pathname
-		void parkNow().then((trashed) => trashPost(postId).then(trashed), unsaved).then(
+		void pauseAutosave().then((trashed) => trashPost(postId).then(trashed), unsaved).then(
 			async () => {
 				if (router.latestLocation.pathname === editing) {
 					await navigate({ to: '/content/$typeKey' })

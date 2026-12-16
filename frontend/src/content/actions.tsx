@@ -47,7 +47,7 @@ interface PostTools {
 }
 
 /** A dialog the screen holds open on the picked posts. */
-export interface OpenedPosts {
+export interface PostDialogState {
 	/** The action the dialog belongs to. */
 	action: 'delete' | 'duplicate' | 'rename'
 	/** The posts the dialog is open on. */
@@ -81,32 +81,32 @@ const ROW_FORMS = { duplicate: DuplicateDialog, rename: RenamePostDialog }
  * @returns The duplicate or the rename of one post, or the confirm deleting the posts for good, each busy until its
  *   write ends and giving the focus back to the trigger it opened from once it closed.
  */
-export function OpenPostDialog({ opened, tools, onClose, onBack }: {
-	opened?: OpenedPosts
+export function OpenPostDialog({ dialog, tools, onClose, onBack }: {
+	dialog?: PostDialogState
 	tools: PostTools
 	onClose: () => void
 	onBack: (id: string, trigger: Trigger) => void
 }) {
-	if (opened === undefined) {
+	if (dialog === undefined) {
 		return null
 	}
-	const [post] = opened.items
+	const [post] = dialog.items
 	const close = () => {
 		onClose()
-		onBack(post.id, opened.trigger)
+		onBack(post.id, dialog.trigger)
 	}
-	if (opened.action !== 'delete') {
-		const Form = ROW_FORMS[opened.action]
-		return <Form key={`${opened.action} ${post.id}`} post={post} write={tools.write} onClose={close} />
+	if (dialog.action !== 'delete') {
+		const Form = ROW_FORMS[dialog.action]
+		return <Form key={`${dialog.action} ${post.id}`} post={post} write={tools.write} onClose={close} />
 	}
 	return (
 		<ConfirmDialog
 			intent="irreversible"
-			title={deleteTitle(opened.items, postName)}
-			description={deleteDescription(opened.items.length)}
+			title={deleteTitle(dialog.items, postName)}
+			description={deleteDescription(dialog.items.length)}
 			confirmLabel={__('Delete permanently', 'gophenberg')}
 			cancelLabel={__('Cancel', 'gophenberg')}
-			onConfirm={(signal) => tools.run(opened.items, (item) => deletePost(item.id, signal), deleteWords(postName))}
+			onConfirm={(signal) => tools.run(dialog.items, (item) => deletePost(item.id, signal), deleteWords(postName))}
 			onClose={close}
 		/>
 	)
@@ -124,7 +124,7 @@ function trashViewActions(
 	mayChangePost: (post: Post) => boolean,
 	run: BulkRun<Post>,
 	type: string,
-	open: (dialog: OpenedPosts) => void,
+	open: (dialog: PostDialogState) => void,
 ): Action<Post>[] {
 	return [
 		{
@@ -196,7 +196,7 @@ function listActions(
 	tools: PostTools,
 	type: string,
 	isTypeServed: boolean,
-	open: (dialog: OpenedPosts) => void,
+	open: (dialog: PostDialogState) => void,
 ): Action<Post>[] {
 	const mayChangeOutsideTrash = (post: Post) => post.status !== 'trash' && mayChangePost(post)
 	return [
@@ -253,7 +253,7 @@ export function usePostActions(
 	status: string,
 	listed: ContentType,
 	tools: PostTools,
-	open: (opened: OpenedPosts) => void,
+	open: (dialog: PostDialogState) => void,
 ): Action<Post>[] {
 	const session = useSession().data
 	const { key, active } = listed

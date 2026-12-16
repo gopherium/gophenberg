@@ -47,7 +47,7 @@ interface OpenedDelete {
 }
 
 /** A dialog the screen holds open on one file or on the picked files. */
-export type OpenedDialog = OpenedOnFile | OpenedDelete
+export type MediaDialogState = OpenedOnFile | OpenedDelete
 
 /** What a dialog the screen holds open on one file takes. */
 interface MediaDialogProps {
@@ -283,25 +283,25 @@ function DeleteMediaConfirm({ items, tools, onClose }: {
  * @returns The dialog, giving the focus back to the trigger it opened from once it closed.
  */
 export function OpenMediaDialog({
-	opened,
+	dialog,
 	tools,
 	onClose,
 	onBack,
 }: {
-	opened?: OpenedDialog
+	dialog?: MediaDialogState
 	onBack: (id: string, trigger: Trigger) => void
 } & Omit<MediaDialogProps, 'item'>) {
-	if (opened === undefined) {
+	if (dialog === undefined) {
 		return null
 	}
-	const [first] = opened.action === 'delete' ? opened.items : [opened.item]
+	const [first] = dialog.action === 'delete' ? dialog.items : [dialog.item]
 	const close = () => {
 		onClose()
-		onBack(String(first.id), opened.trigger)
+		onBack(String(first.id), dialog.trigger)
 	}
-	if (opened.action === 'delete') {
-		return <DeleteMediaConfirm items={opened.items} tools={tools} onClose={close} />
+	if (dialog.action === 'delete') {
+		return <DeleteMediaConfirm items={dialog.items} tools={tools} onClose={close} />
 	}
-	const Dialog = OPENED_DIALOGS[opened.action]
-	return <Dialog key={`${opened.action} ${first.id}`} item={first} tools={tools} onClose={close} />
+	const Dialog = OPENED_DIALOGS[dialog.action]
+	return <Dialog key={`${dialog.action} ${first.id}`} item={first} tools={tools} onClose={close} />
 }

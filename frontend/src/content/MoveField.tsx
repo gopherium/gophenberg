@@ -103,7 +103,7 @@ function landingsFor(groups: FieldGroup[], group: number, at: string, kind: stri
  * holds unsaved changes, and what to report.
  * @returns The control and its dialog, or nothing when there is nowhere to carry it.
  */
-export function CarryField(props: Inside & { groups: FieldGroup[]; path: string; held: boolean }) {
+export function CarryField(props: Inside & { groups: FieldGroup[]; path: string; hasDraft: boolean }) {
 	const at = props.path
 	const landings = landingsFor(props.groups, props.group, at, props.field.kind)
 	const first = landings[0]
@@ -117,7 +117,7 @@ export function CarryField(props: Inside & { groups: FieldGroup[]; path: string;
 			at={at}
 			landings={landings}
 			first={first}
-			held={props.held}
+			hasDraft={props.hasDraft}
 			onDone={props.onDone}
 			onRefused={props.onRefused}
 		/>
@@ -137,12 +137,12 @@ interface Carried {
  * control back, and what to report.
  * @returns The control and its form.
  */
-function CarryDialog(props: Inside & Carried & { held: boolean }) {
+function CarryDialog(props: Inside & Carried & { hasDraft: boolean }) {
 	return (
 		<DialogButton
 			words={__('Move', 'gophenberg')}
 			title={sprintf(__('Move %(field)s elsewhere', 'gophenberg'), { field: props.field.label })}
-			disabled={props.held}
+			disabled={props.hasDraft}
 			dialog={(asked) => <CarryForm {...props} {...asked} />}
 		/>
 	)

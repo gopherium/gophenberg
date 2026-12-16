@@ -9,19 +9,19 @@ import { useEditorWidth } from '../content/useEditorWidth'
 
 /** What the hook reads at each width either side of a breakpoint. */
 const BANDS = [
-	{ width: 403, narrow: true, iconSave: true, shortPill: true, noPill: true },
-	{ width: 404, narrow: true, iconSave: true, shortPill: true, noPill: false },
-	{ width: 599, narrow: true, iconSave: true, shortPill: true, noPill: false },
-	{ width: 600, narrow: true, iconSave: false, shortPill: true, noPill: false },
-	{ width: 601, narrow: true, iconSave: false, shortPill: false, noPill: false },
-	{ width: 781, narrow: true, iconSave: false, shortPill: false, noPill: false },
-	{ width: 782, narrow: false, iconSave: false, shortPill: false, noPill: false },
+	{ width: 403, isNarrow: true, savesAsIcon: true, shortensDocumentBar: true, hidesDocumentBar: true },
+	{ width: 404, isNarrow: true, savesAsIcon: true, shortensDocumentBar: true, hidesDocumentBar: false },
+	{ width: 599, isNarrow: true, savesAsIcon: true, shortensDocumentBar: true, hidesDocumentBar: false },
+	{ width: 600, isNarrow: true, savesAsIcon: false, shortensDocumentBar: true, hidesDocumentBar: false },
+	{ width: 601, isNarrow: true, savesAsIcon: false, shortensDocumentBar: false, hidesDocumentBar: false },
+	{ width: 781, isNarrow: true, savesAsIcon: false, shortensDocumentBar: false, hidesDocumentBar: false },
+	{ width: 782, isNarrow: false, savesAsIcon: false, shortensDocumentBar: false, hidesDocumentBar: false },
 ]
 
 test('reads the window as a desktop by default', () => {
 	const { result } = renderHook(() => useEditorWidth())
 
-	expect(result.current).toEqual({ narrow: false, iconSave: false, shortPill: false, noPill: false })
+	expect(result.current).toEqual({ isNarrow: false, savesAsIcon: false, shortensDocumentBar: false, hidesDocumentBar: false })
 })
 
 test('reads the window as the narrowest phone when every query matches', () => {
@@ -29,7 +29,7 @@ test('reads the window as the narrowest phone when every query matches', () => {
 
 	const { result } = renderHook(() => useEditorWidth())
 
-	expect(result.current).toEqual({ narrow: true, iconSave: true, shortPill: true, noPill: true })
+	expect(result.current).toEqual({ isNarrow: true, savesAsIcon: true, shortensDocumentBar: true, hidesDocumentBar: true })
 })
 
 test('asks the queries the godmin breakpoints build', () => {
@@ -62,5 +62,5 @@ test('follows the window as it narrows past the editor breakpoint', () => {
 
 	act(() => setViewport({ width: 390 }))
 
-	expect(result.current.narrow).toBe(true)
+	expect(result.current.isNarrow).toBe(true)
 })

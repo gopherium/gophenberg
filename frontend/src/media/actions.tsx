@@ -12,7 +12,7 @@ import { useCallback, useMemo } from 'react'
 import { mediaQueryKey, mediaSrc } from './api'
 import type { MediaItem } from './api'
 import { displayFile } from './format'
-import type { MediaTools, OpenedDialog } from './MediaModals'
+import type { MediaTools, MediaDialogState } from './MediaModals'
 
 /**
  * Returns the handler that reloads the library.
@@ -78,7 +78,7 @@ function viewAction(): Action<MediaItem> {
  */
 export function useMediaActions(
 	mayChange: (item: MediaItem) => boolean,
-	open: (dialog: OpenedDialog) => void,
+	open: (dialog: MediaDialogState) => void,
 ): Action<MediaItem>[] {
 	return useMemo(
 		() => [
