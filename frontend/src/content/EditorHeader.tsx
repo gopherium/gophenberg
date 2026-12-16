@@ -251,7 +251,9 @@ export function EditorHeader(
 					onClick={views.toggleList}
 				/>
 			</Stack>
-			{breakpoints.hidesDocumentBar ? null : <DocumentBar title={buffer.title} type={type} short={breakpoints.shortensDocumentBar} />}
+			{breakpoints.hidesDocumentBar ? null : (
+				<DocumentBar title={buffer.title} type={type} short={breakpoints.shortensDocumentBar} />
+			)}
 			<Stack direction="row" gap="sm" align="center" className="gophenberg-editor__actions">
 				{breakpoints.isNarrow ? null : <StateAndPreview buffer={buffer} views={views} />}
 				{canSaveDraft && <SaveDraft buffer={buffer} breakpoints={breakpoints} />}

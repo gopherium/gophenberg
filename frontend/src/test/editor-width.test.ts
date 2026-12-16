@@ -21,7 +21,12 @@ const BANDS = [
 test('reads the window as a desktop by default', () => {
 	const { result } = renderHook(() => useEditorWidth())
 
-	expect(result.current).toEqual({ isNarrow: false, savesAsIcon: false, shortensDocumentBar: false, hidesDocumentBar: false })
+	expect(result.current).toEqual({
+		isNarrow: false,
+		savesAsIcon: false,
+		shortensDocumentBar: false,
+		hidesDocumentBar: false,
+	})
 })
 
 test('reads the window as the narrowest phone when every query matches', () => {
@@ -29,7 +34,12 @@ test('reads the window as the narrowest phone when every query matches', () => {
 
 	const { result } = renderHook(() => useEditorWidth())
 
-	expect(result.current).toEqual({ isNarrow: true, savesAsIcon: true, shortensDocumentBar: true, hidesDocumentBar: true })
+	expect(result.current).toEqual({
+		isNarrow: true,
+		savesAsIcon: true,
+		shortensDocumentBar: true,
+		hidesDocumentBar: true,
+	})
 })
 
 test('asks the queries the godmin breakpoints build', () => {
