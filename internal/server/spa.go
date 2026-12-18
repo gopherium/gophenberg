@@ -121,8 +121,18 @@ func spaHandler(webFS fs.FS, assetCache string, head []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(strings.TrimPrefix(path.Clean(r.URL.Path), adminPrefix), "/")
 		standsIn := name == "" || !servesAFile(webFS, name)
-		if standsIn && serveAdminPage(w, r, webFS, head) {
-			return
+		if standsIn {
+			// The page stands in for this path, so it is the only thing that can answer it. Handing the
+			// request to the file server instead would list the folder the page is served from (issue
+			// #754), which is the operator's directory and can hold files the app never publishes.
+			if serveAdminPage(w, r, webFS, head) {
+				return
+			}
+			if _, err := fs.ReadDir(webFS, "."); err == nil {
+				respondPageUnavailable(w)
+				return
+			}
+			// The folder itself cannot be read either, so the file server's own answer stands.
 		}
 		r = r.Clone(r.Context())
 		r.URL.Path = "/" + name
@@ -132,6 +142,15 @@ func spaHandler(webFS fs.FS, assetCache string, head []byte) http.HandlerFunc {
 		w.Header().Set("Cache-Control", adminCacheFor(r.URL.Path, assetCache))
 		fileServer.ServeHTTP(w, r)
 	}
+}
+
+// respondPageUnavailable reports that the admin page could not be read, in place of a listing of the folder it is
+// served from (issue #754). The folder being unreadable as well is left to the file server, which already answers
+// 403 for that, so the two faults keep the answers they had.
+func respondPageUnavailable(w http.ResponseWriter) {
+	authkit.RespondError(w, http.StatusServiceUnavailable, authkit.ErrorResponse{
+		Message: "admin page unavailable", Code: "admin_page_unavailable",
+	})
 }
 
 // serveAdminPage writes index.html with head in it and reports whether the page could be read.
