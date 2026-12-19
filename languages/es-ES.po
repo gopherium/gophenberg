@@ -2080,6 +2080,9 @@ msgid "Delete \"%(name)s\" from the server?"
 msgstr "¿Borrar «%(name)s» del servidor?"
 
 #, fuzzy
+msgid "The admin page could not be read from the server, so there is nothing to show yet. Ask whoever looks after your site to check the web folder."
+msgstr "No se pudo leer la página de administración desde el servidor, así que todavía no hay nada que mostrar. Pide a quien se encargue de tu sitio que revise la carpeta web."
+
 msgid "The backup leaves the server for good. A copy you downloaded stays where you saved it."
 msgstr "La copia de seguridad se borrará del servidor permanentemente. La copia que hayas descargado se queda donde la guardaste."
 
