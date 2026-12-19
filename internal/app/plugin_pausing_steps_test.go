@@ -120,6 +120,7 @@ func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operator
 		scenario.stderrHoldsSlowStart)
 	scenarioContext.Then(`^the site logged no slow start for "([^"]*)"$`, scenario.stderrLacksSlowStart)
 	scenarioContext.Then(`^the error names the paused plugin "([^"]*)"$`, scenario.namesPaused)
+	scenario.bindEventsExample(scenarioContext)
 	scenario.bindRoutePanics(scenarioContext)
 	scenario.bindHooks(scenarioContext)
 	scenario.bindContentChanges(scenarioContext)
