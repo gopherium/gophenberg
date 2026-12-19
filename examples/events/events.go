@@ -26,6 +26,9 @@ const reservationsPath = "/reservations"
 // maxSeatsSetting is the key of the setting that caps the seats one reservation takes.
 const maxSeatsSetting = "max_seats"
 
+// maxReservationBytes is the most a reservation body may hold, well above the largest valid reservation.
+const maxReservationBytes = 1024
+
 // insertReservationStatement stores one reservation: its event, its seats and when it was made in Unix seconds.
 const insertReservationStatement = "INSERT INTO plugin_events__reservations (event_slug, seats, created_at) " +
 	"VALUES ($1, $2, $3)"
@@ -120,11 +123,12 @@ func checkReservation(reservation reservationRequest, maxSeats int) error {
 	return nil
 }
 
-// storeReservation stores the reservation a visitor sends and answers 201, 400 for one it rejects, 500 when not stored.
+// storeReservation stores a visitor's reservation and answers 201, 400 or 413 for one it rejects, 500 when not stored.
 func (p *plugin) storeReservation(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxReservationBytes)
 	var reservation reservationRequest
 	if err := json.NewDecoder(r.Body).Decode(&reservation); err != nil {
-		http.Error(w, `the body must be JSON such as {"event": "gophercon", "seats": 3}`, http.StatusBadRequest)
+		answerUnreadBody(w, err)
 		return
 	}
 	if err := checkReservation(reservation, p.settings.Count(maxSeatsSetting)); err != nil {
@@ -137,6 +141,17 @@ func (p *plugin) storeReservation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
+}
+
+// answerUnreadBody answers 413 for a body over maxReservationBytes and 400 for one that is not a reservation's JSON.
+func answerUnreadBody(w http.ResponseWriter, err error) {
+	var tooLargeErr *http.MaxBytesError
+	if errors.As(err, &tooLargeErr) {
+		http.Error(w, fmt.Sprintf("the body must hold at most %d bytes", maxReservationBytes),
+			http.StatusRequestEntityTooLarge)
+		return
+	}
+	http.Error(w, `the body must be JSON such as {"event": "gophercon", "seats": 3}`, http.StatusBadRequest)
 }
 
 // serveSeatTotal answers the seats reserved for the event the query names, 400 for no slug, 500 when not read.
