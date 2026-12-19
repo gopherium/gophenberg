@@ -30,8 +30,17 @@ func (s stubTheme) Held() bool { return true }
 // Target returns the address the stub theme serves on.
 func (s stubTheme) Target() string { return s.target }
 
-// themedServer returns a server serving the public position through the given theme.
-func themedServer(t *testing.T, theme server.Theme, trusted []string) http.Handler {
+// themedServer returns a server serving the public position through the given theme, waiting a minute for it.
+func themedServer(t *testing.T, theme server.Theme, trustedProxies []string) http.Handler {
+	t.Helper()
+
+	return themedServerWithTimeout(t, theme, trustedProxies, time.Minute)
+}
+
+// themedServerWithTimeout returns a server serving the public position through the given theme, waiting themeTimeout.
+func themedServerWithTimeout(
+	t *testing.T, theme server.Theme, trustedProxies []string, themeTimeout time.Duration,
+) http.Handler {
 	t.Helper()
 
 	posts := newFakePostStore()
@@ -43,8 +52,8 @@ func themedServer(t *testing.T, theme server.Theme, trusted []string) http.Handl
 		SiteTitle:      "A Test Site",
 		Version:        "1.2.3",
 		Theme:          theme,
-		ThemeTimeout:   150 * time.Millisecond,
-		TrustedProxies: trusted,
+		ThemeTimeout:   themeTimeout,
+		TrustedProxies: trustedProxies,
 		Web: fstest.MapFS{
 			"index.html": {Data: []byte("<!doctype html><title>Admin</title>")},
 		},
@@ -288,7 +297,7 @@ func TestTheRendererServesWhenTheThemeWithholdsItsHeaders(t *testing.T) {
 		<-release
 		_, _ = w.Write([]byte("too late"))
 	})
-	handler := themedServer(t, stubTheme{target: upstream.URL, healthy: true}, nil)
+	handler := themedServerWithTimeout(t, stubTheme{target: upstream.URL, healthy: true}, nil, 150*time.Millisecond)
 
 	recorder := doRequest(t, handler, http.MethodGet, "/hello-world", "")
 	close(release)
