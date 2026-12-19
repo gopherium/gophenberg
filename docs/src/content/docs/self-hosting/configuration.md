@@ -53,6 +53,7 @@ so it takes the default.
 | `GOPHENBERG_PLUGIN_DB_RESERVE` | No | `2` | How many of the database pool's connections the plugins' share always leaves to the site, from 1 to 1000. The share holds at most `GOPHENBERG_DATABASE_MAX_CONNS` less this reserve. The server refuses to start when the reserve leaves plugins no connection, so a cap of 2 needs a reserve of 1 |
 | `GOPHENBERG_PLUGIN_QUERY_TIMEOUT` | No | `5s` | How long one plugin statement may run, its wait for a slot included. It also ends a plugin's read of account names |
 | `GOPHENBERG_PLUGIN_TX_TIMEOUT` | No | `30s` | How long one plugin transaction may stay open |
+| `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT` | No | `10m` | How long one plugin's [migration files](/extending/plugin-tables/) may run at one start or one `migrate`. A run past it is cut, the file running then is rolled back, and `serve` pauses the plugin, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
 | `GOPHENBERG_PLUGIN_START_BUDGET` | No | `10ms` | How long one plugin's `Start` may take before `serve` logs a warning naming it. A slower plugin still starts, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
 | `GOPHENBERG_PLUGIN_HOOK_BUDGET` | No | `2ms` | How long one call of a plugin hook may take, all its plugins together. A plugin still working when it runs out is logged, see [a plugin whose hook fails](#a-plugin-whose-hook-fails) |
 | `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` | No | `50ms` | How long one call of a plugin hook after a saved write may take, all its plugins together, such as `content.changed`, and each read of an item the site hands them |
@@ -1385,6 +1386,7 @@ The server refuses to start, and says why, when:
 - Any of the theme timings, HTTP timeouts, shutdown graces, cron job
   timings, update timings, the upload timeout, the backup download
   write timeout, `GOPHENBERG_INVITE_TTL`,
+  `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`,
   `GOPHENBERG_PLUGIN_START_BUDGET`, `GOPHENBERG_PLUGIN_HOOK_BUDGET`,
   `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` or
   `GOPHENBERG_DATABASE_WAIT_INTERVAL` is not a positive duration.
@@ -1497,7 +1499,11 @@ error or panics, and the rest of the site starts and serves:
   [a plugin whose hook fails](#a-plugin-whose-hook-fails)
 - `routes`, when its `Routes` or `PublicPaths` runs, or when `Routes`
   returns no handler
-- `migrate`, when its schema is applied
+- `migrate`, when one of its migration files breaks a rule, changed
+  after the site ran it, fails or runs past
+  `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`, when its `engines` leave out
+  this site's database, or when it still has a `Migrate` method, see
+  [when the site pauses a plugin](/extending/plugin-tables/#when-the-site-pauses-a-plugin)
 - `start`, when its `Start` runs
 
 While a plugin is paused:
@@ -1555,8 +1561,20 @@ being slow:
 time=2026-11-08T09:30:12.401Z level=WARN msg="plugin started slower than its budget" plugin=feed took=52.318ms budget=10ms
 ```
 
-Every other command registers every compiled plugin and never reads
-or writes these records. So a plugin that fails to register shows
+When a plugin's migration files ran but the site could not record
+their version, `serve` logs a warning and still starts the plugin,
+since its tables are right. The next start runs its files again,
+skips each one that ran, and records the version then:
+
+```text
+time=2026-11-08T09:30:12.402Z level=WARN msg="plugin migration version not recorded" plugin=events error="pluginkit: events record: postgres: recording the migration version of the plugin \"events\": context deadline exceeded"
+```
+
+Every other command registers every compiled plugin and never pauses
+one. Only `migrate` and `seed -yes` write to these records, and only
+for a plugin whose migration files they ran: the version of those
+files, with an active record when the plugin has none yet. So a
+plugin that fails to register shows
 under `Not loaded:` in `gophenberg list`, and `check`, `migrate`,
 `seed -yes` and every account command except `account:list` and
 `account:records` fail until it is fixed. Run `check` before a
