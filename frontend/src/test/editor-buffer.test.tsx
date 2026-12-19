@@ -103,7 +103,12 @@ test('keeps an edit made while a save was still running', async () => {
 
 	act(() => result.current.setExcerpt('Typed while the save ran.'))
 	await act(async () => {
-		answering[0]?.({ ...storedPost, excerpt: 'Words sent with the save.', slug: 'welcome-2', updated_at: '2026-07-28T09:05:00Z' })
+		answering[0]?.({
+			...storedPost,
+			excerpt: 'Words sent with the save.',
+			slug: 'welcome-2',
+			updated_at: '2026-07-28T09:05:00Z',
+		})
 		await Promise.resolve()
 	})
 
