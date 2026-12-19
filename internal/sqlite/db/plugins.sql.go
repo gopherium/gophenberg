@@ -23,6 +23,40 @@ func (q *Queries) ActivatePlugin(ctx context.Context, id string) error {
 	return err
 }
 
+const ListPluginMigrationVersions = `-- name: ListPluginMigrationVersions :many
+SELECT id, migration_version
+FROM core_plugins
+WHERE migration_version <> ''
+`
+
+type ListPluginMigrationVersionsRow struct {
+	ID               string
+	MigrationVersion string
+}
+
+func (q *Queries) ListPluginMigrationVersions(ctx context.Context) ([]ListPluginMigrationVersionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, ListPluginMigrationVersions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPluginMigrationVersionsRow
+	for rows.Next() {
+		var i ListPluginMigrationVersionsRow
+		if err := rows.Scan(&i.ID, &i.MigrationVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ListPlugins = `-- name: ListPlugins :many
 
 SELECT id, state, last_error, step
@@ -82,5 +116,22 @@ type PausePluginParams struct {
 
 func (q *Queries) PausePlugin(ctx context.Context, arg PausePluginParams) error {
 	_, err := q.db.ExecContext(ctx, PausePlugin, arg.ID, arg.LastError, arg.Step)
+	return err
+}
+
+const RecordPluginMigrationVersion = `-- name: RecordPluginMigrationVersion :exec
+INSERT INTO core_plugins (id, state, last_error, step, migration_version)
+VALUES (?1, 'active', '', '', ?2)
+ON CONFLICT (id) DO UPDATE
+SET migration_version = excluded.migration_version
+`
+
+type RecordPluginMigrationVersionParams struct {
+	ID               string
+	MigrationVersion string
+}
+
+func (q *Queries) RecordPluginMigrationVersion(ctx context.Context, arg RecordPluginMigrationVersionParams) error {
+	_, err := q.db.ExecContext(ctx, RecordPluginMigrationVersion, arg.ID, arg.MigrationVersion)
 	return err
 }

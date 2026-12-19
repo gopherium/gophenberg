@@ -16,6 +16,7 @@ import (
 	"github.com/gopherium/framework/gonsole/auth/recordstest"
 	accountsqlite "github.com/gopherium/framework/gonsole/auth/sqlite"
 	"github.com/gopherium/framework/pluginkit"
+	"github.com/gopherium/framework/pluginkit/migrationstoretest"
 	"github.com/gopherium/framework/pluginkit/pluginstoretest"
 	"github.com/gopherium/gouncer"
 	authkitsqlite "github.com/gopherium/gouncer/authkit/sqlite"
@@ -154,6 +155,18 @@ func TestPluginStoreSuite(t *testing.T) {
 	t.Parallel()
 
 	pluginstoretest.Run(t, sqlitePluginStore)
+}
+
+// sqliteMigrationStore returns a new plugin store over a migrated copy of its own, as a migration store.
+func sqliteMigrationStore(t *testing.T) pluginkit.MigrationStore {
+	t.Helper()
+	return sqlite.NewPluginStore(migrated(t))
+}
+
+func TestMigrationStoreSuite(t *testing.T) {
+	t.Parallel()
+
+	migrationstoretest.Run(t, sqliteMigrationStore)
 }
 
 // sqlitePluginSettingStores returns a fresh plugin settings store and its plugin records over a migrated copy.
