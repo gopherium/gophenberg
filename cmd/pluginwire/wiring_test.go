@@ -74,7 +74,7 @@ func TestConfigRejectsAPluginIDTheCommandLineKeeps(t *testing.T) {
 func TestConfigRejectsAPluginIDWhoseSettingsWouldReadOneUnderscoreFromACorePluginSetting(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []string{"db", "query", "tx", "start", "hook", "hook-save", "hook-timed"} {
+	for _, id := range []string{"db", "query", "tx", "start", "hook", "hook-save", "hook-timed", "migration"} {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
 
