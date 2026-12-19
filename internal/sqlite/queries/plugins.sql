@@ -29,4 +29,10 @@ WHERE migration_version <> '';
 INSERT INTO core_plugins (id, state, last_error, step, migration_version)
 VALUES (@id, 'active', '', '', @migration_version)
 ON CONFLICT (id) DO UPDATE
-SET migration_version = excluded.migration_version;
+SET migration_version = excluded.migration_version
+WHERE CASE
+    WHEN core_plugins.migration_version GLOB '[0-9]*:*' AND excluded.migration_version GLOB '[0-9]*:*'
+        THEN CAST(substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1) AS INTEGER)
+            <= CAST(substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1) AS INTEGER)
+    ELSE 1
+END;
