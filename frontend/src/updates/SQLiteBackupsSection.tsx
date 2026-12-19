@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, DELETE_BACKUPS, Stack, can, useSession } from '@gophenberg/frontend-sdk'
+import { DELETE_BACKUPS, Stack, can, useSession } from '@gophenberg/frontend-sdk'
 import { ErrorNotice, LoadingScreen, SectionTitle } from '@gopherium/godmin'
 import { listDate } from '@gopherium/godmin/dates'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { __, _x, sprintf } from '@wordpress/i18n'
+import { ButtonLink } from '@wordpress/ui'
 import { useId, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
@@ -154,14 +155,15 @@ function SQLiteBackupRow({ file, onDeleteClick }: {
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
 					<Stack direction="row" gap="xs">
-						<Button
+						<ButtonLink
 							variant="outline"
 							size="compact"
 							aria-label={sprintf(__('Download "%(name)s"', 'gophenberg'), { name: file.name })}
-							render={<a href={sqliteBackupPath(file.name)} download />}
+							href={sqliteBackupPath(file.name)}
+							download
 						>
 							{__('Download file', 'gophenberg')}
-						</Button>
+						</ButtonLink>
 						{canDeleteBackups && <DeleteBackupButton file={file} onDeleteClick={onDeleteClick} />}
 					</Stack>
 				</div>
