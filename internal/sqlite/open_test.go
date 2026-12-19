@@ -26,12 +26,12 @@ import (
 const (
 	// heldTimeout is the busy timeout of a handle whose write waits behind a lock that is never let go.
 	heldTimeout = 300 * time.Millisecond
-	// longBusyPoll is a busy poll much longer than lockHoldDuration, so the next try comes well after the lock is free.
-	longBusyPoll = time.Second
+	// longBusyPoll is a busy poll twice lockHoldDuration, so the next try comes well after the lock is free.
+	longBusyPoll = 2 * time.Second
 	// longBusyTimeout is a busy timeout above longBusyPoll plus pollWaitMargin, so an open that waits it out is late.
 	longBusyTimeout = 30 * time.Second
 	// lockHoldDuration is how long another connection holds the write lock before it lets go.
-	lockHoldDuration = 300 * time.Millisecond
+	lockHoldDuration = time.Second
 	// pollWaitMargin is how much longer than longBusyPoll a first connection may take on a machine that stalls.
 	pollWaitMargin = 20 * time.Second
 	// waitMargin is how much longer than the wanted time a wait may take on a busy machine.
