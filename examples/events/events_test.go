@@ -263,6 +263,24 @@ func TestAReservationTheCheckRejectsAnswers400AndStoresNothing(t *testing.T) {
 	}
 }
 
+func TestAReservationBodyOverTheReadLimitAnswers413AndStoresNothing(t *testing.T) {
+	t.Parallel()
+
+	share := newReservationsShare(0, nil)
+	eventsPlugin := pluginOver(t, share, sdktest.NewSettings(t, "."))
+	oversizedBody := `{"event": "` + strings.Repeat("a", 1024) + `", "seats": 3}`
+
+	answer := answerTo(eventsPlugin, http.MethodPost, "/reservations", oversizedBody)
+
+	want := "the body must hold at most 1024 bytes"
+	if answer.Code != http.StatusRequestEntityTooLarge || !strings.Contains(answer.Body.String(), want) {
+		t.Errorf("the reservation answered %d %q, want 413 saying %q", answer.Code, answer.Body, want)
+	}
+	if len(share.calls) != 0 {
+		t.Errorf("the share was handed %v, want no statement", share.calls)
+	}
+}
+
 func TestAReservationTakesAnEventOfLowercaseLettersDigitsAndHyphensUpTo64Bytes(t *testing.T) {
 	t.Parallel()
 
