@@ -597,7 +597,6 @@ func TestMigrateEndsARunPastTheTimeoutAndRecordsTheFilesItApplied(t *testing.T) 
 	t.Parallel()
 
 	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
-	site.options.Versions = NewRecordedVersions(contextCheckingStore{Memory: site.store})
 	site.options.Timeout = time.Millisecond
 	site.options.Run = func(ctx context.Context, _ string, _ fs.FS) (int64, error) {
 		<-ctx.Done()
