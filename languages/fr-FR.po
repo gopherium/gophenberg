@@ -2663,6 +2663,9 @@ msgid "Delete \"%(name)s\" from the server?"
 msgstr "Supprimer « %(name)s » du serveur ?"
 
 #, fuzzy
+msgid "The admin page could not be read from the server, so there is nothing to show yet. Ask whoever looks after your site to check the web folder."
+msgstr "La page d'administration n'a pas pu être lue depuis le serveur, il n'y a donc encore rien à afficher. Demande à la personne qui s'occupe de ton site de vérifier le dossier web."
+
 msgid "The backup leaves the server for good. A copy you downloaded stays where you saved it."
 msgstr "La sauvegarde est supprimée définitivement du serveur. La copie que vous avez téléchargée reste là où vous l'avez enregistrée."
 
