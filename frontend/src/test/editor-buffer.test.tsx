@@ -150,3 +150,26 @@ test('keeps a field cleared back to its stored value while a save was still runn
 	expect(result.current.dirty).toBe(true)
 	vi.unstubAllGlobals()
 })
+
+test('keeps a parent page picked while a save was still running', async () => {
+	const answering = holdSaves()
+	const { result } = renderBuffer()
+
+	await act(async () => {
+		result.current.save()
+		await Promise.resolve()
+	})
+
+	act(() => result.current.setParentId('019fb000-0000-7000-8000-0000000000aa'))
+	await act(async () => {
+		answering[0]?.({
+			...storedPost,
+			parent_id: null,
+			updated_at: '2026-07-28T09:05:00Z',
+		})
+		await Promise.resolve()
+	})
+
+	expect(result.current.parentId).toBe('019fb000-0000-7000-8000-0000000000aa')
+	vi.unstubAllGlobals()
+})
