@@ -114,10 +114,16 @@ func (q *Queries) PausePlugin(ctx context.Context, arg PausePluginParams) error 
 }
 
 const recordPluginMigrationVersion = `-- name: RecordPluginMigrationVersion :exec
-INSERT INTO core.plugins (id, state, last_error, step, migration_version)
+INSERT INTO core.plugins AS recorded (id, state, last_error, step, migration_version)
 VALUES ($1, 'active', '', '', $2)
 ON CONFLICT (id) DO UPDATE
 SET migration_version = excluded.migration_version
+WHERE CASE
+    WHEN recorded.migration_version ~ '^[0-9]+:' AND excluded.migration_version ~ '^[0-9]+:'
+        THEN split_part(recorded.migration_version, ':', 1)::numeric
+            <= split_part(excluded.migration_version, ':', 1)::numeric
+    ELSE true
+END
 `
 
 type RecordPluginMigrationVersionParams struct {
