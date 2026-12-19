@@ -128,6 +128,47 @@ func TestPluginStoreAddsAnActiveRecordWithTheMigrationVersionOfAPluginItHasNoRec
 	checkStoreHolds(t, store, activeRecord, map[string]string{"notes": notesVersion})
 }
 
+func TestPluginStoreKeepsARecordedVersionWhoseFileNumberIsHigherThanTheOneItIsGiven(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		recordedVersion, givenVersion, want string
+	}{
+		"a lower file number": {
+			recordedVersion: "10:fcde2b2e", givenVersion: "9:2c26b46b", want: "10:fcde2b2e",
+		},
+		"the same file number": {
+			recordedVersion: "1:2c26b46b", givenVersion: "1:9f86d081", want: "1:9f86d081",
+		},
+		"a higher file number": {
+			recordedVersion: "9:2c26b46b", givenVersion: "10:fcde2b2e", want: "10:fcde2b2e",
+		},
+		"a recorded text no version writes": {
+			recordedVersion: "another program's", givenVersion: "1:9f86d081", want: "1:9f86d081",
+		},
+		"a given text no version writes": {
+			recordedVersion: "1:9f86d081", givenVersion: "another program's", want: "another program's",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			store := sqlite.NewPluginStore(migrated(t))
+			if err := store.Record(t.Context(), "notes", tc.recordedVersion); err != nil {
+				t.Fatalf("Record() of the recorded version error = %v, want nil", err)
+			}
+
+			if err := store.Record(t.Context(), "notes", tc.givenVersion); err != nil {
+				t.Fatalf("Record() of the given version error = %v, want nil", err)
+			}
+
+			if versions, err := store.Versions(t.Context()); err != nil || versions["notes"] != tc.want {
+				t.Errorf("Versions() = %v (%v), want notes at %q", versions, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestPluginStoreListsNoMigrationVersionForARecordWithoutOne(t *testing.T) {
 	t.Parallel()
 
