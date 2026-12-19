@@ -22,6 +22,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/content"
 	"github.com/gopherium/gophenberg/internal/definitions"
 	"github.com/gopherium/gophenberg/internal/postgres"
+	"github.com/gopherium/gophenberg/internal/sqlite"
 	"github.com/gopherium/gophenberg/internal/testdb"
 	"github.com/gopherium/gophenberg/sdk"
 )
@@ -114,6 +115,7 @@ func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operator
 	scenario.bindHooks(scenarioContext)
 	scenario.bindContentChanges(scenarioContext)
 	scenario.bindSettings(scenarioContext)
+	scenario.bindMigrations(scenarioContext)
 }
 
 // compile compiles the plugins first and second into the scenario's binary, in that order.
@@ -351,14 +353,28 @@ func (p *pausingScenario) holdsNone(ctx context.Context) error {
 	return nil
 }
 
-// records returns every plugin record the scenario's database holds.
+// records returns every plugin record the scenario's database holds, on the engine its address picks.
 func (p *pausingScenario) records(ctx context.Context) (map[string]pluginkit.PluginRecord, error) {
-	pool, err := pgxpool.New(ctx, p.env["GOPHENBERG_DATABASE_URL"])
+	address := p.env["GOPHENBERG_DATABASE_URL"]
+	if onSQLite(address) {
+		return sqliteRecords(ctx, address)
+	}
+	pool, err := pgxpool.New(ctx, address)
 	if err != nil {
 		return nil, err
 	}
 	defer pool.Close()
 	return postgres.NewPluginStore(pool).Records(ctx)
+}
+
+// sqliteRecords returns every plugin record the SQLite file at address holds, closing its handle after.
+func sqliteRecords(ctx context.Context, address string) (map[string]pluginkit.PluginRecord, error) {
+	db, err := openDefaultSQLite(address)
+	if err != nil {
+		return nil, err
+	}
+	records, err := sqlite.NewPluginStore(db).Records(ctx)
+	return records, errors.Join(err, db.Close())
 }
 
 // siteStderr returns what the site the scenario served or started wrote to its error stream.
