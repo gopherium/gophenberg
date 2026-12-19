@@ -29,16 +29,23 @@ SELECT id, state, last_error, step
 FROM core.plugins
 `
 
+type ListPluginsRow struct {
+	ID        string
+	State     string
+	LastError string
+	Step      string
+}
+
 // SPDX-License-Identifier: Apache-2.0
-func (q *Queries) ListPlugins(ctx context.Context) ([]CorePlugin, error) {
+func (q *Queries) ListPlugins(ctx context.Context) ([]ListPluginsRow, error) {
 	rows, err := q.db.Query(ctx, listPlugins)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CorePlugin
+	var items []ListPluginsRow
 	for rows.Next() {
-		var i CorePlugin
+		var i ListPluginsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.State,
