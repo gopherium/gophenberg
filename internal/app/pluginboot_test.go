@@ -67,7 +67,7 @@ func bootOver(store pluginkit.PluginStore) boot {
 			pluginHookTimedFirings: 20, timeouts: timeoutDefaults,
 		},
 		siteStores: site{
-			pluginRecords: store, roles: goncierge.New(), defaultRole: role.Member, lane: &pluginLane{sqlite: true},
+			pluginRecords: store, roles: goncierge.New(), defaultRole: role.Member, pluginShare: &pluginShare{isSQLite: true},
 			accounts:       accountbridge.New(nil, accountbridge.Options{}),
 			pluginSettings: pluginsettings.New(nil, testkit.Getenv(nil), nil),
 		},
@@ -343,14 +343,14 @@ func TestDeclarePluginsRefusesACoreTableTheRegistryRefuses(t *testing.T) {
 func TestServeStopsWhenThePoolLeavesTheStartedPluginsNoConnection(t *testing.T) {
 	t.Parallel()
 
-	getenv := capped(map[string]string{
+	getenv := getenvWithMaxConns(map[string]string{
 		"GOPHENBERG_DATABASE_URL": emptyDatabaseURL(t), "GOPHENBERG_PLUGIN_DB_RESERVE": "3",
 		"GOPHENBERG_ADDR": "localhost:0",
 	}, 2)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	err := run(ctx, getenv, cancelOnListen{cancel: cancel}, lending(&lender{id: "notes"}))
+	err := run(ctx, getenv, cancelOnListen{cancel: cancel}, registrationsOf(&depsKeeper{id: "notes"}))
 
 	want := "GOPHENBERG_PLUGIN_DB_RESERVE=3 leaves plugins no connection in a pool of 2"
 	if err == nil || !strings.Contains(err.Error(), want) {

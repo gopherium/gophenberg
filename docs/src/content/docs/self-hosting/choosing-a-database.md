@@ -36,8 +36,6 @@ on PostgreSQL.
   binary yourself.
 - Updating from the admin and `update:apply`. A SQLite site updates by
   hand, see [updating a site on SQLite](/self-hosting/updates-and-backups/#updating-a-site-on-sqlite).
-- Plugins that keep tables of their own. A plugin gets no database on
-  SQLite, see [the plugin SDK](/extending/the-plugin-sdk/#the-database).
 - `database:create-owner`, which sets up a PostgreSQL role. A SQLite
   file has no roles.
 

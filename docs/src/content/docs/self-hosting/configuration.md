@@ -52,7 +52,7 @@ so it takes the default.
 | `GOPHENBERG_PLUGIN_DB_CONNS` | No | `4` | How many statements, open result sets and transactions each plugin adds to the plugins' database share, from 1 to 1000 |
 | `GOPHENBERG_PLUGIN_DB_RESERVE` | No | `2` | How many of the database pool's connections the plugins' share always leaves to the site, from 1 to 1000. The share holds at most `GOPHENBERG_DATABASE_MAX_CONNS` less this reserve. The server refuses to start when the reserve leaves plugins no connection, so a cap of 2 needs a reserve of 1 |
 | `GOPHENBERG_PLUGIN_QUERY_TIMEOUT` | No | `5s` | How long one plugin statement may run, its wait for a slot included. It also ends a plugin's read of account names |
-| `GOPHENBERG_PLUGIN_TX_TIMEOUT` | No | `30s` | How long one plugin transaction may stay open |
+| `GOPHENBERG_PLUGIN_TX_TIMEOUT` | No | `30s` on PostgreSQL, half of `GOPHENBERG_SQLITE_BUSY_TIMEOUT` on SQLite | How long one plugin transaction may stay open. On SQLite it must stand below `GOPHENBERG_SQLITE_BUSY_TIMEOUT`, see [what runs on SQLite](#what-runs-on-sqlite) |
 | `GOPHENBERG_PLUGIN_START_BUDGET` | No | `10ms` | How long one plugin's `Start` may take before `serve` logs a warning naming it. A slower plugin still starts, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
 | `GOPHENBERG_PLUGIN_HOOK_BUDGET` | No | `2ms` | How long one call of a plugin hook may take, all its plugins together. A plugin still working when it runs out is logged, see [a plugin whose hook fails](#a-plugin-whose-hook-fails) |
 | `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` | No | `50ms` | How long one call of a plugin hook after a saved write may take, all its plugins together, such as `content.changed`, and each read of an item the site hands them |
@@ -274,7 +274,7 @@ database server added together below it, with room left for those.
 On a SQLite file each connection keeps its own page cache, see
 [the SQLite settings](#the-sqlite-settings).
 
-On PostgreSQL, the plugins' share always leaves
+On both engines, the plugins' share always leaves
 `GOPHENBERG_PLUGIN_DB_RESERVE` of these connections to the site, 2 by
 default. At a cap of 2 that leaves the plugins nothing, so set the
 reserve to 1 there. Otherwise the server does not start, and `check`
@@ -518,12 +518,21 @@ and so does `database:backup`, see
 [Cron jobs](/self-hosting/cron/) run while `serve` runs, as on
 PostgreSQL, the session sweep and the scheduled backup included.
 
-Plugins get no database on SQLite. Their database address is empty,
-and their share of the database answers every statement with an
-error, see [the plugin SDK](/extending/the-plugin-sdk/#the-database).
-They can read posts and account names, see
+Plugins get their share of the database as on PostgreSQL, see
+[the database](/extending/the-plugin-sdk/#the-database) in the plugin
+SDK. Their database address stays empty, so a plugin never opens the
+file itself. They can read posts and account names too, see
 [reading content](/extending/the-plugin-sdk/#reading-content) and
 [reading account names](/extending/the-plugin-sdk/#reading-account-names).
+
+A plugin transaction holds the file's only write lock while every
+other write waits, so `GOPHENBERG_PLUGIN_TX_TIMEOUT` defaults here to
+half of `GOPHENBERG_SQLITE_BUSY_TIMEOUT` and must stand below it.
+Otherwise the server does not start, and `check` says why:
+
+```text
+gophenberg: GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite database, got "5s"
+```
 
 ### Backups of the file
 
@@ -1323,8 +1332,11 @@ The server refuses to start, and says why, when:
   [the PostgreSQL address](#the-postgresql-address).
 - `GOPHENBERG_DATABASE_MAX_CONNS` is not a whole number from 2 to
   2147483647.
-- On PostgreSQL, `GOPHENBERG_PLUGIN_DB_RESERVE` leaves the plugins no
-  connection under `GOPHENBERG_DATABASE_MAX_CONNS`.
+- `GOPHENBERG_PLUGIN_DB_RESERVE` leaves the plugins no connection
+  under `GOPHENBERG_DATABASE_MAX_CONNS`.
+- On a SQLite database, `GOPHENBERG_PLUGIN_TX_TIMEOUT` stands at or
+  above `GOPHENBERG_SQLITE_BUSY_TIMEOUT`, see
+  [what runs on SQLite](#what-runs-on-sqlite).
 - `GOPHENBERG_TRUSTED_PROXIES` is not valid CIDR notation.
 - `GOPHENBERG_SOCKET` is set without `GOPHENBERG_CLIENT_ADDR_HEADER`, or
   with `GOPHENBERG_THEMES_DIR` or `GOPHENBERG_INSTALL_ROOT`, see

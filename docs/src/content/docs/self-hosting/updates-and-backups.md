@@ -262,7 +262,7 @@ Some things work differently after this update:
   value out of range or outside its list, or a mail setting without
   the ones it needs, stops startup, so run `check` with your settings
   first. See [configuration](/self-hosting/configuration/).
-- Building Gophenberg from source now needs Go 1.27.4.
+- Building Gophenberg from source now needs Go 1.27.5.
 - On a site that builds its own plugins, the Go SDK is now `v0.6.0`.
   A plugin that reads `deps.Env` or `deps.Getenv` no longer compiles,
   since both are gone with the `Env` type. A plugin lists its settings

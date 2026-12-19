@@ -133,7 +133,7 @@ func (b boot) declarePlugins(
 	if declareOutcome.kept, declareOutcome.routes, err = pauser.routed(ctx, pluginsWithHooks); err != nil {
 		return declaredPlugins{}, err
 	}
-	if err := b.siteStores.openLane(len(declareOutcome.kept)); err != nil {
+	if err := b.siteStores.openShare(len(declareOutcome.kept)); err != nil {
 		return declaredPlugins{}, err
 	}
 	b.siteStores.accounts.Open()
