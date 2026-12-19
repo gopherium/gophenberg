@@ -19,6 +19,11 @@ import (
 // notesVersion is a migration version of the plugin notes, its highest file number and the hash of its files.
 const notesVersion = "1:9f86d081"
 
+// versionText returns a migration version as the site writes it, with a files hash of 64 copies of hashDigit.
+func versionText(highestNumber int, hashDigit string) string {
+	return fmt.Sprintf("%d:%s", highestNumber, strings.Repeat(hashDigit, 64))
+}
+
 // pluginStoreWithPool returns a plugin store over a fresh migrated database and the pool behind it.
 func pluginStoreWithPool(t *testing.T) (*postgres.PluginStore, *pgxpool.Pool) {
 	t.Helper()
@@ -102,19 +107,16 @@ func TestPluginStoreKeepsARecordedVersionWhoseFileNumberIsHigherThanTheOneItIsGi
 		recordedVersion, givenVersion, want string
 	}{
 		"a lower file number": {
-			recordedVersion: "10:fcde2b2e", givenVersion: "9:2c26b46b", want: "10:fcde2b2e",
+			recordedVersion: versionText(10, "c"), givenVersion: versionText(9, "b"), want: versionText(10, "c"),
 		},
 		"the same file number": {
-			recordedVersion: "1:2c26b46b", givenVersion: "1:9f86d081", want: "1:9f86d081",
+			recordedVersion: versionText(1, "b"), givenVersion: versionText(1, "a"), want: versionText(1, "a"),
 		},
 		"a higher file number": {
-			recordedVersion: "9:2c26b46b", givenVersion: "10:fcde2b2e", want: "10:fcde2b2e",
-		},
-		"a recorded text no version writes": {
-			recordedVersion: "another program's", givenVersion: "1:9f86d081", want: "1:9f86d081",
+			recordedVersion: versionText(9, "b"), givenVersion: versionText(10, "c"), want: versionText(10, "c"),
 		},
 		"a given text no version writes": {
-			recordedVersion: "1:9f86d081", givenVersion: "another program's", want: "another program's",
+			recordedVersion: versionText(1, "a"), givenVersion: "another program's", want: "another program's",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -131,6 +133,47 @@ func TestPluginStoreKeepsARecordedVersionWhoseFileNumberIsHigherThanTheOneItIsGi
 
 			if versions, err := store.Versions(t.Context()); err != nil || versions["notes"] != tc.want {
 				t.Errorf("Versions() = %v (%v), want notes at %q", versions, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPluginStoreReplacesARecordedTextNoVersionWritesWhateverItsNumber(t *testing.T) {
+	t.Parallel()
+
+	filesHash := strings.Repeat("a", 64)
+	givenVersion := versionText(1, "b")
+	for name, recordedText := range map[string]string{
+		"another program's text":       "another program's",
+		"no colon":                     "2" + filesHash,
+		"no number":                    ":" + filesHash,
+		"a number of zero":             "0:" + filesHash,
+		"a number below zero":          "-2:" + filesHash,
+		"a number with a leading zero": "02:" + filesHash,
+		"a number with a plus sign":    "+2:" + filesHash,
+		"a number with letters":        "2abc:" + filesHash,
+		"a number past 64 bits":        "9223372036854775808:" + filesHash,
+		"a space before the number":    " 2:" + filesHash,
+		"a short hash":                 "2:" + filesHash[:62],
+		"a long hash":                  "2:" + filesHash + "00",
+		"a hash in capitals":           "2:" + strings.ToUpper(filesHash),
+		"a hash that is not hex":       "2:" + strings.Repeat("g", 64),
+		"a second colon":               versionText(2, "a") + ":1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			store, _ := pluginStoreWithPool(t)
+			if err := store.Record(t.Context(), "notes", recordedText); err != nil {
+				t.Fatalf("Record() of the recorded text error = %v, want nil", err)
+			}
+
+			if err := store.Record(t.Context(), "notes", givenVersion); err != nil {
+				t.Fatalf("Record() of the given version error = %v, want nil", err)
+			}
+
+			if versions, err := store.Versions(t.Context()); err != nil || versions["notes"] != givenVersion {
+				t.Errorf("Versions() = %v (%v), want notes at %q", versions, err, givenVersion)
 			}
 		})
 	}

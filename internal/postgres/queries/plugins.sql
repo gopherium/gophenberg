@@ -31,8 +31,10 @@ VALUES (@id, 'active', '', '', @migration_version)
 ON CONFLICT (id) DO UPDATE
 SET migration_version = excluded.migration_version
 WHERE CASE
-    WHEN recorded.migration_version ~ '^[0-9]+:' AND excluded.migration_version ~ '^[0-9]+:'
-        THEN split_part(recorded.migration_version, ':', 1)::numeric
-            <= split_part(excluded.migration_version, ':', 1)::numeric
+    WHEN recorded.migration_version ~ '^[1-9][0-9]{0,18}:[0-9a-f]{64}$'
+        AND excluded.migration_version ~ '^[1-9][0-9]{0,18}:[0-9a-f]{64}$'
+        THEN split_part(recorded.migration_version, ':', 1)::numeric > 9223372036854775807
+            OR split_part(recorded.migration_version, ':', 1)::numeric
+                <= split_part(excluded.migration_version, ':', 1)::numeric
     ELSE true
 END;
