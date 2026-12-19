@@ -20,13 +20,61 @@ const normalizePath = (name: string): string => `/${name.replace(/\\/g, '/').rep
  * @returns Program configured for lexical type checking.
  */
 function buildProgram(raw: Record<string, string>): ts.Program {
-	const files = new Map(Object.entries(raw).map(([path, text]) => [normalizePath(path), text]))
+	const files = new Map(Object.entries(raw).map(
+		/**
+		 * Maps a raw source entry to its normalized virtual filename and text.
+		 * @param entry - Raw source path and text.
+		 * @returns Normalized virtual filename and unchanged source text.
+		 */
+		([path, text]) => [normalizePath(path), text],
+	))
 	const options: ts.CompilerOptions = { jsx: ts.JsxEmit.Preserve, moduleDetection: ts.ModuleDetectionKind.Force,
 		noLib: true, noResolve: true, strictNullChecks: true, target: ts.ScriptTarget.Latest, types: [] }
 	const host = Object.assign<ts.CompilerHost, Partial<ts.CompilerHost>>(ts.createCompilerHost(options, true), {
-		getCurrentDirectory: () => '/', useCaseSensitiveFileNames: () => true, getCanonicalFileName: normalizePath,
-		fileExists: (name) => files.has(normalizePath(name)), readFile: (name) => files.get(normalizePath(name)),
-		directoryExists: () => false, getDirectories: () => [], writeFile: () => undefined,
+		/**
+		 * Returns the virtual root directory.
+		 * @returns Root directory path.
+		 */
+		getCurrentDirectory: () => '/',
+		/**
+		 * Reports that virtual filenames are case-sensitive.
+		 * @returns True for case-sensitive filename matching.
+		 */
+		useCaseSensitiveFileNames: () => true,
+		getCanonicalFileName: normalizePath,
+		/**
+		 * Checks whether a virtual source file exists.
+		 * @param name - Compiler path to look up.
+		 * @returns True when the normalized path exists.
+		 */
+		fileExists: (name) => files.has(normalizePath(name)),
+		/**
+		 * Reads a virtual source file.
+		 * @param name - Compiler path to read.
+		 * @returns Source text, or undefined when absent.
+		 */
+		readFile: (name) => files.get(normalizePath(name)),
+		/**
+		 * Reports that the virtual host exposes no directories.
+		 * @returns False for directory existence.
+		 */
+		directoryExists: () => false,
+		/**
+		 * Lists the virtual host's directories.
+		 * @returns An empty directory list.
+		 */
+		getDirectories: () => [],
+		/**
+		 * Leaves the read-only virtual sources unchanged.
+		 * @returns Undefined without writing output.
+		 */
+		writeFile: () => undefined,
+		/**
+		 * Parses a virtual source file for the compiler.
+		 * @param name - Compiler path to parse.
+		 * @param ver - Language version or source file creation options.
+		 * @returns Parsed source file, or undefined when absent.
+		 */
 		getSourceFile: (name, ver) => files.has(normalizePath(name))
 			? ts.createSourceFile(name, files.get(normalizePath(name)) ?? '', ver, true) : undefined,
 	})
