@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/gopherium/framework/gonsole"
@@ -296,25 +297,27 @@ func TestTheDomainCheckStopsAtTheFirstAddressThatDoesNotAnswer(t *testing.T) {
 func TestTheDomainCheckGivesUpOnAFetchOnceTheDomainCheckTimeoutPasses(t *testing.T) {
 	t.Parallel()
 
-	server := newFakeServer(t)
-	server.addresses = addresses("198.51.100.7")
-	var left time.Duration
-	server.answerFetch = func(request *http.Request) (*http.Response, error) {
-		deadline, _ := request.Context().Deadline()
-		left = time.Until(deadline)
-		<-request.Context().Done()
-		return nil, request.Context().Err()
-	}
-	check := server.domainCheck("example.com")
-	check.settings.Checks.DomainCheckTimeout = 20 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		server := newFakeServer(t)
+		server.addresses = addresses("198.51.100.7")
+		var fetchTimeLeft time.Duration
+		server.answerFetch = func(request *http.Request) (*http.Response, error) {
+			deadline, _ := request.Context().Deadline()
+			fetchTimeLeft = time.Until(deadline)
+			<-request.Context().Done()
+			return nil, request.Context().Err()
+		}
+		check := server.domainCheck("example.com")
+		check.settings.Checks.DomainCheckTimeout = 20 * time.Millisecond
 
-	err := check.run(t.Context())
+		err := check.run(t.Context())
 
-	server.wantDomainRefused(err, "example.com points at 198.51.100.7, which did not answer the check as this "+
-		"server would (context deadline exceeded), "+unreachedCauses)
-	if left <= 0 || left > 20*time.Millisecond {
-		t.Errorf("the fetch had %v left, want at most the 20ms of the domain check timeout", left)
-	}
+		server.wantDomainRefused(err, "example.com points at 198.51.100.7, which did not answer the check as this "+
+			"server would (context deadline exceeded), "+unreachedCauses)
+		if fetchTimeLeft != 20*time.Millisecond {
+			t.Errorf("the fetch had %v left, want the 20ms of the domain check timeout", fetchTimeLeft)
+		}
+	})
 }
 
 func TestTheDomainCheckStopsWhenTheCaddyItSetUpHoldsPort80(t *testing.T) {
