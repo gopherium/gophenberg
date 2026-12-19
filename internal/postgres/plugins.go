@@ -15,7 +15,10 @@ import (
 // PluginStore meets the plugin record store contract.
 var _ pluginkit.PluginStore = (*PluginStore)(nil)
 
-// PluginStore keeps the state of each plugin, and the step and error of a pause, in the core schema.
+// PluginStore meets the migration store contract.
+var _ pluginkit.MigrationStore = (*PluginStore)(nil)
+
+// PluginStore keeps each plugin's state, the step and error of a pause and its migration version, in the core schema.
 type PluginStore struct {
 	queries *db.Queries
 }
@@ -53,6 +56,28 @@ func (s *PluginStore) Pause(ctx context.Context, id string, step pluginkit.Step,
 	paused := db.PausePluginParams{ID: id, LastError: reason, Step: string(step)}
 	if err := s.queries.PausePlugin(ctx, paused); err != nil {
 		return fmt.Errorf("postgres: pausing the plugin %q: %w", id, err)
+	}
+	return nil
+}
+
+// Versions returns the migration version each plugin last applied, keyed by plugin id, in one read.
+func (s *PluginStore) Versions(ctx context.Context) (map[string]string, error) {
+	rows, err := s.queries.ListPluginMigrationVersions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: reading the plugin migration versions: %w", err)
+	}
+	versions := make(map[string]string, len(rows))
+	for _, row := range rows {
+		versions[row.ID] = row.MigrationVersion
+	}
+	return versions, nil
+}
+
+// Record keeps version as the migration version the plugin id applied, adding an active record when it has none.
+func (s *PluginStore) Record(ctx context.Context, id, version string) error {
+	versionRow := db.RecordPluginMigrationVersionParams{ID: id, MigrationVersion: version}
+	if err := s.queries.RecordPluginMigrationVersion(ctx, versionRow); err != nil {
+		return fmt.Errorf("postgres: recording the migration version of the plugin %q: %w", id, err)
 	}
 	return nil
 }
