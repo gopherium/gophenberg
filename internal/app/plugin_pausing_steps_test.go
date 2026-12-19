@@ -8,15 +8,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/cucumber/godog"
 	"github.com/gopherium/framework/pluginkit"
+	"github.com/gopherium/framework/pluginkit/wire"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/gopherium/gophenberg/internal/content"
@@ -44,26 +47,31 @@ type pausingScenario struct {
 
 // pausingPlugin is a compiled plugin of a pausing scenario, failing where the scenario says.
 type pausingPlugin struct {
-	id           string
-	calledAs     string
-	scenario     *pausingScenario
-	registerErr  error
-	booms        map[string]string
-	migrateErr   error
-	startErr     error
-	typesErr     error
-	takes        time.Duration
-	stopsTheSite bool
-	noHandler    bool
-	roles        []sdk.RoleDeclaration
-	types        []string
-	routeBooms   map[string]routeBoom
-	head         headTagsOf
-	listed       []string
-	listens      bool
-	hearErr      string
-	hearPanic    string
-	heard        []sdk.ContentChange
+	id             string
+	calledAs       string
+	scenario       *pausingScenario
+	registerErr    error
+	booms          map[string]string
+	migrationFiles fstest.MapFS
+	startErr       error
+	typesErr       error
+	takes          time.Duration
+	stopsTheSite   bool
+	noHandler      bool
+	roles          []sdk.RoleDeclaration
+	types          []string
+	routeBooms     map[string]routeBoom
+	head           headTagsOf
+	listed         []string
+	listens        bool
+	hearErr        string
+	hearPanic      string
+	heard          []sdk.ContentChange
+}
+
+// migrationFilesPlugin is a pausing plugin that hands the site the migration files the scenario set.
+type migrationFilesPlugin struct {
+	*pausingPlugin
 }
 
 // initializePluginPausing binds the steps of the scenarios where a start pauses a plugin that fails to start.
@@ -73,12 +81,13 @@ func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operator
 	scenarioContext.Given(`^the Register of "([^"]*)" fails with "([^"]*)"$`, scenario.failRegister)
 	scenarioContext.Given(`^the Register of "([^"]*)" answers a plugin that calls itself "([^"]*)"$`, scenario.callItself)
 	scenarioContext.Given(
-		`^the (Register|Migrate|Roles|DeclareTypes|Routes|PublicPaths|Start) of "([^"]*)" panics with "([^"]*)"$`,
+		`^the (Register|Migrations|Roles|DeclareTypes|Routes|PublicPaths|Start) of "([^"]*)" panics with "([^"]*)"$`,
 		scenario.panics)
 	scenarioContext.Given(`^the Routes of "([^"]*)" answers no handler$`, func(id string) {
 		scenario.plugins[id].noHandler = true
 	})
-	scenarioContext.Given(`^the migration of "([^"]*)" fails with "([^"]*)"$`, scenario.failMigration)
+	scenarioContext.Given(`^"([^"]*)" ships a migration file that fills the table "([^"]*)", which no file creates$`,
+		scenario.shipFileFillingTable)
 	scenarioContext.Given(`^the Start of "([^"]*)" fails with "([^"]*)"$`, scenario.failStart)
 	scenarioContext.Given(`^the Start of "([^"]*)" takes "([^"]*)"$`, scenario.slowStart)
 	scenarioContext.Given(`^the content types of "([^"]*)" fail with "([^"]*)"$`, scenario.failTypes)
@@ -142,9 +151,24 @@ func (p *pausingScenario) panics(method, id, value string) {
 	p.plugins[id].booms[method] = value
 }
 
-// failMigration makes the migration of the plugin id answer text as its error.
-func (p *pausingScenario) failMigration(id, text string) {
-	p.plugins[id].migrateErr = errors.New(text)
+// shipFileFillingTable has the plugin id list both engines and ship one migration file, which fills table.
+func (p *pausingScenario) shipFileFillingTable(id, table string) error {
+	p.plugins[id].migrationFiles = fstest.MapFS{
+		migrationsFolder + "/shared/00001_fill_table.sql": &fstest.MapFile{
+			Data: []byte("-- +goose Up\n" + fmt.Sprintf(migrationStatements["fills the table"], table) + "\n"),
+		},
+	}
+	manifests := make([]wire.Manifest, 0, len(p.compiled))
+	for _, registration := range p.compiled {
+		manifest := wire.Manifest{ID: registration.ID, Name: registration.ID}
+		if registration.ID == id {
+			manifest.Engines = []string{string(sdk.Postgres), string(sdk.SQLite)}
+		}
+		manifests = append(manifests, manifest)
+	}
+	index, err := json.Marshal(manifests)
+	p.index = index
+	return err
 }
 
 // failStart makes the Start of the plugin id answer text as its error.
@@ -438,7 +462,7 @@ func (p *pausingScenario) note(step, id string) {
 	p.calls = append(p.calls, step+" "+id)
 }
 
-// register notes the call and answers the plugin, adding head tags when set, or the failure or the panic set.
+// register notes the call and answers the plugin with the head tags or migration files set, or the failure or panic.
 func (pl *pausingPlugin) register(sdk.Deps) (sdk.Plugin, error) {
 	pl.scenario.note("Register", pl.id)
 	pl.boom("Register")
@@ -451,6 +475,9 @@ func (pl *pausingPlugin) register(sdk.Deps) (sdk.Plugin, error) {
 	if pl.head != nil {
 		return headedPlugin{pausingPlugin: pl}, nil
 	}
+	if pl.migrationFiles != nil || pl.booms["Migrations"] != "" {
+		return migrationFilesPlugin{pausingPlugin: pl}, nil
+	}
 	return pl, nil
 }
 
@@ -459,10 +486,10 @@ func (pl *pausingPlugin) ID() string {
 	return cmp.Or(pl.calledAs, pl.id)
 }
 
-// Migrate applies nothing, or answers the failure or the panic the scenario set.
-func (pl *pausingPlugin) Migrate(context.Context) error {
-	pl.boom("Migrate")
-	return pl.migrateErr
+// Migrations returns the migration files the scenario set, or panics as it set.
+func (pl migrationFilesPlugin) Migrations() fs.FS {
+	pl.boom("Migrations")
+	return pl.migrationFiles
 }
 
 // Start notes the call, then panics, waits, stops the site or fails as the scenario set.

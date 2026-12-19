@@ -45,6 +45,10 @@ func openSite(cfg siteConfig) (site, error) {
 	if err != nil {
 		return site{}, err
 	}
+	pluginMigrationTimeout, err := pluginMigrationTimeoutFrom(cfg.getenv)
+	if err != nil {
+		return site{}, err
+	}
 	avatarOptions, err := avatarsFrom(cfg.getenv)
 	if err != nil {
 		return site{}, err
@@ -55,6 +59,7 @@ func openSite(cfg siteConfig) (site, error) {
 	}
 	siteStores.lane = &pluginLane{sqlite: onSQLite(cfg.databaseURL)}
 	siteStores.laneSettings, siteStores.avatars = pluginLaneSettings, avatarOptions
+	siteStores.pluginMigrationTimeout, siteStores.pluginEngines = pluginMigrationTimeout, cfg.pluginEngines
 	siteStores.roles = cmp.Or(cfg.roles, goncierge.New())
 	siteStores.defaultRole = valueOr(settingsEnv(cfg.getenv), defaultRoleSetting, role.Member)
 	siteStores.accounts = accountbridge.New(siteStores.users, accountbridge.Options{

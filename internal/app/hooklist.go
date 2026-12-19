@@ -15,30 +15,35 @@ type listedHooks struct {
 	defined  []string
 }
 
-// manifestIndex is what the site reads of the manifest index: every manifest, and each plugin's hooks and settings.
+// manifestIndex is what the site reads of the manifest index: every manifest, each plugin's hooks, settings, engines.
 type manifestIndex struct {
 	manifests []wire.Manifest
 	hooks     listedHooks
 	settings  map[string][]wire.Setting
+	engines   map[string][]string
 }
 
-// indexOf reads every manifest of the manifest index with each one's hooks and settings, none from no index.
-func indexOf(index []byte) (manifestIndex, error) {
-	held := manifestIndex{hooks: listedHooks{byPlugin: map[string][]string{}}, settings: map[string][]wire.Setting{}}
-	if len(index) == 0 {
-		return held, nil
+// indexOf reads every manifest of indexJSON with each one's hooks, settings and engines, none from no index.
+func indexOf(indexJSON []byte) (manifestIndex, error) {
+	index := manifestIndex{
+		hooks: listedHooks{byPlugin: map[string][]string{}}, settings: map[string][]wire.Setting{},
+		engines: map[string][]string{},
+	}
+	if len(indexJSON) == 0 {
+		return index, nil
 	}
 	var manifests []wire.Manifest
-	if err := json.Unmarshal(index, &manifests); err != nil {
+	if err := json.Unmarshal(indexJSON, &manifests); err != nil {
 		return manifestIndex{}, fmt.Errorf("reading the plugin manifest index: %w", err)
 	}
-	held.manifests = manifests
+	index.manifests = manifests
 	for _, manifest := range manifests {
-		held.hooks.byPlugin[manifest.ID] = manifest.Hooks
-		held.settings[manifest.ID] = manifest.Settings
+		index.hooks.byPlugin[manifest.ID] = manifest.Hooks
+		index.settings[manifest.ID] = manifest.Settings
+		index.engines[manifest.ID] = manifest.Engines
 		for _, defined := range manifest.Defines {
-			held.hooks.defined = append(held.hooks.defined, defined.Hook)
+			index.hooks.defined = append(index.hooks.defined, defined.Hook)
 		}
 	}
-	return held, nil
+	return index, nil
 }
