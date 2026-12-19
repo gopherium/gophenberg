@@ -83,7 +83,7 @@ func (s *operatorScenario) serveAndSignIn() error {
 	s.env["GOPHENBERG_CRON_ON_VISITS"], s.env["GOPHENBERG_CRON_SECRET"] = "false", cronSecret
 	runningSite := startBackgroundSite(s.t, s.env, s.built())
 	s.backgroundSite = runningSite
-	if err := awaitAnswer(runningSite); err != nil {
+	if err := awaitListening(runningSite); err != nil {
 		return err
 	}
 	client, err := adminClientOf(runningSite.base)
@@ -91,13 +91,12 @@ func (s *operatorScenario) serveAndSignIn() error {
 	return err
 }
 
-// startBackgroundSite runs serve of thisBinary under env on a free address until it is stopped, keeping its stderr.
+// startBackgroundSite runs serve of thisBinary under env on a port the kernel picks until stopped, keeping its stderr.
 func startBackgroundSite(t *testing.T, env map[string]string, thisBinary binary) *backgroundSite {
-	address := testkit.FreeAddr(t)
-	env["GOPHENBERG_ADDR"] = address
+	env["GOPHENBERG_ADDR"] = kernelPickedAddress
 	serveCtx, cancel := context.WithCancel(t.Context())
 	runningSite := &backgroundSite{
-		base: "http://" + address, client: &http.Client{Timeout: siteStartLimit}, cancel: cancel,
+		client: &http.Client{Timeout: siteStartLimit}, cancel: cancel,
 		done: make(chan int, 1), stderr: &keptWatch{cancel: cancel},
 	}
 	exits := &exitCodes{}

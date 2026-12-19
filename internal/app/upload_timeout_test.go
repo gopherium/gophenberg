@@ -75,7 +75,6 @@ func sendUpload(t *testing.T, client *http.Client, base string, pause time.Durat
 func TestRunCutsAnUploadThatStallsPastTheUploadTimeout(t *testing.T) {
 	t.Parallel()
 
-	address := testkit.FreeAddr(t)
 	databaseURL := emptyDatabaseURL(t)
 	seedEnv := map[string]string{"GOPHENBERG_DATABASE_URL": databaseURL}
 	if err := seedMigrated(t.Context(), testkit.Getenv(seedEnv), new(bytes.Buffer)); err != nil {
@@ -83,16 +82,16 @@ func TestRunCutsAnUploadThatStallsPastTheUploadTimeout(t *testing.T) {
 	}
 	serveEnv := map[string]string{
 		"GOPHENBERG_DATABASE_URL":   databaseURL,
-		"GOPHENBERG_ADDR":           address,
+		"GOPHENBERG_ADDR":           kernelPickedAddress,
 		"GOPHENBERG_MEDIA_DIR":      t.TempDir(),
 		"GOPHENBERG_UPLOAD_TIMEOUT": "300ms",
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	runResult := make(chan error, 1)
-	go func() { runResult <- run(ctx, testkit.Getenv(serveEnv), io.Discard, noPlugins) }()
-	baseURL := "http://" + address
-	awaitServer(t, baseURL)
+	siteLog := &lockedLog{}
+	go func() { runResult <- run(ctx, testkit.Getenv(serveEnv), siteLog, noPlugins) }()
+	baseURL := listeningBaseOf(t, siteLog)
 	client := loggedInClient(t, baseURL)
 
 	uploadSentAtOnce := sendUpload(t, client, baseURL, 0)

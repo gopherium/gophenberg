@@ -395,11 +395,10 @@ func TestTheServerCutsTheCronJobsWhenItBeginsToShutDown(t *testing.T) {
 func TestRunRunsTheSessionSweepFromTheCronAddress(t *testing.T) {
 	t.Parallel()
 
-	address := testkit.FreeAddr(t)
 	databaseURL := emptyDatabaseURL(t)
 	env := map[string]string{
 		"GOPHENBERG_DATABASE_URL":   databaseURL,
-		"GOPHENBERG_ADDR":           address,
+		"GOPHENBERG_ADDR":           kernelPickedAddress,
 		"GOPHENBERG_CRON_SECRET":    longSecret,
 		"GOPHENBERG_CRON_ON_VISITS": "false",
 		"GOPHENBERG_UPDATE_CHECKS":  "false",
@@ -411,9 +410,9 @@ func TestRunRunsTheSessionSweepFromTheCronAddress(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, testkit.Getenv(env), io.Discard, noPlugins) }()
-	base := "http://" + address
-	awaitServer(t, base)
+	siteLog := &lockedLog{}
+	go func() { done <- run(ctx, testkit.Getenv(env), siteLog, noPlugins) }()
+	base := listeningBaseOf(t, siteLog)
 
 	answer := cronCallTo(t, base)
 

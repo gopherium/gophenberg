@@ -38,12 +38,12 @@ func seededSQLiteSettings(t *testing.T) map[string]string {
 	return settings
 }
 
-// startSiteOverPlugins starts the site over plugins under settings, waits until it answers and stops it as t ends.
+// startSiteOverPlugins starts the site over plugins under settings, waits until it listens and stops it as t ends.
 func startSiteOverPlugins(t *testing.T, settings map[string]string, plugins registrations) *backgroundSite {
 	t.Helper()
 	runningSite := startBackgroundSite(t, settings, binary{plugins: plugins, stamp: version.Stamp()})
 	t.Cleanup(func() { exitCodeAfterStop(runningSite) })
-	if err := awaitAnswer(runningSite); err != nil {
+	if err := awaitListening(runningSite); err != nil {
 		t.Fatal(err)
 	}
 	return runningSite

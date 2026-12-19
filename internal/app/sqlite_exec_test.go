@@ -49,7 +49,7 @@ type binaryRun struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
 	stdout *bytes.Buffer
-	stderr *bytes.Buffer
+	stderr *lockedLog
 	waited chan error
 	ended  chan struct{}
 }
@@ -59,7 +59,7 @@ func startBinary(t *testing.T, binary string, env []string, stdin io.Reader, arg
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), binaryRunLimit)
 	run := binaryRun{cmd: exec.CommandContext(ctx, binary, args...), cancel: cancel, stdout: &bytes.Buffer{},
-		stderr: &bytes.Buffer{}, waited: make(chan error, 1), ended: make(chan struct{})}
+		stderr: &lockedLog{}, waited: make(chan error, 1), ended: make(chan struct{})}
 	run.cmd.Dir = t.TempDir()
 	run.cmd.Env = env
 	run.cmd.Stdin = stdin
@@ -233,33 +233,37 @@ func TestSQLiteBinaryMigratesChecksAndListsAccounts(t *testing.T) {
 	}
 }
 
-// awaitBinaryAnswer waits until the run's site at base answers, failing t with the run's result if it ends first.
-func awaitBinaryAnswer(t *testing.T, run binaryRun, base string) {
+// listeningBaseOfRun returns the address the run's site logs once it listens, failing t if the run ends first.
+func listeningBaseOfRun(t *testing.T, run binaryRun) string {
 	t.Helper()
 	deadline := time.Now().Add(binaryRunLimit)
 	for !run.hasEnded() {
-		if _, err := siteResponseOf(http.Get(base + "/api/version")); err == nil {
-			return
+		if base, isListening := listeningBaseIn(run.stderr.String()); isListening {
+			return base
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("gophenberg serve never answered at %s within %v", base, binaryRunLimit)
+			t.Fatalf("gophenberg serve never logged that it listens within %v", binaryRunLimit)
 		}
 		time.Sleep(askPause)
 	}
 	result := run.wait(t)
-	t.Fatalf("gophenberg serve = %d, stdout %q, stderr %q before it answered, want it serving",
+	t.Fatalf("gophenberg serve = %d, stdout %q, stderr %q before it listened, want it serving",
 		result.Code, result.Stdout, result.Stderr)
+	return ""
 }
 
 func TestSQLiteBinaryServesUntilTerminated(t *testing.T) {
 	t.Parallel()
 
 	binaryPath, env := testkit.CoverBinary(t, "GOPHENBERG_", "gophenberg")
-	address := testkit.FreeAddr(t)
-	env = append(env, "GOPHENBERG_DATABASE_URL="+sqlitePrefix+emptySQLiteFile(t), "GOPHENBERG_ADDR="+address,
-		"GOPHENBERG_CRON_ON_VISITS=false", "GOPHENBERG_CRON_SECRET="+cronSecret, "GOPHENBERG_UPDATE_CHECKS=false")
+	env = append(env, "GOPHENBERG_DATABASE_URL="+sqlitePrefix+emptySQLiteFile(t),
+		"GOPHENBERG_ADDR="+kernelPickedAddress, "GOPHENBERG_CRON_ON_VISITS=false", "GOPHENBERG_CRON_SECRET="+cronSecret,
+		"GOPHENBERG_UPDATE_CHECKS=false")
 	run := startBinary(t, binaryPath, env, nil, "serve")
-	awaitBinaryAnswer(t, run, "http://"+address)
+	base := listeningBaseOfRun(t, run)
+	if _, err := siteResponseOf(http.Get(base + "/api/version")); err != nil {
+		t.Fatalf("gophenberg serve at %s answered no request: %v", base, err)
+	}
 
 	if err := run.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatalf("signalling: %v", err)
