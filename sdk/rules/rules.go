@@ -21,6 +21,6 @@ func ReservedIDs() []string {
 	return []string{
 		"help", "list", "version", "check", "serve", "migrate", "seed", "account", "about", "core",
 		"update", "server", "plugin", "theme", "setup", "build", "health",
-		"db", "query", "tx", "start", "hook", "hook-save", "hook-timed",
+		"db", "query", "tx", "start", "hook", "hook-save", "hook-timed", "migration",
 	}
 }
