@@ -125,6 +125,40 @@ func TestMainBinaryWritesTheReleaseWiringThenFailsWithoutAnExamplesDirectory(t *
 	}
 }
 
+func TestMainBinaryRejectsAnExamplePluginThatNamesAFrontend(t *testing.T) {
+	t.Parallel()
+
+	binary, env := testkit.CoverBinary(t, "GOPHENBERG_", "pluginwire")
+	root := t.TempDir()
+	writePlugin(t, root, "demo",
+		`{"id": "demo", "name": "Demo", "backend": "github.com/gopherium/gophenberg/plugins/demo"}`)
+	writePluginInRoot(t, root, "examples", "sample", `{"id": "sample", "name": "Sample", "frontend": "@example/sample"}`)
+	for _, dir := range []string{"cmd/gophenberg", "cmd/gophenberg-examples", "frontend/src/plugins"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatalf("creating %s: %v", dir, err)
+		}
+	}
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(t.Context(), binary)
+	cmd.Dir = root
+	cmd.Env = env
+	cmd.Stderr = &stderr
+
+	err := cmd.Run()
+
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+		t.Fatalf("pluginwire with an example that names a frontend: %v, want exit code 1", err)
+	}
+	if want := "the example plugin sample names a frontend"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want it to say %q", stderr.String(), want)
+	}
+	adminWiring, err := os.ReadFile(filepath.Join(root, "frontend", "src", "plugins", "index.ts"))
+	if err != nil || strings.Contains(string(adminWiring), "@example/sample") {
+		t.Errorf("the admin wiring = %q, %v, want it without the example's frontend", adminWiring, err)
+	}
+}
+
 func TestMainBinaryFailsWithoutPluginsDirectory(t *testing.T) {
 	t.Parallel()
 
