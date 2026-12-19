@@ -70,12 +70,20 @@ linters:
           list-mode: lax
           files:
             - "**/plugins/**/*.go"
+            - "**/examples/**/*.go"
             - "!$test"
           deny:
             - pkg: github.com/gopherium/gophenberg/internal
               desc: plugins may import only the sdk package from Gophenberg
             - pkg: github.com/gopherium/gophenberg/sdk/sdktest
               desc: only a plugin's tests may import the conformance kit
+        examples-import-no-internal:
+          list-mode: lax
+          files:
+            - "**/examples/**/*.go"
+          deny:
+            - pkg: github.com/gopherium/gophenberg/internal
+              desc: an example plugin and its tests import nothing internal, so the folder can move to its own repository
         one-sqlite-driver:
           deny:
             - pkg: modernc.org/sqlite
