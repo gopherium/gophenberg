@@ -2371,9 +2371,6 @@ msgstr ""
 msgid "is not"
 msgstr ""
 
-msgid "v%(version)s"
-msgstr ""
-
 msgid "{day} {month} {year}"
 msgstr ""
 
