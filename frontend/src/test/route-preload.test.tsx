@@ -5,7 +5,7 @@ import { screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
 import { createAppRouter } from '../router'
-import { renderRoutedAt } from './render'
+import { renderWithRouterAt } from './render'
 
 const settingsCode = await vi.hoisted(async () => (await import('./gate')).gate())
 
@@ -38,7 +38,7 @@ test('splits every heavy route behind a component a preload can fetch before the
 
 test('keeps the screen on show while the next one arrives, with no loading screen between them', async () => {
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
-	const { router } = renderRoutedAt('/content-types')
+	const { router } = renderWithRouterAt('/content-types')
 	await screen.findByRole('heading', { name: 'Content Types', level: 2 })
 
 	const moving = router.navigate({ to: '/settings' })

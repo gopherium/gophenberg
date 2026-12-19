@@ -13,7 +13,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { AdminHost } from '../AdminHost'
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import { findToast, waitBusy } from './typeFixtures'
 import { backupFileList, serveBackupFiles, serveUpdates, sqliteUpToDate } from './updatesOverview'
@@ -192,7 +192,7 @@ async function openDeleteConfirmUnderShortLimit(): Promise<HTMLElement> {
 	)
 	serveBackupFiles(backupFileList)
 	serveUpdates(sqliteUpToDate)
-	renderRoutedAt('/update-core', adminUser, '0.0.0', AdminHost)
+	renderWithRouterAt('/update-core', adminUser, AdminHost)
 	await screen.findByRole('region', { name: 'Backups' })
 	return openDeleteConfirm(updateKindBackup.name)
 }

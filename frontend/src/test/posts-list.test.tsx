@@ -14,7 +14,7 @@ import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
 import { storedPostWithId } from './postFixture'
 import { leaveStale } from './reopen'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import { warmPostsScreen } from './warm'
 
@@ -109,7 +109,7 @@ test('opens on the sort, search and page the address holds', async () => {
 })
 
 test('writes the search a reader types into the address', async () => {
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await screen.findByText('Welcome to Gophenberg')
 
 	await userEvent.type(screen.getByRole('searchbox'), 'notes')
@@ -200,7 +200,7 @@ test('keeps the rows of a page, marked busy, while the next one loads', async ()
 })
 
 test('shows the rows it holds at once when the list opens again, while it reads them anew', async () => {
-	const { client, router } = renderRoutedAt('/content/post')
+	const { client, router } = renderWithRouterAt('/content/post')
 	await screen.findByText('Welcome to Gophenberg')
 	await leaveStale(router, client, ['posts'])
 	const again = gate()
@@ -231,7 +231,7 @@ test('shows the rows it holds at once when the list opens again, while it reads 
 
 test('never shows the rows of one type while the list of another loads', async () => {
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, PAGE_TYPE] })))
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await screen.findByText('Welcome to Gophenberg')
 	const pages = gate()
 	server.use(
@@ -253,7 +253,7 @@ test('never shows the rows of one type while the list of another loads', async (
 
 test('opens the editor from a tap on a row on a phone', async () => {
 	setViewport({ matches: true })
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 
 	await userEvent.click(await screen.findByRole('button', { name: /^Notes on the Next Release/ }))
 

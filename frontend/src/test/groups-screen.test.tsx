@@ -15,7 +15,7 @@ import { groupErrorMessage } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
 import { NO_FIELDS } from './groupFieldsFixtures'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import { declarations } from './stylesheet'
 import { cellBoxes } from './tableCells'
@@ -235,7 +235,7 @@ test('links the title of a site group to its page and leaves the title of a plug
 })
 
 test('opens the page of a site group from its title', async () => {
-	const { router } = renderRoutedAt('/field-groups')
+	const { router } = renderWithRouterAt('/field-groups')
 	const table = await screen.findByRole('region', { name: 'Field Groups' })
 
 	await userEvent.click(within(table).getByRole('link', { name: 'Article details' }))
@@ -391,7 +391,7 @@ test('opens the page of a new group once it is created, read again with the grou
 			return HttpResponse.json(EXTRAS_GROUP, { status: 201 })
 		}),
 	)
-	const { router } = renderRoutedAt('/field-groups')
+	const { router } = renderWithRouterAt('/field-groups')
 	await screen.findByRole('region', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
@@ -420,7 +420,7 @@ test('opens the page of a new group as soon as the server stores it, while the g
 			return HttpResponse.json(EXTRAS_GROUP, { status: 201 })
 		}),
 	)
-	const { router } = renderRoutedAt('/field-groups')
+	const { router } = renderWithRouterAt('/field-groups')
 	await screen.findByRole('region', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))

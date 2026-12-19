@@ -24,7 +24,7 @@ import {
 	SUBTITLE,
 	toggleOf,
 } from './groupFieldsFixtures'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { serveUnreadableSettings, siteSettings, writeLimitIntoPage } from './siteSettings'
 import { findToast, waitBusy } from './typeFixtures'
 
@@ -237,7 +237,7 @@ test('keeps Save off until a field changes, and off again once the change is und
 })
 
 test('asks before the page is left while only a field holds unsaved changes', async () => {
-	const { router } = renderRoutedAt('/field-groups')
+	const { router } = renderWithRouterAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line')

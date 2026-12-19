@@ -11,7 +11,7 @@ import { heldWrites, holdWrite } from '../content/postWrites'
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
 import { expectUnmarked, holdReads, waitMarked } from './reloads'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { warmPostsScreen } from './warm'
 
@@ -292,7 +292,7 @@ test('opens the editor on the new name after a rename from the list, not on a co
 			return HttpResponse.json({ ...PUBLISHED, title, updated_at: '2026-07-21T09:00:00Z' })
 		}),
 	)
-	const { router } = renderRoutedAt(`/content/post/${PUBLISHED.id}/edit`)
+	const { router } = renderWithRouterAt(`/content/post/${PUBLISHED.id}/edit`)
 	expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue(PUBLISHED.title)
 	await act(() => router.navigate({ to: '/content/$typeKey', params: { typeKey: 'post' } }))
 	await renameTo(await openRename(), 'A New Welcome')
@@ -319,7 +319,7 @@ test('opens the editor on the new name when it opens while the rename is still i
 			return HttpResponse.json({ ...PUBLISHED, title, updated_at: '2026-07-21T09:00:00Z' })
 		}),
 	)
-	const { client, router } = renderRoutedAt('/content/post')
+	const { client, router } = renderWithRouterAt('/content/post')
 	const dialog = await openRename()
 	await renameTo(dialog, 'A New Welcome')
 	await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save' }).className).toMatch(/__is-loading\b/))

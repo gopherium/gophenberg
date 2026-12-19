@@ -17,7 +17,6 @@ import { expect, test } from 'vitest'
 
 import '../index.css'
 import { Layout } from '../Layout'
-import { versionQueryKey } from '../version'
 
 const BLEED = 'godmin-layout__canvas--bleed'
 
@@ -27,20 +26,20 @@ const LINE_TOKEN = '--wpds-color-stroke-surface-neutral-weak'
 
 /**
  * Renders a section whose route and parent declare the given canvas modes.
- * @param section - The mode the section route declares, or nothing.
- * @param outer - The mode the route above it declares, or nothing.
+ * @param sectionMode - The mode the section route declares, or nothing.
+ * @param outerMode - The mode the route above it declares, or nothing.
  */
-function renderCanvas(section?: CanvasMode, outer?: CanvasMode) {
+function renderCanvas(sectionMode?: CanvasMode, outerMode?: CanvasMode) {
 	const rootRoute = createRootRoute({ component: Layout })
 	const outerRoute = createRoute({
 		getParentRoute: () => rootRoute,
 		id: 'outer',
-		staticData: outer === undefined ? {} : { canvas: outer },
+		staticData: outerMode === undefined ? {} : { canvas: outerMode },
 	})
 	const sectionRoute = createRoute({
 		getParentRoute: () => outerRoute,
 		path: '/section',
-		staticData: section === undefined ? {} : { canvas: section },
+		staticData: sectionMode === undefined ? {} : { canvas: sectionMode },
 		component: function SectionCanvas() {
 			return <p>section canvas</p>
 		},
@@ -51,7 +50,6 @@ function renderCanvas(section?: CanvasMode, outer?: CanvasMode) {
 	})
 	const client = createAuthQueryClient({ queries: { retry: false, staleTime: Infinity } })
 	seedSession(client, defaultUser)
-	client.setQueryData(versionQueryKey, '0.0.0')
 	render(
 		<QueryClientProvider client={client}>
 			<RouterProvider router={router} />

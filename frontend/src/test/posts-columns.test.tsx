@@ -14,7 +14,7 @@ import type { Post } from '../content/api'
 import { fieldTerms, levelOf, POST_VIEW_GUARD, postFields } from '../content/fields'
 import { placeholderType } from '../content/useContentType'
 import { catalogFor } from '../i18n/catalog'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { sortFields } from './sortBy'
 import { warmPostsScreen } from './warm'
 
@@ -544,7 +544,7 @@ test('drops a filter the type it moves to never declared', async () => {
 			return HttpResponse.json({ items: [ITEM], total: 1 })
 		}),
 	)
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await screen.findByRole('table')
 	await pickFilter('On sale')
 	await userEvent.click(await screen.findByRole('option', { name: 'Yes' }))
@@ -573,7 +573,7 @@ test('drops a filter the type it moves to declares under another kind', async ()
 			return HttpResponse.json({ items: [ITEM], total: 1 })
 		}),
 	)
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await screen.findByRole('table')
 	await pickFilter('Shared')
 	await userEvent.click(await screen.findByRole('option', { name: 'Red' }))

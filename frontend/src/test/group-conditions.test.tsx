@@ -10,7 +10,7 @@ import { catalogFor } from '../i18n/catalog'
 import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
 import { fieldRow, openField, openFields, saveOf, showTab, toggleOf } from './groupFieldsFixtures'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { expectRuleSets } from './ruleSets'
 import { siteSettings } from './siteSettings'
 import { waitBusy } from './typeFixtures'
@@ -322,7 +322,7 @@ test('marks the field changed once a rule is drafted, and unchanged once the rul
 })
 
 test('asks before the page is left while only a drafted rule is held', async () => {
-	const { router } = renderRoutedAt('/field-groups')
+	const { router } = renderWithRouterAt('/field-groups')
 	const { main, panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 

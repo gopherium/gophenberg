@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { listenAt } from './announcements'
 import { OTHER_POST, comeBack, openAnotherPost } from './anotherPost'
 import { collectParks } from './parks'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { restoreRealTimers } from './timers'
 
@@ -306,7 +306,7 @@ test('asks the server for kept words when an earlier answer is still cached', as
 test('asks the server for kept words again when the editor opens again', async () => {
 	server.use(http.get(`/api/content/${OTHER_POST.id}`, () => HttpResponse.json(OTHER_POST)))
 	const asked = serveKeptWordsLater(noKeptWords)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await screen.findByRole('textbox', { name: 'Title' })
 	await waitFor(() => expect(asked).toHaveLength(1))
 	await openAnotherPost(router)

@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
 import { gate } from './gate'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { findActionToast } from './typeFixtures'
 import { warmPostsScreen } from './warm'
@@ -234,7 +234,7 @@ test('forgets the cached copy of a post a partly refused batch still moved', asy
 			return HttpResponse.json({ ...FIRST, status: 'trash' })
 		}),
 	)
-	const { router } = renderRoutedAt(`/content/post/${FIRST.id}/edit`)
+	const { router } = renderWithRouterAt(`/content/post/${FIRST.id}/edit`)
 	await screen.findByRole('textbox', { name: 'Title' })
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'post' } })

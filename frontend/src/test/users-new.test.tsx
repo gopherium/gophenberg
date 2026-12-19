@@ -14,7 +14,7 @@ import { catalogFor } from '../i18n/catalog'
 import { startingRole } from '../users/roles'
 import { listenAt } from './announcements'
 import { gate } from './gate'
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import {
 	REQUEST_CROSS_ORIGIN,
@@ -192,7 +192,7 @@ async function fillIn(email = 'maria@example.com', name = 'Maria Perez') {
  * @returns The router behind the admin.
  */
 async function fillInAnyLanguage() {
-	const { router } = renderRoutedAt('/users/new')
+	const { router } = renderWithRouterAt('/users/new')
 	const [email, name] = await screen.findAllByRole('textbox')
 	await userEvent.type(email, 'maria@example.com')
 	await userEvent.type(name, 'Maria Perez')

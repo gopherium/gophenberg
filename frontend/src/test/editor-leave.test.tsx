@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { OTHER_POST, comeBack, openAnotherPost } from './anotherPost'
 import { watchKeepalive } from './parks'
 import type { Park } from './parks'
-import { adminUser, renderRoutedAt } from './render'
+import { adminUser, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { restoreRealTimers } from './timers'
 import { warmPostsScreen } from './warm'
@@ -201,7 +201,7 @@ async function tick(ms: number) {
 test('parks the words when the author goes back to the posts list', async () => {
 	const held = serve(storedPost)
 	listing(held)
-	renderRoutedAt(EDITOR_PATH)
+	renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 
 	await userEvent.click(screen.getByRole('link', { name: 'Back to posts' }))
@@ -214,7 +214,7 @@ test('parks the words when the author goes back to the posts list', async () => 
 test('parks the words of the post left behind when the author opens another post', async () => {
 	const held = serve(storedPost)
 	const other = serve(OTHER_POST)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 
 	await openAnotherPost(router)
@@ -227,7 +227,7 @@ test('parks the words of the post left behind when the author opens another post
 test('parks nothing when the author leaves an untouched post', async () => {
 	const held = serve(storedPost)
 	listing(held)
-	renderRoutedAt(EDITOR_PATH)
+	renderWithRouterAt(EDITOR_PATH)
 	await screen.findByRole('textbox', { name: 'Title' })
 
 	await userEvent.click(await screen.findByRole('link', { name: 'Back to posts' }))
@@ -239,7 +239,7 @@ test('parks nothing when the author leaves an untouched post', async () => {
 test('shows the parked words when the author comes back to their draft', async () => {
 	const held = serve(OWN_DRAFT)
 	serve(OTHER_POST)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await openAnotherPost(router)
 	await waitFor(() => expect(held.post.title).toBe('Welcome to Gophenberg!'))
@@ -258,7 +258,7 @@ test('shows the parked words when the author comes back to their draft', async (
 test('offers the kept words when the author comes back to a post the park could not write', async () => {
 	const held = serve({ ...storedPost, status: 'published' })
 	serve(OTHER_POST)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await openAnotherPost(router)
 	await waitFor(() => expect(held.row).not.toBeNull())
@@ -274,7 +274,7 @@ test('waits for the park before showing a post the author came back to', async (
 	serve(OTHER_POST)
 	const parkGate = gate()
 	held.parkGate = parkGate.held
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await openAnotherPost(router)
 
@@ -292,7 +292,7 @@ test('brings back the words typed after pressing Save', async () => {
 	held.patchGate = patchGate.held
 	const parkGate = gate()
 	held.parkGate = parkGate.held
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 	await userEvent.type(titleField(), '?')
@@ -314,7 +314,7 @@ test('waits for a timed park still in flight when the author left', async () => 
 	serve(OTHER_POST)
 	const parkGate = gate()
 	held.parkGate = parkGate.held
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.parks).toHaveLength(1))
@@ -338,7 +338,7 @@ test('keeps the words sent on leaving over a timed park that answers later', asy
 	const timedGate = gate()
 	const leaveGate = gate()
 	held.parkGates = [timedGate.held, leaveGate.held]
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.parks).toHaveLength(1))
@@ -360,7 +360,7 @@ test('sends the waiting words at once when the page unloads before the park befo
 	serve(OTHER_POST)
 	const timedGate = gate()
 	held.parkGates = [timedGate.held]
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.parks).toHaveLength(1))
@@ -388,7 +388,7 @@ test('sends the waiting words after all when the unload save failed and the page
 	serve(OTHER_POST)
 	const timedGate = gate()
 	held.parkGates = [timedGate.held]
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.parks).toHaveLength(1))
@@ -415,7 +415,7 @@ test('sends the waiting words after all when the unload save fails once the earl
 	const timedGate = gate()
 	const unloadGate = gate()
 	held.parkGates = [timedGate.held, unloadGate.held]
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.parks).toHaveLength(1))
@@ -442,7 +442,7 @@ test('tries again when the page unloads after an unload save failed', async () =
 	serve(OTHER_POST)
 	const timedGate = gate()
 	held.parkGates = [timedGate.held]
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.parks).toHaveLength(1))
@@ -471,7 +471,7 @@ test('tries again when the page unloads after an unload save failed', async () =
 test('drops a read that was in flight when the author left', async () => {
 	const held = serve(OWN_DRAFT)
 	serve(OTHER_POST)
-	const { router, client } = renderRoutedAt(EDITOR_PATH)
+	const { router, client } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	const getGate = gate()
 	held.getGate = getGate.held
@@ -491,7 +491,7 @@ test('shows the post as stored when the leave park fails', async () => {
 	const held = serve(OWN_DRAFT)
 	serve(OTHER_POST)
 	held.failParks = 1
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await openAnotherPost(router)
 	await waitFor(() => expect(held.parks).toHaveLength(1))
@@ -504,7 +504,7 @@ test('shows the post as stored when the leave park fails', async () => {
 test('opens a post at the version a timed park wrote when the author left nothing new', async () => {
 	const held = serve(OWN_DRAFT)
 	serve(OTHER_POST)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.post.title).toBe('Welcome to Gophenberg!'))
@@ -525,7 +525,7 @@ test('opens a post at the version a timed park wrote when the author left nothin
 test('parks the words typed back out after a timed park wrote the draft', async () => {
 	const held = serve(OWN_DRAFT)
 	serve(OTHER_POST)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await tick(60000)
 	await waitFor(() => expect(held.post.title).toBe('Welcome to Gophenberg!'))
@@ -547,7 +547,7 @@ test('parks the words typed back out after a timed park wrote the draft', async 
 test('keeps the values it did not park when a timed park writes a field into the draft', async () => {
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [TYPE_WITH_COLOR] })))
 	const held = serve({ ...OWN_DRAFT, fields: { color: 'red', sources: ['kept'] } })
-	const { client } = renderRoutedAt(EDITOR_PATH)
+	const { client } = renderWithRouterAt(EDITOR_PATH)
 	const control = await screen.findByLabelText('Color')
 	await userEvent.clear(control)
 	await userEvent.type(control, 'blue')
@@ -570,7 +570,7 @@ test('lists the title a park wrote into the post', async () => {
 	listing(held)
 	const parkGate = gate()
 	held.parkGate = parkGate.held
-	renderRoutedAt(EDITOR_PATH)
+	renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await userEvent.click(screen.getByRole('link', { name: 'Back to posts' }))
 	const table = await screen.findByRole('table')

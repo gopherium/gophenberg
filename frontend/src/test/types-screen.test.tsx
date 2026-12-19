@@ -13,7 +13,7 @@ import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
 import { holdReads, waitMarked, waitUnmarked } from './reloads'
 import { leaveStale } from './reopen'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import {
 	GUIDE_TYPE,
@@ -92,7 +92,7 @@ test('lists every registered type in a list region with the address it answers u
 })
 
 test('shows the types it holds at once when the list opens again, while it reads them anew', async () => {
-	const { client, router } = renderRoutedAt('/content-types')
+	const { client, router } = renderWithRouterAt('/content-types')
 	const names = await listedNames()
 	await leaveStale(router, client, typesQueryKey)
 	const again = gate()
@@ -252,7 +252,7 @@ test('names the search after the content types, as the posts list names its own'
 })
 
 test('writes the search a reader types into the address and narrows the list to it', async () => {
-	const { router } = renderRoutedAt('/content-types')
+	const { router } = renderWithRouterAt('/content-types')
 	const list = await typesList()
 	await rowOf('Pages')
 

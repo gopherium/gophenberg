@@ -10,7 +10,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
 import { expectUnmarked, holdReads, waitMarked, waitUnmarked } from './reloads'
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { warmPostsScreen } from './warm'
 
@@ -527,7 +527,7 @@ test('forgets the cached copy of every item of the type it emptied', async () =>
 				: HttpResponse.json({}, { status: 404 }),
 		),
 	)
-	const { router } = renderRoutedAt(`/content/post/${TRASHED.id}/edit`)
+	const { router } = renderWithRouterAt(`/content/post/${TRASHED.id}/edit`)
 	await screen.findByText(/This item is in the trash/)
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'post' } })
@@ -561,7 +561,7 @@ test('keeps the cached copy of an item of another type and of an item that never
 		}),
 		http.get(`/api/content/${missing}`, () => HttpResponse.json({}, { status: 404 })),
 	)
-	const { router } = renderRoutedAt(`/content/page/${TRASHED_PAGE.id}/edit`)
+	const { router } = renderWithRouterAt(`/content/page/${TRASHED_PAGE.id}/edit`)
 	await screen.findByText(/This item is in the trash/)
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey/$postId/edit', params: { typeKey: 'post', postId: missing } })

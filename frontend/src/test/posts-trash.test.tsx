@@ -15,7 +15,7 @@ import { catalogFor } from '../i18n/catalog'
 import type { Router } from './anotherPost'
 import { bulkBar } from './bulkBar'
 import { gate } from './gate'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { findActionToast } from './typeFixtures'
 import { warmPostsScreen } from './warm'
@@ -449,7 +449,7 @@ test('reports a run that settles after the list moved to another type in its toa
 	const answer = gate()
 	serveTwoTrashed('019fb000-0000-7000-8000-000000000004', answer.held)
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, PAGE_TYPE] })))
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await tickBothTrashed()
 	await userEvent.click(bulkBar().getByRole('button', { name: 'Restore' }))
 
@@ -503,7 +503,7 @@ test('refreshes the listing after a restore', async () => {
 
 test('opens a post trashed from the list as a reading view', async () => {
 	serveMovable('draft')
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await screen.findByRole('textbox', { name: 'Title' })
 	await goToList(router)
 	await trashTheListedPost()
@@ -516,7 +516,7 @@ test('opens a post trashed from the list as a reading view', async () => {
 
 test('opens a post restored from the trash view as the editor', async () => {
 	serveMovable('trash')
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await screen.findByText(/This item is in the trash/)
 	await goToList(router)
 	await openTrashedRowActions()
@@ -530,7 +530,7 @@ test('opens a post restored from the trash view as the editor', async () => {
 
 test('opens a post deleted for good as a missing post', async () => {
 	serveMovable('trash')
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await screen.findByText(/This item is in the trash/)
 	await goToList(router)
 	await openTrashedRowActions()
@@ -555,7 +555,7 @@ test('opens a post removed by emptying the trash as a missing post', async () =>
 			emptied ? HttpResponse.json({}, { status: 404 }) : HttpResponse.json({ ...storedPost, ...TRASHED }),
 		),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await screen.findByText(/This item is in the trash/)
 	await goToList(router)
 	await userEvent.click(await tab('Trash'))

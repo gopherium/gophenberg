@@ -12,7 +12,7 @@ import { coreNav } from '../menu/coreNav'
 import { plugins } from '../plugins'
 import { createAppRouter } from '../router'
 import { gate } from './gate'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { warmPostsScreen } from './warm'
 
 warmPostsScreen()
@@ -45,7 +45,7 @@ test('mounts the application under the admin basepath', () => {
 })
 
 test('opens the list of the default content type at the root path', async () => {
-	const { router } = renderRoutedAt('/')
+	const { router } = renderWithRouterAt('/')
 
 	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/content/post')
@@ -57,14 +57,14 @@ test('opens whichever type is the default, not the first one listed', async () =
 			HttpResponse.json({ items: [{ ...builtInType, default: false }, { ...pageType, default: true }] }),
 		),
 	)
-	const { router } = renderRoutedAt('/')
+	const { router } = renderWithRouterAt('/')
 
 	expect(await screen.findByRole('heading', { name: 'Pages', level: 2 })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/content/page')
 })
 
 test('leaves the root out of the history, so going back never lands on it', async () => {
-	const { router } = renderRoutedAt('/')
+	const { router } = renderWithRouterAt('/')
 
 	await screen.findByRole('heading', { name: 'Posts', level: 2 })
 
@@ -79,7 +79,7 @@ test('holds the loading spinner at the root until the type registry answers', as
 			return HttpResponse.json({ items: [builtInType] })
 		}),
 	)
-	const { router } = renderRoutedAt('/')
+	const { router } = renderWithRouterAt('/')
 
 	expect(await screen.findByRole('status')).toHaveTextContent('Loading the screen.')
 	registry.release()
@@ -109,7 +109,7 @@ test('titles a type registry the root could not read at the second level, under 
 
 test('opens the default list from the types it holds even when their last refresh failed', async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {})
-	const { client, router } = renderRoutedAt('/content-types')
+	const { client, router } = renderWithRouterAt('/content-types')
 	await screen.findByRole('region', { name: 'Content Types' })
 	server.use(http.get('/api/types', () => HttpResponse.json({}, { status: 500 })))
 	await client.refetchQueries({ queryKey: typesQueryKey })
@@ -189,7 +189,7 @@ test('shows an address no route serves under the editor inside the admin frame',
 })
 
 test('keeps the focus on the menu row picked at an address no route serves under a known screen', async () => {
-	const { router } = renderRoutedAt('/content/post/1/nowhere')
+	const { router } = renderWithRouterAt('/content/post/1/nowhere')
 	const main = await screen.findByRole('main')
 	expect(await within(main).findByRole('heading', { name: 'Route not found', level: 2 })).toBeInTheDocument()
 	const row = await within(screen.getByRole('region', { name: 'Navigation' })).findByRole('link', { name: 'Posts' })

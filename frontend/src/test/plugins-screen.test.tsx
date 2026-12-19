@@ -10,7 +10,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { pluginStatusSearch } from '../pluginsscreen/nav'
 import { pluginsWords } from '../pluginsscreen/words'
 import { createAppRouter } from '../router'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 
 /** The error the paused plugin of these cases holds. */
 const NOTES_ERROR = 'GOPHENBERG_PLUGIN_NOTES__LIMIT: must be a whole number, got "banana"'
@@ -170,7 +170,7 @@ test('reads a state no tab names as All, holding every plugin', async () => {
 })
 
 test('drops the page and the search and keeps the order and the page size on a tab', async () => {
-	const { router } = renderRoutedAt('/plugins?page=2&search=feed&order=desc&perPage=50')
+	const { router } = renderWithRouterAt('/plugins?page=2&search=feed&order=desc&perPage=50')
 	await screen.findByRole('navigation', { name: 'Filter by status' })
 
 	await userEvent.click(tab('Paused'))
@@ -180,7 +180,7 @@ test('drops the page and the search and keeps the order and the page size on a t
 })
 
 test('drops the state and keeps every other choice on All', async () => {
-	const { router } = renderRoutedAt('/plugins?status=paused&search=notes&order=desc')
+	const { router } = renderWithRouterAt('/plugins?status=paused&search=notes&order=desc')
 	await screen.findByRole('navigation', { name: 'Filter by status' })
 
 	await userEvent.click(tab('All'))
