@@ -84,7 +84,7 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 		onSuccess: async (outcome, changes) => {
 			toaster.show(reportOf(outcome, changes))
 			if (outcome.kind === 'saved') {
-				adopt(outcome.post)
+				adopt(outcome.post, changes)
 				client.setQueryData<PostDetail>(['post', postId], (cached) => cached && outcome.post)
 				await client.invalidateQueries({ queryKey: ['posts'] })
 			}
@@ -94,8 +94,9 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 	/**
 	 * Takes the post the server wrote as the new settled buffer.
 	 * @param written - The post the server reported after the write.
+	 * @param sent - The changes the write asked the server for.
 	 */
-	function adopt(written: PostDetail) {
+	function adopt(written: PostDetail, sent: PostChanges) {
 		setSaved({
 			title: written.title,
 			content: written.content,
@@ -106,20 +107,19 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 			fields: written.fields,
 		})
 		// A field the author changed while the write was still running stays as they left
-		// it, so a save only settles the fields it was the last to touch. The slug always
-		// follows the server, which may have moved it to keep it unique.
-		if (excerpt === saved.excerpt) {
+		// it, compared against what the write sent rather than the older baseline, so
+		// clearing a field back to where it started is kept too. The slug always follows
+		// the server, which may have moved it to keep it unique.
+		if (excerpt === sent.excerpt) {
 			setExcerpt(written.excerpt)
 		}
-		if (parentId === saved.parentId) {
+		if (parentId === sent.parent_id) {
 			setParentId(written.parentId)
 		}
-		if (status === saved.status) {
+		if (status === sent.status) {
 			setStatus(written.status)
 		}
-		if (sameFieldValues(fields, saved.fields)) {
-			setFields(written.fields)
-		}
+		setFields({ ...written.fields, ...changedFieldValues(fields, { ...saved.fields, ...sent.fields }) })
 		setSlug(written.slug)
 		setTotals(written.fieldTotals)
 		setVersion(written.updatedAt)

@@ -31,6 +31,23 @@ function renderBuffer(content: string = storedPost.content) {
 }
 
 /**
+ * Holds every write open until the test answers it, so a save can be read mid-flight.
+ * @returns The callbacks answering the writes, in the order they were made.
+ */
+function holdSaves() {
+	const answering: Array<(body: unknown) => void> = []
+	vi.stubGlobal('fetch', (_url: string, init?: { method?: string }) => {
+		if ((init?.method ?? 'GET') !== 'PATCH') {
+			return Promise.resolve(new Response('{}', { status: 200 }))
+		}
+		return new Promise<Response>((resolve) => {
+			answering.push((body) => resolve(new Response(JSON.stringify(body), { status: 200 })))
+		})
+	})
+	return answering
+}
+
+/**
  * Returns blocks carrying the given paragraph text.
  * @param text - The words the paragraph holds.
  * @returns The parsed blocks.
@@ -83,15 +100,7 @@ test('keeps typing out of the history until it is committed', () => {
 })
 
 test('keeps an edit made while a save was still running', async () => {
-	const answering: Array<(body: unknown) => void> = []
-	vi.stubGlobal('fetch', (_url: string, init?: { method?: string }) => {
-		if ((init?.method ?? 'GET') !== 'PATCH') {
-			return Promise.resolve(new Response('{}', { status: 200 }))
-		}
-		return new Promise<Response>((resolve) => {
-			answering.push((body) => resolve(new Response(JSON.stringify(body), { status: 200 })))
-		})
-	})
+	const answering = holdSaves()
 	const { result } = renderBuffer()
 
 	act(() => result.current.setExcerpt('Words sent with the save.'))
@@ -114,5 +123,30 @@ test('keeps an edit made while a save was still running', async () => {
 
 	expect(result.current.excerpt).toBe('Typed while the save ran.')
 	expect(result.current.slug).toBe('welcome-2')
+	vi.unstubAllGlobals()
+})
+
+test('keeps a field cleared back to its stored value while a save was still running', async () => {
+	const answering = holdSaves()
+	const { result } = renderBuffer()
+
+	act(() => result.current.setExcerpt('Words sent with the save.'))
+	await act(async () => {
+		result.current.save()
+		await Promise.resolve()
+	})
+
+	act(() => result.current.setExcerpt(''))
+	await act(async () => {
+		answering[0]?.({
+			...storedPost,
+			excerpt: 'Words sent with the save.',
+			updated_at: '2026-07-28T09:05:00Z',
+		})
+		await Promise.resolve()
+	})
+
+	expect(result.current.excerpt).toBe('')
+	expect(result.current.dirty).toBe(true)
 	vi.unstubAllGlobals()
 })
