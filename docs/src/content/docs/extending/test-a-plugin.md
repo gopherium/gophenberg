@@ -10,6 +10,10 @@ and how to fix it. The kit also lends your other tests the parts only
 the site builds: the settings, a content reader, an account reader
 and a database share.
 
+The kit does not check a plugin's migration files yet. Call
+`rules.CheckMigrations` in a test for them, see
+[when the site pauses a plugin](/extending/plugin-tables/#when-the-site-pauses-a-plugin).
+
 The kit needs no database and no server, so it runs wherever
 `go test` runs.
 
@@ -396,7 +400,8 @@ The plugin's id is one the site keeps for itself, or one the generated
 wiring cannot name. The site keeps `help`, `list`, `version`, `check`,
 `serve`, `migrate`, `seed`, `account`, `about`, `core`, `update`,
 `server`, `plugin`, `theme`, `setup`, `build`, `health`, `db`,
-`query`, `tx`, `start`, `hook`, `hook-save` and `hook-timed`. For a
+`query`, `tx`, `start`, `hook`, `hook-save`, `hook-timed` and
+`migration`. For a
 plugin with a `backend`, the Go wiring cannot take a Go keyword or one
 of its own names, such as `fmt`, `err` or `plugins`. For a plugin with
 a `frontend`, the TypeScript wiring cannot take a word such as

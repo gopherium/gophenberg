@@ -144,7 +144,8 @@ plugin's own `plugin.json` and fails the test on a misread, see
 
 `sdk.Plugin` is required: `ID`, `Start`, `Stop`. Seven optional
 interfaces add capabilities the host discovers automatically:
-`Migrator` for database migrations, `RouteProvider` for HTTP under
+`MigrationProvider` for the [migration files](/extending/plugin-tables/)
+of the plugin's own tables, `RouteProvider` for HTTP under
 `/api/plugins/{id}`, `PublicPathProvider` for the exact paths that
 answer without a login, `TypeDeclarer` for content types, field
 groups and fields the plugin brings with it, `CommandProvider`
@@ -214,9 +215,9 @@ _, err := p.db.Exec(ctx, "INSERT INTO greetings (name) VALUES ($1)", name)
 - On a SQLite database the share stays closed for now. `Exec`,
   `Query`, `QueryRow` and `Begin` each answer
   `the plugin database share is closed while GOPHENBERG_DATABASE_URL names a SQLite database`.
-  A `Migrate` that runs through `deps.DB` gets the same error, so
-  `gophenberg migrate` stops there. `Engine` tells a plugin which
-  database it runs on before it sends a statement.
+  A plugin's migration files still run there, through the site's own
+  connection. `Engine` tells a plugin which database it runs on before
+  it sends a statement.
 - On a SQLite database the content reads and the account reads of
   `Deps` work as on PostgreSQL.
 - Only the site implements the share, so a test takes `sdktest.NewDB`
@@ -1253,6 +1254,18 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
   the settings, the account reader and the database share in place of
   fakes that embed `sdk.HostOnly`. See
   [test a plugin](/extending/test-a-plugin/).
+- New: the `MigrationProvider` interface. A plugin with a `Migrations`
+  method hands the site numbered SQL files, which the site runs on
+  PostgreSQL and SQLite. See
+  [keep data in a plugin's own tables](/extending/plugin-tables/).
+- New in `rules`: `CheckMigrations` checks a plugin's migration files,
+  `EngineMigrations` picks the ones one engine runs, `TablePrefix` and
+  `MigrationVersionTable` name the plugin's tables, and
+  `MigrationsFolder` and `SharedMigrationsFolder` name its folders.
+- `Migrator` is gone, a breaking change. The site pauses a plugin with
+  a `Migrate` method of its own at the step `migrate`.
+- The id `migration` is now reserved, since a plugin under it would
+  read its settings beside `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`.
 - The frontend SDK hands out each icon under the name
   `@wordpress/icons` gives it, such as `trash` for `trashIcon`. The
   names that end in `Icon` are gone, a breaking change. See
@@ -1270,6 +1283,19 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
 3. Where a name of your own already takes an icon's name, rename the
    icon on import, such as
    `import { upload as uploadIcon } from '@gophenberg/frontend-sdk'`.
+4. If your plugin has a `Migrate` method and a schema of its own,
+   create each table again in a numbered SQL file in a `migrations`
+   folder, and name each table `plugin_<id>__<name>`. Hand the folder
+   over from `Migrations`, then delete `Migrate`. The site does not
+   touch the old schema, so its rows stay there. To keep them, copy
+   them into the new tables in a file of their own in the `postgres`
+   folder, since the old schema exists only on PostgreSQL.
+   [Keep data in a plugin's own tables](/extending/plugin-tables/)
+   lists the rules.
+5. List the engines those files run on under `engines` in
+   `plugin.json`.
+6. If your plugin's id is `migration`, give it another one, as step 6
+   of [v0.6.0](#v060) says for the ids reserved there.
 
 ### v0.6.0
 
