@@ -24,8 +24,8 @@ import (
 
 const unreachableDatabaseURL = "postgres://postgres:gophenberg@localhost:9/postgres?sslmode=disable&connect_timeout=1"
 
-// registered registers every compiled plugin over empty dependencies, answering the outcome.
-func registered() pluginkit.RegisterOutcome[sdk.Plugin] {
+// registrationOutcome registers every compiled plugin over empty dependencies, answering the outcome.
+func registrationOutcome() pluginkit.RegisterOutcome[sdk.Plugin] {
 	return pluginkit.RegisterEach(pluginRegistrations, func(string) sdk.Deps {
 		return sdk.Deps{}
 	})
@@ -40,21 +40,21 @@ func idsOf(plugins []sdk.Plugin) []string {
 	return ids
 }
 
-// declaredNames returns every name the package's own files declare, imports aside, sorted.
-func declaredNames(t *testing.T) []string {
+// topLevelNames returns every name the package's own files declare, imports aside, sorted.
+func topLevelNames(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob("*.go")
+	fileNames, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatalf("listing the package files: %v", err)
 	}
 	var names []string
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
+	for _, fileName := range fileNames {
+		if strings.HasSuffix(fileName, "_test.go") {
 			continue
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(token.NewFileSet(), fileName, nil, parser.SkipObjectResolution)
 		if err != nil {
-			t.Fatalf("parsing %s: %v", name, err)
+			t.Fatalf("parsing %s: %v", fileName, err)
 		}
 		for _, decl := range file.Decls {
 			names = append(names, namesOf(decl)...)
@@ -66,15 +66,15 @@ func declaredNames(t *testing.T) []string {
 
 // namesOf returns the names one declaration brings in, imports aside.
 func namesOf(decl ast.Decl) []string {
-	if fn, ok := decl.(*ast.FuncDecl); ok {
-		return []string{fn.Name.Name}
+	if funcDecl, ok := decl.(*ast.FuncDecl); ok {
+		return []string{funcDecl.Name.Name}
 	}
-	gen, ok := decl.(*ast.GenDecl)
+	genDecl, ok := decl.(*ast.GenDecl)
 	if !ok {
 		return nil
 	}
 	var names []string
-	for _, spec := range gen.Specs {
+	for _, spec := range genDecl.Specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
 			names = append(names, spec.Name.Name)
@@ -90,7 +90,7 @@ func namesOf(decl ast.Decl) []string {
 func TestTheMainPackageHoldsOnlyTheWiring(t *testing.T) {
 	t.Parallel()
 
-	names := declaredNames(t)
+	names := topLevelNames(t)
 
 	if want := []string{"main", "pluginIndex", "pluginRegistrations"}; !slices.Equal(names, want) {
 		t.Errorf("package main declares %v, want only %v, the rest belongs in internal/app", names, want)
@@ -105,23 +105,23 @@ func TestPluginIndexHoldsTheManifestOfEveryCompiledPluginInWiringOrder(t *testin
 		t.Fatalf("reading the plugin index: %v", err)
 	}
 
-	indexed := make([]string, 0, len(manifests))
+	indexIDs := make([]string, 0, len(manifests))
 	for _, manifest := range manifests {
-		indexed = append(indexed, manifest.ID)
+		indexIDs = append(indexIDs, manifest.ID)
 	}
-	wired := make([]string, 0, len(pluginRegistrations))
+	wiringIDs := make([]string, 0, len(pluginRegistrations))
 	for _, registration := range pluginRegistrations {
-		wired = append(wired, registration.ID)
+		wiringIDs = append(wiringIDs, registration.ID)
 	}
-	if !slices.Equal(indexed, wired) {
-		t.Errorf("the plugin index holds %v, want the compiled plugins %v in wiring order", indexed, wired)
+	if !slices.Equal(indexIDs, wiringIDs) {
+		t.Errorf("the plugin index holds %v, want the compiled plugins %v in wiring order", indexIDs, wiringIDs)
 	}
 }
 
 func TestPluginRegistrationsWireEveryManifestedPlugin(t *testing.T) {
 	t.Parallel()
 
-	outcome := registered()
+	outcome := registrationOutcome()
 
 	if len(outcome.Failed) != 0 {
 		t.Fatalf("RegisterEach() failed %+v, want none", outcome.Failed)
@@ -160,17 +160,18 @@ func TestAFeedWhoseSettingsAreRejectedShowsUnderNotLoaded(t *testing.T) {
 		"GOPHENBERG_PLUGIN_FEED__ITEMS": "banana",
 	})
 
-	listed := testkit.Run(t, app.ProgramWithIndex(env, pluginRegistrations, pluginIndex), "", "list")
-	checked := testkit.Run(t, app.ProgramWithIndex(env, pluginRegistrations, pluginIndex), "", "check")
+	listResult := testkit.Run(t, app.ProgramWithIndex(env, pluginRegistrations, pluginIndex), "", "list")
+	checkResult := testkit.Run(t, app.ProgramWithIndex(env, pluginRegistrations, pluginIndex), "", "check")
 
-	_, notLoaded, found := strings.Cut(listed.Stdout, "\nNot loaded:\n")
-	if listed.Code != gonsole.ExitDone || !found {
-		t.Errorf("list = %d, stdout %q, want 0 and a Not loaded part", listed.Code, listed.Stdout)
+	_, notLoadedPart, hasNotLoadedPart := strings.Cut(listResult.Stdout, "\nNot loaded:\n")
+	if listResult.Code != gonsole.ExitDone || !hasNotLoadedPart {
+		t.Errorf("list = %d, stdout %q, want 0 and a Not loaded part", listResult.Code, listResult.Stdout)
 	}
-	if !strings.Contains(notLoaded, "GOPHENBERG_PLUGIN_FEED__ITEMS") {
-		t.Errorf("Not loaded part %q, want the feed under it naming its rejected setting", notLoaded)
+	if !strings.Contains(notLoadedPart, "GOPHENBERG_PLUGIN_FEED__ITEMS") {
+		t.Errorf("Not loaded part %q, want the feed under it naming its rejected setting", notLoadedPart)
 	}
-	if checked.Code != gonsole.ExitFailed || !strings.Contains(checked.Stderr, "GOPHENBERG_PLUGIN_FEED__ITEMS") {
-		t.Errorf("check = %d with stderr %q, want 1 and the feed setting named", checked.Code, checked.Stderr)
+	if checkResult.Code != gonsole.ExitFailed ||
+		!strings.Contains(checkResult.Stderr, "GOPHENBERG_PLUGIN_FEED__ITEMS") {
+		t.Errorf("check = %d with stderr %q, want 1 and the feed setting named", checkResult.Code, checkResult.Stderr)
 	}
 }
