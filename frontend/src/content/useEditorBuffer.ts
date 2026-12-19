@@ -105,11 +105,22 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 			status: written.status,
 			fields: written.fields,
 		})
-		setStatus(written.status)
+		// A field the author changed while the write was still running stays as they left
+		// it, so a save only settles the fields it was the last to touch. The slug always
+		// follows the server, which may have moved it to keep it unique.
+		if (excerpt === saved.excerpt) {
+			setExcerpt(written.excerpt)
+		}
+		if (parentId === saved.parentId) {
+			setParentId(written.parentId)
+		}
+		if (status === saved.status) {
+			setStatus(written.status)
+		}
+		if (sameFieldValues(fields, saved.fields)) {
+			setFields(written.fields)
+		}
 		setSlug(written.slug)
-		setParentId(written.parentId)
-		setExcerpt(written.excerpt)
-		setFields(written.fields)
 		setTotals(written.fieldTotals)
 		setVersion(written.updatedAt)
 	}

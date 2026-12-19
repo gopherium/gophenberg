@@ -4,7 +4,7 @@ import { parse, registerCuratedBlocks } from '@gophenberg/frontend-sdk/editor'
 import type { Block } from '@gophenberg/frontend-sdk/editor'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 
 import { AdminToaster } from '../toasts'
 import { useEditorBuffer } from '../content/useEditorBuffer'
@@ -80,4 +80,34 @@ test('keeps typing out of the history until it is committed', () => {
 
 	expect(result.current.dirty).toBe(true)
 	expect(result.current.hasUndo).toBe(false)
+})
+
+test('keeps an edit made while a save was still running', async () => {
+	const answering: Array<(body: unknown) => void> = []
+	vi.stubGlobal('fetch', (_url: string, init?: { method?: string }) => {
+		if ((init?.method ?? 'GET') !== 'PATCH') {
+			return Promise.resolve(new Response('{}', { status: 200 }))
+		}
+		return new Promise<Response>((resolve) => {
+			answering.push((body) => resolve(new Response(JSON.stringify(body), { status: 200 })))
+		})
+	})
+	const { result } = renderBuffer()
+
+	act(() => result.current.setExcerpt('Words sent with the save.'))
+	await act(async () => {
+		result.current.save()
+		await Promise.resolve()
+	})
+	expect(answering).toHaveLength(1)
+
+	act(() => result.current.setExcerpt('Typed while the save ran.'))
+	await act(async () => {
+		answering[0]?.({ ...storedPost, excerpt: 'Words sent with the save.', slug: 'welcome-2', updated_at: '2026-07-28T09:05:00Z' })
+		await Promise.resolve()
+	})
+
+	expect(result.current.excerpt).toBe('Typed while the save ran.')
+	expect(result.current.slug).toBe('welcome-2')
+	vi.unstubAllGlobals()
 })
