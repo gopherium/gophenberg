@@ -3,9 +3,12 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -24,11 +27,42 @@ func TestReservedIDsHoldTheIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
 	}
 }
 
-func TestConfigReservesTheIDsTheSDKRulesList(t *testing.T) {
+func TestEveryWiringReservesTheIDsTheSDKRulesList(t *testing.T) {
 	t.Parallel()
 
-	if want := rules.ReservedIDs(); !slices.Equal(config.Reserved, want) {
-		t.Errorf("config.Reserved = %q, want %q", config.Reserved, want)
+	for name, wiring := range map[string]wire.Config{"release": releaseWiring, "examples": examplesWiring} {
+		if want := rules.ReservedIDs(); !slices.Equal(wiring.Reserved, want) {
+			t.Errorf("the %s wiring reserves %q, want %q", name, wiring.Reserved, want)
+		}
+	}
+}
+
+func TestExamplesWiringDiffersFromTheReleaseWiringOnlyInItsRootsAndItsGoFiles(t *testing.T) {
+	t.Parallel()
+
+	want := releaseWiring
+	want.Roots = []string{"plugins", "examples"}
+	want.GoWiringPath = "cmd/gophenberg-examples/plugins_gen.go"
+	want.ManifestIndexPath = "cmd/gophenberg-examples/plugins_index.json"
+
+	if !reflect.DeepEqual(examplesWiring, want) {
+		t.Errorf("examplesWiring = %+v, want %+v", examplesWiring, want)
+	}
+}
+
+func TestExamplesWiringRejectsAnExampleThatTakesTheIDOfAShippedPlugin(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writePlugin(t, root, "gallery",
+		`{"id": "gallery", "name": "Gallery", "backend": "github.com/gopherium/gophenberg/plugins/gallery"}`)
+	writePluginInRoot(t, root, "examples", "gallery",
+		`{"id": "gallery", "name": "Gallery", "backend": "github.com/gopherium/gophenberg/examples/gallery"}`)
+
+	err := wire.Run(root, examplesWiring)
+
+	if err == nil || !strings.Contains(err.Error(), "plugin gallery appears under plugins and examples") {
+		t.Errorf("wire.Run() error = %v, want the example rejected for the id the shipped plugin holds", err)
 	}
 }
 
@@ -39,7 +73,7 @@ func TestConfigRejectsThePluginIDTheCoreDeclaresItsRolesUnder(t *testing.T) {
 	writePlugin(t, root, role.Source, fmt.Sprintf(
 		`{"id": %q, "name": "Core", "backend": "github.com/gopherium/gophenberg/plugins/%s"}`, role.Source, role.Source))
 
-	err := wire.Run(root, config)
+	err := wire.Run(root, releaseWiring)
 
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("id %q is reserved", role.Source)) {
 		t.Errorf("wire.Run() error = %v, want the id %q rejected as reserved", err, role.Source)
@@ -62,7 +96,7 @@ func TestConfigRejectsAPluginIDTheCommandLineKeeps(t *testing.T) {
 			writePlugin(t, root, id, fmt.Sprintf(
 				`{"id": %q, "name": "Taken", "backend": "github.com/gopherium/gophenberg/plugins/%s"}`, id, id))
 
-			err := wire.Run(root, config)
+			err := wire.Run(root, releaseWiring)
 
 			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("id %q is reserved", id)) {
 				t.Errorf("wire.Run() error = %v, want the id %q rejected as reserved", err, id)
@@ -82,7 +116,7 @@ func TestConfigRejectsAPluginIDWhoseSettingsWouldReadOneUnderscoreFromACorePlugi
 			writePlugin(t, root, id, fmt.Sprintf(
 				`{"id": %q, "name": "Near", "backend": "github.com/gopherium/gophenberg/plugins/%s"}`, id, id))
 
-			err := wire.Run(root, config)
+			err := wire.Run(root, releaseWiring)
 
 			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("id %q is reserved", id)) {
 				t.Errorf("wire.Run() error = %v, want the id %q rejected as reserved", err, id)
@@ -91,46 +125,91 @@ func TestConfigRejectsAPluginIDWhoseSettingsWouldReadOneUnderscoreFromACorePlugi
 	}
 }
 
-func TestRepositoryWiringIsUpToDate(t *testing.T) {
-	t.Parallel()
-
-	repo := filepath.Join("..", "..")
-	tmp := t.TempDir()
-	entries, err := os.ReadDir(filepath.Join(repo, "plugins"))
+// copyManifests copies each plugin manifest under pluginRoot of the repository to pluginRoot under scratchRoot.
+func copyManifests(t *testing.T, repo, scratchRoot, pluginRoot string) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(repo, pluginRoot))
 	if err != nil {
-		t.Fatalf("reading plugins directory: %v", err)
+		t.Fatalf("reading the %s directory: %v", pluginRoot, err)
 	}
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		manifest, err := os.ReadFile(filepath.Join(repo, "plugins", entry.Name(), "plugin.json"))
+		manifest, err := os.ReadFile(filepath.Join(repo, pluginRoot, entry.Name(), "plugin.json"))
 		if err != nil {
 			t.Fatalf("reading manifest: %v", err)
 		}
-		writePlugin(t, tmp, entry.Name(), string(manifest))
+		writePluginInRoot(t, scratchRoot, pluginRoot, entry.Name(), string(manifest))
 	}
-	for _, dir := range []string{"plugins", "cmd/gophenberg", "frontend/src/plugins"} {
-		if err := os.MkdirAll(filepath.Join(tmp, dir), 0o755); err != nil {
-			t.Fatalf("creating %s: %v", dir, err)
-		}
-	}
+}
 
-	if err := wire.Run(tmp, config); err != nil {
-		t.Fatalf("wire.Run() error = %v, want nil", err)
-	}
+func TestRepositoryWiringIsUpToDate(t *testing.T) {
+	t.Parallel()
 
-	for _, generated := range []string{config.GoWiringPath, config.TSWiringPath, config.ManifestIndexPath} {
-		fresh, err := os.ReadFile(filepath.Join(tmp, generated))
+	for name, testCase := range map[string]struct {
+		wiring      wire.Config
+		pluginRoots []string
+	}{
+		"release":  {wiring: releaseWiring, pluginRoots: []string{"plugins"}},
+		"examples": {wiring: examplesWiring, pluginRoots: []string{"plugins", "examples"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := filepath.Join("..", "..")
+			scratchRoot := t.TempDir()
+			wiring := testCase.wiring
+			for _, pluginRoot := range testCase.pluginRoots {
+				copyManifests(t, repo, scratchRoot, pluginRoot)
+			}
+			outputDirs := []string{path.Dir(wiring.GoWiringPath), path.Dir(wiring.TSWiringPath)}
+			for _, dir := range append(outputDirs, testCase.pluginRoots...) {
+				if err := os.MkdirAll(filepath.Join(scratchRoot, dir), 0o755); err != nil {
+					t.Fatalf("creating %s: %v", dir, err)
+				}
+			}
+
+			if err := wire.Run(scratchRoot, wiring); err != nil {
+				t.Fatalf("wire.Run() error = %v, want nil", err)
+			}
+
+			for _, outputPath := range []string{wiring.GoWiringPath, wiring.TSWiringPath, wiring.ManifestIndexPath} {
+				scratchOutput, err := os.ReadFile(filepath.Join(scratchRoot, outputPath))
+				if err != nil {
+					t.Fatalf("reading the scratch %s: %v", outputPath, err)
+				}
+				repoOutput, err := os.ReadFile(filepath.Join(repo, outputPath))
+				if err != nil {
+					t.Fatalf("reading the repository's %s: %v", outputPath, err)
+				}
+				if string(scratchOutput) != string(repoOutput) {
+					t.Errorf("%s is stale, run make generate", outputPath)
+				}
+			}
+		})
+	}
+}
+
+func TestExamplePluginsHaveNoFrontend(t *testing.T) {
+	t.Parallel()
+
+	manifestPaths, err := filepath.Glob(filepath.Join("..", "..", "examples", "*", "plugin.json"))
+	if err != nil || len(manifestPaths) == 0 {
+		t.Fatalf("listing the example manifests = %v, %v, want at least one", manifestPaths, err)
+	}
+	for _, manifestPath := range manifestPaths {
+		manifestJSON, err := os.ReadFile(manifestPath)
 		if err != nil {
-			t.Fatalf("reading fresh %s: %v", generated, err)
+			t.Fatalf("reading %s: %v", manifestPath, err)
 		}
-		committed, err := os.ReadFile(filepath.Join(repo, generated))
-		if err != nil {
-			t.Fatalf("reading committed %s: %v", generated, err)
+		var manifest wire.Manifest
+		if err := json.Unmarshal(manifestJSON, &manifest); err != nil {
+			t.Fatalf("decoding %s: %v", manifestPath, err)
 		}
-		if string(fresh) != string(committed) {
-			t.Errorf("%s is stale, run make generate", generated)
+		if manifest.Frontend != "" {
+			t.Errorf("%s names the frontend %q, want none, so both wirings write the same admin wiring",
+				manifestPath, manifest.Frontend)
 		}
 	}
 }

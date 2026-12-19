@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Command pluginwire regenerates the plugin wiring files from the
-// plugin.json manifest of every directory under plugins/.
+// Command pluginwire regenerates the plugin wiring of the gophenberg and gophenberg-examples commands.
 package main
 
 import (
@@ -13,8 +12,8 @@ import (
 	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
-// config parameterizes the shared wiring generator for Gophenberg.
-var config = wire.Config{
+// releaseWiring parameterizes the shared wiring generator for the gophenberg command, over the plugins folder.
+var releaseWiring = wire.Config{
 	SDKImport:         "github.com/gopherium/gophenberg/sdk",
 	FrontendSDK:       "@gophenberg/frontend-sdk",
 	GoWiringPath:      "cmd/gophenberg/plugins_gen.go",
@@ -25,10 +24,25 @@ var config = wire.Config{
 	Reserved:          rules.ReservedIDs(),
 }
 
-// main regenerates the plugin wiring files.
+// examplesWiring parameterizes the shared wiring generator for gophenberg-examples, over the plugins and the examples.
+var examplesWiring = wire.Config{
+	SDKImport:         "github.com/gopherium/gophenberg/sdk",
+	FrontendSDK:       "@gophenberg/frontend-sdk",
+	GoWiringPath:      "cmd/gophenberg-examples/plugins_gen.go",
+	ManifestIndexPath: "cmd/gophenberg-examples/plugins_index.json",
+	TSWiringPath:      releaseWiring.TSWiringPath,
+	License:           "Apache-2.0",
+	RegistrationList:  true,
+	Reserved:          rules.ReservedIDs(),
+	Roots:             []string{"plugins", "examples"},
+}
+
+// main regenerates the wiring of gophenberg, then of gophenberg-examples, and stops at the first that fails.
 func main() {
-	if err := wire.Run(".", config); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	for _, wiring := range []wire.Config{releaseWiring, examplesWiring} {
+		if err := wire.Run(".", wiring); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 }

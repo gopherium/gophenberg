@@ -1,0 +1,51 @@
+[
+	{
+		"id": "feed",
+		"name": "Feed",
+		"backend": "github.com/gopherium/gophenberg/plugins/feed",
+		"description": "Serves your published posts as an RSS feed.",
+		"version": "0.0.1",
+		"hooks": [
+			"public.head-tags"
+		],
+		"settings": [
+			{
+				"key": "title",
+				"type": "text",
+				"default": "Gophenberg",
+				"label": "Feed title",
+				"help": "The channel title feed readers display"
+			},
+			{
+				"key": "items",
+				"type": "count",
+				"default": "20",
+				"label": "Posts in the feed",
+				"help": "How many posts the feed carries",
+				"min": 1
+			}
+		]
+	},
+	{
+		"id": "events",
+		"name": "Events",
+		"backend": "github.com/gopherium/gophenberg/examples/events",
+		"description": "Takes reservations for events and keeps them in a table of its own.",
+		"version": "0.0.1",
+		"engines": [
+			"postgres",
+			"sqlite"
+		],
+		"settings": [
+			{
+				"key": "max_seats",
+				"type": "count",
+				"default": "4",
+				"label": "Seats per reservation",
+				"help": "The most seats one reservation may take",
+				"min": 1,
+				"max": 50
+			}
+		]
+	}
+]
