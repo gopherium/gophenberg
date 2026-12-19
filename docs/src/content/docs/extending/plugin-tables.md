@@ -136,7 +136,9 @@ time=2026-12-13T09:30:12.345Z level=INFO msg="plugin migrations ran" plugin=even
 An older build, such as the one an update went back to, may stop at a
 lower file number than the site ran. It runs none of its files,
 starts the plugin and logs
-`plugin migration files older than the recorded version`.
+`plugin migration files older than the recorded version`. The record
+never goes back to a lower file number, so when two servers with
+different builds start together, the record keeps the higher one.
 
 ## Never change an applied file
 
@@ -153,6 +155,10 @@ the files numbered up to 1 changed after the site applied them, add each change 
 When a run fails or is stopped partway, the site still records the
 version of the files that ran. A later change to one of them pauses
 the plugin the same way.
+
+An older build that stops below the recorded file number is not
+checked, since the recorded version covers files it lacks. So never
+change an applied file in an older build either.
 
 Renaming a file without changing its number or its text pauses
 nothing. While you develop a plugin, an edit to its newest file
