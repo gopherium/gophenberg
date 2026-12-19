@@ -125,7 +125,16 @@ VALUES (?1, 'active', '', '', ?2)
 ON CONFLICT (id) DO UPDATE
 SET migration_version = excluded.migration_version
 WHERE CASE
-    WHEN core_plugins.migration_version GLOB '[0-9]*:*' AND excluded.migration_version GLOB '[0-9]*:*'
+    WHEN substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1) GLOB '[1-9]*'
+        AND printf('%d', substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1))
+            = substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1)
+        AND length(core_plugins.migration_version) - instr(core_plugins.migration_version, ':') = 64
+        AND substr(core_plugins.migration_version, instr(core_plugins.migration_version, ':') + 1) NOT GLOB '*[^0-9a-f]*'
+        AND substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1) GLOB '[1-9]*'
+        AND printf('%d', substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1))
+            = substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1)
+        AND length(excluded.migration_version) - instr(excluded.migration_version, ':') = 64
+        AND substr(excluded.migration_version, instr(excluded.migration_version, ':') + 1) NOT GLOB '*[^0-9a-f]*'
         THEN CAST(substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1) AS INTEGER)
             <= CAST(substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1) AS INTEGER)
     ELSE 1
