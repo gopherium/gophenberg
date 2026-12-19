@@ -1,6 +1,19 @@
 {
   "rule_sets": [
     {
+      "matching_content_path": "sdk/rules/migrations_test.go",
+      "rules": [
+        { "name": "Large Method", "weight": 0.0 },
+        { "name": "Complex Method", "weight": 0.0 },
+        { "name": "Complex Conditional", "weight": 0.0 },
+        { "name": "Overall Code Complexity", "weight": 0.0 },
+        { "name": "Excess Number of Function Arguments", "weight": 0.0 },
+        { "name": "String Heavy Function Arguments", "weight": 0.0 },
+        { "name": "Primitive Obsession", "weight": 0.0 },
+        { "name": "Code Duplication", "weight": 0.0 }
+      ]
+    },
+    {
       "matching_content_path": "**/*_test.go",
       "rules": [
         { "name": "Complex Method", "weight": 0.0 },
@@ -80,6 +93,18 @@
       "matching_content_path": "internal/sqlite/typequeries.go",
       "rules": [
         { "name": "Excess Number of Function Arguments", "weight": 0.0 }
+      ]
+    },
+    {
+      "matching_content_path": "internal/sqlite/migrate.go",
+      "rules": [
+        { "name": "Excess Number of Function Arguments", "weight": 0.0 }
+      ]
+    },
+    {
+      "matching_content_path": "sdk/rules/migrations.go",
+      "rules": [
+        { "name": "String Heavy Function Arguments", "weight": 0.0 }
       ]
     }
   ]
