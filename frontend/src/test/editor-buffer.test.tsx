@@ -4,10 +4,11 @@ import { parse, registerCuratedBlocks } from '@gophenberg/frontend-sdk/editor'
 import type { Block } from '@gophenberg/frontend-sdk/editor'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 
 import { AdminToaster } from '../toasts'
 import { useEditorBuffer } from '../content/useEditorBuffer'
+import type { EditorBuffer } from '../content/useEditorBuffer'
 import { storedPost } from './postFixture'
 
 beforeAll(() => {
@@ -28,6 +29,23 @@ function renderBuffer(content: string = storedPost.content) {
 			</QueryClientProvider>
 		),
 	})
+}
+
+/**
+ * Holds every write open until the test answers it, so a save can be read mid-flight.
+ * @returns The callbacks answering the writes, in the order they were made.
+ */
+function holdSaves() {
+	const answering: Array<(body: unknown) => void> = []
+	vi.stubGlobal('fetch', (_url: string, init?: { method?: string }) => {
+		if ((init?.method ?? 'GET') !== 'PATCH') {
+			return Promise.resolve(new Response('{}', { status: 200 }))
+		}
+		return new Promise<Response>((resolve) => {
+			answering.push((body) => resolve(new Response(JSON.stringify(body), { status: 200 })))
+		})
+	})
+	return answering
 }
 
 /**
@@ -80,4 +98,66 @@ test('keeps typing out of the history until it is committed', () => {
 
 	expect(result.current.dirty).toBe(true)
 	expect(result.current.hasUndo).toBe(false)
+})
+
+/**
+ * Runs a save that stays open, edits the buffer meanwhile, and answers with the stored post.
+ * @param editBefore - The edit made before the save, when the test needs one.
+ * @param editDuring - The edit made while the write is in flight.
+ * @param answer - The post the server answers with.
+ * @returns The hook result once the answer has landed.
+ */
+async function saveAround(
+	editBefore: ((buffer: EditorBuffer) => void) | null,
+	editDuring: (buffer: EditorBuffer) => void,
+	answer: Record<string, unknown>,
+) {
+	const answering = holdSaves()
+	const { result } = renderBuffer()
+	if (editBefore !== null) {
+		act(() => editBefore(result.current))
+	}
+	await act(async () => {
+		result.current.save()
+		await Promise.resolve()
+	})
+	act(() => editDuring(result.current))
+	await act(async () => {
+		answering[0]?.({ ...storedPost, updated_at: '2026-07-28T09:05:00Z', ...answer })
+		await Promise.resolve()
+	})
+	return result
+}
+
+test('keeps an edit made while a save was still running', async () => {
+	const result = await saveAround(
+		(buffer) => buffer.setExcerpt('Words sent with the save.'),
+		(buffer) => buffer.setExcerpt('Typed while the save ran.'),
+		{ excerpt: 'Words sent with the save.', slug: 'welcome-2' },
+	)
+
+	expect(result.current.excerpt).toBe('Typed while the save ran.')
+	expect(result.current.slug).toBe('welcome-2')
+	vi.unstubAllGlobals()
+})
+
+test('keeps a field cleared back to its stored value while a save was still running', async () => {
+	const result = await saveAround(
+		(buffer) => buffer.setExcerpt('Words sent with the save.'),
+		(buffer) => buffer.setExcerpt(''),
+		{ excerpt: 'Words sent with the save.' },
+	)
+
+	expect(result.current.excerpt).toBe('')
+	expect(result.current.dirty).toBe(true)
+	vi.unstubAllGlobals()
+})
+
+test('keeps a parent page picked while a save was still running', async () => {
+	const result = await saveAround(null, (buffer) => buffer.setParentId('019fb000-0000-7000-8000-0000000000aa'), {
+		parent_id: null,
+	})
+
+	expect(result.current.parentId).toBe('019fb000-0000-7000-8000-0000000000aa')
+	vi.unstubAllGlobals()
 })
