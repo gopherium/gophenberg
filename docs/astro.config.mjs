@@ -72,6 +72,7 @@ export default defineConfig({
 						{ slug: 'extending/test-a-plugin' },
 						{ slug: 'extending/the-plugin-sdk' },
 						{ slug: 'extending/declare-content' },
+						{ slug: 'extending/plugin-tables' },
 					],
 				},
 				{

@@ -30,6 +30,9 @@ const pausedLine = "plugin paused"
 // slowStartLine is the warning serve logs for each plugin whose Start ran past its budget.
 const slowStartLine = "plugin started slower than its budget"
 
+// recordFailureLine is the warning serve logs for each plugin whose files ran but whose new version was not recorded.
+const recordFailureLine = "plugin migration version not recorded"
+
 const (
 	// stepTypes is the declaration of a plugin's content types, a step only this site runs.
 	stepTypes pluginkit.Step = "types"
@@ -71,7 +74,11 @@ func (b boot) startPlugins(ctx context.Context, plugins registrations) (pluginSt
 	if err != nil {
 		return startOutcome, err
 	}
-	startOutcome.host, startOutcome.walked = hostOf(declareOutcome.kept), declareOutcome.walked
+	host, err := hostOf(declareOutcome.kept, b.siteStores.pluginMigrationOptions(b.logger))
+	if err != nil {
+		return startOutcome, err
+	}
+	startOutcome.host, startOutcome.walked = host, declareOutcome.walked
 	runningPlugins, err := b.startEachPlugin(ctx, pauser, startOutcome.host, declareOutcome.kept)
 	startOutcome.routes, startOutcome.publicPaths = servedRoutes(declareOutcome.routes, runningPlugins)
 	pauser.mark(declareOutcome.walked)
@@ -100,7 +107,7 @@ func (b boot) registerPlugins(ctx context.Context, plugins registrations) (*plug
 		return nil, nil, err
 	}
 	pauser := &pluginPauser{records: records, logger: b.logger}
-	pauser.logged(outcome.Failed)
+	pauser.logFailures(outcome.Failed)
 	return pauser, outcome.Registered, nil
 }
 
@@ -163,7 +170,7 @@ func (b boot) startEachPlugin(
 	if err := errors.Join(err, pauser.records.Started(ctx, outcome)); err != nil {
 		return nil, err
 	}
-	pauser.logged(outcome.Failed)
+	pauser.logFailures(outcome.Failed)
 	b.warnSlow(outcome.Started)
 	for _, id := range pauser.pausedIDs {
 		b.siteStores.roles.Withdraw(id)
@@ -191,10 +198,14 @@ func startedOf(kept []sdk.Plugin, started []pluginkit.StartedPlugin) []sdk.Plugi
 	})
 }
 
-// logged logs each failure the plugin records paused, keeping its id.
-func (p *pluginPauser) logged(failures []pluginkit.Failure) {
+// logFailures logs each failure, keeping the id of each plugin the records paused, never of one whose record failed.
+func (p *pluginPauser) logFailures(failures []pluginkit.Failure) {
 	for _, failure := range failures {
-		p.note(failure)
+		if failure.Step == pluginkit.StepRecord {
+			p.logger.Warn(recordFailureLine, "plugin", failure.ID, "error", failure.Err)
+			continue
+		}
+		p.logPause(failure)
 	}
 }
 
@@ -239,7 +250,7 @@ func (p *pluginPauser) pause(ctx context.Context, failure pluginkit.Failure) err
 	if err := p.records.Pause(ctx, failure); err != nil {
 		return err
 	}
-	p.note(failure)
+	p.logPause(failure)
 	return nil
 }
 
@@ -285,8 +296,8 @@ func (p *pluginPauser) mark(declarationsByPlugin definitions.Walked) {
 	}
 }
 
-// note logs the pause the failure names, with its whole error, and keeps the paused plugin's id.
-func (p *pluginPauser) note(failure pluginkit.Failure) {
+// logPause logs the pause the failure names, with its whole error, and keeps the paused plugin's id.
+func (p *pluginPauser) logPause(failure pluginkit.Failure) {
 	p.logger.Warn(pausedLine, "plugin", failure.ID, "step", string(failure.Step), "error", failure.Err)
 	p.pausedIDs = append(p.pausedIDs, failure.ID)
 }

@@ -14,6 +14,7 @@ import (
 	accountpg "github.com/gopherium/framework/gonsole/auth/postgres"
 	"github.com/gopherium/framework/gonsole/auth/recordstest"
 	"github.com/gopherium/framework/pluginkit"
+	"github.com/gopherium/framework/pluginkit/migrationstoretest"
 	"github.com/gopherium/framework/pluginkit/pluginstoretest"
 	"github.com/gopherium/gouncer"
 	authkitpg "github.com/gopherium/gouncer/authkit/postgres"
@@ -232,6 +233,19 @@ func TestPluginStoreSuite(t *testing.T) {
 	t.Parallel()
 
 	pluginstoretest.Run(t, postgresPluginStore)
+}
+
+// postgresMigrationStore returns a new plugin store over a migrated database of its own, as a migration store.
+func postgresMigrationStore(t *testing.T) pluginkit.MigrationStore {
+	t.Helper()
+	store, _ := pluginStoreWithPool(t)
+	return store
+}
+
+func TestMigrationStoreSuite(t *testing.T) {
+	t.Parallel()
+
+	migrationstoretest.Run(t, postgresMigrationStore)
 }
 
 // postgresPluginSettingStores returns a fresh plugin settings store and its plugin records over a database of its own.

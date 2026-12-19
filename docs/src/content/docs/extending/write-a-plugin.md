@@ -4,7 +4,7 @@ description: A backend plugin from empty directory to compiled in, with the RSS 
 ---
 
 A Gophenberg plugin is a Go package compiled into the binary, with
-its own route namespace, its own database schema if it wants one,
+its own route namespace, its own database tables if it wants them,
 and a read view of published posts. The built-in RSS feed in
 `plugins/feed` is the reference to keep open.
 
@@ -28,6 +28,7 @@ A plugin is a directory under `plugins/` with a `plugin.json`:
 | `version` | The plugin's version as text, such as `0.0.1`. The Plugins screen shows it as written |
 | `backend` | The Go import path of the plugin package |
 | `frontend` | The package name of an admin screen, if any |
+| `engines` | The databases the plugin runs on, `postgres`, `sqlite` or both. Required for a plugin with [migration files](/extending/plugin-tables/). `serve` pauses a plugin whose list leaves out the site's database |
 | `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins, each listed once. A hook of the site needs its method. A plugin with that method must list the hook. Any other name needs no method, but a compiled plugin must define it. `serve` pauses a plugin whose list breaks these rules |
 | `defines` | The [hooks](/extending/the-plugin-sdk/#define-a-hook) the plugin offers to other plugins. Each one is a name, such as `shop.order-placed`, or an object whose `hook` holds the name. `make generate` stops on an entry with no name |
 | `settings` | The [settings](/extending/the-plugin-sdk/#settings) the plugin reads. Each has a `key`, a `type` and, for most types, a `default` written as text. A `count` may add `min` and `max`, a `choice` lists its `options`, and `label` and `help` describe it in plain words. `serve` pauses a plugin whose settings break the rules |
@@ -78,13 +79,13 @@ list them all. The id also names the plugin's commands, so
 `build` and `health` are refused too. Those names belong to the
 command line.
 
-The ids `db`, `query`, `tx`, `start`, `hook`, `hook-save` and
-`hook-timed` are rejected as well. A plugin under one of them would
-read its settings one underscore away from one of the core's
-`GOPHENBERG_PLUGIN_` settings. A plugin `hook` with the setting
-`budget` would read `GOPHENBERG_PLUGIN_HOOK__BUDGET`, beside the
-core's `GOPHENBERG_PLUGIN_HOOK_BUDGET`, so one typo in `.env` would
-set the wrong one.
+The ids `db`, `query`, `tx`, `start`, `hook`, `hook-save`,
+`hook-timed` and `migration` are rejected as well. A plugin under
+one of them would read its settings one underscore away from one of
+the core's `GOPHENBERG_PLUGIN_` settings. A plugin `hook` with the
+setting `budget` would read `GOPHENBERG_PLUGIN_HOOK__BUDGET`, beside
+the core's `GOPHENBERG_PLUGIN_HOOK_BUDGET`, so one typo in `.env`
+would set the wrong one.
 
 ## 2. The package
 
@@ -147,7 +148,9 @@ settings and command names without touching the database.
 ## 4. Test it
 
 The conformance kit checks your plugin against the rules the site
-holds every plugin to. Add a test file beside the plugin:
+holds every plugin to, migration files aside, see
+[keep data in a plugin's own tables](/extending/plugin-tables/#when-the-site-pauses-a-plugin).
+Add a test file beside the plugin:
 
 ```go
 package hello_test
@@ -195,14 +198,13 @@ fakes the kit lends your other tests.
   public address, so is any write sent to another address, a
   webhook included. A read never is, so a public path must not
   change anything on a GET.
-- **Migrations**: implement `Migrate(ctx) error` and it runs
-  before anything starts, and again on `gophenberg migrate` and
-  `gophenberg seed -yes`. Keep your tables and your migration
-  record in a schema of your own. If you run goose, turn on its
-  session locker with `goose.WithSessionLocker` and
-  `lock.NewPostgresSessionLocker()`. Every core schema step waits
-  for that same Postgres lock, so two processes never apply your
-  migrations together.
+- **Migrations**: ship numbered SQL files in a `migrations` folder
+  and hand them over from `Migrations() fs.FS`. The site runs each
+  new file once before your plugin starts, and on
+  `gophenberg migrate` and `gophenberg seed -yes`. A plugin with a
+  `Migrate(ctx) error` method of its own is paused.
+  [Keep data in a plugin's own tables](/extending/plugin-tables/)
+  shows how.
 - **Configuration** arrives through `deps.Settings`, which reads the
   settings the plugin lists in its `plugin.json`. The feed keeps it
   and reads `Text("title")` and `Count("items")` on each request. An

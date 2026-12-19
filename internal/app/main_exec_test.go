@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -255,17 +256,14 @@ func TestMainBinaryAnswersTheSiteDefaultLocale(t *testing.T) {
 
 	binary, env := testkit.CoverBinary(t, "GOPHENBERG_", "gophenberg")
 	url := emptyDatabaseURL(t)
-	addr := testkit.FreeAddr(t)
 	cmd := exec.CommandContext(t.Context(), binary, "serve")
 	cmd.Dir = t.TempDir()
 	cmd.Env = append(env,
 		"GOPHENBERG_DATABASE_URL="+url,
-		"GOPHENBERG_ADDR="+addr,
+		"GOPHENBERG_ADDR="+kernelPickedAddress,
 	)
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		t.Fatalf("stderr pipe: %v", err)
-	}
+	siteLog := &lockedLog{}
+	cmd.Stderr = siteLog
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting binary: %v", err)
 	}
@@ -273,13 +271,56 @@ func TestMainBinaryAnswersTheSiteDefaultLocale(t *testing.T) {
 		_ = cmd.Process.Signal(syscall.SIGTERM)
 		_ = cmd.Wait()
 	}()
-	testkit.WaitForListening(t, stderr)
+	base := listeningBaseOf(t, siteLog)
 	storeSiteLocale(t, url, "es-ES")
 
-	answered := readLocale(t, "http://"+addr+"/api/locale")
+	answered := readLocale(t, base+"/api/locale")
 
 	if answered != "es-ES" {
 		t.Errorf("the binary answers %q, want the stored site default, so run.go wires the settings store", answered)
+	}
+}
+
+func TestExamplesBinaryServesTheEventsExampleAndKeepsAReservation(t *testing.T) {
+	t.Parallel()
+
+	binary, env := testkit.CoverBinary(t, "GOPHENBERG_", "gophenberg-examples")
+	cmd := exec.CommandContext(t.Context(), binary, "serve")
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(env,
+		"GOPHENBERG_DATABASE_URL="+emptyDatabaseURL(t),
+		"GOPHENBERG_ADDR="+kernelPickedAddress,
+	)
+	siteLog := &lockedLog{}
+	cmd.Stderr = siteLog
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("starting the examples binary: %v", err)
+	}
+	defer func() {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		_ = cmd.Wait()
+	}()
+	reservationsURL := listeningBaseOf(t, siteLog) + "/api/plugins/events/reservations"
+	client := &http.Client{Timeout: 5 * time.Second}
+
+	reservationResponse, err := client.Post(reservationsURL, "application/json",
+		strings.NewReader(`{"event":"gophercon","seats":3}`))
+	if err != nil {
+		t.Fatalf("reserving seats: %v", err)
+	}
+	_ = reservationResponse.Body.Close()
+	totalResponse, err := client.Get(reservationsURL + "?event=gophercon")
+	if err != nil {
+		t.Fatalf("reading the seat total: %v", err)
+	}
+	defer func() { _ = totalResponse.Body.Close() }()
+	totalBody, err := io.ReadAll(totalResponse.Body)
+
+	if reservationResponse.StatusCode != http.StatusCreated {
+		t.Errorf("the reservation answered %d, want 201 from the events example", reservationResponse.StatusCode)
+	}
+	if want := `{"event":"gophercon","seats":3}`; err != nil || strings.TrimSpace(string(totalBody)) != want {
+		t.Errorf("the seat total = %q, %v, want %s", totalBody, err, want)
 	}
 }
 

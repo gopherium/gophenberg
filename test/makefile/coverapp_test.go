@@ -11,9 +11,9 @@ import (
 )
 
 // coverAppPackages are the packages make cover-app tests in place of make cover.
-var coverAppPackages = []string{"cmd/gophenberg", "internal/app", "test/features"}
+var coverAppPackages = []string{"cmd/gophenberg", "cmd/gophenberg-examples", "internal/app", "test/features"}
 
-// programTestSource is the test file of internal/app, which also runs the program's coverage binary.
+// programTestSource is the test file of internal/app, which also runs the coverage binary of each program.
 const programTestSource = `package app
 
 import (
@@ -25,10 +25,12 @@ import (
 
 func TestProgram(t *testing.T) {
 	Ready()
-	program := exec.Command(filepath.Join(os.Getenv("GOPHENBERG_COVER_BINDIR"), "gophenberg"))
-	program.Env = append(os.Environ(), "GOCOVERDIR="+os.Getenv("GOPHENBERG_COVER_GOCOVERDIR"))
-	if err := program.Run(); err != nil {
-		t.Fatalf("running the program: %v", err)
+	for _, name := range []string{"gophenberg", "gophenberg-examples"} {
+		program := exec.Command(filepath.Join(os.Getenv("GOPHENBERG_COVER_BINDIR"), name))
+		program.Env = append(os.Environ(), "GOCOVERDIR="+os.Getenv("GOPHENBERG_COVER_GOCOVERDIR"))
+		if err := program.Run(); err != nil {
+			t.Fatalf("running the program %s: %v", name, err)
+		}
 	}
 	VERDICT
 }
@@ -60,16 +62,18 @@ func writeFiles(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// appRepo returns a module repo with a test that passes or fails in each cover-app package, and a main no test calls.
+// appRepo returns a module repo with a test that passes or fails in each cover-app package, and mains no test calls.
 func appRepo(t *testing.T, appTestsPass bool) string {
 	t.Helper()
 	root := moduleRepo(t, true, false)
 	files := map[string]string{
-		"cmd/gophenberg/main.go":         programMainSource,
-		"cmd/gophenberg/main_test.go":    verdictTestSource("main", "TestWiring"),
-		"internal/app/run.go":            "package app\n\nvar hasRun bool\n\nfunc Run() { hasRun = true }\n",
-		"internal/app/app_test.go":       programTestSource,
-		"test/features/features_test.go": verdictTestSource("features", "TestFeatures"),
+		"cmd/gophenberg/main.go":               programMainSource,
+		"cmd/gophenberg/main_test.go":          verdictTestSource("main", "TestWiring"),
+		"cmd/gophenberg-examples/main.go":      programMainSource,
+		"cmd/gophenberg-examples/main_test.go": verdictTestSource("main", "TestWiring"),
+		"internal/app/run.go":                  "package app\n\nvar hasRun bool\n\nfunc Run() { hasRun = true }\n",
+		"internal/app/app_test.go":             programTestSource,
+		"test/features/features_test.go":       verdictTestSource("features", "TestFeatures"),
 	}
 	for path, body := range files {
 		verdict := `t.Log("the ` + filepath.Dir(path) + ` package ran")`
@@ -137,9 +141,11 @@ func TestMakeCoverAppMeasuresTheProgramThroughItsTestsAndItsBinary(t *testing.T)
 	if err != nil {
 		t.Fatalf("make cover-app = %v with output %q, want the cover-app packages in their own profile", err, out)
 	}
-	for _, measuredFile := range []string{"cmd/gophenberg/main.go", "internal/app/app.go", "internal/app/run.go"} {
-		if !strings.Contains(profile, "example.com/site/"+measuredFile+":") {
-			t.Errorf("make cover-app wrote the profile %q, want %s measured", profile, measuredFile)
+	for _, sourceFile := range []string{
+		"cmd/gophenberg/main.go", "cmd/gophenberg-examples/main.go", "internal/app/app.go", "internal/app/run.go",
+	} {
+		if !strings.Contains(profile, "example.com/site/"+sourceFile+":") {
+			t.Errorf("make cover-app wrote the profile %q, want %s measured", profile, sourceFile)
 		}
 	}
 	if blocks := uncoveredBlocks(profile); len(blocks) != 0 {
@@ -221,8 +227,8 @@ func TestMakeCoverAndCoverAppBuildOnlyTheirOwnCoverageBinaries(t *testing.T) {
 		t.Errorf("make cover = %v and built %v with output %q, want the three tool binaries",
 			coverErr, coverBinaries, coverOut)
 	}
-	if coverAppErr != nil || !slices.Equal(coverAppBinaries, []string{"gophenberg"}) {
-		t.Errorf("make cover-app = %v and built %v with output %q, want only the program's binary",
+	if coverAppErr != nil || !slices.Equal(coverAppBinaries, []string{"gophenberg", "gophenberg-examples"}) {
+		t.Errorf("make cover-app = %v and built %v with output %q, want only the binaries of the two programs",
 			coverAppErr, coverAppBinaries, coverAppOut)
 	}
 	if strings.Contains(coverOut+coverAppOut, "warning: no packages being built depend on matches") {
@@ -252,7 +258,8 @@ func TestMakeCoverAndCoverAppSplitEveryBackendPackageBetweenThem(t *testing.T) {
 		"example.com/site/internal/server",
 	}
 	wantCoverAppPackages := []string{
-		"example.com/site/cmd/gophenberg", "example.com/site/internal/app", "example.com/site/test/features",
+		"example.com/site/cmd/gophenberg", "example.com/site/cmd/gophenberg-examples", "example.com/site/internal/app",
+		"example.com/site/test/features",
 	}
 	if !slices.Equal(packagesOfCover, wantCoverPackages) {
 		t.Errorf("make -n cover tests %v, want %v", packagesOfCover, wantCoverPackages)

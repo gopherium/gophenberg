@@ -19,3 +19,20 @@ ON CONFLICT (id) DO UPDATE
 SET state = excluded.state,
     last_error = excluded.last_error,
     step = excluded.step;
+
+-- name: ListPluginMigrationVersions :many
+SELECT id, migration_version
+FROM core.plugins
+WHERE migration_version <> '';
+
+-- name: RecordPluginMigrationVersion :exec
+INSERT INTO core.plugins AS recorded (id, state, last_error, step, migration_version)
+VALUES (@id, 'active', '', '', @migration_version)
+ON CONFLICT (id) DO UPDATE
+SET migration_version = excluded.migration_version
+WHERE CASE
+    WHEN recorded.migration_version ~ '^[0-9]+:' AND excluded.migration_version ~ '^[0-9]+:'
+        THEN split_part(recorded.migration_version, ':', 1)::numeric
+            <= split_part(excluded.migration_version, ':', 1)::numeric
+    ELSE true
+END;

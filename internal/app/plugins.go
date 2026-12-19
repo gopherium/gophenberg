@@ -32,17 +32,22 @@ func pluginLoaderOf(
 		if err != nil {
 			return gonsole.Loaded{}, err
 		}
-		cfg := siteConfig{
+		siteCfg := siteConfig{
 			databaseURL: databaseURL, handle: handle, describe: call.Describe, fieldDepth: fieldDepth,
 			mediaDir: mediaDirFrom(call.Env), getenv: call.Env.Getenv, roles: roles,
-			settings: index.settings, logger: slog.New(slog.NewTextHandler(call.Stderr, nil)),
+			settings: index.settings, pluginEngines: index.engines,
+			logger: slog.New(slog.NewTextHandler(call.Stderr, nil)),
 		}
-		siteStores, err := openSiteWithPlugins(cfg, thisBinary.plugins)
+		siteStores, err := openSiteWithPlugins(siteCfg, thisBinary.plugins)
 		if err != nil {
 			return gonsole.Loaded{}, err
 		}
+		host, err := hostOf(siteStores.registered, siteStores.pluginMigrationOptions(siteCfg.logger))
+		if err != nil {
+			siteStores.close()
+			return gonsole.Loaded{}, err
+		}
 		siteHolder.stores = demoStoresOf(siteStores)
-		host := hostOf(siteStores.registered)
 		return gonsole.Hosted(
 			offerings(siteStores.registered), host, siteStores.failed, shutdownStopGrace, siteStores.close,
 		), nil

@@ -1,6 +1,6 @@
 module github.com/gopherium/gophenberg
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	github.com/go-gremlins/gremlins/cmd/gremlins
@@ -21,7 +21,7 @@ require (
 	github.com/gopherium/framework/gonsole/auth/postgres v0.2.0
 	github.com/gopherium/framework/gonsole/auth/sqlite v0.2.0
 	github.com/gopherium/framework/mailkit v0.1.0
-	github.com/gopherium/framework/pluginkit v0.13.1-0.20261129234023-467ebce264fe
+	github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd
 	github.com/gopherium/gophenberg/sdk v0.6.1-0.20261207232348-f2a0a16b5b86
 	github.com/gopherium/gophenberg/sdk/sdktest v0.0.0-00010101000000-000000000000
 	github.com/gopherium/gouncer v0.5.0

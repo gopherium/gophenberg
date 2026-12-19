@@ -90,25 +90,11 @@ func (p *holdingPlugin) Routes() http.Handler {
 	})
 }
 
-// closeOnListen closes its channel once the server logs that it is listening.
-type closeOnListen struct {
-	listening chan struct{}
-	once      *sync.Once
-}
-
-// Write scans log output for the listening line.
-func (w closeOnListen) Write(p []byte) (int, error) {
-	if strings.Contains(string(p), "listening") {
-		w.once.Do(func() { close(w.listening) })
-	}
-	return len(p), nil
-}
-
-// holdRequest sends a request to the held route that the end of the test abandons.
-func holdRequest(t *testing.T, addr string) {
+// holdRequest sends a request to the held route of the site at base that the end of the test abandons.
+func holdRequest(t *testing.T, base string) {
 	t.Helper()
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodGet, "http://"+addr+"/api/plugins/holding"+heldPath, nil)
+		t.Context(), http.MethodGet, base+"/api/plugins/holding"+heldPath, nil)
 	if err != nil {
 		t.Fatalf("building the held request: %v", err)
 	}
@@ -241,28 +227,19 @@ func TestRunCancelsARequestStillRunningAtTheGraceBeforeThePluginsStop(t *testing
 	t.Parallel()
 
 	plugin := newHoldingPlugin()
-	addr := testkit.FreeAddr(t)
 	env := map[string]string{
 		"GOPHENBERG_DATABASE_URL":          emptyDatabaseURL(t),
-		"GOPHENBERG_ADDR":                  addr,
+		"GOPHENBERG_ADDR":                  kernelPickedAddress,
 		"GOPHENBERG_SHUTDOWN_GRACE":        "50ms",
 		"GOPHENBERG_SHUTDOWN_CANCEL_GRACE": "3s",
 		"GOPHENBERG_SHUTDOWN_STOP_GRACE":   stopGrace.String(),
 	}
 	ctx, signal := context.WithCancel(t.Context())
 	defer signal()
-	listening := make(chan struct{})
+	siteLog := &lockedLog{}
 	finished := make(chan error, 1)
-	go func() {
-		finished <- run(ctx, testkit.Getenv(env), closeOnListen{listening: listening, once: &sync.Once{}},
-			listOf(plugin))
-	}()
-	select {
-	case <-listening:
-	case <-time.After(30 * time.Second):
-		t.Fatal("run() never reported listening")
-	}
-	holdRequest(t, addr)
+	go func() { finished <- run(ctx, testkit.Getenv(env), siteLog, listOf(plugin)) }()
+	holdRequest(t, listeningBaseOf(t, siteLog))
 	select {
 	case <-plugin.entered:
 	case <-time.After(10 * time.Second):

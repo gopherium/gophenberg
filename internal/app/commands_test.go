@@ -7,13 +7,21 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
+	"io"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gopherium/framework/goncierge"
 	"github.com/gopherium/framework/gonsole"
 	"github.com/gopherium/framework/gonsole/testkit"
+	"github.com/gopherium/framework/pluginkit/migrationstoretest"
+	"github.com/gopherium/framework/pluginkit/pluginstoretest"
 
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/sdk"
 )
 
@@ -212,6 +220,99 @@ func TestAPluginWithoutCommandsOffersNone(t *testing.T) {
 
 	if commands := offeredBy(t, failingPlugin{}); len(commands) != 0 {
 		t.Errorf("offered %v, want no command from a plugin that offers none", commands)
+	}
+}
+
+// inMemoryMigrationOptions returns migration options on SQLite over versions, adding the table of each run to runs.
+func inMemoryMigrationOptions(versions *pluginmigrations.RecordedVersions, runs *[]string) pluginmigrations.Options {
+	return pluginmigrations.Options{
+		Versions: versions, Engine: sdk.SQLite, EnginesByPlugin: bothEnginesOfNotes(), Timeout: time.Minute,
+		Logger: testLogger(io.Discard),
+		Run: func(_ context.Context, versionTable string, _ fs.FS) (int64, error) {
+			*runs = append(*runs, versionTable)
+			return 0, nil
+		},
+	}
+}
+
+func TestHostOfWithRecordedVersionsRunsAPluginsFilesOnceAndRecordsTheirVersion(t *testing.T) {
+	t.Parallel()
+
+	store := migrationstoretest.NewMemory(nil)
+	var runs []string
+	host, err := hostOf(notesWithItemsFile(), inMemoryMigrationOptions(pluginmigrations.NewRecordedVersions(store), &runs))
+	if err != nil {
+		t.Fatalf("hostOf() error = %v, want a host", err)
+	}
+
+	for range 2 {
+		if err := host.Migrate(t.Context()); err != nil {
+			t.Fatalf("Migrate() error = %v, want the files run", err)
+		}
+	}
+
+	if !slices.Equal(runs, []string{notesVersionTable}) {
+		t.Errorf("the files ran under %q, want one run under %s", runs, notesVersionTable)
+	}
+	if versions, err := store.Versions(t.Context()); err != nil || !strings.HasPrefix(versions["notes"], "1:") {
+		t.Errorf("the store holds %v (%v), want the version of the files of notes up to 1", versions, err)
+	}
+}
+
+func TestHostOfWithNoRecordedVersionsLooksUpNoMigrationFiles(t *testing.T) {
+	t.Parallel()
+
+	var runs []string
+	host, err := hostOf(notesWithItemsFile(), inMemoryMigrationOptions(nil, &runs))
+	if err != nil {
+		t.Fatalf("hostOf() error = %v, want a host", err)
+	}
+
+	if err := host.Migrate(t.Context()); err != nil || len(runs) != 0 {
+		t.Errorf("Migrate() = %v with runs under %q, want no file run by a host with no recorded versions", err, runs)
+	}
+}
+
+func TestHostOfWithRecordedVersionsRejectsTwoPluginsUnderOneID(t *testing.T) {
+	t.Parallel()
+
+	versions := pluginmigrations.NewRecordedVersions(migrationstoretest.NewMemory(nil))
+
+	_, err := hostOf([]sdk.Plugin{idle("notes"), idle("notes")}, inMemoryMigrationOptions(versions, new([]string)))
+
+	if want := `pluginkit: duplicate id "notes"`; fmt.Sprint(err) != want {
+		t.Errorf("hostOf() = %v, want %q", err, want)
+	}
+}
+
+func TestStartPluginsStopsWhenTheHostRejectsItsPluginsAndKeepsAHostAStopCanReach(t *testing.T) {
+	t.Parallel()
+
+	siteBoot := bootOver(pluginstoretest.NewMemory())
+	siteBoot.siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(migrationstoretest.NewMemory(nil))
+
+	startOutcome, err := siteBoot.startPlugins(t.Context(), listOf(idle("notes"), idle("notes")))
+
+	if want := `pluginkit: duplicate id "notes"`; fmt.Sprint(err) != want {
+		t.Errorf("startPlugins() = %v, want %q", err, want)
+	}
+	if startOutcome.host == nil {
+		t.Error("startPlugins() answered no host, want one a stop can reach")
+	}
+}
+
+func TestThePluginLoaderStopsWhenTheHostRejectsItsPlugins(t *testing.T) {
+	t.Parallel()
+
+	call := gonsole.Call{Env: settingsEnv(testkit.Getenv(map[string]string{
+		"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL,
+	}))}
+
+	_, err := pluginLoaderOf(binary{plugins: listOf(idle("notes"), idle("notes"))}, goncierge.New(),
+		&siteStoresHolder{})(t.Context(), call)
+
+	if want := `pluginkit: duplicate id "notes"`; fmt.Sprint(err) != want {
+		t.Errorf("pluginLoaderOf() error = %v, want %q", err, want)
 	}
 }
 

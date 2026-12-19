@@ -21,10 +21,9 @@ import (
 func TestServedPostsAnswerAnAuthenticatedCaller(t *testing.T) {
 	t.Parallel()
 
-	address := testkit.FreeAddr(t)
 	env := map[string]string{
 		"GOPHENBERG_DATABASE_URL": emptyDatabaseURL(t),
-		"GOPHENBERG_ADDR":         address,
+		"GOPHENBERG_ADDR":         kernelPickedAddress,
 	}
 	if err := seedMigrated(t.Context(), testkit.Getenv(env), new(bytes.Buffer)); err != nil {
 		t.Fatalf("seeding: %v", err)
@@ -32,9 +31,9 @@ func TestServedPostsAnswerAnAuthenticatedCaller(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, testkit.Getenv(env), io.Discard, noPlugins) }()
-	base := "http://" + address
-	awaitServer(t, base)
+	siteLog := &lockedLog{}
+	go func() { done <- run(ctx, testkit.Getenv(env), siteLog, noPlugins) }()
+	base := listeningBaseOf(t, siteLog)
 	client := loggedInClient(t, base)
 
 	assertOK(t, client, base+"/api/content?per_page=20&orderby=date&order=desc")
@@ -46,10 +45,9 @@ func TestServedPostsAnswerAnAuthenticatedCaller(t *testing.T) {
 func TestServedPublicSiteAnswersWithoutASession(t *testing.T) {
 	t.Parallel()
 
-	address := testkit.FreeAddr(t)
 	env := map[string]string{
 		"GOPHENBERG_DATABASE_URL": emptyDatabaseURL(t),
-		"GOPHENBERG_ADDR":         address,
+		"GOPHENBERG_ADDR":         kernelPickedAddress,
 		"GOPHENBERG_SITE_TITLE":   "Maria's Journal",
 	}
 	if err := seedMigrated(t.Context(), testkit.Getenv(env), new(bytes.Buffer)); err != nil {
@@ -58,9 +56,9 @@ func TestServedPublicSiteAnswersWithoutASession(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, testkit.Getenv(env), io.Discard, noPlugins) }()
-	base := "http://" + address
-	awaitServer(t, base)
+	siteLog := &lockedLog{}
+	go func() { done <- run(ctx, testkit.Getenv(env), siteLog, noPlugins) }()
+	base := listeningBaseOf(t, siteLog)
 
 	body := getBody(t, base+"/")
 
@@ -91,21 +89,6 @@ func getBody(t *testing.T, url string) string {
 		t.Fatalf("reading %s: %v", url, err)
 	}
 	return string(body)
-}
-
-// awaitServer blocks until the server at base answers, failing if it never does.
-func awaitServer(t *testing.T, base string) {
-	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		response, err := http.Get(base + "/api/version")
-		if err == nil {
-			_ = response.Body.Close()
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatal("server never started answering")
 }
 
 // loggedInClient returns an http.Client holding a session for the seeded admin.
