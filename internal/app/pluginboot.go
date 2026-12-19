@@ -71,7 +71,11 @@ func (b boot) startPlugins(ctx context.Context, plugins registrations) (pluginSt
 	if err != nil {
 		return startOutcome, err
 	}
-	startOutcome.host, startOutcome.walked = hostOf(declareOutcome.kept), declareOutcome.walked
+	host, err := hostOf(declareOutcome.kept, b.siteStores.pluginMigrationOptions(b.logger))
+	if err != nil {
+		return startOutcome, err
+	}
+	startOutcome.host, startOutcome.walked = host, declareOutcome.walked
 	runningPlugins, err := b.startEachPlugin(ctx, pauser, startOutcome.host, declareOutcome.kept)
 	startOutcome.routes, startOutcome.publicPaths = servedRoutes(declareOutcome.routes, runningPlugins)
 	pauser.mark(declareOutcome.walked)

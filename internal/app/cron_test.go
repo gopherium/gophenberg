@@ -18,6 +18,7 @@ import (
 
 	"github.com/gopherium/framework/gonsole"
 	"github.com/gopherium/framework/gonsole/testkit"
+	"github.com/gopherium/framework/pluginkit"
 	"github.com/gopherium/gouncer"
 	"github.com/gopherium/gouncer/authkit"
 	authkitpg "github.com/gopherium/gouncer/authkit/postgres"
@@ -27,7 +28,6 @@ import (
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/server"
 	"github.com/gopherium/gophenberg/internal/sqlite"
-	"github.com/gopherium/gophenberg/sdk"
 )
 
 // longSecret is a synthetic cron secret of the shortest length the site takes.
@@ -268,7 +268,7 @@ func stopWith(t *testing.T, order *stopOrder, stopGrace, pluginGrace time.Durati
 	runs := server.NewCronRuns(order, time.Minute, time.Now)
 	runs.Visited()
 	<-order.running
-	host := hostOf([]sdk.Plugin{stoppingPlugin{order: order}})
+	host := pluginkit.NewHost(stoppingPlugin{order: order})
 	if err := host.Start(t.Context(), pluginGrace); err != nil {
 		t.Fatalf("starting the plugin: %v", err)
 	}

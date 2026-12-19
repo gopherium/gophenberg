@@ -67,7 +67,8 @@ func serveSite(
 	}
 
 	siteCfg := siteConfigOf(settings, getenv)
-	siteCfg.settings, siteCfg.logger, siteCfg.handle = index.settings, logger, sqliteDB
+	siteCfg.settings, siteCfg.pluginEngines = index.settings, index.engines
+	siteCfg.logger, siteCfg.handle = logger, sqliteDB
 	siteStores, err := openSite(siteCfg)
 	if err != nil {
 		return err
@@ -101,12 +102,12 @@ func serveSite(
 	}
 	defer stopTheme()
 
-	cfg := siteBoot.serverConfig(startOutcome)
-	cfg.Theme, cfg.Themes = themes.Holder(), themes
-	cfg.Cron, cfg.CronSecret, cfg.CronOnVisits = jobs.runs, settings.cron.secret, settings.cron.onVisits
-	siteBoot.setMedia(ctx, &cfg)
+	serverCfg := siteBoot.serverConfig(startOutcome)
+	serverCfg.Theme, serverCfg.Themes = themes.Holder(), themes
+	serverCfg.Cron, serverCfg.CronSecret, serverCfg.CronOnVisits = jobs.runs, settings.cron.secret, settings.cron.onVisits
+	siteBoot.setMedia(ctx, &serverCfg)
 
-	srv := jobs.serverOf(settings, server.NewServer(cfg))
+	srv := jobs.serverOf(settings, server.NewServer(serverCfg))
 	return siteBoot.admin.endServeRun(guard.Serve(serveCtx, srv, themes.CheckChoice, func(ctx context.Context) error {
 		stop := jobs.stop(siteBoot.host, settings.timeouts.StopGrace)
 		return gonsole.ServeListening(ctx, srv, settings.timeouts, settings.listening, stop, logger)

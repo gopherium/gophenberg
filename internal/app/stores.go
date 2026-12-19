@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"time"
 
 	dbkitpg "github.com/gopherium/framework/dbkit/postgres"
 	"github.com/gopherium/framework/goncierge"
@@ -24,6 +25,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/cron"
 	"github.com/gopherium/gophenberg/internal/media"
 	"github.com/gopherium/gophenberg/internal/mediahost"
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/internal/pluginsettings"
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/server"
@@ -34,15 +36,16 @@ import (
 
 // siteConfig carries the values openSite reads.
 type siteConfig struct {
-	databaseURL string
-	handle      *sql.DB
-	describe    bool
-	fieldDepth  int
-	mediaDir    string
-	getenv      func(string) string
-	roles       *goncierge.Registry
-	settings    map[string][]wire.Setting
-	logger      *slog.Logger
+	databaseURL   string
+	handle        *sql.DB
+	describe      bool
+	fieldDepth    int
+	mediaDir      string
+	getenv        func(string) string
+	roles         *goncierge.Registry
+	settings      map[string][]wire.Setting
+	pluginEngines map[string][]string
+	logger        *slog.Logger
 }
 
 // userStore is the account store the site serves, signs in with and sweeps expired sessions and tokens from.
@@ -81,6 +84,11 @@ type site struct {
 
 	pluginSettings      *pluginsettings.Set
 	pluginSettingsStore pluginsettings.Store
+
+	migrationVersions      *pluginmigrations.RecordedVersions
+	runPluginMigrations    pluginmigrations.Runner
+	pluginMigrationTimeout time.Duration
+	pluginEngines          map[string][]string
 }
 
 // siteConfigOf returns the values openSite reads out of the server settings.
@@ -109,6 +117,7 @@ func postgresStores(cfg siteConfig) (site, error) {
 	}
 	pool := handle.Pool
 	mediaStore := postgres.NewMediaStore(pool)
+	pluginStore := postgres.NewPluginStore(pool)
 	siteStores := site{
 		pgHandle:  handle,
 		users:     authkitpg.NewUserStore(pool),
@@ -122,8 +131,11 @@ func postgresStores(cfg siteConfig) (site, error) {
 		cronStore: postgres.NewCronStore(pool),
 		major:     majorOf(handle.DB),
 
-		pluginRecords:       postgres.NewPluginStore(pool),
+		pluginRecords:       pluginStore,
 		pluginSettingsStore: postgres.NewPluginSettingStore(pool),
+
+		migrationVersions:   pluginmigrations.NewRecordedVersions(pluginStore),
+		runPluginMigrations: postgresPluginMigrationRunner(handle.DB),
 	}
 	siteStores.registry = registryFrom(cfg.fieldDepth, siteStores.types)
 	return siteStores, nil
@@ -133,6 +145,7 @@ func postgresStores(cfg siteConfig) (site, error) {
 func sqliteStores(cfg siteConfig) site {
 	mediaStore := sqlite.NewMediaStore(cfg.handle)
 	typeStore := sqlite.NewTypeStore(cfg.handle)
+	pluginStore := sqlite.NewPluginStore(cfg.handle)
 	return site{
 		sqliteDB:  cfg.handle,
 		users:     authkitsqlite.NewUserStore(cfg.handle),
@@ -147,8 +160,11 @@ func sqliteStores(cfg siteConfig) site {
 		cronStore: sqlite.NewCronStore(cfg.handle),
 		major:     noMajor,
 
-		pluginRecords:       sqlite.NewPluginStore(cfg.handle),
+		pluginRecords:       pluginStore,
 		pluginSettingsStore: sqlite.NewPluginSettingStore(cfg.handle),
+
+		migrationVersions:   pluginmigrations.NewRecordedVersions(pluginStore),
+		runPluginMigrations: sqlitePluginMigrationRunner(settingsEnv(cfg.getenv), cfg.handle),
 	}
 }
 

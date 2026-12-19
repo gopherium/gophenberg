@@ -150,6 +150,48 @@ func TestOpenSiteWithPluginsRejectsEachBadAvatarSetting(t *testing.T) {
 	}
 }
 
+func TestOpenSiteWithPluginsReadsThePluginMigrationTimeoutWithItsTenMinuteDefault(t *testing.T) {
+	t.Parallel()
+
+	timeoutBySetting := map[string]time.Duration{"": 10 * time.Minute, "90s": 90 * time.Second, " 2h ": 2 * time.Hour}
+	for value, want := range timeoutBySetting {
+		siteStores, err := openSiteWithPlugins(siteConfig{
+			describe: true, fieldDepth: 4,
+			getenv: testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT": value}),
+		}, noPlugins)
+		if err != nil {
+			t.Fatalf("openSiteWithPlugins() with %q error = %v, want nil", value, err)
+		}
+		siteStores.close()
+
+		if siteStores.pluginMigrationTimeout != want {
+			t.Errorf("GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT=%q gives the timeout %v, want %v", value,
+				siteStores.pluginMigrationTimeout, want)
+		}
+	}
+}
+
+func TestOpenSiteWithPluginsRejectsAPluginMigrationTimeoutThatIsNotADurationAboveZero(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{"soon", "0s", "-1m"} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := openSiteWithPlugins(siteConfig{
+				describe: true, fieldDepth: 4,
+				getenv: testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT": value}),
+			}, noPlugins)
+
+			if message := fmt.Sprint(err); !strings.Contains(message, "GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT") ||
+				!strings.Contains(message, value) {
+				t.Errorf("openSiteWithPlugins() with GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT=%q = %v, want an error naming "+
+					"the setting and its value", value, err)
+			}
+		})
+	}
+}
+
 func TestOpenSiteWithPluginsInDescribeModeNeedsNoDatabaseSetting(t *testing.T) {
 	t.Parallel()
 
