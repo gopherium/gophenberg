@@ -139,8 +139,11 @@ func (m *fileMigrator) Migrate(ctx context.Context) error {
 
 // recordAppliedFiles records the version of the files up to highestAppliedNumber when that number passes the record.
 func (m *fileMigrator) recordAppliedFiles(ctx context.Context, highestAppliedNumber int64) error {
+	if highestAppliedNumber == 0 {
+		return nil
+	}
 	recordedVersion, isReadable := recordedVersionOf(m.options.Versions.VersionOf(m.id))
-	if highestAppliedNumber == 0 || isReadable && highestAppliedNumber <= recordedVersion.highestNumber {
+	if isReadable && highestAppliedNumber <= recordedVersion.highestNumber {
 		return nil
 	}
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.options.Timeout)
