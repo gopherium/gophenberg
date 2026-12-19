@@ -261,27 +261,28 @@ func (p *pausingScenario) holdRecord(ctx context.Context, record pluginkit.Plugi
 	return err
 }
 
-// serve serves the site in the background over the compiled plugins until it answers.
+// serve serves the site in the background over the compiled plugins until it listens.
 func (p *pausingScenario) serve() error {
 	p.backgroundSite = startBackgroundSite(p.t, p.env, p.built())
-	return awaitAnswer(p.backgroundSite)
+	return awaitListening(p.backgroundSite)
 }
 
-// awaitAnswer waits within the start limit until runningSite answers a request, failing when its run ends first.
-func awaitAnswer(runningSite *backgroundSite) error {
+// awaitListening keeps as runningSite's base the address it logs once it listens, failing when its run ends first.
+func awaitListening(runningSite *backgroundSite) error {
 	deadline := time.Now().Add(siteStartLimit)
 	for time.Now().Before(deadline) {
 		select {
 		case code := <-runningSite.done:
 			runningSite.done <- code
-			return fmt.Errorf("the site stopped with %d and stderr %q before it answered", code, runningSite.stderr.String())
+			return fmt.Errorf("the site stopped with %d and stderr %q before it listened", code, runningSite.stderr.String())
 		case <-time.After(askPause):
 		}
-		if _, err := siteResponseOf(runningSite.client.Get(runningSite.base + "/api/version")); err == nil {
+		if base, isListening := listeningBaseIn(runningSite.stderr.String()); isListening {
+			runningSite.base = base
 			return nil
 		}
 	}
-	return fmt.Errorf("the site never answered within %v", siteStartLimit)
+	return fmt.Errorf("the site never logged that it listens within %v", siteStartLimit)
 }
 
 // routeAnswers fails unless the route of the plugin id answers status.

@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"reflect"
 	"strings"
@@ -102,10 +101,9 @@ func TestListSettingsOpenThePickerAtASizeTheListsOffer(t *testing.T) {
 func TestRunServesThePickerPageSizeTheEnvironmentNamed(t *testing.T) {
 	t.Parallel()
 
-	address := testkit.FreeAddr(t)
 	env := map[string]string{
 		"GOPHENBERG_DATABASE_URL":     emptyDatabaseURL(t),
-		"GOPHENBERG_ADDR":             address,
+		"GOPHENBERG_ADDR":             kernelPickedAddress,
 		"GOPHENBERG_PICKER_PAGE_SIZE": "10",
 	}
 	if err := seedMigrated(t.Context(), testkit.Getenv(env), new(bytes.Buffer)); err != nil {
@@ -114,9 +112,9 @@ func TestRunServesThePickerPageSizeTheEnvironmentNamed(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, testkit.Getenv(env), io.Discard, noPlugins) }()
-	base := "http://" + address
-	awaitServer(t, base)
+	siteLog := &lockedLog{}
+	go func() { done <- run(ctx, testkit.Getenv(env), siteLog, noPlugins) }()
+	base := listeningBaseOf(t, siteLog)
 
 	served := servedPickerPageSize(t, loggedInClient(t, base), base+"/api/settings")
 

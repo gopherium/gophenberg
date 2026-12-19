@@ -81,10 +81,9 @@ func TestLoadRunConfigRefusesAPublicAddressWithAPath(t *testing.T) {
 func TestRunRefusesAndLogsAWriteSentAwayFromThePublicAddress(t *testing.T) {
 	t.Parallel()
 
-	address := testkit.FreeAddr(t)
 	env := map[string]string{
 		"GOPHENBERG_DATABASE_URL": emptyDatabaseURL(t),
-		"GOPHENBERG_ADDR":         address,
+		"GOPHENBERG_ADDR":         kernelPickedAddress,
 		"GOPHENBERG_PUBLIC_URL":   "https://cms.example",
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -92,8 +91,7 @@ func TestRunRefusesAndLogsAWriteSentAwayFromThePublicAddress(t *testing.T) {
 	logs := &lockedLog{}
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, testkit.Getenv(env), logs, noPlugins) }()
-	base := "http://" + address
-	awaitServer(t, base)
+	base := listeningBaseOf(t, logs)
 
 	response, err := http.Post(base+"/api/auth/login", "application/json",
 		strings.NewReader(`{"email":"admin@example.com","password":"password1234"}`))

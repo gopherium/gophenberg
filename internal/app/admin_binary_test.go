@@ -102,16 +102,15 @@ func (s *adminScenario) limitDialogWrites(limit string) {
 	s.env["GOPHENBERG_DIALOG_WRITE_TIMEOUT"] = limit
 }
 
-// serve starts the site over a fresh database and waits until it answers.
+// serve starts the site over a fresh database and waits until it listens.
 func (s *adminScenario) serve() {
-	address := testkit.FreeAddr(s.t)
 	s.env["GOPHENBERG_DATABASE_URL"] = emptyDatabaseURL(s.t)
-	s.env["GOPHENBERG_ADDR"] = address
+	s.env["GOPHENBERG_ADDR"] = kernelPickedAddress
 	ctx, cancel := context.WithCancel(s.t.Context())
 	s.stop, s.done = cancel, make(chan error, 1)
-	go func() { s.done <- run(ctx, testkit.Getenv(s.env), io.Discard, noPlugins) }()
-	s.base = "http://" + address
-	awaitServer(s.t, s.base)
+	siteLog := &lockedLog{}
+	go func() { s.done <- run(ctx, testkit.Getenv(s.env), siteLog, noPlugins) }()
+	s.base = listeningBaseOf(s.t, siteLog)
 }
 
 // stopServing stops the site a scenario started and reports how it stopped.
