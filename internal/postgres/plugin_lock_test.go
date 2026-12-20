@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package postgres_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	dbkitpg "github.com/gopherium/framework/dbkit/postgres"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/peterldowns/pgtestdb"
+
+	"github.com/gopherium/gophenberg/internal/postgres"
+	"github.com/gopherium/gophenberg/internal/testdb"
+)
+
+const (
+	// lockTakePrefix starts every error of a plugin migration lock that could not be taken.
+	lockTakePrefix = "postgres: take the plugin migration lock: "
+	// lockReleasePrefix starts every error of a plugin migration lock that could not be released.
+	lockReleasePrefix = "postgres: release the plugin migration lock: "
+	// secondTakeWait is how long a test lets a second take wait while the first holds the plugin migration lock.
+	secondTakeWait = 300 * time.Millisecond
+	// freeLockWait is how long a take may wait for a plugin migration lock that no live session holds.
+	freeLockWait = 5 * time.Second
+	// shortSessionTimeout is the lock, statement, transaction or idle session timeout the sessions of a test handle get.
+	shortSessionTimeout = 100 * time.Millisecond
+)
+
+// emptyDatabaseAddress returns the address of a new database holding no schema, skipping in short mode.
+func emptyDatabaseAddress(t *testing.T) string {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping database test in short mode")
+	}
+	return testdb.New(t, pgtestdb.NoopMigrator{})
+}
+
+// takePluginMigrationLock takes the plugin migration lock of db under ctx and fails t when it cannot.
+func takePluginMigrationLock(t *testing.T, ctx context.Context, db *sql.DB) func() error {
+	t.Helper()
+	unlock, err := postgres.LockPluginMigrations(ctx, db)
+	if err != nil {
+		t.Fatalf("LockPluginMigrations() error = %v, want the lock taken", err)
+	}
+	return unlock
+}
+
+// checkPluginMigrationLockIsFree fails t unless a session of its own takes the plugin migration lock at address.
+func checkPluginMigrationLockIsFree(t *testing.T, address string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), freeLockWait)
+	defer cancel()
+	unlock, err := postgres.LockPluginMigrations(ctx, testdb.Open(t, address))
+	if err != nil {
+		t.Fatalf("LockPluginMigrations() on a session of its own error = %v, want the lock free", err)
+	}
+	if err := unlock(); err != nil {
+		t.Errorf("the unlock of a session of its own error = %v, want nil", err)
+	}
+}
+
+// handleWithUnlockReplaced returns a handle on address whose sessions call a public pg_advisory_unlock of definition.
+func handleWithUnlockReplaced(t *testing.T, address, definition string) *sql.DB {
+	t.Helper()
+	statement := "CREATE FUNCTION public.pg_advisory_unlock(key bigint) RETURNS boolean " + definition
+	if _, err := testdb.Open(t, address).ExecContext(t.Context(), statement); err != nil {
+		t.Fatalf("replacing pg_advisory_unlock: %v", err)
+	}
+	return handleWithSessionSettings(t, address, map[string]string{"search_path": "public, pg_catalog"})
+}
+
+// handleWithSessionSettings returns a handle of one pooled connection on address whose sessions start with settings.
+func handleWithSessionSettings(t *testing.T, address string, settings map[string]string) *sql.DB {
+	t.Helper()
+	config, err := pgxpool.ParseConfig(address)
+	if err != nil {
+		t.Fatalf("parsing the handle address: %v", err)
+	}
+	config.MaxConns = 1
+	maps.Copy(config.ConnConfig.RuntimeParams, settings)
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatalf("connecting the pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func TestLockPluginMigrationsMakesASecondTakeWaitUntilTheFirstUnlocks(t *testing.T) {
+	t.Parallel()
+
+	db := testdb.Open(t, emptyDatabaseAddress(t))
+	firstUnlock := takePluginMigrationLock(t, t.Context(), db)
+	secondTakeError := make(chan error, 1)
+	var secondUnlock func() error
+	go func() {
+		unlock, err := postgres.LockPluginMigrations(t.Context(), db)
+		secondUnlock = unlock
+		secondTakeError <- err
+	}()
+
+	select {
+	case err := <-secondTakeError:
+		t.Fatalf("a second LockPluginMigrations() ended with %v while the first holds the lock, want it to wait", err)
+	case <-time.After(secondTakeWait):
+	}
+	if err := firstUnlock(); err != nil {
+		t.Fatalf("the first unlock error = %v, want nil", err)
+	}
+	select {
+	case err := <-secondTakeError:
+		if err != nil {
+			t.Fatalf("a second LockPluginMigrations() after the first unlocked error = %v, want the lock taken", err)
+		}
+	case <-time.After(freeLockWait):
+		t.Fatalf("a second LockPluginMigrations() still waits %v after the first unlocked", freeLockWait)
+	}
+	if err := secondUnlock(); err != nil {
+		t.Errorf("the second unlock error = %v, want nil", err)
+	}
+}
+
+func TestLockPluginMigrationsEndsAWaitingTakeWithItsContext(t *testing.T) {
+	t.Parallel()
+
+	address := emptyDatabaseAddress(t)
+	db := testdb.Open(t, address)
+	firstUnlock := takePluginMigrationLock(t, t.Context(), db)
+	ctx, cancel := context.WithTimeout(t.Context(), secondTakeWait)
+	defer cancel()
+
+	startTime := time.Now()
+	_, err := postgres.LockPluginMigrations(ctx, db)
+	waitTime := time.Since(startTime)
+
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), lockTakePrefix) {
+		t.Errorf("LockPluginMigrations() past its context error = %v, want the deadline under %q", err, lockTakePrefix)
+	}
+	if waitTime < secondTakeWait {
+		t.Errorf("LockPluginMigrations() gave up after %v, want it to wait out its context of %v", waitTime, secondTakeWait)
+	}
+	if err := firstUnlock(); err != nil {
+		t.Fatalf("the first unlock error = %v, want nil", err)
+	}
+	checkPluginMigrationLockIsFree(t, address)
+}
+
+func TestLockPluginMigrationsLetsAPluginRunAndItsRecordCompleteOnAPoolOfTwo(t *testing.T) {
+	t.Parallel()
+
+	handle, err := dbkitpg.Open(migratedAddress(t), dbkitpg.Options{MaxConns: 2})
+	if err != nil {
+		t.Fatalf("opening a handle of two connections: %v", err)
+	}
+	t.Cleanup(func() { _ = handle.Close() })
+	store := postgres.NewPluginStore(handle.Pool)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	filesVersion := versionText(2, "a")
+
+	unlock := takePluginMigrationLock(t, ctx, handle.DB)
+	if _, err := store.Versions(ctx); err != nil {
+		t.Fatalf("Versions() with the lock held error = %v, want nil", err)
+	}
+	if _, err := postgres.MigratePlugin(ctx, handle.DB, notesVersionTable, fstest.MapFS{
+		"00001_create_items.sql": createItemsFile,
+		"00002_create_tags.sql":  createTagsFile,
+	}); err != nil {
+		t.Fatalf("MigratePlugin() with the lock held error = %v, want nil", err)
+	}
+	if err := store.Record(ctx, "notes", filesVersion); err != nil {
+		t.Fatalf("Record() with the lock held error = %v, want nil", err)
+	}
+	if err := unlock(); err != nil {
+		t.Fatalf("the unlock error = %v, want nil", err)
+	}
+
+	if got := recordedFileNumbers(t, handle.DB); !slices.Equal(got, []int64{1, 2}) {
+		t.Errorf("the plugin version table records the files %v, want 1 and 2", got)
+	}
+	versions, err := store.Versions(t.Context())
+	if want := map[string]string{"notes": filesVersion}; err != nil || !maps.Equal(versions, want) {
+		t.Errorf("Versions() = %v, %v, want %v", versions, err, want)
+	}
+}
+
+func TestLockPluginMigrationsDropsAConnectionWhoseUnlockFails(t *testing.T) {
+	t.Parallel()
+
+	for name, definition := range map[string]string{
+		"the unlock answers false": "LANGUAGE sql AS $$SELECT false$$",
+		"the unlock fails":         "LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'the unlock is rejected'; END$$",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			address := emptyDatabaseAddress(t)
+			unlock := takePluginMigrationLock(t, t.Context(), handleWithUnlockReplaced(t, address, definition))
+
+			err := unlock()
+
+			if err == nil || !strings.HasPrefix(err.Error(), lockReleasePrefix) {
+				t.Errorf("the unlock error = %v when %s, want it reported under %q", err, name, lockReleasePrefix)
+			}
+			checkPluginMigrationLockIsFree(t, address)
+		})
+	}
+}
+
+func TestLockPluginMigrationsUnlocksAfterItsContextEnds(t *testing.T) {
+	t.Parallel()
+
+	address := emptyDatabaseAddress(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	unlock := takePluginMigrationLock(t, ctx, testdb.Open(t, address))
+	cancel()
+
+	if err := unlock(); err != nil {
+		t.Errorf("an unlock after the context of the take ended error = %v, want nil", err)
+	}
+	checkPluginMigrationLockIsFree(t, address)
+}
+
+func TestLockPluginMigrationsGivesTheUnlockAsLongAsTheContextOfTheTake(t *testing.T) {
+	t.Parallel()
+
+	slowUnlockDefinition := "LANGUAGE plpgsql AS $$BEGIN PERFORM pg_sleep(2); RETURN true; END$$"
+	db := handleWithUnlockReplaced(t, emptyDatabaseAddress(t), slowUnlockDefinition)
+	ctx, cancel := context.WithTimeout(t.Context(), secondTakeWait)
+	defer cancel()
+	unlock := takePluginMigrationLock(t, ctx, db)
+
+	startTime := time.Now()
+	err := unlock()
+	unlockTime := time.Since(startTime)
+
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), lockReleasePrefix) {
+		t.Errorf("a slow unlock error = %v, want the deadline under %q", err, lockReleasePrefix)
+	}
+	if unlockTime >= 2*time.Second {
+		t.Errorf("a slow unlock ended after %v, want the %v the take had to end it first", unlockTime, secondTakeWait)
+	}
+}
+
+func TestLockPluginMigrationsWaitsPastTheLockStatementAndTransactionTimeoutsOfItsSession(t *testing.T) {
+	t.Parallel()
+
+	address := emptyDatabaseAddress(t)
+	firstUnlock := takePluginMigrationLock(t, t.Context(), testdb.Open(t, address))
+	shortTimeoutsDB := handleWithSessionSettings(t, address, map[string]string{
+		"lock_timeout":        shortSessionTimeout.String(),
+		"statement_timeout":   shortSessionTimeout.String(),
+		"transaction_timeout": shortSessionTimeout.String(),
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), secondTakeWait)
+	defer cancel()
+
+	startTime := time.Now()
+	_, err := postgres.LockPluginMigrations(ctx, shortTimeoutsDB)
+	waitTime := time.Since(startTime)
+
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), lockTakePrefix) {
+		t.Errorf("LockPluginMigrations() on sessions with timeouts of %v error = %v, want its own deadline under %q",
+			shortSessionTimeout, err, lockTakePrefix)
+	}
+	if waitTime < secondTakeWait {
+		t.Errorf("LockPluginMigrations() on sessions with timeouts of %v gave up after %v, want it to wait %v",
+			shortSessionTimeout, waitTime, secondTakeWait)
+	}
+	if err := firstUnlock(); err != nil {
+		t.Fatalf("the first unlock error = %v, want nil", err)
+	}
+	checkPluginMigrationLockIsFree(t, address)
+}
+
+func TestLockPluginMigrationsKeepsTheLockPastTheIdleSessionTimeoutOfItsSession(t *testing.T) {
+	t.Parallel()
+
+	address := emptyDatabaseAddress(t)
+	shortIdleTimeoutDB := handleWithSessionSettings(t, address,
+		map[string]string{"idle_session_timeout": shortSessionTimeout.String()})
+	unlock := takePluginMigrationLock(t, t.Context(), shortIdleTimeoutDB)
+	time.Sleep(secondTakeWait)
+
+	err := unlock()
+
+	if err != nil {
+		t.Errorf("an unlock after %v idle on a session with an idle session timeout of %v error = %v, want nil",
+			secondTakeWait, shortSessionTimeout, err)
+	}
+	checkPluginMigrationLockIsFree(t, address)
+}
+
+func TestLockPluginMigrationsLeavesThePooledSessionsWithTheTimeoutsTheyStartedWith(t *testing.T) {
+	t.Parallel()
+
+	sessionStartTimeouts := map[string]string{
+		"idle_session_timeout": "7s", "lock_timeout": "5s", "statement_timeout": "6s", "transaction_timeout": "8s",
+	}
+	db := handleWithSessionSettings(t, emptyDatabaseAddress(t), sessionStartTimeouts)
+	unlock := takePluginMigrationLock(t, t.Context(), db)
+	if err := unlock(); err != nil {
+		t.Fatalf("the unlock error = %v, want nil", err)
+	}
+
+	for name, want := range sessionStartTimeouts {
+		var got string
+		err := db.QueryRowContext(t.Context(), "SELECT current_setting($1)", name).Scan(&got)
+		if err != nil || got != want {
+			t.Errorf("the pooled session's %s after an unlock = %q, %v, want %q", name, got, err, want)
+		}
+	}
+}
+
+func TestLockPluginMigrationsReportsAHandleItCannotUse(t *testing.T) {
+	t.Parallel()
+
+	db := testdb.Open(t, emptyDatabaseAddress(t))
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v, want nil", err)
+	}
+
+	_, err := postgres.LockPluginMigrations(t.Context(), db)
+
+	if err == nil || !strings.HasPrefix(err.Error(), lockTakePrefix) {
+		t.Errorf("LockPluginMigrations() on a closed handle error = %v, want it reported under %q", err, lockTakePrefix)
+	}
+}
+
+func TestLockPluginMigrationsReportsASecondUnlock(t *testing.T) {
+	t.Parallel()
+
+	unlock := takePluginMigrationLock(t, t.Context(), testdb.Open(t, emptyDatabaseAddress(t)))
+	if err := unlock(); err != nil {
+		t.Fatalf("the first unlock error = %v, want nil", err)
+	}
+
+	err := unlock()
+
+	if !errors.Is(err, sql.ErrConnDone) || !strings.HasPrefix(err.Error(), lockReleasePrefix) {
+		t.Errorf("a second unlock error = %v, want the closed connection under %q", err, lockReleasePrefix)
+	}
+}
