@@ -53,7 +53,7 @@ so it takes the default.
 | `GOPHENBERG_PLUGIN_DB_RESERVE` | No | `2` | How many of the database pool's connections the plugins' share always leaves to the site, from 1 to 1000. The share holds at most `GOPHENBERG_DATABASE_MAX_CONNS` less this reserve. The server refuses to start when the reserve leaves plugins no connection, so a cap of 2 needs a reserve of 1 |
 | `GOPHENBERG_PLUGIN_QUERY_TIMEOUT` | No | `5s` | How long one plugin statement may run, its wait for a slot included. It also ends a plugin's read of account names |
 | `GOPHENBERG_PLUGIN_TX_TIMEOUT` | No | `30s` | How long one plugin transaction may stay open |
-| `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT` | No | `10m` | How long one plugin's [migration files](/extending/plugin-tables/) may run at one start or one `migrate`. A run past it is cut, the file running then is rolled back, and `serve` pauses the plugin, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
+| `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT` | No | `10m` | How long one plugin's [migration files](/extending/plugin-tables/#how-the-site-runs-the-files) may take at one start or one `migrate`, the wait for their lock included. A wait or a run past it is cut, a file running then is rolled back, and `serve` pauses the plugin, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
 | `GOPHENBERG_PLUGIN_START_BUDGET` | No | `10ms` | How long one plugin's `Start` may take before `serve` logs a warning naming it. A slower plugin still starts, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
 | `GOPHENBERG_PLUGIN_HOOK_BUDGET` | No | `2ms` | How long one call of a plugin hook may take, all its plugins together. A plugin still working when it runs out is logged, see [a plugin whose hook fails](#a-plugin-whose-hook-fails) |
 | `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` | No | `50ms` | How long one call of a plugin hook after a saved write may take, all its plugins together, such as `content.changed`, and each read of an item the site hands them |
@@ -837,8 +837,8 @@ connections to the file, as it caps a PostgreSQL pool.
 | `GOPHENBERG_SQLITE_CACHE_SIZE` | `2000` | The page cache of each connection, in kibibytes, up to 2147483647. All the caches together may take this times `GOPHENBERG_DATABASE_MAX_CONNS` |
 | `GOPHENBERG_SQLITE_SYNCHRONOUS` | `full` | `full` writes the log to disk at every commit. `normal` writes it only at each checkpoint, which is faster, but a power cut can lose the last commits |
 | `GOPHENBERG_SQLITE_JOURNAL_SIZE_LIMIT` | | The size in bytes the write-ahead log is cut back to after a checkpoint. Unset sets no limit, so the log keeps the largest size it reached |
-| `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT` | `30s` | How long a migration waits for the lock file before it stops with an error. A command that needs its backup while another backup runs waits as long, see [backups of the file](#backups-of-the-file) |
-| `GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL` | `250ms` | How often a waiting migration tries the lock file again, and how often a command waiting for another backup checks again |
+| `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT` | `30s` | How long a migration waits for the lock file before it stops with an error. A plugin's [migration files](/extending/plugin-tables/#how-the-site-runs-the-files) wait as long for their lock on the folder of the file. A command that needs its backup while another backup runs waits as long, see [backups of the file](#backups-of-the-file) |
+| `GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL` | `250ms` | How often a waiting migration tries the lock file again, how often a plugin's migration files try their lock again, and how often a command waiting for another backup checks again |
 | `GOPHENBERG_SQLITE_BACKUP_INTERVAL` | `24h` | How often the schedule checks the file and backs it up when its data changed, from `1h` to `744h`, 31 days. `0` turns the schedule off. It runs only while `serve` runs |
 | `GOPHENBERG_SQLITE_BACKUPS_KEEP` | `3` | How many update and scheduled backups the backups folder keeps together, from 1 to 100. The backup just taken always stays, and a backup `database:backup` took stays out of the count. A run also copies when nothing changed if it finds the newest scheduled backup about as old as the interval times this count |
 | `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` | `15m` | How long one scheduled run may take before it is cut short, its check for a change and its copy together, up to `24h`, in place of `GOPHENBERG_CRON_TIME_LIMIT`. The check reads the site's data, so on a day with a change a run takes longer than the copy alone. When the check and the copy together pass this limit, the run stops and its error names this setting, so raise it for a large file. A copy cut short is deleted. A copy that was already complete stays |
@@ -1500,9 +1500,10 @@ error or panics, and the rest of the site starts and serves:
 - `routes`, when its `Routes` or `PublicPaths` runs, or when `Routes`
   returns no handler
 - `migrate`, when one of its migration files breaks a rule, changed
-  after the site ran it, fails or runs past
-  `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`, when its `engines` leave out
-  this site's database, or when it still has a `Migrate` method, see
+  after the site ran it or fails, when its files and the wait for
+  their lock take longer than `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`,
+  when its `engines` leave out this site's database, or when it still
+  has a `Migrate` method, see
   [when the site pauses a plugin](/extending/plugin-tables/#when-the-site-pauses-a-plugin)
 - `start`, when its `Start` runs
 

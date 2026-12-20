@@ -133,6 +133,21 @@ files logs one line for the plugin:
 time=2026-12-13T09:30:12.345Z level=INFO msg="plugin migrations ran" plugin=events version=1:a3a5d16da765f4ad925b096082245d875aa286671d592e931e306c6121c8adfb
 ```
 
+Before it runs a plugin's files, the site takes a lock that one
+server holds at a time. While it holds the lock, it reads the record
+again, checks the files against it, runs them and records their
+version, then lets go. So when two servers whose builds hold
+different files under one number start together, the second one runs
+nothing and pauses the plugin with the error in
+[never change an applied file](#never-change-an-applied-file), unless
+its build stops at a lower file number than the first one's. Then it
+counts as an older build, see below. A server that finds the same
+files already ran while it waited runs nothing either. The wait
+counts toward `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`. On SQLite the
+site locks the folder that holds the database file, and the wait
+also stops after `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT`. Two sites
+whose files share a folder take turns.
+
 An older build, such as the one an update went back to, may stop at a
 lower file number than the site ran. It runs none of its files,
 starts the plugin and logs
@@ -176,8 +191,11 @@ site starts, when:
 - its `engines` leave out the site's engine, with or without files
 - a file it already ran changed
 - a file fails, and the error names the file's number
-- its files run longer than `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`, 10
-  minutes unless set, and the file running then is rolled back
+- its wait for the lock and its files together take longer than
+  `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`, 10 minutes unless set, and a
+  file running then is rolled back
+- on SQLite, it waits for the lock longer than
+  `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT`, 30 seconds unless set
 - it still has a `Migrate(ctx) error` method of its own, which is
   rejected with `has a Migrate method, ship migration files instead`
 
