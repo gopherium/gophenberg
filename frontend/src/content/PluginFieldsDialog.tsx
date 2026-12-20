@@ -33,18 +33,18 @@ function FieldList(props: { fields: ContentField[] }) {
  * @param props - The group.
  * @returns The trigger and the dialog it opens.
  */
-export function PluginFieldsDialog(props: { held: FieldGroup; origin: string }) {
-	const [open, setOpen] = useState(false)
+export function PluginFieldsDialog(props: { group: FieldGroup; origin: string }) {
+	const [isOpen, setIsOpen] = useState(false)
 	return (
 		<>
-			<Button variant="outline" size="compact" onClick={() => setOpen(true)}>
+			<Button variant="outline" size="compact" onClick={() => setIsOpen(true)}>
 				{__('Fields', 'gophenberg')}
 			</Button>
-			<Dialog.Root open={open} onOpenChange={setOpen}>
+			<Dialog.Root open={isOpen} onOpenChange={setIsOpen}>
 				<Dialog.Popup>
 					<Dialog.Header>
 						<Dialog.Title>
-							{sprintf(__('Fields of %(group)s', 'gophenberg'), { group: props.held.title })}
+							{sprintf(__('Fields of %(group)s', 'gophenberg'), { group: props.group.title })}
 						</Dialog.Title>
 						<Dialog.CloseIconButton />
 					</Dialog.Header>
@@ -56,7 +56,7 @@ export function PluginFieldsDialog(props: { held: FieldGroup; origin: string }) 
 									{ plugin: props.origin },
 								)}
 							</Text>
-							<FieldList fields={props.held.fields} />
+							<FieldList fields={props.group.fields} />
 						</Stack>
 					</Dialog.Content>
 				</Dialog.Popup>

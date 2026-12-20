@@ -40,9 +40,9 @@ interface SaveItem {
 }
 
 /** What the header Save sends: the details of a group and the drafts of its fields. */
-export interface SaveAsked {
+export interface SaveRequest {
 	/** The group as last read. */
-	held: FieldGroup
+	group: FieldGroup
 	/** Every group read, which a Linked from pick may stand in. */
 	groups: FieldGroup[]
 	/** The group the details draft stands on. */
@@ -114,24 +114,24 @@ async function sent<T>(
 
 /**
  * Sends each changed field in page order, each once the one before it answered.
- * @param asked - What the header Save sends.
+ * @param request - What the header Save sends.
  * @param limit - The time limit in milliseconds each request gets, Infinity for none.
  * @param tally - The changes the run sent so far.
  * @returns The fields saved, each under its dotted path.
  */
-async function savedFields(asked: SaveAsked, limit: number, tally: Tally): Promise<Record<string, ContentField>> {
-	const saved: Record<string, ContentField> = {}
-	for (const path of changedPaths(asked.held.fields, asked.drafts)) {
-		const draft = asked.drafts[path]
-		const read = fieldRead({ group: asked.held.id, path }, draft.base)
+async function savedFields(request: SaveRequest, limit: number, tally: Tally): Promise<Record<string, ContentField>> {
+	const savedByPath: Record<string, ContentField> = {}
+	for (const path of changedPaths(request.group.fields, request.drafts)) {
+		const draft = request.drafts[path]
+		const fieldToEdit = fieldRead({ group: request.group.id, path }, draft.base)
 		const field = await sent(tally, { path, label: draft.base.label }, limit, (signal) =>
-			editFieldInGroup(read, fieldEditOf(draft), signal),
+			editFieldInGroup(fieldToEdit, fieldEditOf(draft), signal),
 		)
 		if (field !== undefined) {
-			saved[path] = field
+			savedByPath[path] = field
 		}
 	}
-	return saved
+	return savedByPath
 }
 
 /**
@@ -189,43 +189,45 @@ function fieldsByKey(storedGroup: FieldGroup | undefined): Record<string, Conten
 
 /**
  * Sends the parts of the group its details changed, after the fields.
- * @param asked - What the header Save sends.
- * @param saved - The fields the run saved, each under its dotted path.
+ * @param request - What the header Save sends.
+ * @param savedByPath - The fields the run saved, each under its dotted path.
  * @param limit - The time limit in milliseconds the request gets, Infinity for none.
  * @param tally - The changes the run sent so far.
  * @returns The group as stored, or nothing when its details changed nothing or its edit failed.
  */
 async function storedGroup(
-	asked: SaveAsked,
-	saved: Record<string, ContentField>,
+	request: SaveRequest,
+	savedByPath: Record<string, ContentField>,
 	limit: number,
 	tally: Tally,
 ): Promise<FieldGroup | undefined> {
-	const parts = changedParts(asked.base, asked.draft)
+	const parts = changedParts(request.base, request.draft)
 	if (parts.length === 0) {
 		return undefined
 	}
-	const edit = editOf(asked.draft, parts, withSaved(asked.held, saved), asked.groups)
-	return sent(tally, { path: '', label: asked.base.title }, limit, (signal) => updateGroup(asked.base, edit, signal))
+	const edit = editOf(request.draft, parts, withSaved(request.group, savedByPath), request.groups)
+	return sent(tally, { path: '', label: request.base.title }, limit, (signal) =>
+		updateGroup(request.base, edit, signal),
+	)
 }
 
 /**
  * Sends every change the header Save holds: each changed field in page order, one after another, then the group.
- * @param asked - What the header Save sends.
+ * @param request - What the header Save sends.
  * @param limit - The time limit in milliseconds each request gets, Infinity for none.
  * @returns What the run reached.
  */
-export async function runSave(asked: SaveAsked, limit: number): Promise<SaveRun> {
+export async function runSave(request: SaveRequest, limit: number): Promise<SaveRun> {
 	const tally: Tally = { items: [], failures: [] }
-	const saved = await savedFields(asked, limit, tally)
-	const stored = await storedGroup(asked, saved, limit, tally)
+	const savedByPath = await savedFields(request, limit, tally)
+	const groupAsStored = await storedGroup(request, savedByPath, limit, tally)
 	const { items, failures } = tally
 	return {
 		items,
 		outcome: { asked: items.length, done: items.length - failures.length, failures },
-		saved,
-		stored,
-		title: stored?.title ?? asked.held.title,
+		saved: savedByPath,
+		stored: groupAsStored,
+		title: groupAsStored?.title ?? request.group.title,
 	}
 }
 
@@ -371,22 +373,22 @@ export function useGroupSave(page: SavePage) {
 		setSaveFailureMessage(undefined)
 	}
 	const saveMutation = useMutation({
-		mutationFn: (sentEdits: SaveAsked) => runSave(sentEdits, limit),
+		mutationFn: (sentRequest: SaveRequest) => runSave(sentRequest, limit),
 		onMutate: () => {
 			setSaveFailureMessage(undefined)
 			details.hideStaleNotice()
 			details.setSaveRunning(true)
 			page.fieldCallbacks.onSaveStart()
 		},
-		onSuccess: (saveRun, sentEdits) => {
+		onSuccess: (saveRun, sentRequest) => {
 			client.setQueryData<FieldGroup[]>(groupsQueryKey, (cachedGroups) =>
 				groupsWithSaved(cachedGroups, group.id, saveRun.saved),
 			)
-			settleDetails(saveRun, sentEdits.draft, details, client)
+			settleDetails(saveRun, sentRequest.draft, details, client)
 			page.fieldCallbacks.onSaveEnd(
 				saveRun.saved,
 				fieldFailures(saveRun),
-				sentEdits.drafts,
+				sentRequest.drafts,
 				fieldsByKey(saveRun.stored),
 			)
 			const notes = saveNotes(saveRun)
@@ -407,6 +409,6 @@ export function useGroupSave(page: SavePage) {
 		isSaving: saveMutation.isPending,
 		saveFailureMessage,
 		save: () =>
-			saveMutation.mutate({ held: group, groups: page.groups, base: details.base, draft: details.draft, drafts }),
+			saveMutation.mutate({ group, groups: page.groups, base: details.base, draft: details.draft, drafts }),
 	}
 }

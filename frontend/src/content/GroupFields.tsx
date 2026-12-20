@@ -12,7 +12,7 @@ import { groupErrorMessage, groupsQueryKey, reorderFieldsInGroup, reorderSubFiel
 import { AddField } from './AddField'
 import { DeleteConfirm, deleteName } from './DeleteField'
 import { holdsDraft } from './fieldDraft'
-import { CarryField } from './MoveField'
+import { MoveField } from './MoveField'
 import { OpenField } from './OpenField'
 import { holdsFields, holdsLayouts, pickedLabel } from './types'
 import { typesQueryKey } from './nav'
@@ -23,10 +23,10 @@ import type { ContentField, ContentType } from './types'
 
 /** Where the fields of a group stand: the group, every group, the types, and the keys an earlier group serves. */
 interface FieldsPlace {
-	held: FieldGroup
+	fieldGroup: FieldGroup
 	groups: FieldGroup[]
 	types: ContentType[]
-	shadowed: Set<string>
+	shadowedKeys: Set<string>
 }
 
 /** Where the fields of a group stand and what the page holds for the fields it edits in place. */
@@ -74,12 +74,12 @@ export function GroupFields(props: FieldsWork) {
 
 	/**
 	 * Reports what a field write did in a toast, when it names it, and refreshes what the screen holds.
-	 * @param said - The sentence naming what was done, none for a write that shows no toast.
+	 * @param message - The sentence naming what was done, none for a write that shows no toast.
 	 */
-	async function done(said?: string) {
+	async function reportWrite(message?: string) {
 		setNotice('')
-		if (said !== undefined) {
-			toaster.show(said)
+		if (message !== undefined) {
+			toaster.show(message)
 		}
 		await Promise.all([
 			client.invalidateQueries({ queryKey: groupsQueryKey }),
@@ -92,10 +92,10 @@ export function GroupFields(props: FieldsWork) {
 	 * @param cause - What the write failed with.
 	 * @param write - The kind of write that failed, a field save when none is given.
 	 */
-	async function refused(cause: unknown, write: FieldWrite = 'save') {
-		const said = groupErrorMessage(cause)
-		setNotice(said)
-		toaster.show(sprintf(failedWrite(write), said))
+	async function reportWriteError(cause: unknown, write: FieldWrite = 'save') {
+		const errorMessage = groupErrorMessage(cause)
+		setNotice(errorMessage)
+		toaster.show(sprintf(failedWrite(write), errorMessage))
 		if (cause instanceof StaleWriteError) {
 			await client.invalidateQueries({ queryKey: groupsQueryKey })
 		}
@@ -105,13 +105,13 @@ export function GroupFields(props: FieldsWork) {
 		<Stack direction="column" gap="md">
 			{notice !== '' && <ErrorNotice>{notice}</ErrorNotice>}
 			<FieldsBody
-				held={props.held}
+				fieldGroup={props.fieldGroup}
 				groups={props.groups}
 				types={props.types}
-				shadowed={props.shadowed}
+				shadowedKeys={props.shadowedKeys}
 				work={props.work}
-				onDone={done}
-				onRefused={refused}
+				onDone={reportWrite}
+				onRefused={reportWriteError}
 			/>
 		</Stack>
 	)
@@ -126,16 +126,16 @@ function FieldsBody(props: Reporter & FieldsWork) {
 	return (
 		<Stack direction="column" gap="lg">
 			<FieldList
-				held={props.held}
+				fieldGroup={props.fieldGroup}
 				groups={props.groups}
 				types={props.types}
-				shadowed={props.shadowed}
+				shadowedKeys={props.shadowedKeys}
 				work={props.work}
 				onDone={props.onDone}
 				onRefused={props.onRefused}
 			/>
 			<AddSection
-				place={{ group: props.held.id, types: props.types, groups: props.groups }}
+				place={{ group: props.fieldGroup.id, types: props.types, groups: props.groups }}
 				title={__('Add a field', 'gophenberg')}
 				onDone={props.onDone}
 				onRefused={props.onRefused}
@@ -165,8 +165,8 @@ function AddSection(props: Reporter & { place: FieldPlace; title: ReactNode; lev
  */
 function FieldList(props: Reporter & FieldsWork) {
 	const region = useRef<HTMLDivElement>(null)
-	const noteDeletedField = useFocusKept(region, props.held.fields)
-	const hasNoFields = props.held.fields.length === 0
+	const noteDeletedField = useFocusKept(region, props.fieldGroup.fields)
+	const hasNoFields = props.fieldGroup.fields.length === 0
 	return (
 		<div
 			ref={region}
@@ -179,13 +179,13 @@ function FieldList(props: Reporter & FieldsWork) {
 				<NoFields />
 			) : (
 				<FieldTable
-					held={props.held}
+					fieldGroup={props.fieldGroup}
 					groups={props.groups}
 					types={props.types}
-					shadowed={props.shadowed}
+					shadowedKeys={props.shadowedKeys}
 					work={props.work}
 					parentPath=""
-					fields={props.held.fields}
+					fields={props.fieldGroup.fields}
 					noteDeletedField={noteDeletedField}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
@@ -291,7 +291,7 @@ interface Level {
 function FieldTable(props: Reporter & FieldsWork & Level) {
 	const queryClient = useQueryClient()
 	const { parentPath } = props
-	const groupId = props.held.id
+	const groupId = props.fieldGroup.id
 	const fieldOrder = useRowOrder(props.fields, {
 		getItemId: (field) => field.key,
 		saveOrder: (keys) =>
@@ -325,10 +325,10 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 			{fieldOrder.rows.map((field, index) => (
 				<FieldRows
 					key={field.key}
-					held={props.held}
+					fieldGroup={props.fieldGroup}
 					groups={props.groups}
 					types={props.types}
-					shadowed={props.shadowed}
+					shadowedKeys={props.shadowedKeys}
 					work={props.work}
 					parentPath={props.parentPath}
 					fields={props.fields}
@@ -420,12 +420,12 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 			<tr>
 				<td>
 					<LabelCell
-						group={props.held.id}
+						group={props.fieldGroup.id}
 						groups={props.groups}
 						field={field}
 						path={path}
 						hasDraft={hasDraft}
-						isShadowed={props.parentPath === '' && props.shadowed.has(field.key)}
+						isShadowed={props.parentPath === '' && props.shadowedKeys.has(field.key)}
 						onDone={props.onDone}
 						onRefused={props.onRefused}
 					>
@@ -459,10 +459,10 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 					</div>
 					{isDeleteConfirmOpen && (
 						<DeleteConfirm
-							group={props.held.id}
+							group={props.fieldGroup.id}
 							field={field}
 							path={props.parentPath === '' ? undefined : path}
-							held={hasDraft}
+							hasDraft={hasDraft}
 							onDeleted={dropDeletedField}
 							onDone={props.onDone}
 							onRefused={props.onRefused}
@@ -477,7 +477,7 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 						<div>
 							<div ref={detailBodyRef} className="godmin-table__detail-body">
 								<OpenField
-									group={props.held.id}
+									group={props.fieldGroup.id}
 									groups={props.groups}
 									types={props.types}
 									field={field}
@@ -486,10 +486,10 @@ function FieldRows(props: Reporter & FieldsWork & Level & FieldInTable) {
 									work={work}
 									subFieldsPart={
 										<SubFieldsPart
-											held={props.held}
+											fieldGroup={props.fieldGroup}
 											groups={props.groups}
 											types={props.types}
-											shadowed={props.shadowed}
+											shadowedKeys={props.shadowedKeys}
 											work={work}
 											container={field}
 											path={path}
@@ -533,12 +533,12 @@ function LabelCell(props: LabelProps) {
 		<>
 			<div className="godmin-table__cell">{props.children}</div>
 			<Stack direction="column" gap="xs" align="start" className="gophenberg-fields__label">
-				<CarryField
+				<MoveField
 					group={props.group}
 					field={field}
 					path={props.path}
 					groups={props.groups}
-					held={props.hasDraft}
+					hasDraft={props.hasDraft}
 					onDone={props.onDone}
 					onRefused={props.onRefused}
 				/>
@@ -571,7 +571,7 @@ function KindCell(props: { field: ContentField; isRowOpen: boolean }) {
  * @returns The joined labels.
  */
 function labelList(fields: ContentField[]) {
-	return formatList(fields.map((held) => held.label))
+	return formatList(fields.map((field) => field.label))
 }
 
 /**
@@ -672,7 +672,7 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
 			</Stack>
 			<AddSection
 				place={{
-					group: props.held.id,
+					group: props.fieldGroup.id,
 					types: props.types,
 					path: props.path,
 					parent: container.kind,
@@ -708,10 +708,10 @@ function SubFieldList(props: Reporter & FieldsWork & Container & { sectionLabels
 			tabIndex={0}
 		>
 			<FieldTable
-				held={props.held}
+				fieldGroup={props.fieldGroup}
 				groups={props.groups}
 				types={props.types}
-				shadowed={props.shadowed}
+				shadowedKeys={props.shadowedKeys}
 				work={props.work}
 				parentPath={props.path}
 				fields={props.container.fields}

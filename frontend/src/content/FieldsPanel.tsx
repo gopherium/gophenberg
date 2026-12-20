@@ -29,7 +29,7 @@ import { hiddenKeys } from './conditions'
 import { seededValues } from './fieldDefaults'
 import { GalleryField, MediaField, galleryHeld, mediaHeld } from './MediaField'
 import { LinkField, linkHeld } from './LinkField'
-import { PointersList, pointersHeld } from './PointersList'
+import { PointersList, pointersOf } from './PointersList'
 import { RelationPicker, targetsHeld } from './RelationPicker'
 import { pairsOf } from './types'
 import type { ContentField } from './types'
@@ -593,56 +593,59 @@ interface Editing {
  * @returns The controls element.
  */
 function DeclaredFields({ postId, declared, values, totals, onChange }: Editing) {
-	const hidden = useMemo(() => [...hiddenKeys(declared, values)].sort().join(','), [declared, values])
-	const shown = useMemo(() => declared.filter((field) => !hidden.split(',').includes(field.key)), [declared, hidden])
-	const rendered = useMemo(() => editableFields(shown), [shown])
-	const related = useMemo(() => relationFields(shown), [shown])
-	const pictured = useMemo(() => mediaFields(shown), [shown])
-	const pointing = useMemo(() => pointingFields(shown), [shown])
-	const linked = useMemo(() => linkFields(shown), [shown])
-	const contained = useMemo(() => containerFields(shown), [shown])
-	const descriptors = useMemo(() => fieldDescriptors(rendered), [rendered])
-	const complaints = useMemo(() => fieldValidity(rendered, values), [rendered, values])
+	const hiddenKeysJoined = useMemo(() => [...hiddenKeys(declared, values)].sort().join(','), [declared, values])
+	const shownFields = useMemo(
+		() => declared.filter((field) => !hiddenKeysJoined.split(',').includes(field.key)),
+		[declared, hiddenKeysJoined],
+	)
+	const shownEditableFields = useMemo(() => editableFields(shownFields), [shownFields])
+	const shownRelationFields = useMemo(() => relationFields(shownFields), [shownFields])
+	const shownMediaFields = useMemo(() => mediaFields(shownFields), [shownFields])
+	const shownPointingFields = useMemo(() => pointingFields(shownFields), [shownFields])
+	const shownLinkFields = useMemo(() => linkFields(shownFields), [shownFields])
+	const shownContainerFields = useMemo(() => containerFields(shownFields), [shownFields])
+	const descriptors = useMemo(() => fieldDescriptors(shownEditableFields), [shownEditableFields])
+	const formValidity = useMemo(() => fieldValidity(shownEditableFields, values), [shownEditableFields, values])
 	return (
 		<Stack direction="column" gap="md">
-			{rendered.length > 0 && (
+			{shownEditableFields.length > 0 && (
 				<DataForm
 					data={values}
 					fields={descriptors}
-					form={{ fields: rendered.map((field) => field.key) }}
-					validity={complaints}
+					form={{ fields: shownEditableFields.map((field) => field.key) }}
+					validity={formValidity}
 					onChange={(edits: FieldValues) => onChange({ ...values, ...clearedEdits(edits) })}
 				/>
 			)}
-			{contained.map((field) => (
+			{shownContainerFields.map((field) => (
 				<ContainerField
 					key={field.key}
 					postId={postId}
 					field={field}
 					value={values[field.key]}
-					onChange={(held) => onChange({ ...values, [field.key]: held })}
+					onChange={(fieldValue) => onChange({ ...values, [field.key]: fieldValue })}
 				/>
 			))}
 			<RelatedAndPictured
 				postId={postId}
-				related={related}
-				pictured={pictured}
+				related={shownRelationFields}
+				pictured={shownMediaFields}
 				values={values}
 				onChange={onChange}
 			/>
-			{linked.map((field) => (
+			{shownLinkFields.map((field) => (
 				<LinkField
 					key={field.key}
 					field={field}
 					value={linkHeld(values[field.key])}
-					onChange={(held) => onChange({ ...values, [field.key]: held })}
+					onChange={(fieldValue) => onChange({ ...values, [field.key]: fieldValue })}
 				/>
 			))}
-			{pointing.map((field) => (
+			{shownPointingFields.map((field) => (
 				<PointersList
 					key={field.key}
 					field={field}
-					pointers={pointersHeld(values[field.key])}
+					pointers={pointersOf(values[field.key])}
 					total={totals[field.key] ?? 0}
 				/>
 			))}
