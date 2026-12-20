@@ -192,6 +192,8 @@ func TestPluginStoreReplacesARecordedTextNoVersionWritesWhateverItsNumber(t *tes
 		"a hash in capitals":           "2:" + strings.ToUpper(filesHash),
 		"a hash that is not hex":       "2:" + strings.Repeat("g", 64),
 		"a second colon":               versionText(2, "a") + ":1",
+		"a NUL byte after the hash":    versionText(2, "a") + "\x00",
+		"a NUL byte then a hex digit":  versionText(2, "a") + "\x00a",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

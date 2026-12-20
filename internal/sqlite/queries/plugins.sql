@@ -31,11 +31,13 @@ VALUES (@id, 'active', '', '', @migration_version)
 ON CONFLICT (id) DO UPDATE
 SET migration_version = excluded.migration_version
 WHERE CASE
-    WHEN substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1) GLOB '[1-9]*'
+    WHEN length(core_plugins.migration_version) = length(CAST(core_plugins.migration_version AS BLOB))
+        AND substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1) GLOB '[1-9]*'
         AND printf('%d', substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1))
             = substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1)
         AND length(core_plugins.migration_version) - instr(core_plugins.migration_version, ':') = 64
         AND substr(core_plugins.migration_version, instr(core_plugins.migration_version, ':') + 1) NOT GLOB '*[^0-9a-f]*'
+        AND length(excluded.migration_version) = length(CAST(excluded.migration_version AS BLOB))
         AND substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1) GLOB '[1-9]*'
         AND printf('%d', substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1))
             = substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1)
