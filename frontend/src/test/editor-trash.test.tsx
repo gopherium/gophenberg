@@ -16,7 +16,7 @@ import { comeBack } from './anotherPost'
 import { classesOf } from './classes'
 import { gate } from './gate'
 import { watchKeepalive } from './parks'
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { storedPost, storedPostWithId } from './postFixture'
 import { findActionToast, findToast } from './typeFixtures'
 
@@ -127,7 +127,7 @@ async function pressRestore() {
  * @param router - The router the admin runs on.
  * @param postId - The post to open.
  */
-async function openEditor(router: ReturnType<typeof renderRoutedAt>['router'], postId: string) {
+async function openEditor(router: ReturnType<typeof renderWithRouterAt>['router'], postId: string) {
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey/$postId/edit', params: { typeKey: 'post', postId } })
 	})
@@ -267,7 +267,7 @@ test('keeps the reader on a post opened while the trash ran, naming the trashed 
 			HttpResponse.json({ ...storedPostWithId(OTHER_ID), title: 'A second post' }),
 		),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.click(await screen.findByRole('button', { name: 'Move to trash' }))
 	await openEditor(router, OTHER_ID)
 	await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('A second post'))
@@ -493,7 +493,7 @@ test('shows and speaks nothing when the reader left before the restore failed', 
 	const assertive = listenAt('assertive')
 	const answer = gate()
 	refuseRestore(PARENT_TRASHED_ANSWER, 422, answer.held)
-	const { router, client } = renderRoutedAt(EDITOR_PATH)
+	const { router, client } = renderWithRouterAt(EDITOR_PATH)
 	await pressRestore()
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'post' } })
@@ -518,7 +518,7 @@ test('keeps a restore the reader left off the next trashed post they open', asyn
 			HttpResponse.json({ ...storedPostWithId(OTHER_ID), title: 'A second post', status: 'trash' }),
 		),
 	)
-	const { router, client } = renderRoutedAt(`/content/post/${OTHER_ID}/edit`)
+	const { router, client } = renderWithRouterAt(`/content/post/${OTHER_ID}/edit`)
 	await screen.findByRole('heading', { name: 'A second post' })
 	await openEditor(router, storedPost.id)
 	await screen.findByRole('heading', { name: storedPost.title })
@@ -543,7 +543,7 @@ test('opens a post trashed from the editor as a reading view', async () => {
 			return HttpResponse.json(held)
 		}),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.click(await screen.findByRole('button', { name: 'Move to trash' }))
 	await screen.findByRole('heading', { name: 'Posts', level: 2 })
 
@@ -734,7 +734,7 @@ test('waits for a save still in flight before it autosaves the words typed after
 
 test('keeps the unsaved words of an own draft through the trash and its Undo', async () => {
 	const served = serveTrash({ ...storedPost, author_id: adminUser.id })
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await userEvent.click(screen.getByRole('button', { name: 'Move to trash' }))
 	const toast = await findActionToast(EDITED_TRASHED_TOAST)
@@ -763,7 +763,7 @@ test.each([
 			return HttpResponse.json(served.post)
 		}),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	const title = await screen.findByRole('textbox', { name: 'Title' })
 	await userEvent.type(title, '!')
 	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -861,7 +861,7 @@ test('moves the post to the trash when the editor closes while Move to trash wai
 			HttpResponse.json({ ...storedPostWithId(OTHER_ID), title: 'A second post' }),
 		),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 	await waitFor(() => expect(served.order).toEqual(['save']))
@@ -950,7 +950,7 @@ test('reads the kept words in a reopened editor only once the autosave sent befo
 			return HttpResponse.json({}, { status: 404 })
 		}),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
 	await userEvent.click(screen.getByRole('button', { name: 'Move to trash' }))
 	await waitFor(() => expect(served.order).toEqual(['read', 'autosave']))
@@ -1144,7 +1144,7 @@ test('autosaves the words typed before the editor closed during the autosave, th
 			HttpResponse.json({ ...storedPostWithId(OTHER_ID), title: 'A second post' }),
 		),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	const title = await startTrash(served)
 	await userEvent.type(title, '?')
 	await openEditor(router, OTHER_ID)
@@ -1166,7 +1166,7 @@ test('sends the latest words once when the editor closed before the autosave for
 		),
 	)
 	const sent = countAutosavesSent()
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	const title = await startTrash(served)
 	await userEvent.type(title, '?')
 	await openEditor(router, OTHER_ID)
@@ -1185,7 +1185,7 @@ test('sends the latest words once when the editor closed before the autosave for
 test('keeps the editor open again on the post when the autosave for the trash fails after it closed', async () => {
 	const first = gate()
 	const served = serveTrash({ ...storedPost, status: 'published' }, [{ held: first.held, fails: true }])
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	const title = await startTrash(served)
 	await userEvent.type(title, '?')
 	await userEvent.click(screen.getByRole('link', { name: 'Back to posts' }))
@@ -1221,7 +1221,7 @@ test('sends the latest words as the page unloads once the editor closed during t
 		),
 	)
 	const keepaliveAt = watchKeepalive(storedPost.id)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	const title = await startTrash(served)
 	await userEvent.type(title, '?')
 	await openEditor(router, OTHER_ID)
@@ -1245,7 +1245,7 @@ test('sends nothing as the page unloads once the editor closed on the saved word
 		),
 	)
 	const sent = countAutosavesSent()
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	const title = await startTrash(served)
 	await userEvent.type(title, '{Backspace}')
 	await openEditor(router, OTHER_ID)

@@ -7,7 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { siteSettings } from './siteSettings'
 import { sortBy } from './sortBy'
@@ -495,7 +495,7 @@ test('leaves the address alone while a reader searches, pages and sorts the pick
 			return HttpResponse.json({ items: LIBRARY, total: 120, per_page: siteSettings.picker_page_size })
 		}),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.click(await screen.findByRole('button', { name: 'Add to Gallery' }))
 	const picker = await screen.findByRole('dialog', { name: 'Select Media' })
 	await within(picker).findByRole('option', { name: 'Harbor' })

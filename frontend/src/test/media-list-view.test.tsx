@@ -10,7 +10,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { mediaQueryKey } from '../media/api'
 import { gate } from './gate'
 import { leaveStale } from './reopen'
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import { sortBy, sortFields } from './sortBy'
 
@@ -134,7 +134,7 @@ test('asks for the search, sort, page and filters the address holds', async () =
 })
 
 test('keeps the sort a reader picks in the address, so the list opens on it again', async () => {
-	const { router } = renderRoutedAt('/media')
+	const { router } = renderWithRouterAt('/media')
 	await screen.findByText('Harbor at dawn')
 	await userEvent.click(screen.getByRole('button', { name: 'View options' }))
 
@@ -262,7 +262,7 @@ test('offers Author, Date added, Date modified and Type as filters, none shown b
 })
 
 test('writes the type a reader picks into the address under the id WordPress filters media by', async () => {
-	const { router } = renderRoutedAt('/media')
+	const { router } = renderWithRouterAt('/media')
 	await screen.findByText('Harbor at dawn')
 	await userEvent.click(screen.getByRole('button', { name: 'Add filter' }))
 	await userEvent.click(await screen.findByRole('menuitem', { name: 'Type' }))
@@ -394,7 +394,7 @@ test('searches media through a box reading Search media…', async () => {
 })
 
 test('writes only the search into the address while the list keeps the order it opens on', async () => {
-	const { router } = renderRoutedAt('/media')
+	const { router } = renderWithRouterAt('/media')
 	await screen.findByText('Harbor at dawn')
 
 	await userEvent.type(screen.getByRole('searchbox', { name: 'Search media…' }), 'harbor')
@@ -440,7 +440,7 @@ test('keeps the cards of a page and its page count while the next one loads', as
 })
 
 test('shows the cards it holds at once when the library opens again, while it reads them anew', async () => {
-	const { client, router } = renderRoutedAt('/media')
+	const { client, router } = renderWithRouterAt('/media')
 	await screen.findByText('Harbor at dawn')
 	await leaveStale(router, client, mediaQueryKey)
 	const again = gate()

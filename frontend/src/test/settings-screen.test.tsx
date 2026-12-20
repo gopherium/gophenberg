@@ -9,7 +9,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { findSaveFailedNotice, listenAt } from './announcements'
 import { gate } from './gate'
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { siteSettings, writeLimitIntoPage } from './siteSettings'
 import { declarations } from './stylesheet'
 import { findToast } from './typeFixtures'
@@ -555,7 +555,7 @@ async function followMediaLink() {
 }
 
 test('asks before a link leaves with a box changed, stays on Keep editing and leaves on Discard changes', async () => {
-	const { router } = renderRoutedAt(PATH, adminUser)
+	const { router } = renderWithRouterAt(PATH, adminUser)
 	const field = await screen.findByLabelText(SIZE_BOX)
 	await userEvent.clear(field)
 	await userEvent.type(field, '5')
@@ -576,7 +576,7 @@ test('asks before a link leaves with a box changed, stays on Keep editing and le
 })
 
 test('leaves the Settings screen by a link without asking while every box holds what the site stores', async () => {
-	const { router } = renderRoutedAt(PATH, adminUser)
+	const { router } = renderWithRouterAt(PATH, adminUser)
 	await screen.findByLabelText(SIZE_BOX)
 
 	await followMediaLink()
@@ -588,7 +588,7 @@ test('leaves the Settings screen by a link without asking while every box holds 
 test('waits for a running save before a link leaves, then leaves without asking once it saved', async () => {
 	const answer = gate()
 	storeSaves(answer.held)
-	const { router } = renderRoutedAt(PATH, adminUser)
+	const { router } = renderWithRouterAt(PATH, adminUser)
 	await saveFivePerPage()
 
 	await followMediaLink()
@@ -615,7 +615,7 @@ test('ends a settings save once the settings are stored, though the read after i
 			return HttpResponse.json({ ...siteSettings, locale_default: '', content_per_page: 5, jpeg_quality: 82 })
 		}),
 	)
-	const { router } = renderRoutedAt(PATH, adminUser)
+	const { router } = renderWithRouterAt(PATH, adminUser)
 	await saveFivePerPage()
 	expect(await findToast('Settings saved.')).toBeInTheDocument()
 
@@ -642,7 +642,7 @@ test('keeps a box typed back during a save as unsaved, though a settings read an
 			return HttpResponse.json({ ...siteSettings, locale_default: '', content_per_page: 5, jpeg_quality: 82 })
 		}),
 	)
-	const { client, router } = renderRoutedAt(PATH, adminUser)
+	const { client, router } = renderWithRouterAt(PATH, adminUser)
 	const field = await saveFivePerPage()
 	await userEvent.clear(field)
 	await userEvent.type(field, '20')
@@ -663,7 +663,7 @@ test('keeps a box typed back during a save as unsaved, though a settings read an
 test('waits for a running save before a link leaves, then asks once it failed', async () => {
 	const answer = gate()
 	refuseSize(answer.held)
-	const { router } = renderRoutedAt(PATH, adminUser)
+	const { router } = renderWithRouterAt(PATH, adminUser)
 	await typeTooMany()
 	await pressSave()
 

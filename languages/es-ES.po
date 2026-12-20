@@ -1520,10 +1520,6 @@ msgid "This site cannot write to its themes folder, so no theme can be installed
 msgstr "Este sitio no puede escribir en su carpeta de temas, así que no se puede instalar ninguno. Pide a quien gestione tu sitio que haga escribible la carpeta a la que apunta %(setting)s. La causa habitual es un montaje de solo lectura."
 
 #, fuzzy
-msgid "v%(version)s"
-msgstr "v%(version)s"
-
-#, fuzzy
 msgid "%(field)s cannot move inside itself. Pick a container that is not one of its own."
 msgstr "%(field)s no puede moverse dentro de sí mismo. Elige un contenedor que no sea uno de los suyos."
 

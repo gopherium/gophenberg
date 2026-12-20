@@ -4,7 +4,7 @@ import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { storedPost, storedPostWithId } from './postFixture'
 
 const EDITOR_PATH = `/content/post/${storedPost.id}/edit`
@@ -99,7 +99,7 @@ test('going back to a post shows that post and not the one just left', async () 
 		http.get(`/api/content/${OTHER_POST.id}`, () => HttpResponse.json(OTHER_POST)),
 		http.get('/api/content/:id/autosave', () => HttpResponse.json({}, { status: 404 })),
 	)
-	const { router } = renderRoutedAt(EDITOR_PATH)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await screen.findByRole('textbox', { name: 'Title' })
 	await waitFor(() => expect(titleField()).toHaveValue(storedPost.title))
 

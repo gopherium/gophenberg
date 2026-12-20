@@ -24,7 +24,7 @@ import {
 	showTab,
 	SUBTITLE,
 } from './groupFieldsFixtures'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { findToast, waitBusy } from './typeFixtures'
 
 const PLUGIN_GROUP = {
@@ -204,7 +204,7 @@ test('titles the page with the group title at the second level under a Field Gro
 })
 
 test('leads back to the Field Groups list from the breadcrumb', async () => {
-	const { router } = renderRoutedAt('/field-groups/3')
+	const { router } = renderWithRouterAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
 	await userEvent.click(backToList(main))
@@ -465,7 +465,7 @@ test('keeps Save off until a part of the group changes, and off again once the c
 test('keeps Save changes on with a blank title, sends nothing, and asks before the draft is left', async () => {
 	const sent: unknown[] = []
 	storing(sent, DETAILS)
-	const { router } = renderRoutedAt('/field-groups/3')
+	const { router } = renderWithRouterAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
@@ -618,7 +618,7 @@ test('sends the rules alone once a rule changes', async () => {
 })
 
 test('asks before the breadcrumb leaves a draft, stays on Keep editing and leaves on Discard changes', async () => {
-	const { router } = renderRoutedAt('/field-groups/3')
+	const { router } = renderWithRouterAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
@@ -640,7 +640,7 @@ test('asks before the breadcrumb leaves a draft, stays on Keep editing and leave
 })
 
 test('leaves by the breadcrumb without asking while no draft is held', async () => {
-	const { router } = renderRoutedAt('/field-groups/3')
+	const { router } = renderWithRouterAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
 	await userEvent.click(backToList(main))
@@ -694,7 +694,7 @@ test(
 				return HttpResponse.json(storedGroup)
 			}),
 		)
-		const { router } = renderRoutedAt('/field-groups/3')
+		const { router } = renderWithRouterAt('/field-groups/3')
 		const main = await pageTitled('Article details')
 		await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 		await userEvent.click(saveOf(main))
@@ -722,7 +722,7 @@ test(
 				return HttpResponse.json(storedGroup)
 			}),
 		)
-		const { router } = renderRoutedAt('/field-groups/3')
+		const { router } = renderWithRouterAt('/field-groups/3')
 		const main = await pageTitled('Article details')
 		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 		await userEvent.type(title, ' here')
@@ -755,7 +755,7 @@ test('ends the header Save once the group is stored, though the groups read afte
 			return HttpResponse.json(storedGroup)
 		}),
 	)
-	const { router } = renderRoutedAt('/field-groups/3')
+	const { router } = renderWithRouterAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(saveOf(main))

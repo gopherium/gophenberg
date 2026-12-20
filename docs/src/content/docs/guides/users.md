@@ -55,7 +55,9 @@ a minute and try again.*, or *Login failed, please try again.* for
 anything else, including the server being unreachable.
 
 Once signed in, the navigation shows your name with a log out
-control, and the running version at the bottom.
+control. The running version shows on
+[the Updates screen](/self-hosting/updates-and-backups/#the-updates-screen),
+which opens for a role carrying `update_core`.
 
 ## Managing accounts
 

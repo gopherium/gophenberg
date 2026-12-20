@@ -56,3 +56,21 @@ test('omits the account section when no user is present', async () => {
 	expect(await screen.findByRole('heading', { name: 'Gophenberg' })).toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull()
 })
+
+test('shows no version line in the menu and asks the server for no version', async () => {
+	let versionRequestCount = 0
+	server.use(
+		http.get('/api/version', () => {
+			versionRequestCount += 1
+			return HttpResponse.json({ version: '2.5.1' })
+		}),
+	)
+	const client = renderAt('/')
+
+	expect(await screen.findByText('Grace Hopper')).toBeInTheDocument()
+	await waitFor(() => expect(client.isFetching()).toBe(0))
+
+	const sidebar = screen.getByRole('region', { name: 'Navigation' })
+	expect(sidebar.querySelector('.godmin-sidebar__footer-note')).toBeNull()
+	expect(versionRequestCount).toBe(0)
+})

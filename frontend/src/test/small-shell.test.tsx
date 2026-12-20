@@ -6,7 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 
 /** The name godmin gives the button that opens the sidebar on a phone, as WordPress's new admin names it. */
 const MENU_BUTTON = 'Open navigation panel'
@@ -57,7 +57,7 @@ test('puts the navigation away once it takes the reader somewhere', async () => 
  */
 async function openPostsFromDrawer(path: string) {
 	setViewport({ matches: true })
-	const { router } = renderRoutedAt(path)
+	const { router } = renderWithRouterAt(path)
 	await screen.findByRole('heading', { name: 'Posts', level: 2 })
 	await userEvent.click(await screen.findByRole('button', { name: MENU_BUTTON }))
 	const drawer = await screen.findByRole('dialog')

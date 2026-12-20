@@ -5,7 +5,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
-import { adminUser, renderAt, renderRoutedAt } from './render'
+import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import { findToast } from './typeFixtures'
 
@@ -33,7 +33,7 @@ test('offers every language the site answers in', async () => {
 })
 
 test('names the browser as the site default when the site chose none', async () => {
-	const { client } = renderRoutedAt(PATH)
+	const { client } = renderWithRouterAt(PATH)
 
 	await screen.findByLabelText('The site default')
 	await waitFor(() => expect(client.getQueryData(['site-locale'])).toBe(''))

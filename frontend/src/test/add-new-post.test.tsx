@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { storedPostWithId } from './postFixture'
 
 beforeAll(async () => {
@@ -56,7 +56,7 @@ async function headerAddNew(name = 'Add Post'): Promise<HTMLElement> {
 test('the add button of an empty list creates a draft and opens it in the editor', async () => {
 	const recorded = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	const empty = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
 
 	await userEvent.click(within(empty).getByRole('button', { name: 'Add Post' }))
@@ -77,7 +77,7 @@ test('holds both add buttons of an empty list while one creates the draft, so on
 			return HttpResponse.json(draft, { status: 201 })
 		}),
 	)
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	const empty = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
 	await userEvent.click(within(empty).getByRole('button', { name: 'Add Post' }))
 	const header = await headerAddNew()
@@ -93,7 +93,7 @@ test('holds both add buttons of an empty list while one creates the draft, so on
 test('the add button of the list header creates a draft and opens it in the editor', async () => {
 	const recorded = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 
 	await userEvent.click(await headerAddNew())
 

@@ -8,7 +8,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { sortBy } from './sortBy'
 import { warmPostsScreen } from './warm'
 
@@ -102,7 +102,7 @@ test('drops the page and the search and keeps the sort, the filters and the page
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [DRAFT], total: 145, per_page: 50 })))
 	const filters = encodeURIComponent(JSON.stringify([{ field: 'field.on-sale', operator: 'is', value: 'true' }]))
 	const kept = `sort=title&order=asc&perPage=50&filters=${filters}`
-	const { router } = renderRoutedAt(`/content/post?page=2&search=notes&${kept}`)
+	const { router } = renderWithRouterAt(`/content/post?page=2&search=notes&${kept}`)
 	await screen.findByRole('navigation', { name: 'Filter by status' })
 
 	await userEvent.click(tab('Draft'))
@@ -157,7 +157,7 @@ test('reads a status no tab names as All and asks the server for every status bu
 })
 
 test('clears the ticks once a pasted address shows another status', async () => {
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await userEvent.click(await screen.findByRole('checkbox', { name: 'Notes on the Next Release' }))
 	expect(screen.getByText('1 item selected')).toBeInTheDocument()
 
@@ -174,7 +174,7 @@ test('clears the ticks once a pasted address shows another status', async () => 
 })
 
 test('clears the ticks once Back returns to another status', async () => {
-	const { router } = renderRoutedAt('/content/post?status=trash')
+	const { router } = renderWithRouterAt('/content/post?status=trash')
 	await screen.findByText('Old Notes')
 	await userEvent.click(tab('All'))
 	await userEvent.click(await screen.findByRole('checkbox', { name: 'Notes on the Next Release' }))
@@ -203,7 +203,7 @@ async function refuseTheTrash() {
 }
 
 test('keeps a refused trash in its toast once Back shows another status, with no notice above the list', async () => {
-	const { router } = renderRoutedAt('/content/post?status=trash')
+	const { router } = renderWithRouterAt('/content/post?status=trash')
 	await screen.findByText('Old Notes')
 	await userEvent.click(tab('All'))
 	await refuseTheTrash()
@@ -219,7 +219,7 @@ test('keeps a refused trash in its toast once Back shows another status, with no
 })
 
 test('keeps a refused trash in its toast once a pasted address shows another status, with no notice', async () => {
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await refuseTheTrash()
 
 	await act(async () => {
@@ -302,7 +302,7 @@ test('offers no Empty Trash from the trash of another type while an empty trash 
 			HttpResponse.json({ items: [{ ...post, ...shared, default: true }, { ...page, ...shared, default: false }] }),
 		),
 	)
-	const { router } = renderRoutedAt('/content/post?status=trash')
+	const { router } = renderWithRouterAt('/content/post?status=trash')
 	await screen.findByRole('button', { name: 'Empty Trash' })
 	const pages = holdNextListing([], 0)
 

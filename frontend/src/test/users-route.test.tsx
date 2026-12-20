@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
 import { createAppRouter } from '../router'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { EDITOR, rowOf, serveAccounts, warmUsersScreen } from './usersFixtures'
 
 const AUTHOR = accountWithRole('author')
@@ -67,7 +67,7 @@ test('opens on the search the address holds', async () => {
 })
 
 test('writes the search a reader types into the address and narrows the list to it', async () => {
-	const { router } = renderRoutedAt('/users')
+	const { router } = renderWithRouterAt('/users')
 	await rowOf(EDITOR.name)
 
 	await userEvent.type(screen.getByRole('searchbox', { name: 'Search users…' }), 'author')

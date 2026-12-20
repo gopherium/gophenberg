@@ -3,14 +3,14 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import { expect } from 'vitest'
 
-import type { renderRoutedAt } from './render'
+import type { renderWithRouterAt } from './render'
 import { storedPostWithId } from './postFixture'
 
 /** Another post the editor can open beside the one under test. */
 export const OTHER_POST = { ...storedPostWithId('019fb000-0000-7000-8000-000000000002'), title: 'Another post' }
 
 /** The router the admin runs on in a test. */
-export type Router = ReturnType<typeof renderRoutedAt>['router']
+export type Router = ReturnType<typeof renderWithRouterAt>['router']
 
 /**
  * Leaves the editor for another post and waits until that post shows.

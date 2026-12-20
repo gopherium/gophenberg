@@ -8,7 +8,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { holdWrite } from '../content/postWrites'
 import { gate } from './gate'
 import { holdReads, waitMarked } from './reloads'
-import { renderAt, renderRoutedAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { PAGE_TYPE, serveTypes } from './typeFixtures'
 import { warmPostsScreen } from './warm'
@@ -370,7 +370,7 @@ test('closes the dialog on Cancel, making nothing', async () => {
 
 test('closes the dialog once the list moves to another content type', async () => {
 	serveTypes(POST_TYPE, PAGE_TYPE)
-	const { router } = renderRoutedAt('/content/post')
+	const { router } = renderWithRouterAt('/content/post')
 	await openDuplicate()
 
 	await act(async () => {

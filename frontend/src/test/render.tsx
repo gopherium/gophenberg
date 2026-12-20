@@ -25,7 +25,6 @@ import { adminBasepath } from '../basepath'
 import { createAppRouter } from '../router'
 import { SiteFormatGate } from '../settings/SiteFormatGate'
 import { AdminToaster } from '../toasts'
-import { versionQueryKey } from '../version'
 
 /** The capabilities the administrator carries. */
 export const adminCapabilities = [
@@ -53,32 +52,26 @@ export const adminUser: User = {
 export function renderAt(
 	path: string,
 	user: User | null = adminUser,
-	version: string | null = '0.0.0',
 ) {
-	return renderRoutedAt(path, user, version).client
+	return renderWithRouterAt(path, user).client
 }
 
 /**
  * Renders the admin at the path and returns the query client and the router behind it.
  * @param path - The address to render at.
  * @param user - The signed in user, none for a signed out admin.
- * @param version - The version the admin reports, none to leave it unasked.
  * @param Host - The component the admin renders inside, AdminHost for the dialog time limit the settings serve.
  * @returns The query client and the router.
  */
-export function renderRoutedAt(
+export function renderWithRouterAt(
 	path: string,
 	user: User | null = adminUser,
-	version: string | null = '0.0.0',
 	Host: (props: { children: ReactNode }) => ReactNode = Fragment,
 ) {
 	const client = createAuthQueryClient({
 		queries: { retry: false, staleTime: Infinity },
 	})
 	seedSession(client, user)
-	if (version !== null) {
-		client.setQueryData(versionQueryKey, version)
-	}
 	const router = createAppRouter(
 		createMemoryHistory({ initialEntries: [adminBasepath + path] }),
 	)
