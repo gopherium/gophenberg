@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/gopherium/framework/pluginkit"
@@ -26,6 +27,23 @@ func (unreachableStore) Versions(context.Context) (map[string]string, error) {
 // Record fails.
 func (unreachableStore) Record(context.Context, string, string) error {
 	return errStoreUnreachable
+}
+
+// higherVersionKeepingStore is a migration store in memory that keeps a version over a lower one, as the site's do.
+type higherVersionKeepingStore struct{ *migrationstoretest.Memory }
+
+// Record keeps version as the one the plugin id has now applied, unless both are versions and the stored one is higher.
+func (s higherVersionKeepingStore) Record(ctx context.Context, id, version string) error {
+	versions, err := s.Versions(ctx)
+	if err != nil {
+		return err
+	}
+	storedVersion, isStoredReadable := recordedVersionOf(versions[id])
+	newVersion, isNewReadable := recordedVersionOf(version)
+	if isStoredReadable && isNewReadable && storedVersion.highestNumber > newVersion.highestNumber {
+		return nil
+	}
+	return s.Memory.Record(ctx, id, version)
 }
 
 // readVersions reads every version into recordedVersions, stopping t when the store cannot answer.
@@ -106,6 +124,47 @@ func TestRecordedVersionsKeepsItsVersionsApartFromTheMapItReturns(t *testing.T) 
 	checkVersionOf(t, recordedVersions, "notes", createItemsVersion)
 	delete(versions, "notes")
 	checkVersionOf(t, recordedVersions, "notes", createItemsVersion)
+}
+
+func TestRecordedVersionsKeepsWhatItsStoreKeeps(t *testing.T) {
+	t.Parallel()
+
+	otherHashVersion := "2:" + strings.Repeat("0", 64)
+	unreadableText := "a version from another program"
+	for name, tc := range map[string]struct{ storedText, recordText, want string }{
+		"a lower version after a higher one": {
+			storedText: indexTitlesVersion, recordText: createItemsVersion, want: indexTitlesVersion,
+		},
+		"a higher version after a lower one": {
+			storedText: createItemsVersion, recordText: indexTitlesVersion, want: indexTitlesVersion,
+		},
+		"another hash under the same number": {
+			storedText: indexTitlesVersion, recordText: otherHashVersion, want: otherHashVersion,
+		},
+		"a version after a text no version writes": {
+			storedText: unreadableText, recordText: createItemsVersion, want: createItemsVersion,
+		},
+		"a text no version writes after a version": {
+			storedText: indexTitlesVersion, recordText: unreadableText, want: unreadableText,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			store := migrationstoretest.NewMemory(map[string]string{"notes": tc.storedText})
+			recordedVersions := NewRecordedVersions(higherVersionKeepingStore{Memory: store})
+			readVersions(t, recordedVersions)
+
+			if err := recordedVersions.Record(t.Context(), "notes", tc.recordText); err != nil {
+				t.Fatalf("Record: %v", err)
+			}
+
+			checkVersionOf(t, recordedVersions, "notes", tc.want)
+			if got, err := store.Versions(t.Context()); err != nil || got["notes"] != tc.want {
+				t.Errorf("the store holds %v (%v), want notes at %q", got, err, tc.want)
+			}
+		})
+	}
 }
 
 func TestRecordedVersionsPassesOnAFailureOfItsStoreAndKeepsNoVersion(t *testing.T) {
