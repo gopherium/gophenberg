@@ -363,6 +363,7 @@ func TestStartPluginsKeepsAPluginWhoseMigrationVersionWasNotRecordedServingWithI
 	siteBoot.siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(
 		storeFailingEachRecord{Memory: migrationstoretest.NewMemory(nil)},
 	)
+	siteBoot.siteStores.lockPluginMigrations = takeNoPluginMigrationLock
 	siteBoot.siteStores.runPluginMigrations = func(context.Context, string, fs.FS) (int64, error) { return 0, nil }
 	siteBoot.siteStores.pluginMigrationTimeout = time.Minute
 	notes := rolesAndFilesPlugin{

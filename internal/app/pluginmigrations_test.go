@@ -51,6 +51,21 @@ func bothEnginesOfNotes() map[string][]string {
 	return map[string][]string{"notes": {string(sdk.Postgres), string(sdk.SQLite)}}
 }
 
+// takeNoPluginMigrationLock takes no lock and returns an unlock that does nothing.
+func takeNoPluginMigrationLock(context.Context) (func() error, error) {
+	return func() error { return nil }, nil
+}
+
+// migrateNotes builds the host of the plugin notes over the site's migration options and migrates it once.
+func migrateNotes(t *testing.T, siteStores site, logs io.Writer) error {
+	t.Helper()
+	host, err := hostOf(notesWithItemsFile(), siteStores.pluginMigrationOptions(testLogger(logs)))
+	if err != nil {
+		t.Fatalf("hostOf() error = %v, want a host", err)
+	}
+	return host.Migrate(t.Context())
+}
+
 // migrateTwice builds the host of plugins over the site's migration options, then migrates it twice.
 func migrateTwice(t *testing.T, siteStores site, plugins []sdk.Plugin, logs io.Writer) {
 	t.Helper()
@@ -78,7 +93,7 @@ func checkOneRunAndItsRecord(t *testing.T, logs string, versionsByID map[string]
 	}
 }
 
-func TestEachEngineGivesTheSiteRecordedVersionsAndARunnerOfPluginMigrationFiles(t *testing.T) {
+func TestEachEngineGivesTheSiteRecordedVersionsALockAndARunnerOfPluginMigrationFiles(t *testing.T) {
 	t.Parallel()
 
 	for _, address := range []string{unreachableDatabaseURL, sqliteAddress} {
@@ -88,9 +103,11 @@ func TestEachEngineGivesTheSiteRecordedVersionsAndARunnerOfPluginMigrationFiles(
 		}
 		siteStores.release()
 
-		if siteStores.migrationVersions == nil || siteStores.runPluginMigrations == nil {
-			t.Errorf("openStores(%q) holds the recorded versions %v and a runner %t, want both",
-				address, siteStores.migrationVersions, siteStores.runPluginMigrations != nil)
+		if siteStores.migrationVersions == nil || siteStores.lockPluginMigrations == nil ||
+			siteStores.runPluginMigrations == nil {
+			t.Errorf("openStores(%q) holds the recorded versions %v, a lock %t and a runner %t, want all three",
+				address, siteStores.migrationVersions, siteStores.lockPluginMigrations != nil,
+				siteStores.runPluginMigrations != nil)
 		}
 	}
 }
@@ -100,9 +117,11 @@ func TestAPostgreSQLSiteDescribingItselfHoldsNoRecordedVersions(t *testing.T) {
 
 	siteStores, err := openStores(siteConfig{describe: true, fieldDepth: 4})
 
-	if err != nil || siteStores.migrationVersions != nil || siteStores.runPluginMigrations != nil {
-		t.Errorf("openStores() while describing = %v with the recorded versions %v and a runner %t, want neither",
-			err, siteStores.migrationVersions, siteStores.runPluginMigrations != nil)
+	if err != nil || siteStores.migrationVersions != nil || siteStores.lockPluginMigrations != nil ||
+		siteStores.runPluginMigrations != nil {
+		t.Errorf("openStores() while describing = %v with the recorded versions %v, a lock %t and a runner %t, "+
+			"want none", err, siteStores.migrationVersions, siteStores.lockPluginMigrations != nil,
+			siteStores.runPluginMigrations != nil)
 	}
 }
 
@@ -182,6 +201,95 @@ func TestTheSQLiteSiteReadsTheMigrationLockSettingsWhenAPluginsFilesRun(t *testi
 	}
 }
 
+func TestTheSQLiteSiteReadsTheMigrationLockSettingsWhenItTakesThePluginMigrationLock(t *testing.T) {
+	t.Parallel()
+
+	settings := map[string]string{}
+	siteStores := sqliteStores(siteConfig{
+		handle: openSQLiteFile(t, emptySQLiteFile(t)), fieldDepth: 4,
+		getenv: func(name string) string { return settings[name] },
+	})
+	settings["GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL"] = "often"
+
+	unlock, err := siteStores.lockPluginMigrations(t.Context())
+
+	if err == nil {
+		_ = unlock()
+	}
+	if err == nil || !strings.Contains(err.Error(), "GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL") {
+		t.Errorf("lockPluginMigrations() = %v, want the lock poll set after the site opened named", err)
+	}
+}
+
+func TestTheSQLiteSiteRunsNoPluginFilesWhileAnotherProcessHoldsThePluginMigrationLock(t *testing.T) {
+	t.Parallel()
+
+	path := migratedSQLiteFile(t)
+	unlock, err := sqlite.LockPluginMigrations(t.Context(), openSQLiteFile(t, path),
+		sqlite.MigrateOptions{LockWait: time.Second, LockPoll: 10 * time.Millisecond})
+	if err != nil {
+		t.Fatalf("taking the plugin migration lock as another process: %v", err)
+	}
+	defer func() { _ = unlock() }()
+	siteStores, err := openSite(siteConfig{
+		databaseURL: sqlitePrefix + path, handle: openSQLiteFile(t, path), fieldDepth: 4,
+		pluginEngines: bothEnginesOfNotes(), getenv: testkit.Getenv(map[string]string{
+			"GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT": "100ms", "GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL": "10ms",
+		}),
+	})
+	if err != nil {
+		t.Fatalf("openSite() error = %v, want nil", err)
+	}
+	var logs strings.Builder
+
+	err = migrateNotes(t, siteStores, &logs)
+
+	if want := "stayed locked past the lock wait of 100ms"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("Migrate() = %v, want the wait for the plugin migration lock ended by the lock wait %q", err, want)
+	}
+	if hasTable(t, openSQLiteFile(t, path), "plugin_notes__items") || strings.Contains(logs.String(), runLineOf("notes")) {
+		t.Errorf("the file holds plugin_notes__items or the site logged a run in %q, want no file run", logs.String())
+	}
+}
+
+func TestThePostgreSQLSiteRunsNoPluginFilesWhileAnotherServerHoldsThePluginMigrationLock(t *testing.T) {
+	t.Parallel()
+
+	databaseURL := testdb.New(t, testdb.Migrator())
+	otherServerDB := testdb.Open(t, databaseURL)
+	unlock, err := postgres.LockPluginMigrations(t.Context(), otherServerDB)
+	if err != nil {
+		t.Fatalf("taking the plugin migration lock as another server: %v", err)
+	}
+	defer func() { _ = unlock() }()
+	siteStores, err := openSite(siteConfig{
+		databaseURL: databaseURL, fieldDepth: 4, pluginEngines: bothEnginesOfNotes(),
+		getenv: testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT": "300ms"}),
+	})
+	if err != nil {
+		t.Fatalf("openSite() error = %v, want nil", err)
+	}
+	defer siteStores.close()
+	var logs strings.Builder
+	migrateStart := time.Now()
+
+	err = migrateNotes(t, siteStores, &logs)
+
+	waitTime := time.Since(migrateStart)
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "taking the plugin migration lock") ||
+		waitTime < 300*time.Millisecond {
+		t.Errorf("Migrate() = %v after %v, want the wait for the plugin migration lock ended at the 300ms timeout",
+			err, waitTime)
+	}
+	var hasItems bool
+	itemsLookup := "SELECT to_regclass('plugin_notes__items') IS NOT NULL"
+	if err := otherServerDB.QueryRowContext(t.Context(), itemsLookup).Scan(&hasItems); err != nil || hasItems ||
+		strings.Contains(logs.String(), runLineOf("notes")) {
+		t.Errorf("the database holds plugin_notes__items %v (%v) with the logs %q, want no file run",
+			hasItems, err, logs.String())
+	}
+}
+
 func TestAPluginsMigrationFilesStopAtTheTimeoutTheSiteRead(t *testing.T) {
 	t.Parallel()
 
@@ -193,17 +301,14 @@ func TestAPluginsMigrationFilesStopAtTheTimeoutTheSiteRead(t *testing.T) {
 		t.Fatalf("openSite() error = %v, want nil", err)
 	}
 	siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(migrationstoretest.NewMemory(nil))
+	siteStores.lockPluginMigrations = takeNoPluginMigrationLock
 	siteStores.runPluginMigrations = func(ctx context.Context, _ string, _ fs.FS) (int64, error) {
 		<-ctx.Done()
 		return 0, ctx.Err()
 	}
-	host, err := hostOf(notesWithItemsFile(), siteStores.pluginMigrationOptions(testLogger(io.Discard)))
-	if err != nil {
-		t.Fatalf("hostOf() error = %v, want a host", err)
-	}
 	migrateStart := time.Now()
 
-	err = host.Migrate(t.Context())
+	err = migrateNotes(t, siteStores, io.Discard)
 
 	runTime := time.Since(migrateStart)
 	if !errors.Is(err, context.DeadlineExceeded) || runTime < 50*time.Millisecond || runTime > 5*time.Second {

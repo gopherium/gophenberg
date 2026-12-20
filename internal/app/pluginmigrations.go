@@ -25,7 +25,25 @@ func pluginMigrationTimeoutFrom(getenv func(string) string) (time.Duration, erro
 func (s site) pluginMigrationOptions(logger *slog.Logger) pluginmigrations.Options {
 	return pluginmigrations.Options{
 		Versions: s.migrationVersions, Engine: s.lane.Engine(), EnginesByPlugin: s.pluginEngines,
-		Run: s.runPluginMigrations, Timeout: s.pluginMigrationTimeout, Logger: logger,
+		Lock: s.lockPluginMigrations, Run: s.runPluginMigrations, Timeout: s.pluginMigrationTimeout, Logger: logger,
+	}
+}
+
+// postgresPluginMigrationLocker returns what takes the plugin migration lock on the site's handle db.
+func postgresPluginMigrationLocker(db *sql.DB) pluginmigrations.Locker {
+	return func(ctx context.Context) (func() error, error) {
+		return postgres.LockPluginMigrations(ctx, db)
+	}
+}
+
+// sqlitePluginMigrationLocker returns what takes db's plugin migration lock, reading env's lock settings each take.
+func sqlitePluginMigrationLocker(env gonsole.Env, db *sql.DB) pluginmigrations.Locker {
+	return func(ctx context.Context) (func() error, error) {
+		opts, err := sqlite.MigrateOptionsFrom(env)
+		if err != nil {
+			return nil, err
+		}
+		return sqlite.LockPluginMigrations(ctx, db, opts)
 	}
 }
 

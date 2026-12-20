@@ -227,7 +227,7 @@ func TestAPluginWithoutCommandsOffersNone(t *testing.T) {
 func inMemoryMigrationOptions(versions *pluginmigrations.RecordedVersions, runs *[]string) pluginmigrations.Options {
 	return pluginmigrations.Options{
 		Versions: versions, Engine: sdk.SQLite, EnginesByPlugin: bothEnginesOfNotes(), Timeout: time.Minute,
-		Logger: testLogger(io.Discard),
+		Logger: testLogger(io.Discard), Lock: takeNoPluginMigrationLock,
 		Run: func(_ context.Context, versionTable string, _ fs.FS) (int64, error) {
 			*runs = append(*runs, versionTable)
 			return 0, nil

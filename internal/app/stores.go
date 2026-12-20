@@ -86,6 +86,7 @@ type site struct {
 	pluginSettingsStore pluginsettings.Store
 
 	migrationVersions      *pluginmigrations.RecordedVersions
+	lockPluginMigrations   pluginmigrations.Locker
 	runPluginMigrations    pluginmigrations.Runner
 	pluginMigrationTimeout time.Duration
 	pluginEngines          map[string][]string
@@ -134,8 +135,9 @@ func postgresStores(cfg siteConfig) (site, error) {
 		pluginRecords:       pluginStore,
 		pluginSettingsStore: postgres.NewPluginSettingStore(pool),
 
-		migrationVersions:   pluginmigrations.NewRecordedVersions(pluginStore),
-		runPluginMigrations: postgresPluginMigrationRunner(handle.DB),
+		migrationVersions:    pluginmigrations.NewRecordedVersions(pluginStore),
+		lockPluginMigrations: postgresPluginMigrationLocker(handle.DB),
+		runPluginMigrations:  postgresPluginMigrationRunner(handle.DB),
 	}
 	siteStores.registry = registryFrom(cfg.fieldDepth, siteStores.types)
 	return siteStores, nil
@@ -146,6 +148,7 @@ func sqliteStores(cfg siteConfig) site {
 	mediaStore := sqlite.NewMediaStore(cfg.handle)
 	typeStore := sqlite.NewTypeStore(cfg.handle)
 	pluginStore := sqlite.NewPluginStore(cfg.handle)
+	env := settingsEnv(cfg.getenv)
 	return site{
 		sqliteDB:  cfg.handle,
 		users:     authkitsqlite.NewUserStore(cfg.handle),
@@ -163,8 +166,9 @@ func sqliteStores(cfg siteConfig) site {
 		pluginRecords:       pluginStore,
 		pluginSettingsStore: sqlite.NewPluginSettingStore(cfg.handle),
 
-		migrationVersions:   pluginmigrations.NewRecordedVersions(pluginStore),
-		runPluginMigrations: sqlitePluginMigrationRunner(settingsEnv(cfg.getenv), cfg.handle),
+		migrationVersions:    pluginmigrations.NewRecordedVersions(pluginStore),
+		lockPluginMigrations: sqlitePluginMigrationLocker(env, cfg.handle),
+		runPluginMigrations:  sqlitePluginMigrationRunner(env, cfg.handle),
 	}
 }
 
