@@ -161,7 +161,8 @@ function MoveFieldForm(props: Inside & FieldDestinations & Asked & { path: strin
 	const { path, destinations } = props
 	const [pickedDestination, setPickedDestination] = useState(props.firstDestination)
 	const destination =
-		destinations.find((candidate) => candidate.value === pickedDestination.value) ?? props.firstDestination
+		destinations.find((candidateDestination) => candidateDestination.value === pickedDestination.value) ??
+		props.firstDestination
 	const moveMutation = useMutation({
 		mutationFn: (signal: AbortSignal) => {
 			const [destinationGroupId, destinationParentPath] = destination.value.split(':')
