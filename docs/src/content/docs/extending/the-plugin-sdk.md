@@ -1322,7 +1322,9 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
    over from `Migrations`, then delete `Migrate`. The site does not
    touch the old schema, so its rows stay there. To keep them, copy
    them into the new tables in a file of their own in the `postgres`
-   folder, since the old schema exists only on PostgreSQL.
+   folder, since the old schema exists only on PostgreSQL. Stop every
+   server that runs the old build before the new build starts, so
+   nothing writes to the old schema after the copy.
    [Keep data in a plugin's own tables](/extending/plugin-tables/)
    lists the rules.
 5. List the engines those files run on under `engines` in
