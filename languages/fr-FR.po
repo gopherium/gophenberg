@@ -2209,8 +2209,8 @@ msgid "Search %(type)s…"
 msgstr "Rechercher des %(type)s…"
 
 #, fuzzy
-msgid "Showing %(held)s of %(total)s."
-msgstr "Affichage de %(held)s sur %(total)s."
+msgid "Showing %(count)s of %(total)s."
+msgstr "Affichage de %(count)s sur %(total)s."
 
 #, fuzzy
 msgid "The %(count)s item in the trash is deleted for good."
