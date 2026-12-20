@@ -34,6 +34,9 @@ var _ pluginkit.MigrationVersioner = (*fileMigrator)(nil)
 // Runner applies one plugin's migration files under the version table it names, answering what a failed run applied.
 type Runner func(ctx context.Context, versionTable string, files fs.FS) (highestAppliedNumber int64, err error)
 
+// Locker takes the site's plugin migration lock, waiting while another process holds it, and returns what releases it.
+type Locker func(ctx context.Context) (unlock func() error, err error)
+
 // Options are what the site runs every plugin's migration files with.
 type Options struct {
 	// Versions holds the version of each plugin's migration files the site last applied.
@@ -42,9 +45,11 @@ type Options struct {
 	Engine sdk.Engine
 	// EnginesByPlugin holds the engines each plugin's manifest lists, by plugin id.
 	EnginesByPlugin map[string][]string
+	// Lock takes the site's plugin migration lock around the check, the run and the record of each plugin's files.
+	Lock Locker
 	// Run applies one plugin's migration files on the site's database.
 	Run Runner
-	// Timeout is how long the migration files of one plugin may run.
+	// Timeout is how long one plugin may wait for the plugin migration lock and run its migration files.
 	Timeout time.Duration
 	// Logger receives a line for each plugin whose files ran and each plugin whose files are older than its record.
 	Logger *slog.Logger
@@ -122,10 +127,31 @@ func (m *fileMigrator) MigrationVersion() (string, error) {
 	return m.filesVersion.String(), nil
 }
 
-// Migrate runs the plugin's files within the timeout, logging the version that ran or recording what a failure applied.
-func (m *fileMigrator) Migrate(ctx context.Context) error {
+// Migrate checks, runs and records the plugin's files under the plugin migration lock, all within the timeout.
+func (m *fileMigrator) Migrate(ctx context.Context) (err error) {
 	runCtx, cancel := context.WithTimeout(ctx, m.options.Timeout)
 	defer cancel()
+	unlock, err := m.options.Lock(runCtx)
+	if err != nil {
+		return fmt.Errorf("taking the plugin migration lock: %w", err)
+	}
+	defer func() {
+		if unlockErr := unlock(); unlockErr != nil {
+			err = errors.Join(err, fmt.Errorf("releasing the plugin migration lock: %w", unlockErr))
+		}
+	}()
+	return m.migrateUnlessRecorded(ctx, runCtx)
+}
+
+// migrateUnlessRecorded reads the record again and, unless it covers the files, runs them and tries to record them.
+func (m *fileMigrator) migrateUnlessRecorded(ctx, runCtx context.Context) error {
+	if _, err := m.options.Versions.Versions(runCtx); err != nil {
+		return fmt.Errorf("reading the recorded migration versions: %w", err)
+	}
+	version, err := m.MigrationVersion()
+	if err != nil || version == m.options.Versions.VersionOf(m.id) {
+		return err
+	}
 	highestAppliedNumber, err := m.options.Run(runCtx, rules.MigrationVersionTable(m.id), m.files)
 	if err != nil {
 		if recordErr := m.recordAppliedFiles(ctx, highestAppliedNumber); recordErr != nil {
@@ -133,6 +159,7 @@ func (m *fileMigrator) Migrate(ctx context.Context) error {
 		}
 		return err
 	}
+	_ = m.recordVersion(ctx, m.filesVersion)
 	m.options.Logger.Info(migrationRunLine, "plugin", m.id, "version", m.filesVersion.String())
 	return nil
 }
@@ -146,11 +173,15 @@ func (m *fileMigrator) recordAppliedFiles(ctx context.Context, highestAppliedNum
 	if isReadable && highestAppliedNumber <= recordedVersion.highestNumber {
 		return nil
 	}
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.options.Timeout)
-	defer cancel()
-	appliedVersion := versionUpTo(m.filesInOrder, highestAppliedNumber)
-	if err := m.options.Versions.Record(recordCtx, m.id, appliedVersion.String()); err != nil {
+	if err := m.recordVersion(ctx, versionUpTo(m.filesInOrder, highestAppliedNumber)); err != nil {
 		return fmt.Errorf("recording the version of the files the failed run applied: %w", err)
 	}
 	return nil
+}
+
+// recordVersion records version for the plugin under a context that outlives the end of ctx, within the timeout.
+func (m *fileMigrator) recordVersion(ctx context.Context, version migrationVersion) error {
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.options.Timeout)
+	defer cancel()
+	return m.options.Versions.Record(recordCtx, m.id, version.String())
 }

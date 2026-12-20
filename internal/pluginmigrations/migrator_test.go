@@ -24,6 +24,12 @@ import (
 // errRunFailed is the error of a run whose second migration file failed.
 var errRunFailed = errors.New("partial migration error (type:sql,version:2)")
 
+// errLockUnreachable is the error of a plugin migration lock the site cannot reach.
+var errLockUnreachable = errors.New("the plugin migration lock is unreachable")
+
+// errUnlockFailed is the error of a plugin migration lock that the site could not release.
+var errUnlockFailed = errors.New("the plugin migration lock did not release")
+
 // bothEngines lists both engines, as the manifest of a plugin that runs on either does.
 var bothEngines = []string{"postgres", "sqlite"}
 
@@ -85,9 +91,51 @@ func newTestSite(engine sdk.Engine, enginesByPlugin map[string][]string) *testSi
 	site := &testSite{store: migrationstoretest.NewMemory(nil)}
 	site.options = Options{
 		Versions: NewRecordedVersions(site.store), Engine: engine, EnginesByPlugin: enginesByPlugin,
-		Run: site.run, Timeout: time.Minute, Logger: slog.New(slog.NewTextHandler(&site.logs, nil)),
+		Lock: takeNoLock, Run: site.run, Timeout: time.Minute, Logger: slog.New(slog.NewTextHandler(&site.logs, nil)),
 	}
 	return site
+}
+
+// takeNoLock takes no lock and returns an unlock that does nothing.
+func takeNoLock(context.Context) (func() error, error) {
+	return func() error { return nil }, nil
+}
+
+// testLock is a plugin migration lock in a test that may fail, let another server record first or fail to release.
+type testLock struct {
+	store                *migrationstoretest.Memory
+	takeErr              error
+	otherServerVersion   string
+	unlockErr            error
+	unlockCount          int
+	notesVersionAtUnlock string
+}
+
+// take answers takeErr, or records otherServerVersion for the plugin notes as another server would and answers unlock.
+func (l *testLock) take(ctx context.Context) (func() error, error) {
+	if l.takeErr != nil {
+		return nil, l.takeErr
+	}
+	if l.otherServerVersion != "" {
+		if err := l.store.Record(ctx, "notes", l.otherServerVersion); err != nil {
+			return nil, err
+		}
+	}
+	return l.unlock, nil
+}
+
+// unlock counts the call and keeps the version the store holds for the plugin notes, then answers unlockErr.
+func (l *testLock) unlock() error {
+	versions, err := l.store.Versions(context.Background())
+	l.unlockCount++
+	l.notesVersionAtUnlock = versions["notes"]
+	return errors.Join(err, l.unlockErr)
+}
+
+// waitForTheContextEnd is a plugin migration lock that another process holds until ctx ends.
+func waitForTheContextEnd(ctx context.Context) (func() error, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
 }
 
 // run keeps the call and applies nothing.
@@ -740,5 +788,257 @@ func TestMigrateAddsARejectedRecordOfTheFilesAFailedRunAppliedToItsError(t *test
 		"recording the version of the files the failed run applied: the migration store is unreachable"
 	if !errors.Is(err, errRunFailed) || !errors.Is(err, errStoreUnreachable) || err.Error() != want {
 		t.Errorf("Migrate error = %v, want %q", err, want)
+	}
+}
+
+func TestMigrateLeavesARejectedRecordOfTheFilesARunAppliedToTheHost(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	site.options.Versions = NewRecordedVersions(storeFailingEachRecord{Memory: site.store})
+	plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
+
+	err := site.migratorOf(t, plugin).Migrate(t.Context())
+
+	if err != nil {
+		t.Errorf("Migrate error = %v, want nil so the host records the version again and starts the plugin", err)
+	}
+	if !site.hasLogged(`msg="plugin migrations ran" plugin=notes`) {
+		t.Errorf("the log holds no run of notes:\n%s", site.logs.String())
+	}
+}
+
+func TestMigrateRejectsFilesThatDifferFromWhatAnotherServerAppliedFirst(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	site.recordNotesVersion(t, createItemsVersion)
+	site.options.Lock = (&testLock{store: site.store, otherServerVersion: indexTitlesVersion}).take
+	plugin := notesPlugin(map[string]string{
+		"shared/00001_create_items.sql": createItemsSQL,
+		"shared/00002_create_tags.sql":  createTagsSQL,
+		"shared/00003_index_titles.sql": indexTitlesSQL,
+	})
+
+	outcome := site.startEach(t, plugin, idPlugin("links"))
+
+	want := "the files numbered up to 2 changed after the site applied them, add each change as a new file numbered " +
+		"above 2"
+	if len(outcome.Failed) != 1 || outcome.Failed[0].Step != pluginkit.StepMigrate || outcome.Failed[0].Reason != want {
+		t.Errorf("StartEach failed %+v, want notes at migrate with %q", outcome.Failed, want)
+	}
+	if got := startedIDs(outcome); !slices.Equal(got, []string{"links"}) || len(site.runs) != 0 {
+		t.Errorf("StartEach started %v and ran %v, want links started with no run", got, site.runs)
+	}
+	if got := site.notesVersionInStore(t); got != indexTitlesVersion {
+		t.Errorf("the store holds %q, want the other server's version %q", got, indexTitlesVersion)
+	}
+}
+
+func TestMigrateRunsNothingWhenAnotherServerAppliedTheSameFilesFirst(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	site.options.Lock = (&testLock{store: site.store, otherServerVersion: indexTitlesVersion}).take
+	plugin := notesPlugin(map[string]string{
+		"shared/00001_create_items.sql": createItemsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
+	})
+
+	outcome := site.startEach(t, plugin)
+
+	if len(outcome.Failed) != 0 || !slices.Equal(startedIDs(outcome), []string{"notes"}) || len(site.runs) != 0 {
+		t.Errorf("StartEach started %v, failed %v and ran %v, want notes started with no run", startedIDs(outcome),
+			outcome.Failed, site.runs)
+	}
+	if site.hasLogged(`msg="plugin migrations ran"`) {
+		t.Errorf("the log holds a run:\n%s", site.logs.String())
+	}
+	if got := site.notesVersionInStore(t); got != indexTitlesVersion {
+		t.Errorf("the store holds %q, want %q", got, indexTitlesVersion)
+	}
+}
+
+func TestMigrateRunsNothingForOlderFilesWhenAnotherServerAppliedNewerOnesFirst(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	site.options.Versions = NewRecordedVersions(higherVersionKeepingStore{Memory: site.store})
+	site.options.Lock = (&testLock{store: site.store, otherServerVersion: indexTitlesVersion}).take
+	plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
+
+	outcome := site.startEach(t, plugin)
+
+	if len(outcome.Failed) != 0 || !slices.Equal(startedIDs(outcome), []string{"notes"}) || len(site.runs) != 0 {
+		t.Errorf("StartEach started %v, failed %v and ran %v, want notes started with no run", startedIDs(outcome),
+			outcome.Failed, site.runs)
+	}
+	wantLine := fmt.Sprintf("level=WARN msg=\"plugin migration files older than the recorded version\" "+
+		"plugin=notes version=%s files_version=%s\n", indexTitlesVersion, createItemsVersion)
+	if !site.hasLogged(wantLine) {
+		t.Errorf("the log lacks %q:\n%s", wantLine, site.logs.String())
+	}
+	if got := site.notesVersionInStore(t); got != indexTitlesVersion {
+		t.Errorf("the store holds %q, want the newer version %q", got, indexTitlesVersion)
+	}
+	checkVersionOf(t, site.options.Versions, "notes", indexTitlesVersion)
+}
+
+func TestMigrateRunsNothingWhenItCannotTakeTheLock(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		lock    Locker
+		timeout time.Duration
+		want    error
+	}{
+		"a lock that fails": {lock: (&testLock{takeErr: errLockUnreachable}).take, want: errLockUnreachable},
+		"a lock held past the timeout": {
+			lock: waitForTheContextEnd, timeout: time.Millisecond, want: context.DeadlineExceeded,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+			site.options.Lock = tc.lock
+			if tc.timeout != 0 {
+				site.options.Timeout = tc.timeout
+			}
+			plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
+
+			err := site.migratorOf(t, plugin).Migrate(t.Context())
+
+			want := "taking the plugin migration lock: " + tc.want.Error()
+			if !errors.Is(err, tc.want) || err.Error() != want {
+				t.Errorf("Migrate error = %v, want %q", err, want)
+			}
+			if len(site.runs) != 0 || site.notesVersionInStore(t) != "" {
+				t.Errorf("Migrate ran %v and recorded %q, want no run and no record", site.runs, site.notesVersionInStore(t))
+			}
+		})
+	}
+}
+
+func TestMigrateRunsNothingWhenItCannotReadTheRecordUnderTheLock(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	lock := &testLock{store: site.store}
+	site.options.Lock = lock.take
+	site.options.Versions = NewRecordedVersions(unreachableStore{})
+	migrator, isAnswered := MigratorOf(site.options)(notesPlugin(map[string]string{
+		"shared/00001_create_items.sql": createItemsSQL,
+	}))
+	if !isAnswered {
+		t.Fatal("MigratorOf(notes) answered no migrator, want one")
+	}
+
+	err := migrator.Migrate(t.Context())
+
+	want := "reading the recorded migration versions: the migration store is unreachable"
+	if !errors.Is(err, errStoreUnreachable) || err.Error() != want {
+		t.Errorf("Migrate error = %v, want %q", err, want)
+	}
+	if len(site.runs) != 0 || lock.unlockCount != 1 {
+		t.Errorf("Migrate ran %v and unlocked %d times, want no run and one unlock", site.runs, lock.unlockCount)
+	}
+}
+
+func TestMigrateRecordsWhatTheRunAppliedBeforeItUnlocks(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		run     func(site *testSite) Runner
+		wantErr error
+		want    string
+	}{
+		"a run that works": {run: func(site *testSite) Runner { return site.run }, want: indexTitlesVersion},
+		"a run that fails after file 1": {
+			run: func(site *testSite) Runner { return site.failingRun(1) }, wantErr: errRunFailed, want: createItemsVersion,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+			lock := &testLock{store: site.store}
+			site.options.Lock = lock.take
+			site.options.Run = tc.run(site)
+			plugin := notesPlugin(map[string]string{
+				"shared/00001_create_items.sql": createItemsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
+			})
+
+			if err := site.migratorOf(t, plugin).Migrate(t.Context()); !errors.Is(err, tc.wantErr) {
+				t.Errorf("Migrate error = %v, want %v", err, tc.wantErr)
+			}
+			if lock.unlockCount != 1 || lock.notesVersionAtUnlock != tc.want {
+				t.Errorf("Migrate unlocked %d times with %q recorded, want one unlock with %q recorded",
+					lock.unlockCount, lock.notesVersionAtUnlock, tc.want)
+			}
+		})
+	}
+}
+
+func TestMigrateAddsAnUnlockErrorToItsError(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		run      func(site *testSite) Runner
+		wantErrs []error
+		want     string
+	}{
+		"a run that works": {
+			run:      func(site *testSite) Runner { return site.run },
+			wantErrs: []error{errUnlockFailed},
+			want:     "releasing the plugin migration lock: the plugin migration lock did not release",
+		},
+		"a run that fails": {
+			run:      func(site *testSite) Runner { return site.failingRun(1) },
+			wantErrs: []error{errRunFailed, errUnlockFailed},
+			want: "partial migration error (type:sql,version:2)\n" +
+				"releasing the plugin migration lock: the plugin migration lock did not release",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+			site.options.Lock = (&testLock{store: site.store, unlockErr: errUnlockFailed}).take
+			site.options.Run = tc.run(site)
+			plugin := notesPlugin(map[string]string{
+				"shared/00001_create_items.sql": createItemsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
+			})
+
+			err := site.migratorOf(t, plugin).Migrate(t.Context())
+
+			for _, wantErr := range tc.wantErrs {
+				if !errors.Is(err, wantErr) {
+					t.Errorf("Migrate error = %v, want it to hold %v", err, wantErr)
+				}
+			}
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("Migrate error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestMigrateUnlocksAfterARunThatPanics(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	lock := &testLock{store: site.store}
+	site.options.Lock = lock.take
+	site.options.Run = func(context.Context, string, fs.FS) (int64, error) {
+		panic("the database connection dropped")
+	}
+
+	outcome := site.startEach(t, notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL}))
+
+	if len(outcome.Failed) != 1 || outcome.Failed[0].Step != pluginkit.StepMigrate || !outcome.Failed[0].Panicked {
+		t.Errorf("StartEach failed %+v, want notes panicking at migrate", outcome.Failed)
+	}
+	if lock.unlockCount != 1 {
+		t.Errorf("Migrate unlocked %d times, want once", lock.unlockCount)
 	}
 }
