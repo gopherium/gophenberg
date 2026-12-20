@@ -188,9 +188,7 @@ Some things work differently after this update:
   is rejected with `400` and `body_field_required`, and one whose time
   no longer matches the group with `409` and `content_stale_update`.
   The release before this one rejects that `updated_at`, so change a
-  script that edits field groups at the moment you update. The answer
-  to a saved change now lists the group's fields, where it listed none
-  before.
+  script that edits field groups at the moment you update.
 - A save the database cannot finish, because another change holds what
   it needs, now answers `503` with the code `database_busy`, where the
   release before this one answered `500` with `internal`. The users API
