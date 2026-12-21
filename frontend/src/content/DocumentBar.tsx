@@ -18,20 +18,14 @@ function documentName(title: string): string {
 }
 
 /**
- * Finds the registered content type matching a key.
- * @param registeredTypes - The content types loaded from the registry.
- * @param key - The type key carried by the post.
- * @returns The matching registry entry, or undefined when absent.
+ * Returns the name the bar gives a type.
+ * @param typeKey - The key of the type the post holds.
+ * @returns The registered singular name, else the key.
  */
-function findRegisteredType(
-	registeredTypes: ReadonlyArray<Awaited<ReturnType<typeof listTypes>>[number]> | undefined,
-	key: string,
-) {
-	if (!registeredTypes) return undefined
-	for (const registeredType of registeredTypes) {
-		if (registeredType.key === key) return registeredType
-	}
-	return undefined
+function useTypeName(typeKey: string): string {
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const registeredType = typesQuery.data?.find((contentType) => contentType.key === typeKey)
+	return registeredType === undefined ? typeKey : singularOf(registeredType)
 }
 
 /**
@@ -40,8 +34,7 @@ function findRegisteredType(
  * @returns The document bar.
  */
 export function DocumentBar({ title, type, short }: { title: string, type: string, short: boolean }) {
-	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	const listed = findRegisteredType(types.data, type)
+	const typeName = useTypeName(type)
 	return (
 		<div className="gophenberg-editor__document">
 			<Text data-testid="document-bar" className="gophenberg-editor__document-name">
@@ -49,7 +42,7 @@ export function DocumentBar({ title, type, short }: { title: string, type: strin
 				{short ? null : (
 					<>
 						{' '}
-						<span aria-hidden="true">{'·'}</span> {listed ? singularOf(listed) : type}
+						<span aria-hidden="true">{'·'}</span> {typeName}
 					</>
 				)}
 			</Text>
