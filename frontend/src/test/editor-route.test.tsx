@@ -180,7 +180,7 @@ test('uses the post own type and replaces the address when opened under another 
 		),
 		http.get('/api/content/:id/autosave', () => HttpResponse.json({}, { status: 404 })),
 	)
-	const { router } = renderRoutedAt(`/content/page/${storedPost.id}/edit`)
+	const { router } = renderWithRouterAt(`/content/page/${storedPost.id}/edit`)
 
 	await waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${storedPost.id}/edit`))
 	expect(await screen.findByRole('link', { name: 'Back to posts' })).toBeInTheDocument()
