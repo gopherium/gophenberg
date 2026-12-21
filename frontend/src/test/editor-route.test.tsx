@@ -183,6 +183,7 @@ test('uses the post own type and replaces the address when opened under another 
 	const { router } = renderWithRouterAt(`/content/page/${storedPost.id}/edit`)
 
 	await waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${storedPost.id}/edit`))
+	expect(router.history.length).toBe(1)
 	expect(await screen.findByRole('link', { name: 'Back to posts' })).toBeInTheDocument()
 	expect(await screen.findByLabelText('Post Summary')).toBeInTheDocument()
 	expect(screen.queryByLabelText('Page Subtitle')).not.toBeInTheDocument()
