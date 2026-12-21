@@ -21,8 +21,8 @@ import {
 import { useSession } from '@gopherium/react-auth'
 import { __ } from '@wordpress/i18n'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef } from 'react'
+import { Navigate, useParams } from '@tanstack/react-router'
+import { useMemo, useRef } from 'react'
 
 import './editor.css'
 
@@ -51,31 +51,8 @@ registerMediaLibrary(MediaLibraryPicker)
 registerMediaCategories(MEDIA_CATEGORIES)
 
 /**
- * Replaces the editor address with the loaded post's own type when the route names another.
- * @param typeKey - The type key carried by the current route.
- * @param postType - The type key stored on the loaded post.
- * @param postId - The loaded post id.
- * @returns True while the route still points at another type and needs replacement.
- */
-function useCanonicalEditorType(typeKey: string, postType: string | undefined, postId: string): boolean {
-	const navigate = useNavigate()
-	const wrongType = Boolean(postType && postType !== typeKey)
-	/** Redirects the editor route to the loaded post's own type key. */
-	function replaceEditorRoute() {
-		if (!postType || postType === typeKey) return
-		void navigate({
-			to: '/content/$typeKey/$postId/edit',
-			params: { typeKey: postType, postId },
-			replace: true,
-		})
-	}
-	useEffect(replaceEditorRoute, [navigate, postId, postType, typeKey])
-	return wrongType
-}
-
-/**
- * Renders the post editor.
- * @returns The editor screen element.
+ * Renders the post editor, at the address of the post's own type.
+ * @returns The editor screen element, or the redirect to the post's own type.
  */
 export function EditorScreen() {
 	const { typeKey, postId } = useParams({ from: '/content/$typeKey/$postId/edit' })
@@ -85,7 +62,6 @@ export function EditorScreen() {
 		queryKey: ['post', postId],
 		queryFn: () => writesSettled(client, postId).then(() => fetchPost(postId)),
 	})
-	const wrongType = useCanonicalEditorType(typeKey, post.data?.type, postId)
 	if (post.isError) {
 		return (
 			<Layout>
@@ -95,8 +71,11 @@ export function EditorScreen() {
 			</Layout>
 		)
 	}
-	if (post.data === undefined || wrongType) {
+	if (post.data === undefined) {
 		return <LoadingScreen label={__('Loading the post.', 'gophenberg')} />
+	}
+	if (post.data.type !== typeKey) {
+		return <Navigate to="/content/$typeKey/$postId/edit" params={{ typeKey: post.data.type, postId }} replace />
 	}
 	const mine = sessionMayChange(session, post.data.authorId)
 	if (!mine || post.data.status === 'trash') {
