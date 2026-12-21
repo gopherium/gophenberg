@@ -251,7 +251,7 @@ export function EditorHeader(
 					onClick={views.toggleList}
 				/>
 			</Stack>
-			{width.noPill ? null : <DocumentBar title={buffer.title} type={type} short={width.shortPill} />}
+			{width.noPill ? null : <DocumentBar title={buffer.title} typeKey={type} short={width.shortPill} />}
 			<Stack direction="row" gap="sm" align="center" className="gophenberg-editor__actions">
 				{width.narrow ? null : <StateAndPreview buffer={buffer} views={views} />}
 				{canSaveDraft && <SaveDraft buffer={buffer} width={width} />}

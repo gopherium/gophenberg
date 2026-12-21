@@ -35,7 +35,7 @@ const NO_BLOCKS: Block[] = []
  * @param props - The post to read and whether the session could otherwise change it.
  * @returns The reading view element.
  */
-export function PostReadView({ stored, mine }: { stored: PostDetail, mine: boolean }) {
+export function PostReadView({ stored, mayChangePost }: { stored: PostDetail, mayChangePost: boolean }) {
 	const contentType = useContentType(stored.type)
 	const title = stored.title === '' ? __('(no title)', 'gophenberg') : stored.title
 	return (
@@ -54,7 +54,7 @@ export function PostReadView({ stored, mine }: { stored: PostDetail, mine: boole
 				</PageBreadcrumbs>
 			}
 		>
-			{mine ? (
+			{mayChangePost ? (
 				<TrashedNotice postId={stored.id} title={title} />
 			) : (
 				<Notice.Root intent="info">
