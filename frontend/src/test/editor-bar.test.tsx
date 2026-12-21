@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import '../content/editor.css'
+import { typesQueryKey } from '../content/nav'
 import { catalogFor } from '../i18n/catalog'
 import { renderAt } from './render'
 import { storedPost } from './postFixture'
@@ -171,9 +172,32 @@ test('shows a type it holds no label for as the server named it', async () => {
 			HttpResponse.json({ ...storedPost, type: 'briefing' }),
 		),
 	)
+	const client = renderAt(EDITOR_PATH)
+
+	const bar = await screen.findByTestId('document-bar')
+	await waitFor(() => expect(client.getQueryState(typesQueryKey)?.status).toBe('success'))
+	expect(bar).toHaveTextContent('briefing')
+})
+
+test('shows the type as the server named it when the registry fails', async () => {
+	server.use(
+		http.get('/api/types', () => HttpResponse.json({ error: 'failed' }, { status: 500 })),
+		http.get(`/api/content/${storedPost.id}`, () =>
+			HttpResponse.json({ ...storedPost, type: 'briefing' }),
+		),
+	)
+	const client = renderAt(EDITOR_PATH)
+
+	const bar = await screen.findByTestId('document-bar')
+	await waitFor(() => expect(client.getQueryState(typesQueryKey)?.status).toBe('error'))
+	expect(bar).toHaveTextContent('briefing')
+})
+
+test('names the type Content in the bar until the registry answers', async () => {
+	server.use(http.get('/api/types', () => new Promise(() => {})))
 	renderAt(EDITOR_PATH)
 
-	expect(await screen.findByTestId('document-bar')).toHaveTextContent('briefing')
+	expect(await screen.findByTestId('document-bar')).toHaveTextContent(/·\s*Content$/)
 })
 
 test('lays the header out as three cells with the bar in the middle one', async () => {

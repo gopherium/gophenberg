@@ -21,7 +21,7 @@ import {
 import { useSession } from '@gopherium/react-auth'
 import { __ } from '@wordpress/i18n'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from '@tanstack/react-router'
+import { Navigate, useParams } from '@tanstack/react-router'
 import { useMemo, useRef } from 'react'
 
 import './editor.css'
@@ -51,18 +51,18 @@ registerMediaLibrary(MediaLibraryPicker)
 registerMediaCategories(MEDIA_CATEGORIES)
 
 /**
- * Renders the post editor.
- * @returns The editor screen element.
+ * Renders the post editor, at the address of the post's own type.
+ * @returns The editor screen element, or the redirect to the post's own type.
  */
 export function EditorScreen() {
-	const { postId } = useParams({ from: '/content/$typeKey/$postId/edit' })
+	const { typeKey, postId } = useParams({ from: '/content/$typeKey/$postId/edit' })
 	const session = useSession().data
 	const client = useQueryClient()
-	const post = useQuery({
+	const postQuery = useQuery({
 		queryKey: ['post', postId],
 		queryFn: () => writesSettled(client, postId).then(() => fetchPost(postId)),
 	})
-	if (post.isError) {
+	if (postQuery.isError) {
 		return (
 			<Layout>
 				<Notice.Root intent="error" role="alert">
@@ -71,18 +71,21 @@ export function EditorScreen() {
 			</Layout>
 		)
 	}
-	if (post.data === undefined) {
+	if (postQuery.data === undefined) {
 		return <LoadingScreen label={__('Loading the post.', 'gophenberg')} />
 	}
-	const mine = sessionMayChange(session, post.data.authorId)
-	if (!mine || post.data.status === 'trash') {
+	if (postQuery.data.type !== typeKey) {
+		return <Navigate to="/content/$typeKey/$postId/edit" params={{ typeKey: postQuery.data.type, postId }} replace />
+	}
+	const mayChangePost = sessionMayChange(session, postQuery.data.authorId)
+	if (!mayChangePost || postQuery.data.status === 'trash') {
 		return (
 			<Layout>
-				<PostReadView key={postId} stored={post.data} mine={mine} />
+				<PostReadView key={postId} stored={postQuery.data} mayChangePost={mayChangePost} />
 			</Layout>
 		)
 	}
-	return <Editor key={postId} postId={postId} stored={post.data} />
+	return <Editor key={postId} postId={postId} stored={postQuery.data} />
 }
 
 /**
@@ -91,8 +94,8 @@ export function EditorScreen() {
  * @returns The editor element.
  */
 function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
-	const listed = useContentType()
-	const buffer = useEditorBuffer(postId, stored, listed.fields)
+	const contentType = useContentType(stored.type)
+	const buffer = useEditorBuffer(postId, stored, contentType.fields)
 	const width = useEditorWidth()
 	const views = useEditorViews(width.narrow)
 	const settingsRef = useRef<HTMLButtonElement>(null)
@@ -101,9 +104,9 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 	useBlockNotices(toaster.show)
 	const parkNow = useAutosave(postId, buffer)
 	const closeSettings = () => {
-		const toggle = settingsRef.current as HTMLButtonElement
+		const settingsButton = settingsRef.current as HTMLButtonElement
 		views.closeSidebar()
-		toggle.focus()
+		settingsButton.focus()
 	}
 	return (
 		<PickerViewProvider>
@@ -161,7 +164,7 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 							</div>
 							{width.narrow ? null : (
 								<div className="gophenberg-editor__foot">
-									<BlockBreadcrumb rootLabelText={singularOf(listed)} />
+									<BlockBreadcrumb rootLabelText={singularOf(contentType)} />
 								</div>
 							)}
 						</div>

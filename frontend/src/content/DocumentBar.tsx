@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Text } from '@gophenberg/frontend-sdk'
+import { useQuery } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
 
+import { typesQueryKey } from './nav'
+import { listTypes } from './types'
 import { singularOf } from './typeText'
-import { useContentType } from './useContentType'
+import { placeholderType } from './useContentType'
 
 /**
  * Returns the name the editor knows a document by.
@@ -16,12 +19,24 @@ function documentName(title: string): string {
 }
 
 /**
+ * Returns the name the bar gives a type.
+ * @param typeKey - The key of the type the post holds.
+ * @returns The registered singular name, the placeholder name while the registry loads, else the key.
+ */
+function useTypeName(typeKey: string): string {
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	if (typesQuery.isPending) return singularOf(placeholderType(typeKey))
+	const registeredType = typesQuery.data?.find((contentType) => contentType.key === typeKey)
+	return registeredType === undefined ? typeKey : singularOf(registeredType)
+}
+
+/**
  * Renders the name and type of the post being edited.
- * @param props - The title the post holds, its type and whether the type is left out to save room.
+ * @param props - The title the post holds, the key of its type and whether the type is left out to save room.
  * @returns The document bar.
  */
-export function DocumentBar({ title, type, short }: { title: string, type: string, short: boolean }) {
-	const listed = useContentType()
+export function DocumentBar({ title, typeKey, short }: { title: string, typeKey: string, short: boolean }) {
+	const typeName = useTypeName(typeKey)
 	return (
 		<div className="gophenberg-editor__document">
 			<Text data-testid="document-bar" className="gophenberg-editor__document-name">
@@ -29,7 +44,7 @@ export function DocumentBar({ title, type, short }: { title: string, type: strin
 				{short ? null : (
 					<>
 						{' '}
-						<span aria-hidden="true">{'·'}</span> {listed.key === type ? singularOf(listed) : type}
+						<span aria-hidden="true">{'·'}</span> {typeName}
 					</>
 				)}
 			</Text>

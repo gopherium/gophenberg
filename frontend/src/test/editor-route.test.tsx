@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, expect, test } from 'vitest'
 
 import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { storedPost, storedPostWithId } from './postFixture'
+import { PAGE_TYPE, POST_TYPE, serveTypes } from './typeFixtures'
 
 const EDITOR_PATH = `/content/post/${storedPost.id}/edit`
 
@@ -117,4 +118,21 @@ test('going back to a post shows that post and not the one just left', async () 
 	await waitFor(() => expect(router.state.location.pathname).toContain(storedPost.id))
 
 	await waitFor(() => expect(titleField()).toHaveValue(storedPost.title))
+})
+
+/** A text field of a type, its key and label left to the test. */
+const TEXT_FIELD = { kind: 'text', many: false, required: false, updated_at: POST_TYPE.updated_at }
+
+test('opens a post under its own type, replacing an address that names another', async () => {
+	serveTypes(
+		{ ...POST_TYPE, fields: [{ ...TEXT_FIELD, key: 'summary', label: 'Post Summary' }] },
+		{ ...PAGE_TYPE, fields: [{ ...TEXT_FIELD, key: 'subtitle', label: 'Page Subtitle' }] },
+	)
+	const { router } = renderWithRouterAt(`/content/page/${storedPost.id}/edit`)
+
+	await waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${storedPost.id}/edit`))
+	expect(router.history.length).toBe(1)
+	expect(await screen.findByRole('link', { name: 'Back to posts' })).toBeInTheDocument()
+	expect(await screen.findByLabelText('Post Summary')).toBeInTheDocument()
+	expect(screen.queryByLabelText('Page Subtitle')).not.toBeInTheDocument()
 })
