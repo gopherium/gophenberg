@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import '../content/editor.css'
+import { typesQueryKey } from '../content/nav'
 import { catalogFor } from '../i18n/catalog'
 import { renderAt } from './render'
 import { storedPost } from './postFixture'
@@ -171,44 +172,24 @@ test('shows a type it holds no label for as the server named it', async () => {
 			HttpResponse.json({ ...storedPost, type: 'briefing' }),
 		),
 	)
-	renderAt(EDITOR_PATH)
-
-	expect(await screen.findByTestId('document-bar')).toHaveTextContent('briefing')
-})
-
-test('keeps the raw type key after the registry loads without a matching entry', async () => {
-	let typesFetched = false
-	server.use(
-		http.get('/api/types', () => {
-			typesFetched = true
-			return HttpResponse.json({ items: [PAGE_TYPE] })
-		}),
-		http.get(`/api/content/${storedPost.id}`, () =>
-			HttpResponse.json({ ...storedPost, type: 'briefing' }),
-		),
-	)
-	renderAt(EDITOR_PATH)
+	const client = renderAt(EDITOR_PATH)
 
 	const bar = await screen.findByTestId('document-bar')
-	await waitFor(() => expect(typesFetched).toBe(true))
+	await waitFor(() => expect(client.getQueryState(typesQueryKey)?.status).toBe('success'))
 	expect(bar).toHaveTextContent('briefing')
 })
 
-test('keeps the raw type key when the type registry request fails', async () => {
-	let typesFailed = false
+test('shows the type as the server named it when the registry fails', async () => {
 	server.use(
-		http.get('/api/types', () => {
-			typesFailed = true
-			return HttpResponse.json({ error: 'failed' }, { status: 500 })
-		}),
+		http.get('/api/types', () => HttpResponse.json({ error: 'failed' }, { status: 500 })),
 		http.get(`/api/content/${storedPost.id}`, () =>
 			HttpResponse.json({ ...storedPost, type: 'briefing' }),
 		),
 	)
-	renderAt(EDITOR_PATH)
+	const client = renderAt(EDITOR_PATH)
 
 	const bar = await screen.findByTestId('document-bar')
-	await waitFor(() => expect(typesFailed).toBe(true))
+	await waitFor(() => expect(client.getQueryState(typesQueryKey)?.status).toBe('error'))
 	expect(bar).toHaveTextContent('briefing')
 })
 
