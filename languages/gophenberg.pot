@@ -1642,7 +1642,7 @@ msgstr ""
 msgid "Show in the list"
 msgstr ""
 
-msgid "Showing %(held)s of %(total)s."
+msgid "Showing %(count)s of %(total)s."
 msgstr ""
 
 msgid "Singular name"

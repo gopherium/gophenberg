@@ -17,18 +17,18 @@ export interface Pointer {
 
 /**
  * Returns the pointing item a value holds, or nothing when the value is not one.
- * @param held - One entry the field holds.
+ * @param entry - One entry the field holds.
  * @returns The pointer, or undefined.
  */
-function pointerOf(held: unknown): Pointer | undefined {
-	if (typeof held !== 'object' || held === null) {
+function pointerOf(entry: unknown): Pointer | undefined {
+	if (typeof entry !== 'object' || entry === null) {
 		return undefined
 	}
-	const row = held as Record<string, unknown>
-	if (typeof row.id !== 'string' || typeof row.type !== 'string') {
+	const record = entry as Record<string, unknown>
+	if (typeof record.id !== 'string' || typeof record.type !== 'string') {
 		return undefined
 	}
-	return { id: row.id, title: typeof row.title === 'string' ? row.title : row.id, type: row.type }
+	return { id: record.id, title: typeof record.title === 'string' ? record.title : record.id, type: record.type }
 }
 
 /**
@@ -36,11 +36,11 @@ function pointerOf(held: unknown): Pointer | undefined {
  * @param value - The value the item holds.
  * @returns The pointers, none for anything else.
  */
-export function pointersHeld(value: unknown): Pointer[] {
+export function pointersOf(value: unknown): Pointer[] {
 	if (!Array.isArray(value)) {
 		return []
 	}
-	return value.map(pointerOf).filter((held): held is Pointer => held !== undefined)
+	return value.map(pointerOf).filter((pointer): pointer is Pointer => pointer !== undefined)
 }
 
 /**
@@ -70,8 +70,8 @@ export function PointersList(props: { field: ContentField; pointers: Pointer[]; 
 			)}
 			{props.total > props.pointers.length && (
 				<Text variant="body-sm">
-					{sprintf(__('Showing %(held)s of %(total)s.', 'gophenberg'), {
-						held: formatNumber(props.pointers.length),
+					{sprintf(__('Showing %(count)s of %(total)s.', 'gophenberg'), {
+						count: formatNumber(props.pointers.length),
 						total: formatNumber(props.total),
 					})}
 				</Text>

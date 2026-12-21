@@ -69,7 +69,12 @@ function GroupScreen(props: { groupId: string }) {
 	}
 	return (
 		<GroupPage title={titleOf(group?.title)}>
-			<GroupState held={group} origin={origin} loaded={groupsQuery.data !== undefined} failed={groupsQuery.isError} />
+			<GroupState
+				group={group}
+				origin={origin}
+				areGroupsLoaded={groupsQuery.data !== undefined}
+				hasGroupsReadFailed={groupsQuery.isError}
+			/>
 		</GroupPage>
 	)
 }
@@ -111,13 +116,13 @@ function GroupPage(props: GroupPageProps) {
 
 /**
  * Returns the overlaps a group takes part in, as the group serving a field or as the group losing it.
- * @param held - The group of the page.
+ * @param group - The group of the page.
  * @param groups - Every group read.
  * @param types - The registered types the rules may reach.
  * @returns The overlaps naming the group.
  */
-function overlapsOf(held: FieldGroup, groups: FieldGroup[], types: ContentType[]): Shadowing[] {
-	return shadowings(groups, types).filter((overlap) => overlap.winnerID === held.id || overlap.loserID === held.id)
+function overlapsOf(group: FieldGroup, groups: FieldGroup[], types: ContentType[]): Shadowing[] {
+	return shadowings(groups, types).filter((overlap) => overlap.winnerID === group.id || overlap.loserID === group.id)
 }
 
 /** What the page of a group the site declared reads. */
@@ -138,11 +143,11 @@ interface SiteGroupProps {
  * @returns The drafts to hold.
  */
 function withDraft(drafts: FieldDrafts, path: string, draft: FieldDraft | null, isSaveRunning = false): FieldDrafts {
-	const rest = Object.fromEntries(Object.entries(drafts).filter(([held]) => held !== path))
+	const otherDrafts = Object.fromEntries(Object.entries(drafts).filter(([draftPath]) => draftPath !== path))
 	if (draft === null || !shouldKeepDraft(draft, isSaveRunning)) {
-		return rest
+		return otherDrafts
 	}
-	return { ...rest, [path]: draft }
+	return { ...otherDrafts, [path]: draft }
 }
 
 /**
@@ -308,8 +313,14 @@ function SiteGroupPage(props: SiteGroupProps) {
 				</Notice.Root>
 			))}
 			{props.hasGroupsReadFailed && <ReadFailure />}
-			{props.hasTypesReadFailed && <TypesFailure read={props.types !== undefined} />}
-			<GroupFields held={props.group} groups={props.groups} types={types} shadowed={shadowedKeys} work={work} />
+			{props.hasTypesReadFailed && <TypesFailure hasCachedTypes={props.types !== undefined} />}
+			<GroupFields
+				fieldGroup={props.group}
+				groups={props.groups}
+				types={types}
+				shadowedKeys={shadowedKeys}
+				work={work}
+			/>
 			<UnsavedChangesDialog
 				isDirty={groupSave.isDirty}
 				isSaving={groupSave.isSaving}
@@ -332,29 +343,29 @@ function ReadFailure() {
 
 /**
  * Renders the notice that the content types could not be read, for the page of one group.
- * @param props - Whether an earlier read of the types held, so what the page shows may only be out of date.
+ * @param props - Whether an earlier read of the types succeeded, so what the page shows may only be out of date.
  * @returns The notice element.
  */
-function TypesFailure(props: { read: boolean }) {
-	const lost = __(
+function TypesFailure(props: { hasCachedTypes: boolean }) {
+	const typesLoadErrorText = __(
 		'The content types could not be loaded, so where this group appears, which fields it shadows ' +
 			'and what a relation can point at are not shown.',
 		'gophenberg',
 	)
-	const stale = __(
+	const typesRefreshErrorText = __(
 		'The content types could not be refreshed, so where this group appears, which fields it shadows ' +
 			'and what a relation can point at may be out of date.',
 		'gophenberg',
 	)
-	return <ErrorNotice>{props.read ? stale : lost}</ErrorNotice>
+	return <ErrorNotice>{props.hasCachedTypes ? typesRefreshErrorText : typesLoadErrorText}</ErrorNotice>
 }
 
 /** What the page of a group with nothing to edit reads. */
 interface GroupStateProps {
-	held?: FieldGroup
+	group?: FieldGroup
 	origin: string
-	loaded: boolean
-	failed: boolean
+	areGroupsLoaded: boolean
+	hasGroupsReadFailed: boolean
 }
 
 /**
@@ -364,10 +375,14 @@ interface GroupStateProps {
  * @returns The loading screen, the notice of a failed read or of a missing group, or the notice of a plugin group.
  */
 function GroupState(props: GroupStateProps) {
-	if (!props.loaded) {
-		return props.failed ? <ReadFailure /> : <LoadingScreen label={__('Loading field groups.', 'gophenberg')} />
+	if (!props.areGroupsLoaded) {
+		return props.hasGroupsReadFailed ? (
+			<ReadFailure />
+		) : (
+			<LoadingScreen label={__('Loading field groups.', 'gophenberg')} />
+		)
 	}
-	if (props.held === undefined) {
+	if (props.group === undefined) {
 		return (
 			<ErrorNotice>
 				{__(
@@ -377,7 +392,7 @@ function GroupState(props: GroupStateProps) {
 			</ErrorNotice>
 		)
 	}
-	return <PluginGroupNotice held={props.held} origin={props.origin} />
+	return <PluginGroupNotice group={props.group} origin={props.origin} />
 }
 
 /**
@@ -385,7 +400,7 @@ function GroupState(props: GroupStateProps) {
  * @param props - The group and the plugin that declared it.
  * @returns The notice element.
  */
-function PluginGroupNotice(props: { held: FieldGroup; origin: string }) {
+function PluginGroupNotice(props: { group: FieldGroup; origin: string }) {
 	return (
 		<Notice.Root intent="info">
 			<Notice.Description>
@@ -394,7 +409,7 @@ function PluginGroupNotice(props: { held: FieldGroup; origin: string }) {
 						'%(group)s comes from %(plugin)s, so it is read only. Its fields show from the Field Groups list.',
 						'gophenberg',
 					),
-					{ group: props.held.title, plugin: props.origin },
+					{ group: props.group.title, plugin: props.origin },
 				)}
 			</Notice.Description>
 		</Notice.Root>

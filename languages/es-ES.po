@@ -1724,8 +1724,8 @@ msgid "Search %(type)s…"
 msgstr "Buscar %(type)s…"
 
 #, fuzzy
-msgid "Showing %(held)s of %(total)s."
-msgstr "Mostrando %(held)s de %(total)s."
+msgid "Showing %(count)s of %(total)s."
+msgstr "Mostrando %(count)s de %(total)s."
 
 #, fuzzy
 msgid "The draft could not be created."

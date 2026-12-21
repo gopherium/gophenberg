@@ -20,27 +20,29 @@ export function deleteName(field: ContentField): string {
 }
 
 /**
- * Returns the words of the red confirm removing a field, saying the unsaved changes inside it go too while any is held.
+ * Returns the warning of the red confirm removing a field, saying the unsaved changes inside it go too.
  * @param field - The field the confirm removes.
- * @param held - Whether the field or a field inside it holds unsaved changes.
- * @returns The words.
+ * @param hasDraft - Whether the field or a field inside it holds unsaved changes.
+ * @returns The warning.
  */
-function deleteWords(field: ContentField, held: boolean): string {
-	const warning = __(
+function fieldDeleteWarning(field: ContentField, hasDraft: boolean): string {
+	const valuesWarning = __(
 		'Every value stored under this field goes with it, in every item the group reaches and in the revisions behind them.',
 		'gophenberg',
 	)
-	if (!held) {
-		return `${warning} ${irreversible()}`
+	if (!hasDraft) {
+		return `${valuesWarning} ${irreversible()}`
 	}
-	const lost = sprintf(__('Unsaved changes inside %(field)s are lost too.', 'gophenberg'), { field: field.label })
-	return `${warning} ${lost} ${irreversible()}`
+	const unsavedChangesWarning = sprintf(__('Unsaved changes inside %(field)s are lost too.', 'gophenberg'), {
+		field: field.label,
+	})
+	return `${valuesWarning} ${unsavedChangesWarning} ${irreversible()}`
 }
 
-/** What the red confirm removing a field takes beyond the field. */
-interface DeleteAsked extends Pick<Asked, 'onClose'> {
+/** What the red confirm removing a field takes. */
+interface DeleteConfirmProps extends Inside, Pick<Asked, 'onClose'> {
 	/** Whether the field or a field inside it holds unsaved changes. */
-	held: boolean
+	hasDraft: boolean
 	/** Runs once the delete landed, before the toast saying so. */
 	onDeleted: () => void
 }
@@ -51,26 +53,26 @@ interface DeleteAsked extends Pick<Asked, 'onClose'> {
  * away.
  * @returns The confirm, busy until the delete ends.
  */
-export function DeleteConfirm(props: Inside & DeleteAsked) {
-	const remove = useMutation({
+export function DeleteConfirm(props: DeleteConfirmProps) {
+	const deleteMutation = useMutation({
 		mutationFn: (signal: AbortSignal) =>
 			props.path === undefined
 				? deleteFieldInGroup(props.group, props.field.key, signal)
 				: deleteSubField(props.group, props.path, signal),
 	})
-	const said = sprintf(__('%(field)s deleted.', 'gophenberg'), { field: props.field.label })
+	const successMessage = sprintf(__('%(field)s deleted.', 'gophenberg'), { field: props.field.label })
 	return (
 		<ConfirmDialog
 			intent="irreversible"
 			title={sprintf(__('Delete "%(field)s"?', 'gophenberg'), { field: props.field.label })}
-			description={deleteWords(props.field, props.held)}
+			description={fieldDeleteWarning(props.field, props.hasDraft)}
 			confirmLabel={__('Delete the field', 'gophenberg')}
 			cancelLabel={__('Cancel', 'gophenberg')}
 			onConfirm={(signal) =>
-				remove.mutateAsync(signal).then(
+				deleteMutation.mutateAsync(signal).then(
 					() => {
 						props.onDeleted()
-						void props.onDone(said)
+						void props.onDone(successMessage)
 					},
 					(cause: unknown) => unlessTimedOut(signal, cause, () => props.onRefused(cause, 'delete')),
 				)

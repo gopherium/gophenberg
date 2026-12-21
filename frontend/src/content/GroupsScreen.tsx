@@ -74,14 +74,14 @@ function ruleSentence(rule: { source: string; operator: string; value: string },
 	if (rule.source !== typeSource) {
 		return sprintf(__('%(source)s is %(value)s', 'gophenberg'), { source: rule.source, value: rule.value })
 	}
-	const found = types.find((held) => held.key === rule.value)
-	const named = rule.value === anyType
+	const matchedType = types.find((namedType) => namedType.key === rule.value)
+	const typeLabel = rule.value === anyType
 		? __('Every content type', 'gophenberg')
-		: (found === undefined ? rule.value : pluralOf(found))
+		: (matchedType === undefined ? rule.value : pluralOf(matchedType))
 	if (rule.operator === '!=') {
-		return sprintf(__('Not %(type)s', 'gophenberg'), { type: named })
+		return sprintf(__('Not %(type)s', 'gophenberg'), { type: typeLabel })
 	}
-	return named
+	return typeLabel
 }
 
 /**
@@ -109,7 +109,7 @@ function matchesType(location: Location, typeKey: string): boolean {
 }
 
 /** One field key a group holds, as the overlap walk reads it. */
-interface HeldKey {
+interface FieldKey {
 	key: string
 }
 
@@ -119,7 +119,7 @@ interface PlacedGroup {
 	title: string
 	active: boolean
 	location: Location
-	fields: HeldKey[]
+	fields: FieldKey[]
 }
 
 /** One field key a group holds without showing it, and who serves it instead. */
@@ -139,15 +139,15 @@ export interface Shadowing {
  * @returns The overlaps, each naming the winning and the losing group.
  */
 export function shadowings(groups: PlacedGroup[], types: NamedType[]): Shadowing[] {
-	const active = groups.filter((held) => held.active)
-	const noted = new Map<string, Shadowing>()
-	for (const listed of types) {
-		const reaching = active.filter((held) => matchesType(held.location, listed.key))
-		for (const overlap of overlapsAmong(reaching)) {
-			noteOverlap(noted, overlap, pluralOf(listed))
+	const activeGroups = groups.filter((group) => group.active)
+	const shadowingsByKeyAndPair = new Map<string, Shadowing>()
+	for (const namedType of types) {
+		const groupsOnType = activeGroups.filter((group) => matchesType(group.location, namedType.key))
+		for (const overlap of overlapsAmong(groupsOnType)) {
+			noteOverlap(shadowingsByKeyAndPair, overlap, pluralOf(namedType))
 		}
 	}
-	return [...noted.values()]
+	return [...shadowingsByKeyAndPair.values()]
 }
 
 /** One field key two groups on the same type both hold. */
@@ -159,19 +159,19 @@ interface Overlap {
 
 /**
  * Returns every field key a later group holds while an earlier one serves it.
- * @param reaching - The active groups that reach one type, in listing order.
+ * @param groupsOnType - The active groups that reach one type, in listing order.
  * @returns The overlaps in the order they were found.
  */
-function overlapsAmong(reaching: PlacedGroup[]): Overlap[] {
-	const winners = new Map<string, PlacedGroup>()
+function overlapsAmong(groupsOnType: PlacedGroup[]): Overlap[] {
+	const servingGroupByKey = new Map<string, PlacedGroup>()
 	const overlaps: Overlap[] = []
-	for (const held of reaching) {
-		for (const f of held.fields) {
-			const winner = winners.get(f.key)
-			if (winner === undefined) {
-				winners.set(f.key, held)
+	for (const group of groupsOnType) {
+		for (const field of group.fields) {
+			const servingGroup = servingGroupByKey.get(field.key)
+			if (servingGroup === undefined) {
+				servingGroupByKey.set(field.key, group)
 			} else {
-				overlaps.push({ key: f.key, winner, loser: held })
+				overlaps.push({ key: field.key, winner: servingGroup, loser: group })
 			}
 		}
 	}
@@ -203,17 +203,17 @@ function noteOverlap(noted: Map<string, Shadowing>, { key, winner, loser }: Over
 
 /**
  * Returns the sentence one overlap warns with.
- * @param held - The overlap to phrase.
+ * @param shadowing - The overlap to phrase.
  * @returns The sentence the notice shows.
  */
-export function shadowingSentence(held: Shadowing): string {
+export function shadowingSentence(shadowing: Shadowing): string {
 	return sprintf(
 		__('%(key)s is served by %(winner)s, so %(loser)s does not show it on %(where)s.', 'gophenberg'),
 		{
-			key: held.key,
-			winner: held.winner,
-			loser: held.loser,
-			where: held.where.join(__(' and ', 'gophenberg')),
+			key: shadowing.key,
+			winner: shadowing.winner,
+			loser: shadowing.loser,
+			where: shadowing.where.join(__(' and ', 'gophenberg')),
 		},
 	)
 }
@@ -280,7 +280,7 @@ export function GroupsScreen() {
 					<ImportDefinitions />
 					<AddGroup
 						types={typesQuery.data}
-						lost={typesQuery.isError && typesQuery.data === undefined}
+						hasTypesLoadFailed={typesQuery.isError && typesQuery.data === undefined}
 						onCreated={openGroupPage}
 					/>
 				</>
@@ -302,9 +302,9 @@ export function GroupsScreen() {
 				<GroupsBody
 					groups={groupsQuery.data ?? []}
 					types={typesQuery.data ?? []}
-					shadowed={new Set(overlaps.map((overlap) => overlap.loserID))}
-					loading={groupsQuery.isPending}
-					failed={groupsQuery.isError}
+					shadowedGroupIds={new Set(overlaps.map((overlap) => overlap.loserID))}
+					isLoading={groupsQuery.isPending}
+					hasReadFailed={groupsQuery.isError}
 					onDone={reportWrite}
 					onRefused={reportWriteError}
 				/>
@@ -328,17 +328,18 @@ function GroupsBody(
 	props: Reporter & {
 		groups: FieldGroup[]
 		types: ContentType[]
-		shadowed: Set<number>
-		loading: boolean
-		failed: boolean
+		shadowedGroupIds: Set<number>
+		isLoading: boolean
+		hasReadFailed: boolean
 	},
 ) {
-	if (props.failed) {
+	if (props.hasReadFailed) {
 		return <ErrorNotice>{__('The field groups could not be loaded.', 'gophenberg')}</ErrorNotice>
 	}
-	if (props.loading) {
+	if (props.isLoading) {
 		return <LoadingScreen label={__('Loading field groups.', 'gophenberg')} />
 	}
+	const groupIds = props.groups.map((group) => group.id)
 	return (
 		<div
 			className="godmin-table-scroll"
@@ -359,14 +360,14 @@ function GroupsBody(
 					</tr>
 				</thead>
 				<tbody>
-					{props.groups.map((held, at) => (
+					{props.groups.map((group, index) => (
 						<GroupRow
-							key={held.id}
-							held={held}
+							key={group.id}
+							group={group}
 							types={props.types}
-							shadowed={props.shadowed.has(held.id)}
-							order={props.groups.map((listed) => listed.id)}
-							at={at}
+							isShadowed={props.shadowedGroupIds.has(group.id)}
+							order={groupIds}
+							index={index}
 							onDone={props.onDone}
 							onRefused={props.onRefused}
 						/>
@@ -384,59 +385,67 @@ function GroupsBody(
  */
 function GroupRow(
 	props: Reporter & {
-		held: FieldGroup
+		group: FieldGroup
 		types: ContentType[]
-		shadowed: boolean
+		isShadowed: boolean
 		order: number[]
-		at: number
+		index: number
 	},
 ) {
-	const { held } = props
-	const origin = held.origin ?? ''
-	const declared = origin !== ''
-	const edit = useMutation({
-		mutationFn: (asked: GroupEdit) => updateGroup(held, asked),
-		onSuccess: () => props.onDone(sprintf(__('%(group)s updated.', 'gophenberg'), { group: held.title })),
+	const { group } = props
+	const origin = group.origin ?? ''
+	const isDeclaredByPlugin = origin !== ''
+	const editMutation = useMutation({
+		mutationFn: (groupEdit: GroupEdit) => updateGroup(group, groupEdit),
+		onSuccess: () => props.onDone(sprintf(__('%(group)s updated.', 'gophenberg'), { group: group.title })),
 		onError: (cause: unknown) => {
 			if (cause instanceof StaleWriteError) {
-				props.onDone(sprintf(__('Could not save the field group. %s', 'gophenberg'), staleGroupMessage(held.title)))
+				props.onDone(sprintf(__('Could not save the field group. %s', 'gophenberg'), staleGroupMessage(group.title)))
 				return
 			}
 			props.onRefused(cause)
 		},
 	})
-	const move = useMutation({
+	const moveMutation = useMutation({
 		mutationFn: (ids: number[]) => reorderGroups(ids),
 		onSuccess: () => props.onDone(__('The groups were reordered.', 'gophenberg')),
 		onError: props.onRefused,
 	})
 	return (
 		<tr>
-			<GroupTitle held={held} declared={declared} />
+			<GroupTitle group={group} isDeclaredByPlugin={isDeclaredByPlugin} />
 			<td>
-				<div className="godmin-table__cell">{placementOf(held.location, props.types)}</div>
+				<div className="godmin-table__cell">{placementOf(group.location, props.types)}</div>
 			</td>
 			<td>
 				<div className="godmin-table__cell gophenberg-groups__count">
-					{sprintf(_n('%(count)s field', '%(count)s fields', held.fields.length, 'gophenberg'), {
-						count: formatNumber(held.fields.length),
+					{sprintf(_n('%(count)s field', '%(count)s fields', group.fields.length, 'gophenberg'), {
+						count: formatNumber(group.fields.length),
 					})}
 				</div>
 			</td>
 			<td>
 				<div className="godmin-table__cell">
-					<GroupStatus active={held.active} shadowed={props.shadowed} origin={origin} />
+					<GroupStatus active={group.active} shadowed={props.isShadowed} origin={origin} />
 				</div>
 			</td>
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
 					<Stack direction="row" gap="xs" className="gophenberg-groups__actions">
-						<MoveGroup group={held} order={props.order} index={props.at} isPending={move.isPending} onMove={move.mutate} />
-						{declared && <PluginFieldsDialog held={held} origin={origin} />}
-						<Button variant="outline" size="compact" onClick={() => edit.mutate({ active: !held.active })}>
-							{held.active ? __('Deactivate', 'gophenberg') : __('Activate', 'gophenberg')}
+						<MoveGroup
+							group={group}
+							order={props.order}
+							index={props.index}
+							isPending={moveMutation.isPending}
+							onMove={moveMutation.mutate}
+						/>
+						{isDeclaredByPlugin && <PluginFieldsDialog group={group} origin={origin} />}
+						<Button variant="outline" size="compact" onClick={() => editMutation.mutate({ active: !group.active })}>
+							{group.active ? __('Deactivate', 'gophenberg') : __('Activate', 'gophenberg')}
 						</Button>
-						{!declared && <RemoveGroup held={held} onDone={props.onDone} onRefused={props.onRefused} />}
+						{!isDeclaredByPlugin && (
+							<RemoveGroup group={group} onDone={props.onDone} onRefused={props.onRefused} />
+						)}
 					</Stack>
 				</div>
 			</td>
@@ -469,15 +478,15 @@ function GroupStatus(props: { active: boolean; shadowed: boolean; origin: string
  * @param props - The group and whether a plugin declared it.
  * @returns The title cell.
  */
-function GroupTitle(props: { held: FieldGroup; declared: boolean }) {
+function GroupTitle(props: { group: FieldGroup; isDeclaredByPlugin: boolean }) {
 	return (
 		<td className="godmin-table__title">
 			<div className="godmin-table__cell">
-				{props.declared ? (
-					props.held.title
+				{props.isDeclaredByPlugin ? (
+					props.group.title
 				) : (
-					<Link to="/field-groups/$groupId" params={{ groupId: String(props.held.id) }}>
-						{props.held.title}
+					<Link to="/field-groups/$groupId" params={{ groupId: String(props.group.id) }}>
+						{props.group.title}
 					</Link>
 				)}
 			</div>
@@ -535,33 +544,33 @@ function MoveGroup(props: {
  * @param props - The group and the reporter.
  * @returns The control and its confirm, busy until the delete ends.
  */
-function RemoveGroup(props: Reporter & { held: FieldGroup }) {
-	const [asking, setAsking] = useState(false)
-	const remove = useMutation({ mutationFn: (signal: AbortSignal) => deleteGroup(props.held.id, signal) })
-	const said = sprintf(__('%(group)s removed.', 'gophenberg'), { group: props.held.title })
+function RemoveGroup(props: Reporter & { group: FieldGroup }) {
+	const [isConfirmOpen, setIsConfirmOpen] = useState(false)
+	const deleteMutation = useMutation({ mutationFn: (signal: AbortSignal) => deleteGroup(props.group.id, signal) })
+	const successMessage = sprintf(__('%(group)s removed.', 'gophenberg'), { group: props.group.title })
 	const warning = __(
 		'The fields this group holds go with it, and so do the values every item stored in them.',
 		'gophenberg',
 	)
 	return (
 		<>
-			<Button variant="outline" size="compact" onClick={() => setAsking(true)}>
+			<Button variant="outline" size="compact" onClick={() => setIsConfirmOpen(true)}>
 				{__('Delete', 'gophenberg')}
 			</Button>
-			{asking ? (
+			{isConfirmOpen ? (
 				<ConfirmDialog
 					intent="irreversible"
-					title={sprintf(__('Delete "%(group)s"?', 'gophenberg'), { group: props.held.title })}
+					title={sprintf(__('Delete "%(group)s"?', 'gophenberg'), { group: props.group.title })}
 					description={`${warning} ${irreversible()}`}
 					confirmLabel={__('Delete the group', 'gophenberg')}
 					cancelLabel={__('Cancel', 'gophenberg')}
 					onConfirm={(signal) =>
-						remove.mutateAsync(signal).then(
-							() => { props.onDone(said) },
+						deleteMutation.mutateAsync(signal).then(
+							() => { props.onDone(successMessage) },
 							(cause: unknown) => unlessTimedOut(signal, cause, () => props.onRefused(cause)),
 						)
 					}
-					onClose={() => setAsking(false)}
+					onClose={() => setIsConfirmOpen(false)}
 				/>
 			) : null}
 		</>
@@ -583,8 +592,8 @@ function ExportDefinitions() {
 /** What the control storing a new field group takes. */
 interface AddGroupProps {
 	types: ContentType[] | undefined
-	lost: boolean
-	onCreated: (created: FieldGroup, said: string) => void
+	hasTypesLoadFailed: boolean
+	onCreated: (group: FieldGroup, message: string) => void
 }
 
 /**
@@ -612,14 +621,15 @@ function AddGroup(props: AddGroupProps) {
 function AddGroupDialog(props: AddGroupProps & { onClose: () => void }) {
 	const [title, setTitle] = useState('')
 	const firstType = props.types?.at(0)
-	const seeded = firstType?.key ?? ''
-	const add = useMutation({
+	const firstTypeKey = firstType?.key ?? ''
+	const createMutation = useMutation({
 		mutationFn: (signal: AbortSignal) =>
-			createGroup(title, [[{ source: typeSource, operator: '==', value: seeded }]], signal),
+			createGroup(title, [[{ source: typeSource, operator: '==', value: firstTypeKey }]], signal),
 	})
 	const create = (signal: AbortSignal) =>
-		add.mutateAsync(signal).then(
-			(created) => props.onCreated(created, sprintf(__('%(group)s created.', 'gophenberg'), { group: title })),
+		createMutation.mutateAsync(signal).then(
+			(createdGroup) =>
+				props.onCreated(createdGroup, sprintf(__('%(group)s created.', 'gophenberg'), { group: title })),
 			(cause: unknown) =>
 				unlessTimedOut(signal, cause, () => ({
 					error: sprintf(__('Could not save the change. %s', 'gophenberg'), groupErrorMessage(cause)),
@@ -638,16 +648,16 @@ function AddGroupDialog(props: AddGroupProps & { onClose: () => void }) {
 			onSubmit={create}
 			onClose={props.onClose}
 		>
-			{(busy) => (
+			{(isBusy) => (
 				<>
 					<InputControl
 						label={__('Title', 'gophenberg')}
 						autoComplete="off"
 						value={title}
-						readOnly={busy}
+						readOnly={isBusy}
 						onValueChange={setTitle}
 					/>
-					{props.lost && (
+					{props.hasTypesLoadFailed && (
 						<ErrorNotice>
 							{__('The content types could not be loaded, so the group has no content type to start on.', 'gophenberg')}
 						</ErrorNotice>
