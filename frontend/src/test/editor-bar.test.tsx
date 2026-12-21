@@ -193,6 +193,13 @@ test('shows the type as the server named it when the registry fails', async () =
 	expect(bar).toHaveTextContent('briefing')
 })
 
+test('names the type Content in the bar until the registry answers', async () => {
+	server.use(http.get('/api/types', () => new Promise(() => {})))
+	renderAt(EDITOR_PATH)
+
+	expect(await screen.findByTestId('document-bar')).toHaveTextContent(/·\s*Content$/)
+})
+
 test('lays the header out as three cells with the bar in the middle one', async () => {
 	renderAt(EDITOR_PATH)
 	await screen.findByTestId('document-bar')

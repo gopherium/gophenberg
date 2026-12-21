@@ -7,6 +7,7 @@ import { __ } from '@wordpress/i18n'
 import { typesQueryKey } from './nav'
 import { listTypes } from './types'
 import { singularOf } from './typeText'
+import { placeholderType } from './useContentType'
 
 /**
  * Returns the name the editor knows a document by.
@@ -20,10 +21,11 @@ function documentName(title: string): string {
 /**
  * Returns the name the bar gives a type.
  * @param typeKey - The key of the type the post holds.
- * @returns The registered singular name, else the key.
+ * @returns The registered singular name, the placeholder name while the registry loads, else the key.
  */
 function useTypeName(typeKey: string): string {
 	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	if (typesQuery.isPending) return singularOf(placeholderType(typeKey))
 	const registeredType = typesQuery.data?.find((contentType) => contentType.key === typeKey)
 	return registeredType === undefined ? typeKey : singularOf(registeredType)
 }
