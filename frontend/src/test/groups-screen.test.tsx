@@ -128,9 +128,9 @@ test('writes how many fields a group holds in the site format', async () => {
 test('draws one compact solid header button beside compact outline ones, as WordPress does', async () => {
 	renderAt('/field-groups')
 
-	const add = await screen.findByRole('button', { name: 'Add Field Group' })
+	const addButton = await screen.findByRole('button', { name: 'Add Field Group' })
 
-	expect([...add.classList]).toEqual(buttonClasses('solid', 'compact'))
+	expect([...addButton.classList]).toEqual(buttonClasses('solid', 'compact'))
 	expect(screen.getByRole('link', { name: 'Export definitions' }).className).toBe(
 		classesOf(<ButtonLink variant="outline" size="compact" href="/">Outline</ButtonLink>),
 	)
