@@ -45,17 +45,18 @@ type updateSettings struct {
 
 // siteUpdates runs the site's checks for a newer Gophenberg, answers what they stored and starts an update.
 type siteUpdates struct {
-	settings           updateSettings
-	store              update.Settings
-	postgresMajor      func(context.Context) (int, error)
-	isUpdateRunning    func(context.Context) (bool, error)
-	install            updater.Settings
-	stamp              string
-	databaseURL        string
-	sqliteBackupFolder string
-	sqliteBackupLimit  int
-	cronStore          cron.Store
-	admin              *adminUpdates
+	settings                updateSettings
+	store                   update.Settings
+	postgresMajor           func(context.Context) (int, error)
+	isUpdateRunning         func(context.Context) (bool, error)
+	install                 updater.Settings
+	stamp                   string
+	databaseURL             string
+	sqliteBackupFolder      string
+	sqliteBackupLimit       int
+	isSQLiteBackupScheduled bool
+	cronStore               cron.Store
+	admin                   *adminUpdates
 }
 
 // updateSettingsFrom reads the update settings, refusing plain HTTP off loopback and roots beside the official site.
@@ -147,7 +148,7 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 	return u.admin.start(ctx, asked)
 }
 
-// Overview returns what the admin shows: checks, this binary, its server, install, SQLite backups, update, next check.
+// Overview returns the admin view: checks, binary, server, install, update, next check, backups, the failed backup.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
 	isUpdating, isUpdatingErr := u.isUpdateRunning(ctx)
 	result, resultErr := u.Result(ctx)
@@ -159,8 +160,11 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		installOverview, installErr = updater.ReadOverview(u.install)
 	}
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
+	scheduledBackupFailure, scheduledBackupFailureErr := u.scheduledBackupFailure(ctx)
 	postgresMajor, postgresMajorErr := u.postgresMajor(ctx)
-	if err := errors.Join(resultErr, installErr, isUpdatingErr, nextCheckErr, postgresMajorErr); err != nil {
+	err := errors.Join(
+		resultErr, installErr, isUpdatingErr, nextCheckErr, scheduledBackupFailureErr, postgresMajorErr)
+	if err != nil {
 		return server.UpdatesOverview{}, err
 	}
 	reason := cmp.Or(byHandReasonOf(u.databaseURL), updater.CannotUpdate(u.install, u.stamp))
@@ -170,6 +174,7 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		Overview: withoutReachedFailure(installOverview, runningVersion),
 		Running:  runningVersion, RunningPostgreSQL: postgresMajor, CanUpdate: reason == "", CannotUpdate: reason,
 		Updating: isUpdating, NextCheck: nextCheck, SQLiteBackupCount: u.sqliteBackupCount(),
+		ScheduledBackupFailure: scheduledBackupFailure,
 	}, nil
 }
 
@@ -262,12 +267,25 @@ func (u siteUpdates) nextCheck(ctx context.Context) (*time.Time, error) {
 	return &nextRun, err
 }
 
+// scheduledBackupFailure returns how the last scheduled backup failed, nil after a good run or with no schedule.
+func (u siteUpdates) scheduledBackupFailure(ctx context.Context) (*server.ScheduledBackupFailure, error) {
+	if !u.isSQLiteBackupScheduled {
+		return nil, nil
+	}
+	slot, err := cron.SlotOf(ctx, u.cronStore, sqliteBackupJob)
+	if err != nil || slot.LastRunFailure == "" {
+		return nil, err
+	}
+	return &server.ScheduledBackupFailure{FailedAt: slot.LastRunFinishedAt.UTC(), Error: slot.LastRunFailure}, nil
+}
+
 // siteUpdatesOf returns the checks, the install and the SQLite backups of the site openSite built, run by stamp.
 func siteUpdatesOf(settings runConfig, siteStores site, stamp string) siteUpdates {
 	return siteUpdates{
 		settings: settings.updates, store: siteStores.settings, postgresMajor: siteStores.major, install: settings.install,
 		stamp: stamp, databaseURL: settings.databaseURL, cronStore: siteStores.cronStore,
 		sqliteBackupFolder: settings.backups.request.Folder, sqliteBackupLimit: settings.backups.request.Kept,
+		isSQLiteBackupScheduled: settings.backups.every > 0,
 	}
 }
 

@@ -33,15 +33,16 @@ const adminEmail = "admin@example.com"
 
 // updatesBody is what the site answers about its updates, read by the names the admin reads it by.
 type updatesBody struct {
-	Running           string                 `json:"running"`
-	CanUpdate         bool                   `json:"can_update"`
-	CannotUpdate      string                 `json:"cannot_update"`
-	Refused           []string               `json:"refused"`
-	Job               *updateBody            `json:"job"`
-	Backups           backupsBody            `json:"backups"`
-	SQLiteBackupCount *sqliteBackupCountBody `json:"sqlite_backups"`
-	NextCheck         *time.Time             `json:"next_check"`
-	body              string
+	Running                string                      `json:"running"`
+	CanUpdate              bool                        `json:"can_update"`
+	CannotUpdate           string                      `json:"cannot_update"`
+	Refused                []string                    `json:"refused"`
+	Job                    *updateBody                 `json:"job"`
+	Backups                backupsBody                 `json:"backups"`
+	SQLiteBackupCount      *sqliteBackupCountBody      `json:"sqlite_backups"`
+	ScheduledBackupFailure *scheduledBackupFailureBody `json:"scheduled_backup_failure"`
+	NextCheck              *time.Time                  `json:"next_check"`
+	body                   string
 }
 
 // updateBody is the last update the site names: its step, the versions it went from and to, and its failure.
@@ -85,7 +86,7 @@ func initializeSiteUpdates(scenarioContext *godog.ScenarioContext, scenario *ope
 	scenarioContext.Given(`^the install root keeps (\d+) database backups, the newest taken at "([^"]*)"$`,
 		scenario.keepBackups)
 	scenarioContext.Given(`^the settings keep (\d+) backups$`, scenario.keepBackupLimit)
-	scenarioContext.Given(`^the check for a newer version ran an hour ago$`, scenario.checkedAnHourAgo)
+	scenarioContext.Given(`^the check for a newer version ran an hour ago$`, scenario.recordCheckAnHourAgo)
 	scenarioContext.Given(`^the settings turn the checks for a newer version off$`, scenario.turnChecksOff)
 	scenarioContext.When(`^an administrator asks the site for its updates$`, scenario.askForUpdates)
 	scenarioContext.Then(`^the update status names when the update from this version to "([^"]*)" failed, `+
@@ -108,6 +109,7 @@ func initializeSiteUpdates(scenarioContext *godog.ScenarioContext, scenario *ope
 	scenarioContext.Then(`^the site says the next check runs in (\d+) hours$`, scenario.nextCheckIn)
 	scenarioContext.Then(`^the site names no next check$`, scenario.namesNoNextCheck)
 	initializeSQLiteBackupCount(scenarioContext, scenario)
+	initializeScheduledBackupFailure(scenarioContext, scenario)
 	initializeAdminUpdates(scenarioContext, scenario)
 	initializeSQLiteBackupFiles(scenarioContext, scenario)
 }
@@ -190,22 +192,28 @@ func (s *operatorScenario) turnChecksOff() {
 	s.env["GOPHENBERG_UPDATE_CHECKS"] = "false"
 }
 
-// checkedAnHourAgo records in the cron store of the site that the check for a newer version ran an hour ago.
-func (s *operatorScenario) checkedAnHourAgo(ctx context.Context) error {
+// recordCheckAnHourAgo records in the cron store of the site that the check for a newer version ran an hour ago.
+func (s *operatorScenario) recordCheckAnHourAgo(ctx context.Context) error {
 	pool, err := pgxpool.New(ctx, s.env["GOPHENBERG_DATABASE_URL"])
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	store := postgres.NewCronStore(pool)
-	ran := time.Now().Add(-time.Hour)
-	lease, taken, err := store.Take(ctx, cron.Lease{
-		Name: updateCheckJob, Token: "the check an hour ago", Taken: ran, Until: ran.Add(time.Minute),
+	return recordRunAnHourAgo(ctx, postgres.NewCronStore(pool), updateCheckJob, 12*time.Hour, "")
+}
+
+// recordRunAnHourAgo records in store a run of the job called name an hour ago, its failure empty for a good run.
+func recordRunAnHourAgo(
+	ctx context.Context, store cron.Store, name string, interval time.Duration, failure string,
+) error {
+	ranAt := time.Now().Add(-time.Hour)
+	lease, isTaken, err := store.Take(ctx, cron.Lease{
+		Name: name, Token: "the run an hour ago", Taken: ranAt, Until: ranAt.Add(time.Minute),
 	})
-	if err != nil || !taken {
-		return fmt.Errorf("taking the check job = %v, %v, want it taken", taken, err)
+	if err != nil || !isTaken {
+		return fmt.Errorf("taking the cron job %s = %v, %v, want it taken", name, isTaken, err)
 	}
-	return store.Settle(ctx, lease, cron.Outcome{NextRun: ran.Add(12 * time.Hour), Finished: ran})
+	return store.Settle(ctx, lease, cron.Outcome{NextRun: ranAt.Add(interval), Finished: ranAt, Failure: failure})
 }
 
 // askForUpdates serves the site, signs an administrator in and keeps what the site answers about its updates.

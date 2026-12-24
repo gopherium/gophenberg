@@ -283,21 +283,26 @@ func installAt(t *testing.T, root string) updater.Settings {
 	return settings
 }
 
-// slotsAt returns a cron store holding the check job, due next at next.
-func slotsAt(t *testing.T, next time.Time) cron.Store {
+// cronStoreAfterRun returns a cron store holding the job called name, whose last run ended with outcome.
+func cronStoreAfterRun(t *testing.T, name string, outcome cron.Outcome) cron.Store {
 	t.Helper()
 	store := crontest.NewMemoryStore()
-	ran := next.Add(-time.Hour)
-	lease, taken, err := store.Take(t.Context(), cron.Lease{
-		Name: updateCheckJob, Token: "the last check", Taken: ran, Until: ran.Add(time.Minute),
+	lease, isTaken, err := store.Take(t.Context(), cron.Lease{
+		Name: name, Token: "the last run", Taken: outcome.Finished, Until: outcome.Finished.Add(time.Minute),
 	})
-	if err != nil || !taken {
-		t.Fatalf("Take() = %v, %v, want the check job taken", taken, err)
+	if err != nil || !isTaken {
+		t.Fatalf("Take() = %v, %v, want the cron job %s taken", isTaken, err, name)
 	}
-	if err := store.Settle(t.Context(), lease, cron.Outcome{NextRun: next, Finished: ran}); err != nil {
+	if err := store.Settle(t.Context(), lease, outcome); err != nil {
 		t.Fatalf("Settle() = %v, want nil", err)
 	}
 	return store
+}
+
+// cronStoreAfterCheck returns a cron store holding the check job, due next at nextCheck.
+func cronStoreAfterCheck(t *testing.T, nextCheck time.Time) cron.Store {
+	t.Helper()
+	return cronStoreAfterRun(t, updateCheckJob, cron.Outcome{NextRun: nextCheck, Finished: nextCheck.Add(-time.Hour)})
 }
 
 // officialUpdates returns the updates of an official build on a new install root, checking every 12 hours.
@@ -316,7 +321,7 @@ func TestSiteUpdatesOverviewNamesWhatTheChecksStoredBesideThisBinaryAndItsInstal
 
 	updates := officialUpdates(t)
 	nextCheck := time.Now().Add(11 * time.Hour).UTC().Truncate(time.Second)
-	updates.cronStore = slotsAt(t, nextCheck)
+	updates.cronStore = cronStoreAfterCheck(t, nextCheck)
 	if _, err := updates.Check(t.Context()); err != nil {
 		t.Fatalf("Check() = %v, want nil", err)
 	}
@@ -483,7 +488,7 @@ func TestSiteUpdatesOverviewNamesNoSQLiteBackupCountOnPostgreSQL(t *testing.T) {
 func TestSiteUpdatesOverviewNamesTheNextCheckDueNowOrNoneWhileTheChecksAreOff(t *testing.T) {
 	t.Parallel()
 
-	overdueCronStore := slotsAt(t, time.Now().Add(-time.Hour))
+	overdueCronStore := cronStoreAfterCheck(t, time.Now().Add(-time.Hour))
 	for name, testCase := range map[string]struct {
 		change func(*siteUpdates)
 		isDue  bool
@@ -525,7 +530,10 @@ func TestSiteUpdatesOverviewReportsWhatItCannotRead(t *testing.T) {
 	for name, change := range map[string]func(*testing.T, *siteUpdates){
 		"a setting store it cannot read": func(_ *testing.T, u *siteUpdates) { u.store = &unreadSettings{} },
 		"a cron store it cannot read":    func(_ *testing.T, u *siteUpdates) { u.cronStore = unreadSlots{} },
-		"a server major it cannot read":  func(_ *testing.T, u *siteUpdates) { u.postgresMajor = major(0, errMajor) },
+		"a cron store it cannot read for the scheduled backup, with the checks off": func(_ *testing.T, u *siteUpdates) {
+			u.settings.checks, u.isSQLiteBackupScheduled, u.cronStore = false, true, unreadSlots{}
+		},
+		"a server major it cannot read": func(_ *testing.T, u *siteUpdates) { u.postgresMajor = major(0, errMajor) },
 		"a state file it cannot read": func(t *testing.T, u *siteUpdates) {
 			layout := updater.Layout{Root: u.install.Root}
 			if err := errors.Join(layout.WriteState(updater.State{}), os.WriteFile(layout.StateFile(), []byte("{"),
