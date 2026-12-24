@@ -74,7 +74,7 @@ func (s scheduledBackup) jobs(schedule backupSchedule) []cron.Job {
 		Run: func(ctx context.Context, runStart time.Time) error {
 			names := schedule.names
 			return needsLocalDisk(names, shortOfSpace(names,
-				timeLimitError(ctx, names, s.backUpIfChanged(ctx, schedule, runStart))))
+				timeLimitError(ctx, names, serverStopError(ctx, s.backUpIfChanged(ctx, schedule, runStart)))))
 		},
 	}}
 }
