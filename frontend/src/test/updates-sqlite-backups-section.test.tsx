@@ -3,36 +3,19 @@
 import { UPDATE_CORE } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { defaultUser } from '@gopherium/react-auth/testing'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { ButtonLink } from '@wordpress/ui'
-import type { ButtonLinkProps } from '@wordpress/ui'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
 import { updatesQueryKey } from '../updates/api'
+import { classesOf } from './classes'
 import { gate } from './gate'
 import { renderAt } from './render'
 import { declarations } from './stylesheet'
 import { cellBoxes } from './tableCells'
 import { backupFileList, serveBackupFiles, serveUpdates, sqliteUpToDate, upToDate } from './updatesOverview'
-
-/**
- * Returns the classes a design system button link draws at the given variant and size.
- * @param variant - The button link variant to sample.
- * @param size - The button link size to sample.
- * @returns The class names, in order.
- */
-function buttonLinkClasses(variant: ButtonLinkProps['variant'], size: ButtonLinkProps['size']): string[] {
-	const { container, unmount } = render(
-		<ButtonLink variant={variant} size={size} href="/">
-			probe
-		</ButtonLink>,
-	)
-	const classes = [...(container.firstElementChild as Element).classList]
-	unmount()
-	return classes
-}
 
 /** The sentence counting the update and scheduled backups that sqliteUpToDate answers. */
 const UPDATE_AND_SCHEDULED_SENTENCE = 'Update and scheduled backups kept: 3 of 3, the newest on 06/12/2026 at 03:15.'
@@ -209,7 +192,9 @@ test('draws each download link as an outline compact button', async () => {
 	const [, ...backupRows] = await backupTableRows()
 
 	for (const row of backupRows) {
-		expect([...within(row).getByRole('link').classList]).toEqual(buttonLinkClasses('outline', 'compact'))
+		expect(within(row).getByRole('link').className).toBe(
+			classesOf(<ButtonLink variant="outline" size="compact" href="/">Outline</ButtonLink>),
+		)
 	}
 })
 
