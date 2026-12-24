@@ -14,10 +14,11 @@ var _ cron.Store = (*MemoryStore)(nil)
 
 // memoryRow is one stored job in a MemoryStore.
 type memoryRow struct {
-	nextRun     time.Time
-	leasedUntil time.Time
-	token       string
-	lastError   string
+	nextRun           time.Time
+	leasedUntil       time.Time
+	token             string
+	lastRunFinishedAt time.Time
+	lastRunFailure    string
 }
 
 // MemoryStore keeps cron jobs and their leases in memory.
@@ -37,7 +38,10 @@ func (m *MemoryStore) Slots(context.Context) ([]cron.Slot, error) {
 	defer m.mu.Unlock()
 	slots := make([]cron.Slot, 0, len(m.rows))
 	for name, row := range m.rows {
-		slots = append(slots, cron.Slot{Name: name, NextRun: row.nextRun, LeasedUntil: row.leasedUntil})
+		slots = append(slots, cron.Slot{
+			Name: name, NextRun: row.nextRun, LeasedUntil: row.leasedUntil, LastRunFinishedAt: row.lastRunFinishedAt,
+			LastRunFailure: row.lastRunFailure,
+		})
 	}
 	return slots, nil
 }
@@ -46,8 +50,8 @@ func (m *MemoryStore) Slots(context.Context) ([]cron.Slot, error) {
 func (m *MemoryStore) Take(_ context.Context, lease cron.Lease) (cron.Lease, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	row, stored := m.rows[lease.Name]
-	if !stored {
+	row, isStored := m.rows[lease.Name]
+	if !isStored {
 		row.nextRun = lease.Taken
 	}
 	if row.nextRun.After(lease.Taken) || row.leasedUntil.After(lease.Taken) {
@@ -63,11 +67,13 @@ func (m *MemoryStore) Take(_ context.Context, lease cron.Lease) (cron.Lease, boo
 func (m *MemoryStore) Settle(_ context.Context, lease cron.Lease, outcome cron.Outcome) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	row, stored := m.rows[lease.Name]
-	if !stored || row.token != lease.Token {
+	row, isStored := m.rows[lease.Name]
+	if !isStored || row.token != lease.Token {
 		return cron.ErrLeaseLost
 	}
-	m.rows[lease.Name] = memoryRow{nextRun: outcome.NextRun, lastError: outcome.Failure}
+	m.rows[lease.Name] = memoryRow{
+		nextRun: outcome.NextRun, lastRunFinishedAt: outcome.Finished, lastRunFailure: outcome.Failure,
+	}
 	return nil
 }
 
@@ -75,5 +81,5 @@ func (m *MemoryStore) Settle(_ context.Context, lease cron.Lease, outcome cron.O
 func (m *MemoryStore) LastFailure(_ context.Context, name string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.rows[name].lastError, nil
+	return m.rows[name].lastRunFailure, nil
 }

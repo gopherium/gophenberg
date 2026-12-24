@@ -19,11 +19,13 @@ type Job struct {
 	Run       func(ctx context.Context, now time.Time) error
 }
 
-// Slot is where one stored job stands: when it falls due next and until when a run holds it.
+// Slot is where one stored job stands: when it falls due next, until when a run holds it, and how its last run ended.
 type Slot struct {
-	Name        string
-	NextRun     time.Time
-	LeasedUntil time.Time
+	Name              string
+	NextRun           time.Time
+	LeasedUntil       time.Time
+	LastRunFinishedAt time.Time
+	LastRunFailure    string
 }
 
 // Lease is one run's hold on one job, proven by its token.

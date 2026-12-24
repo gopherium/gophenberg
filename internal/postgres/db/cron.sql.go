@@ -12,14 +12,16 @@ import (
 
 const listCronSlots = `-- name: ListCronSlots :many
 
-SELECT name, next_run_at, leased_until
+SELECT name, next_run_at, leased_until, last_finished_at, last_error
 FROM core.cron_jobs
 `
 
 type ListCronSlotsRow struct {
-	Name        string
-	NextRunAt   time.Time
-	LeasedUntil *time.Time
+	Name           string
+	NextRunAt      time.Time
+	LeasedUntil    *time.Time
+	LastFinishedAt *time.Time
+	LastError      *string
 }
 
 // SPDX-License-Identifier: Apache-2.0
@@ -32,7 +34,13 @@ func (q *Queries) ListCronSlots(ctx context.Context) ([]ListCronSlotsRow, error)
 	var items []ListCronSlotsRow
 	for rows.Next() {
 		var i ListCronSlotsRow
-		if err := rows.Scan(&i.Name, &i.NextRunAt, &i.LeasedUntil); err != nil {
+		if err := rows.Scan(
+			&i.Name,
+			&i.NextRunAt,
+			&i.LeasedUntil,
+			&i.LastFinishedAt,
+			&i.LastError,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

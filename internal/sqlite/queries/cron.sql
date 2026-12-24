@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 -- name: ListCronSlots :many
-SELECT name, next_run_at, leased_until
+SELECT name, next_run_at, leased_until, last_finished_at, last_error
 FROM core_cron_jobs;
 
 -- name: TakeCronJob :one

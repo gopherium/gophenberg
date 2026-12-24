@@ -38,6 +38,8 @@ func (s *CronStore) Slots(ctx context.Context) ([]cron.Slot, error) {
 	for _, row := range rows {
 		slots = append(slots, cron.Slot{
 			Name: row.Name, NextRun: row.NextRunAt.Time, LeasedUntil: cmp.Or(row.LeasedUntil, &dbkit.Time{}).UTC(),
+			LastRunFinishedAt: cmp.Or(row.LastFinishedAt, &dbkit.Time{}).UTC(),
+			LastRunFailure:    *cmp.Or(row.LastError, new(string)),
 		})
 	}
 	return slots, nil
