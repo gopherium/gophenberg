@@ -4,13 +4,17 @@ import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { expect, test } from 'vitest'
 
 import {
+	autosavePost,
 	createPost,
 	deletePost,
 	emptyTrash,
+	fetchAutosave,
 	fetchPost,
 	listEveryPost,
 	listPosts,
+	renamePost,
 	restorePost,
+	savePost,
 	trashPost,
 } from '../content/api'
 
@@ -422,4 +426,72 @@ test('counts nothing pointing at an item the server said nothing about', async (
 	const post = await fetchPost(ROW.id)
 
 	expect(post.fieldTotals).toEqual({})
+})
+
+/** A post id holding the characters that separate the parts of an address. */
+const ID_WITH_SEPARATORS = 'a/b?c#d'
+
+/** The path of that post, its id kept as one segment. */
+const ENCODED_POST_PATH = '/api/content/a%2Fb%3Fc%23d'
+
+/** The words an autosave carries. */
+const AUTOSAVE_BUFFER = { title: 'Welcome', content: '', excerpt: '', fields: {} }
+
+/** The calls that name a post in their path, each with the requests it sends. */
+const CALLS_NAMING_A_POST = [
+	{
+		call: 'fetchPost',
+		run: () => fetchPost(ID_WITH_SEPARATORS),
+		expectedRequests: [`GET ${ENCODED_POST_PATH}`],
+	},
+	{
+		call: 'renamePost',
+		run: () => renamePost(ID_WITH_SEPARATORS, 'Welcome'),
+		expectedRequests: [`GET ${ENCODED_POST_PATH}`, `PATCH ${ENCODED_POST_PATH}`],
+	},
+	{
+		call: 'savePost',
+		run: () => savePost(ID_WITH_SEPARATORS, { title: 'Welcome' }, ROW.updated_at),
+		expectedRequests: [`PATCH ${ENCODED_POST_PATH}`],
+	},
+	{
+		call: 'fetchAutosave',
+		run: () => fetchAutosave(ID_WITH_SEPARATORS),
+		expectedRequests: [`GET ${ENCODED_POST_PATH}/autosave`],
+	},
+	{
+		call: 'autosavePost',
+		run: () => autosavePost(ID_WITH_SEPARATORS, AUTOSAVE_BUFFER, ROW.updated_at),
+		expectedRequests: [`POST ${ENCODED_POST_PATH}/autosave`],
+	},
+	{
+		call: 'trashPost',
+		run: () => trashPost(ID_WITH_SEPARATORS),
+		expectedRequests: [`DELETE ${ENCODED_POST_PATH}`],
+	},
+	{
+		call: 'restorePost',
+		run: () => restorePost(ID_WITH_SEPARATORS),
+		expectedRequests: [`POST ${ENCODED_POST_PATH}/restore`],
+	},
+	{
+		call: 'deletePost',
+		run: () => deletePost(ID_WITH_SEPARATORS),
+		expectedRequests: [`DELETE ${ENCODED_POST_PATH}?force=true`],
+	},
+]
+
+test.each(CALLS_NAMING_A_POST)('$call sends the post id as one path segment', async ({ run, expectedRequests }) => {
+	const requests: string[] = []
+	server.use(
+		http.all('*', ({ request }) => {
+			const { pathname, search } = new URL(request.url)
+			requests.push(`${request.method} ${pathname}${search}`)
+			return HttpResponse.json({ ...ROW, content: '', target: 'autosave', saved_at: ROW.updated_at })
+		}),
+	)
+
+	await run()
+
+	expect(requests).toEqual(expectedRequests)
 })
