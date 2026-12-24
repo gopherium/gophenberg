@@ -31,7 +31,8 @@ instead and sends an address that ends in a slash, like `/pages/` or
 `/hello-world/`, to the address without it. Browsers do not keep
 that redirect, but a cache set to ignore the site's own headers
 does, and a theme that sends `/pages` back to `/pages/` would then
-trap the visitors behind that cache in a loop.
+trap the visitors behind that cache in a loop. The kit stops the
+build when the option is `'always'`.
 
 `src/theme.ts` declares what your theme provides:
 
