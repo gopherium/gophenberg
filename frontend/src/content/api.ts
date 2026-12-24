@@ -267,13 +267,13 @@ export async function fetchPost(id: string, fallback = '', signal?: AbortSignal)
  */
 export async function renamePost(id: string, title: string, signal?: AbortSignal): Promise<Post> {
 	const fallback = __('The name could not be updated.', 'gophenberg')
-	const current = await fetchPost(id, fallback, signal)
+	const storedPost = await fetchPost(id, fallback, signal)
 	const response = await accepted(
 		postPath(id),
 		{
 			method: 'PATCH',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ title, updated_at: current.updatedAt }),
+			body: JSON.stringify({ title, updated_at: storedPost.updatedAt }),
 			signal,
 		},
 		fallback,
@@ -382,8 +382,8 @@ export async function autosavePost(
 	if (!response.ok) {
 		throw new Error(`autosaving a post failed with status ${response.status}`)
 	}
-	const row = autosaveSchema.parse(await response.json())
-	return { ...toAutosave(row), target: row.target }
+	const autosaveRow = autosaveSchema.parse(await response.json())
+	return { ...toAutosave(autosaveRow), target: autosaveRow.target }
 }
 
 /**
