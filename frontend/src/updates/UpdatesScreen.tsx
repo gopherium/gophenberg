@@ -35,7 +35,10 @@ function updatesBody(state: UpdatesScreenState) {
 			</Text>
 			<CoreOffer overview={overview} view={state.view} onStart={state.start} onDismiss={state.dismiss} />
 			<BackupsLine backups={overview.backups} />
-			<SQLiteBackupsSection sqliteBackups={overview.sqlite_backups} />
+			<SQLiteBackupsSection
+				sqliteBackups={overview.sqlite_backups}
+				scheduledBackupFailure={overview.scheduled_backup_failure}
+			/>
 		</Stack>
 	)
 }

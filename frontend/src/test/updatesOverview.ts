@@ -33,6 +33,7 @@ export const upToDate = {
 	job: null,
 	backups: { kept: 2, limit: 3, newest: '2026-10-21T14:02:00Z' },
 	sqlite_backups: null,
+	scheduled_backup_failure: null,
 	next_check: '2026-10-22T21:12:00Z',
 	checked_at: '2026-10-22T09:12:00Z',
 	offer: null,
@@ -72,6 +73,32 @@ export const sqliteUpToDate = {
 
 /** The overview that SQLite site answers while the patch release waits. */
 export const sqlitePatchWaiting = { ...sqliteUpToDate, offer: patchOffer }
+
+/** The failure of a scheduled backup that stopped on too little free space, as the overview names it. */
+export const shortOfSpaceFailure = {
+	failed_at: '2026-12-07T03:15:12Z',
+	error:
+		'the backups folder /srv/gophenberg/site.db.backups has 120 MB free, and the backup needs 450 MB for the copy ' +
+		'and GOPHENBERG_UPDATE_DISK_MARGIN_MB, so free some disk space first, for example by moving backups off the server',
+}
+
+/** The overview that SQLite site answers once its scheduled backup failed, its earlier backups kept. */
+export const sqliteOverviewWithFailedScheduledBackup = {
+	...sqliteUpToDate,
+	scheduled_backup_failure: shortOfSpaceFailure,
+}
+
+/** The overview a SQLite site answers once its scheduled backup failed and its backups folder holds no backup. */
+export const sqliteOverviewWithFailedScheduledBackupAndNoBackup = {
+	...sqliteOverviewWithFailedScheduledBackup,
+	sqlite_backups: {
+		update_and_scheduled_count: 0,
+		limit: 3,
+		newest_update_or_scheduled_at: null,
+		manual_count: 0,
+		newest_manual_at: null,
+	},
+}
 
 /** Three backup files of the SQLite site sqliteUpToDate counts, the newest first, as the list route names them. */
 export const backupFileList = [
