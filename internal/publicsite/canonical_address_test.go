@@ -186,9 +186,9 @@ func TestSiteSendsNothingButTheRedirect(t *testing.T) {
 func TestSiteSendsAPostOrPageToTheOneAddressItAnswersAt(t *testing.T) {
 	t.Parallel()
 
-	hello := publishedPost("Hello World", "hello-world", blockMarkup, time.Now().UTC())
-	about := storedAt("page", "About", "pages/about")
-	handler, _ := siteWith(hello, about)
+	helloPost := publishedPost("Hello World", "hello-world", blockMarkup, time.Now().UTC())
+	aboutPage := storedAt("page", "About", "pages/about")
+	handler, _ := siteWith(helloPost, aboutPage)
 
 	for _, tc := range []struct {
 		requested string
@@ -220,11 +220,11 @@ func TestSiteSendsAPostOrPageToTheOneAddressItAnswersAt(t *testing.T) {
 func TestSiteKeepsTheAddressesAPostOrPageAlreadyAnswersAt(t *testing.T) {
 	t.Parallel()
 
-	const chineseTitle = "A Post in Chinese"
-	hello := publishedPost("Hello World", "hello-world", blockMarkup, time.Now().UTC())
-	about := storedAt("page", "About", "pages/about")
-	chinese := publishedPost(chineseTitle, "中文", blockMarkup, time.Now().UTC())
-	handler, _ := siteWith(hello, about, chinese)
+	const chinesePostTitle = "A Post in Chinese"
+	helloPost := publishedPost("Hello World", "hello-world", blockMarkup, time.Now().UTC())
+	aboutPage := storedAt("page", "About", "pages/about")
+	chinesePost := publishedPost(chinesePostTitle, "中文", blockMarkup, time.Now().UTC())
+	handler, _ := siteWith(helloPost, aboutPage, chinesePost)
 
 	for _, tc := range []struct {
 		address   string
@@ -233,7 +233,7 @@ func TestSiteKeepsTheAddressesAPostOrPageAlreadyAnswersAt(t *testing.T) {
 		{address: "/"},
 		{address: "/hello-world"},
 		{address: "/pages/about"},
-		{address: "/%E4%B8%AD%E6%96%87", wantTitle: chineseTitle},
+		{address: "/%E4%B8%AD%E6%96%87", wantTitle: chinesePostTitle},
 	} {
 		recorder := get(t, handler, tc.address)
 
