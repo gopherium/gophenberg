@@ -47,10 +47,9 @@ function outputIssue(config: ProfileConfig): string | undefined {
 function trailingSlashIssue(config: ProfileConfig): string | undefined {
 	if (config.trailingSlash === 'always') {
 		return (
-			'gophenberg: trailingSlash is always, want the default ignore or never, ' +
-			'since Gophenberg prints every address without a trailing slash and sends ' +
-			'a slashed listing address to the unslashed one, so a theme sending it back ' +
-			'loops a browser that kept the redirect'
+			'gophenberg: trailingSlash is always, want ignore or never, ' +
+			'since Gophenberg redirects to the address without the slash while the theme is down, ' +
+			'and a theme adding it back loops the visitors behind a cache that keeps that redirect'
 		)
 	}
 	return undefined

@@ -93,8 +93,8 @@ describe('profileIssue', () => {
 	test('names the setting when a theme ends every address in a slash', () => {
 		const issue = profileIssue({ ...heldConfig(), trailingSlash: 'always' })
 
-		expect(issue).toContain('trailingSlash')
-		expect(issue).toContain('always')
+		expect(issue).toContain('trailingSlash is always, want ignore or never')
+		expect(issue).toContain('behind a cache that keeps that redirect')
 	})
 
 	test('accepts the default and the never setting', () => {
