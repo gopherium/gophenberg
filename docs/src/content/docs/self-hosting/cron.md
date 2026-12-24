@@ -173,7 +173,10 @@ check and the copy together, in place of `GOPHENBERG_CRON_TIME_LIMIT`.
 On a host that stops the site when nobody visits, have the host's cron
 call [the cron address](#the-cron-address) once a day. The call waits
 until the backup is taken or skipped, which can take minutes on a
-large file, so give it a long enough time limit.
+large file, so give it a long enough time limit. When a run fails, the
+server logs `cron job failed` with `job=core/sqlite-backup`, and the
+**Updates** screen of the admin says when and why, until a later run
+takes a backup or finds that nothing changed.
 
 When the server cannot read its cron jobs at all, usually because the
 database is unreachable, no job runs and it logs `cron jobs unread` at

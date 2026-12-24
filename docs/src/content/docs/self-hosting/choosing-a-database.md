@@ -59,7 +59,9 @@ The scheduled backup is a [cron job](/self-hosting/cron/), so it runs
 only while the site runs. If your host stops the site when nobody
 visits, have the host's cron call the cron address once a day. The
 call waits until the backup is taken or skipped, which can take
-minutes on a large file, so give it a long enough time limit.
+minutes on a large file, so give it a long enough time limit. When a
+scheduled backup fails, the **Updates** screen of the admin says when
+and why.
 
 ## Changing your mind later
 

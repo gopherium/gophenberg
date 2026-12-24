@@ -796,7 +796,8 @@ From top to bottom, the screen shows:
 
 - The version that runs, under the title.
 - When the site last checked for a new version, and when the next
-  check runs. **Check again** checks now. A second check within
+  check runs. When a check failed after the last good one, it also says
+  when and why. **Check again** checks now. A second check within
   `GOPHENBERG_UPDATES_SCREEN_CHECK_AGE`, one minute unless set, is
   refused, and the screen asks you to try again later. When
   `GOPHENBERG_UPDATE_CHECKS` is `false`, the screen says the site does
@@ -814,10 +815,38 @@ From top to bottom, the screen shows:
   folder keeps out of `GOPHENBERG_SQLITE_BACKUPS_KEEP`, and when the
   newest was taken, then how many backups `database:backup` took, which
   stay out of that count. It also says to move each backup off the
-  server. Until the folder holds a backup, the line does not show. When
+  server. Until the folder holds a backup, the count does not show. When
   the site's data has not changed, the newest scheduled backup can be
   about three days old under the defaults, see
   [backups of the file](/self-hosting/configuration/#backups-of-the-file).
+- On a SQLite site whose last scheduled backup failed, when it failed
+  and the error it gave, such as:
+
+  > Scheduled backup failed on 21/12/2026 at 03:15. This notice will
+  > disappear once the scheduled backup runs without an error.
+  >
+  > `the backups folder /srv/gophenberg/site.db.backups has 120 MB
+  > free, and the backup needs 450 MB for the copy and
+  > GOPHENBERG_UPDATE_DISK_MARGIN_MB, so free some disk space first,
+  > for example by moving backups off the server`
+
+  The notice shows in the language you read the admin in. The error
+  under it stays in English, as the server log writes it. Some errors
+  say what to do, as above. Others do not: a full quota on a web host
+  ends in `disk I/O error`, and a backups folder the server may not
+  write in ends in `permission denied`. An error can hold the full path
+  of the backups folder, so take the path out before you post the error
+  in public.
+
+  The notice shows even while the folder holds no backup. It goes once
+  a later scheduled run takes a backup or finds that nothing changed.
+  That run falls due at most one `GOPHENBERG_SQLITE_BACKUP_INTERVAL`
+  after the failure, and the first visit or call of the cron address
+  after that runs it. So under the defaults the notice can stay for a
+  day after you fix the cause. A backup you take with `database:backup`
+  does not clear it. A run that passed
+  `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` after its copy landed shows as
+  failed, and that copy is kept and counted.
 - On a SQLite site, to a role that also carries `download_backups`,
   the backups in its backups folder, the newest first, each with its
   name, when it was taken, its size and a **Download file** link. A
