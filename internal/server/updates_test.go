@@ -129,7 +129,7 @@ func TestUpdatesGetAnswersTheStoredResultBesideTheInstall(t *testing.T) {
 	want := map[string]any{
 		"running": "0.20.0", "running_postgresql": 15.0, "can_update": true, "refused": []any{"0.20.5"}, "job": nil,
 		"backups": map[string]any{"kept": 1.0, "limit": 3.0, "newest": nil}, "next_check": "2026-10-22T21:12:00Z",
-		"failed_at": nil, "error": "", "updating": false, "sqlite_backups": nil,
+		"failed_at": nil, "error": "", "updating": false, "sqlite_backups": nil, "scheduled_backup_failure": nil,
 	}
 	for name, value := range want {
 		if got, ok := fields[name]; !ok || !reflect.DeepEqual(got, value) {
@@ -160,6 +160,22 @@ func TestUpdatesGetAnswersTheSQLiteBackupCountByItsNames(t *testing.T) {
 	}
 	if got := answeredFields(t, recorder)["sqlite_backups"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("GET /api/updates answers sqlite_backups = %#v, want %#v", got, want)
+	}
+}
+
+func TestUpdatesGetAnswersTheScheduledBackupFailureByItsNames(t *testing.T) {
+	t.Parallel()
+
+	updates := &storedUpdates{overview: server.UpdatesOverview{ScheduledBackupFailure: &server.ScheduledBackupFailure{
+		FailedAt: time.Date(2026, 12, 21, 3, 15, 0, 0, time.UTC), Error: "the disk is full",
+	}}}
+	handler, cookie := updatesServer(t, updates)
+
+	recorder := ask(handler, cookie, call{http.MethodGet, "/api/updates", ""})
+
+	want := map[string]any{"failed_at": "2026-12-21T03:15:00Z", "error": "the disk is full"}
+	if got := answeredFields(t, recorder)["scheduled_backup_failure"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("GET /api/updates answers scheduled_backup_failure = %#v, want %#v", got, want)
 	}
 }
 
