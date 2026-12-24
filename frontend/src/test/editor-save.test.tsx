@@ -181,6 +181,28 @@ test('reports the post saved and holds the next save back', async () => {
 	)
 })
 
+test('loads and saves a post under the id its address names, a slash in the id included', async () => {
+	const requests = new Set<string>()
+	server.use(
+		http.all('/api/content/*', ({ request }) => {
+			const { pathname } = new URL(request.url)
+			requests.add(`${request.method} ${pathname}`)
+			return pathname.endsWith('/autosave') ? HttpResponse.json({}, { status: 404 }) : HttpResponse.json(STORED)
+		}),
+	)
+	renderAt('/content/post/a%2Fb/edit')
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
+
+	await userEvent.click(screen.getByRole('button', { name: /save/i }))
+
+	expect(await screen.findByText('Draft saved.')).toBeInTheDocument()
+	expect([...requests].sort()).toEqual([
+		'GET /api/content/a%2Fb',
+		'GET /api/content/a%2Fb/autosave',
+		'PATCH /api/content/a%2Fb',
+	])
+})
+
 test('announces a post that saved', async () => {
 	renderAt(EDITOR_PATH)
 	const title = await screen.findByRole('textbox', { name: 'Title' })

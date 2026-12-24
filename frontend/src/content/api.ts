@@ -238,6 +238,15 @@ async function accepted(url: string, init: RequestInit, fallback: string): Promi
 }
 
 /**
+ * Returns the API path of one post.
+ * @param id - The id of the post.
+ * @returns The path, the id encoded as one segment.
+ */
+function postPath(id: string): string {
+	return `/api/content/${encodeURIComponent(id)}`
+}
+
+/**
  * Returns one post with its content.
  * @param id - The post to read.
  * @param fallback - The words a failed read throws when the server names no reason the admin knows.
@@ -245,7 +254,7 @@ async function accepted(url: string, init: RequestInit, fallback: string): Promi
  * @returns The stored post.
  */
 export async function fetchPost(id: string, fallback = '', signal?: AbortSignal): Promise<PostDetail> {
-	const response = await accepted(`/api/content/${id}`, { signal }, fallback)
+	const response = await accepted(postPath(id), { signal }, fallback)
 	return toDetail(detailSchema.parse(await response.json()))
 }
 
@@ -260,7 +269,7 @@ export async function renamePost(id: string, title: string, signal?: AbortSignal
 	const fallback = __('The name could not be updated.', 'gophenberg')
 	const current = await fetchPost(id, fallback, signal)
 	const response = await accepted(
-		`/api/content/${id}`,
+		postPath(id),
 		{
 			method: 'PATCH',
 			headers: { 'content-type': 'application/json' },
@@ -284,7 +293,7 @@ export async function savePost(
 	changes: PostChanges,
 	version: string,
 ): Promise<SaveOutcome> {
-	const response = await fetch(`/api/content/${id}`, {
+	const response = await fetch(postPath(id), {
 		method: 'PATCH',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ ...changes, updated_at: version }),
@@ -343,7 +352,7 @@ function toAutosave(row: z.infer<typeof autosaveSchema>): Autosave {
  * @returns The autosave, or nothing when the server holds none.
  */
 export async function fetchAutosave(id: string): Promise<Autosave | null> {
-	const response = await fetch(`/api/content/${id}/autosave`)
+	const response = await fetch(`${postPath(id)}/autosave`)
 	if (!response.ok) {
 		return null
 	}
@@ -364,7 +373,7 @@ export async function autosavePost(
 	version: string,
 	keepalive = false,
 ): Promise<AutosaveOutcome> {
-	const response = await fetch(`/api/content/${id}/autosave`, {
+	const response = await fetch(`${postPath(id)}/autosave`, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ ...buffer, updated_at: version }),
@@ -384,7 +393,7 @@ export async function autosavePost(
  */
 export async function trashPost(id: string): Promise<Post> {
 	const fallback = __('The item could not be moved to the trash.', 'gophenberg')
-	const response = await accepted(`/api/content/${id}`, { method: 'DELETE' }, fallback)
+	const response = await accepted(postPath(id), { method: 'DELETE' }, fallback)
 	return toPost(postSchema.parse(await response.json()))
 }
 
@@ -395,7 +404,7 @@ export async function trashPost(id: string): Promise<Post> {
  */
 export async function restorePost(id: string): Promise<Post> {
 	const fallback = __('The item could not be restored.', 'gophenberg')
-	const response = await accepted(`/api/content/${id}/restore`, { method: 'POST' }, fallback)
+	const response = await accepted(`${postPath(id)}/restore`, { method: 'POST' }, fallback)
 	return toPost(postSchema.parse(await response.json()))
 }
 
@@ -406,7 +415,7 @@ export async function restorePost(id: string): Promise<Post> {
  */
 export async function deletePost(id: string, signal?: AbortSignal): Promise<void> {
 	const fallback = __('The item could not be permanently deleted.', 'gophenberg')
-	await accepted(`/api/content/${id}?force=true`, { method: 'DELETE', signal }, fallback)
+	await accepted(`${postPath(id)}?force=true`, { method: 'DELETE', signal }, fallback)
 }
 
 /**
