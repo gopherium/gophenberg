@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/gopherium/framework/dbkit"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/peterldowns/pgtestdb"
 
@@ -30,12 +29,7 @@ func emptyDB(t *testing.T) *sql.DB {
 // lockTimedHandle returns a database/sql handle on the database at url whose statements give up on a held lock.
 func lockTimedHandle(t *testing.T, url string) *sql.DB {
 	t.Helper()
-	cfg, err := pgx.ParseConfig(url)
-	if err != nil {
-		t.Fatalf("parsing the handle address: %v", err)
-	}
-	cfg.RuntimeParams["lock_timeout"] = "200ms"
-	handle := stdlib.OpenDB(*cfg)
+	handle := stdlib.OpenDB(*lockTimedConfig(t, url))
 	t.Cleanup(func() { _ = handle.Close() })
 	return handle
 }

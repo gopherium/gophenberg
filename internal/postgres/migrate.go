@@ -44,15 +44,56 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-// MigratePlugin applies a plugin's files under goose's lock, recording each file's version in the file's transaction.
-func MigratePlugin(ctx context.Context, db *sql.DB, migrationRun pluginmigrations.MigrationRun) error {
-	err := dbkitpg.Migrate(ctx, db, dbkitpg.Migrations{
+// runContextTracer is a pgx tracer that gives every connect and query of a plugin run the context of the run.
+type runContextTracer struct{ runCtx context.Context }
+
+// TraceConnectStart returns the context of the run in place of the connect's own.
+func (tracer runContextTracer) TraceConnectStart(context.Context, pgx.TraceConnectStartData) context.Context {
+	return tracer.runCtx
+}
+
+// TraceConnectEnd does nothing.
+func (runContextTracer) TraceConnectEnd(context.Context, pgx.TraceConnectEndData) {}
+
+// TraceQueryStart returns the context of the run in place of the query's own.
+func (tracer runContextTracer) TraceQueryStart(
+	context.Context, *pgx.Conn, pgx.TraceQueryStartData,
+) context.Context {
+	return tracer.runCtx
+}
+
+// TraceQueryEnd does nothing.
+func (runContextTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// isPingNeeded reports that no session of a plugin run needs a ping before its next use.
+func isPingNeeded(context.Context, stdlib.ShouldPingParams) bool { return false }
+
+// MigratePlugin applies a plugin's files on a session of its own, recording each file's version in its transaction.
+func MigratePlugin(ctx context.Context, config *pgx.ConnConfig, migrationRun pluginmigrations.MigrationRun) error {
+	runConfig := *config
+	runConfig.Tracer = runContextTracer{runCtx: ctx}
+	var sessions []*pgx.Conn
+	db := stdlib.OpenDB(runConfig, stdlib.OptionShouldPing(isPingNeeded),
+		stdlib.OptionAfterConnect(func(_ context.Context, session *pgx.Conn) error {
+			sessions = append(sessions, session)
+			return nil
+		}))
+	defer func() { closeSessions(db, sessions) }()
+	err := dbkitpg.Migrate(context.WithoutCancel(ctx), db, dbkitpg.Migrations{
 		Table: migrationRun.VersionTable, FS: migrationRun.Files, StatementsByVersion: versionStatementsOf(migrationRun),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: apply plugin migrations: %w", dbkitpg.Classify(err))
 	}
 	return nil
+}
+
+// closeSessions closes db and waits until each of its sessions is closed, one whose query was cut included.
+func closeSessions(db *sql.DB, sessions []*pgx.Conn) {
+	_ = db.Close()
+	for _, session := range sessions {
+		<-session.PgConn().CleanupDone()
+	}
 }
 
 // LockPluginMigrations takes the plugin migration lock on a connection of its own from db and returns what releases it.
