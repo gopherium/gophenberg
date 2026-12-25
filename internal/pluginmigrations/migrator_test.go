@@ -692,6 +692,49 @@ func TestMigrateEndsARunPastTheTimeout(t *testing.T) {
 	}
 }
 
+func TestMigrateCountsTheWaitForTheLockTowardTheTimeoutOfTheRun(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	var lockDeadline, runDeadline time.Time
+	site.options.Lock = func(ctx context.Context) (func() error, error) {
+		lockDeadline, _ = ctx.Deadline()
+		return takeNoLock(ctx)
+	}
+	site.options.Run = func(ctx context.Context, _ MigrationRun) error {
+		runDeadline, _ = ctx.Deadline()
+		return nil
+	}
+	plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
+
+	if err := site.migratorOf(t, plugin).Migrate(t.Context()); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	if lockDeadline.IsZero() || !runDeadline.Equal(lockDeadline) {
+		t.Errorf("the run ends at %v, want the deadline of the wait for the lock, %v", runDeadline, lockDeadline)
+	}
+}
+
+func TestMigrateEndsARunWhenTheContextOfTheHostEnds(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+	hostCtx, endHostCtx := context.WithCancel(t.Context())
+	defer endHostCtx()
+	site.options.Run = func(runCtx context.Context, _ MigrationRun) error {
+		endHostCtx()
+		return runCtx.Err()
+	}
+	plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
+
+	err := site.migratorOf(t, plugin).Migrate(hostCtx)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Migrate error = %v, want %v since the context of the host ended during the run", err, context.Canceled)
+	}
+}
+
 func TestMigratePausesAPluginWhoseRunFailsAndLeavesTheRecordOfItsLastAppliedFile(t *testing.T) {
 	t.Parallel()
 
