@@ -18,7 +18,7 @@ func TestSettingsPrefixStartsEveryPluginSettingVariable(t *testing.T) {
 func TestEachListHoldsTheRulesTheSiteApplies(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		list func() []string
 		want []string
 	}{
@@ -33,8 +33,8 @@ func TestEachListHoldsTheRulesTheSiteApplies(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := tc.list(); !slices.Equal(got, tc.want) {
-				t.Errorf("%s() = %q, want %q", name, got, tc.want)
+			if got := testCase.list(); !slices.Equal(got, testCase.want) {
+				t.Errorf("%s() = %q, want %q", name, got, testCase.want)
 			}
 		})
 	}

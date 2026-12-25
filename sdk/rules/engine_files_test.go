@@ -58,8 +58,8 @@ func TestEngineMigrationsPutsTheEngineFilesAndTheSharedOnesAtOneRoot(t *testing.
 		t.Run(string(engine), func(t *testing.T) {
 			t.Parallel()
 
-			source := pluginFiles()
-			engineView, err := EngineMigrations(source, engine)
+			files := pluginFiles()
+			engineView, err := EngineMigrations(files, engine)
 			if err != nil {
 				t.Fatalf("EngineMigrations() error = %v, want nil", err)
 			}
@@ -72,7 +72,7 @@ func TestEngineMigrationsPutsTheEngineFilesAndTheSharedOnesAtOneRoot(t *testing.
 				t.Errorf("fs.Glob(*.sql) = %q, %v, want %q", names, err, wantNames)
 			}
 			for name, sourcePath := range wantPathByName {
-				if text, err := fs.ReadFile(engineView, name); err != nil || string(text) != string(source[sourcePath].Data) {
+				if text, err := fs.ReadFile(engineView, name); err != nil || string(text) != string(files[sourcePath].Data) {
 					t.Errorf("fs.ReadFile(%s) = %q, %v, want the text of %s", name, text, err, sourcePath)
 				}
 			}
@@ -96,32 +96,34 @@ func TestEngineMigrationsAnswersAnEmptyRootWhenNeitherFolderHoldsAFile(t *testin
 func TestEngineMigrationsRejectsWhatItCannotPutAtOneRoot(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		files fs.FS
-		want  string
+	for name, testCase := range map[string]struct {
+		files       fs.FS
+		wantErrText string
 	}{
 		"one name in the shared folder and the engine folder": {
 			files: migrationFiles("shared/00001_create_items.sql", "postgres/00001_create_items.sql"),
-			want:  "migrations/shared/00001_create_items.sql and migrations/postgres/00001_create_items.sql have the same name",
+			wantErrText: "migrations/shared/00001_create_items.sql and migrations/postgres/00001_create_items.sql " +
+				"have the same name",
 		},
 		"a shared folder it cannot read": {
-			files: unreadableFiles{FS: pluginFiles(), unreadablePath: "migrations/shared"},
-			want:  "reading the folder migrations/shared: open migrations/shared: permission denied",
+			files:       unreadableFiles{FS: pluginFiles(), unreadablePath: "migrations/shared"},
+			wantErrText: "reading the folder migrations/shared: open migrations/shared: permission denied",
 		},
 		"an engine folder it cannot read": {
-			files: unreadableFiles{FS: pluginFiles(), unreadablePath: "migrations/postgres"},
-			want:  "reading the folder migrations/postgres: open migrations/postgres: permission denied",
+			files:       unreadableFiles{FS: pluginFiles(), unreadablePath: "migrations/postgres"},
+			wantErrText: "reading the folder migrations/postgres: open migrations/postgres: permission denied",
 		},
 		"no file system": {
-			files: nil,
-			want:  "returns nil from Migrations instead of its migration files",
+			files:       nil,
+			wantErrText: "returns nil from Migrations instead of its migration files",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, err := EngineMigrations(tc.files, sdk.Postgres); err == nil || err.Error() != tc.want {
-				t.Errorf("EngineMigrations() error = %v, want %q", err, tc.want)
+			_, err := EngineMigrations(testCase.files, sdk.Postgres)
+			if err == nil || err.Error() != testCase.wantErrText {
+				t.Errorf("EngineMigrations() error = %v, want %q", err, testCase.wantErrText)
 			}
 		})
 	}

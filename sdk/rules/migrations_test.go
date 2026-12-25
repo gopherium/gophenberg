@@ -83,18 +83,18 @@ func notesPlugin(files fs.FS) filesPlugin {
 func TestTablePrefixAndMigrationVersionTableNameThePluginsTables(t *testing.T) {
 	t.Parallel()
 
-	for id, want := range map[string]struct{ prefix, versionTable string }{
+	for id, wantNames := range map[string]struct{ prefix, versionTable string }{
 		"events":    {prefix: "plugin_events__", versionTable: "plugin_events__goose_db_version"},
 		"seat-maps": {prefix: "plugin_seat_maps__", versionTable: "plugin_seat_maps__goose_db_version"},
 	} {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
 
-			if got := TablePrefix(id); got != want.prefix {
-				t.Errorf("TablePrefix(%q) = %q, want %q", id, got, want.prefix)
+			if prefix := TablePrefix(id); prefix != wantNames.prefix {
+				t.Errorf("TablePrefix(%q) = %q, want %q", id, prefix, wantNames.prefix)
 			}
-			if got := MigrationVersionTable(id); got != want.versionTable {
-				t.Errorf("MigrationVersionTable(%q) = %q, want %q", id, got, want.versionTable)
+			if versionTable := MigrationVersionTable(id); versionTable != wantNames.versionTable {
+				t.Errorf("MigrationVersionTable(%q) = %q, want %q", id, versionTable, wantNames.versionTable)
 			}
 		})
 	}
@@ -124,7 +124,7 @@ func TestMigrationsFolderAndSharedMigrationsFolderNameTheFoldersAPluginShips(t *
 func TestCheckMigrationsPassesAPluginTheSiteCanRun(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		plugin  sdk.Plugin
 		engines []string
 	}{
@@ -164,7 +164,7 @@ func TestCheckMigrationsPassesAPluginTheSiteCanRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if err := CheckMigrations(tc.plugin, tc.engines); err != nil {
+			if err := CheckMigrations(testCase.plugin, testCase.engines); err != nil {
 				t.Errorf("CheckMigrations() = %v, want no error", err)
 			}
 		})
@@ -175,103 +175,103 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 	t.Parallel()
 
 	sharedFile := migrationFiles("shared/00001_create_items.sql")
-	for name, tc := range map[string]struct {
-		plugin  sdk.Plugin
-		engines []string
-		want    string
+	for name, testCase := range map[string]struct {
+		plugin      sdk.Plugin
+		engines     []string
+		wantErrText string
 	}{
 		"a Migrate method alone": {
-			plugin: migrateMethodPlugin{},
-			want:   "has a Migrate method, ship migration files instead",
+			plugin:      migrateMethodPlugin{},
+			wantErrText: "has a Migrate method, ship migration files instead",
 		},
 		"a Migrate method beside migration files": {
-			plugin:  filesAndMigrateMethodPlugin{notesPlugin(sharedFile)},
-			engines: bothEngines,
-			want:    "has a Migrate method, ship migration files instead",
+			plugin:      filesAndMigrateMethodPlugin{notesPlugin(sharedFile)},
+			engines:     bothEngines,
+			wantErrText: "has a Migrate method, ship migration files instead",
 		},
 		"two hyphens in a row": {
 			plugin: filesPlugin{id: "notes--archive", files: sharedFile}, engines: bothEngines,
-			want: "the id notes--archive must not hold two hyphens in a row or end with one " +
+			wantErrText: "the id notes--archive must not hold two hyphens in a row or end with one " +
 				"when the plugin has migration files",
 		},
 		"a hyphen at the end": {
 			plugin: filesPlugin{id: "notes-", files: sharedFile}, engines: bothEngines,
-			want: "the id notes- must not hold two hyphens in a row or end with one when the plugin has migration files",
+			wantErrText: "the id notes- must not hold two hyphens in a row or end with one when the plugin has migration files",
 		},
 		"an id of 39 bytes": {
 			plugin: filesPlugin{id: strings.Repeat("a", 39), files: sharedFile}, engines: bothEngines,
-			want: "the id " + strings.Repeat("a", 39) + " takes 39 bytes, " +
+			wantErrText: "the id " + strings.Repeat("a", 39) + " takes 39 bytes, " +
 				"but the id of a plugin with migration files may take at most 38",
 		},
 		"no engines": {
-			plugin: notesPlugin(sharedFile),
-			want:   "lists no engines, but a plugin with migration files must list each engine it runs on",
+			plugin:      notesPlugin(sharedFile),
+			wantErrText: "lists no engines, but a plugin with migration files must list each engine it runs on",
 		},
 		"an engine no site runs on": {
 			plugin: notesPlugin(sharedFile), engines: []string{"postgres", "mysql"},
-			want: "lists the engine mysql, but a site runs only on postgres or sqlite",
+			wantErrText: "lists the engine mysql, but a site runs only on postgres or sqlite",
 		},
 		"a folder other than the three": {
-			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "mysql/00002_create_tags.sql")),
-			engines: bothEngines,
-			want:    "migrations/mysql is not one of the folders shared, postgres and sqlite",
+			plugin:      notesPlugin(migrationFiles("shared/00001_create_items.sql", "mysql/00002_create_tags.sql")),
+			engines:     bothEngines,
+			wantErrText: "migrations/mysql is not one of the folders shared, postgres and sqlite",
 		},
 		"a file beside the three folders": {
-			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "00002_create_tags.sql")),
-			engines: bothEngines,
-			want:    "migrations/00002_create_tags.sql is not one of the folders shared, postgres and sqlite",
+			plugin:      notesPlugin(migrationFiles("shared/00001_create_items.sql", "00002_create_tags.sql")),
+			engines:     bothEngines,
+			wantErrText: "migrations/00002_create_tags.sql is not one of the folders shared, postgres and sqlite",
 		},
 		"the folder of an engine the plugin does not list": {
-			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "sqlite/00002_index_titles.sql")),
-			engines: []string{"postgres"},
-			want:    "migrations/sqlite holds files for an engine the plugin does not list",
+			plugin:      notesPlugin(migrationFiles("shared/00001_create_items.sql", "sqlite/00002_index_titles.sql")),
+			engines:     []string{"postgres"},
+			wantErrText: "migrations/sqlite holds files for an engine the plugin does not list",
 		},
 		"a listed engine with no file": {
 			plugin:  notesPlugin(migrationFiles("postgres/00001_create_items.sql")),
 			engines: bothEngines,
-			want: "lists the engine sqlite, but neither migrations/sqlite nor migrations/shared " +
+			wantErrText: "lists the engine sqlite, but neither migrations/sqlite nor migrations/shared " +
 				"holds a migration file for it",
 		},
 		"a folder inside the shared folder": {
-			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/old/00002_create_tags.sql")),
-			engines: bothEngines,
-			want:    "migrations/shared/old is a folder, but shared, postgres and sqlite hold only files",
+			plugin:      notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/old/00002_create_tags.sql")),
+			engines:     bothEngines,
+			wantErrText: "migrations/shared/old is a folder, but shared, postgres and sqlite hold only files",
 		},
 		"a file with no number": {
 			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/create_tags.sql")),
 			engines: bothEngines,
-			want: "migrations/shared/create_tags.sql must be named as a number above zero, an underscore, " +
+			wantErrText: "migrations/shared/create_tags.sql must be named as a number above zero, an underscore, " +
 				"lowercase letters, digits, underscores or hyphens, then .sql",
 		},
 		"a file numbered zero": {
 			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/00000_create_tags.sql")),
 			engines: bothEngines,
-			want: "migrations/shared/00000_create_tags.sql must be named as a number above zero, an underscore, " +
+			wantErrText: "migrations/shared/00000_create_tags.sql must be named as a number above zero, an underscore, " +
 				"lowercase letters, digits, underscores or hyphens, then .sql",
 		},
 		"a number past what goose reads": {
 			plugin: notesPlugin(migrationFiles("shared/00001_create_items.sql",
 				"shared/99999999999999999999_create_tags.sql")),
 			engines: bothEngines,
-			want: "migrations/shared/99999999999999999999_create_tags.sql must be named as a number above zero, " +
+			wantErrText: "migrations/shared/99999999999999999999_create_tags.sql must be named as a number above zero, " +
 				"an underscore, lowercase letters, digits, underscores or hyphens, then .sql",
 		},
 		"a capital letter in a name": {
 			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/00002_Create_tags.sql")),
 			engines: bothEngines,
-			want: "migrations/shared/00002_Create_tags.sql must be named as a number above zero, an underscore, " +
+			wantErrText: "migrations/shared/00002_Create_tags.sql must be named as a number above zero, an underscore, " +
 				"lowercase letters, digits, underscores or hyphens, then .sql",
 		},
 		"a number in the shared folder and an engine folder": {
 			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "postgres/00001_index_titles.sql")),
 			engines: bothEngines,
-			want: "migrations/shared/00001_create_items.sql and migrations/postgres/00001_index_titles.sql " +
+			wantErrText: "migrations/shared/00001_create_items.sql and migrations/postgres/00001_index_titles.sql " +
 				"share the number 1, but each file one engine runs needs a number of its own",
 		},
 		"a number twice in the shared folder": {
 			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/1_create_tags.sql")),
 			engines: bothEngines,
-			want: "migrations/shared/00001_create_items.sql and migrations/shared/1_create_tags.sql " +
+			wantErrText: "migrations/shared/00001_create_items.sql and migrations/shared/1_create_tags.sql " +
 				"share the number 1, but each file one engine runs needs a number of its own",
 		},
 		"a file marked NO TRANSACTION": {
@@ -280,7 +280,7 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 				"migrations/shared/00002_create_tags.sql":  {Data: []byte(noTransactionSQL)},
 			}),
 			engines: bothEngines,
-			want: "migrations/shared/00002_create_tags.sql is marked NO TRANSACTION, " +
+			wantErrText: "migrations/shared/00002_create_tags.sql is marked NO TRANSACTION, " +
 				"but each migration file runs in one transaction",
 		},
 		"NO TRANSACTION in another case and spacing": {
@@ -288,7 +288,7 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 				Data: []byte("--  +goose   no transaction  \n" + createItemsSQL),
 			}}),
 			engines: bothEngines,
-			want: "migrations/shared/00001_create_items.sql is marked NO TRANSACTION, " +
+			wantErrText: "migrations/shared/00001_create_items.sql is marked NO TRANSACTION, " +
 				"but each migration file runs in one transaction",
 		},
 		"a file marked ENVSUB ON": {
@@ -297,7 +297,7 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 				"migrations/shared/00002_copy_address.sql": {Data: []byte(envsubSQL)},
 			}),
 			engines: bothEngines,
-			want: "migrations/shared/00002_copy_address.sql is marked ENVSUB ON, but a migration file runs as it is " +
+			wantErrText: "migrations/shared/00002_copy_address.sql is marked ENVSUB ON, but a migration file runs as it is " +
 				"written, with nothing taken from the site's environment",
 		},
 		"ENVSUB ON in another case and spacing": {
@@ -305,7 +305,7 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 				Data: []byte("--  +goose   envsub on  \n" + createItemsSQL),
 			}}),
 			engines: bothEngines,
-			want: "migrations/shared/00001_create_items.sql is marked ENVSUB ON, but a migration file runs as it is " +
+			wantErrText: "migrations/shared/00001_create_items.sql is marked ENVSUB ON, but a migration file runs as it is " +
 				"written, with nothing taken from the site's environment",
 		},
 		"a file marked NO TRANSACTION and ENVSUB ON": {
@@ -313,35 +313,35 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 				Data: []byte("-- +goose NO TRANSACTION\n" + envsubSQL),
 			}}),
 			engines: bothEngines,
-			want: "migrations/shared/00001_create_items.sql is marked NO TRANSACTION, " +
+			wantErrText: "migrations/shared/00001_create_items.sql is marked NO TRANSACTION, " +
 				"but each migration file runs in one transaction\n" +
 				"migrations/shared/00001_create_items.sql is marked ENVSUB ON, but a migration file runs as it is " +
 				"written, with nothing taken from the site's environment",
 		},
 		"no file system from Migrations": {
 			plugin: notesPlugin(nil), engines: bothEngines,
-			want: "returns nil from Migrations instead of its migration files",
+			wantErrText: "returns nil from Migrations instead of its migration files",
 		},
 		"no migrations folder": {
 			plugin: notesPlugin(fstest.MapFS{}), engines: bothEngines,
-			want: "reading the folder migrations: open migrations: file does not exist",
+			wantErrText: "reading the folder migrations: open migrations: file does not exist",
 		},
 		"a migrations folder the site cannot read": {
-			plugin:  notesPlugin(unreadableFiles{FS: sharedFile, unreadablePath: "migrations"}),
-			engines: bothEngines,
-			want:    "reading the folder migrations: open migrations: permission denied",
+			plugin:      notesPlugin(unreadableFiles{FS: sharedFile, unreadablePath: "migrations"}),
+			engines:     bothEngines,
+			wantErrText: "reading the folder migrations: open migrations: permission denied",
 		},
 		"a shared folder the site cannot read": {
-			plugin:  notesPlugin(unreadableFiles{FS: sharedFile, unreadablePath: "migrations/shared"}),
-			engines: bothEngines,
-			want:    "reading the folder migrations/shared: open migrations/shared: permission denied",
+			plugin:      notesPlugin(unreadableFiles{FS: sharedFile, unreadablePath: "migrations/shared"}),
+			engines:     bothEngines,
+			wantErrText: "reading the folder migrations/shared: open migrations/shared: permission denied",
 		},
 		"a file the site cannot read": {
 			plugin: notesPlugin(unreadableFiles{
 				FS: sharedFile, unreadablePath: "migrations/shared/00001_create_items.sql",
 			}),
 			engines: bothEngines,
-			want: "reading migrations/shared/00001_create_items.sql: " +
+			wantErrText: "reading migrations/shared/00001_create_items.sql: " +
 				"open migrations/shared/00001_create_items.sql: permission denied",
 		},
 		"every rule at once": {
@@ -352,7 +352,7 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 				"migrations/sqlite/1_create_tags.sql":      {Data: []byte(createItemsSQL)},
 			}}},
 			engines: []string{"postgres", "mysql"},
-			want: "has a Migrate method, ship migration files instead\n" +
+			wantErrText: "has a Migrate method, ship migration files instead\n" +
 				"the id notes-- must not hold two hyphens in a row or end with one when the plugin has migration files\n" +
 				"lists the engine mysql, but a site runs only on postgres or sqlite\n" +
 				"migrations/00001_create_items.sql is not one of the folders shared, postgres and sqlite\n" +
@@ -370,8 +370,9 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if err := CheckMigrations(tc.plugin, tc.engines); err == nil || err.Error() != tc.want {
-				t.Errorf("CheckMigrations() = %v, want %q", err, tc.want)
+			err := CheckMigrations(testCase.plugin, testCase.engines)
+			if err == nil || err.Error() != testCase.wantErrText {
+				t.Errorf("CheckMigrations() = %v, want %q", err, testCase.wantErrText)
 			}
 		})
 	}
