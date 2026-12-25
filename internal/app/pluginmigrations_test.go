@@ -103,27 +103,27 @@ func startEachOn(t *testing.T, siteStores site, plugins []sdk.Plugin) pluginkit.
 	return outcome
 }
 
-// checkChangedFilePausesNotesAfterAFailedRecord starts notes with every Record failing, then with its file changed.
-func checkChangedFilePausesNotesAfterAFailedRecord(t *testing.T, siteStores site) {
+// checkNotesRecordsItsVersionWithItsFile checks that the run of the file of notes also records its version.
+func checkNotesRecordsItsVersionWithItsFile(t *testing.T, siteStores site) {
 	t.Helper()
 	recordedVersions := siteStores.migrationVersions
 	siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(
 		storeFailingEachRecord{MigrationStore: recordedVersions},
 	)
 	firstOutcome := startEachOn(t, siteStores, notesWithItemsFile())
-	if len(firstOutcome.Started) != 1 || len(firstOutcome.Failed) != 1 ||
-		firstOutcome.Failed[0].Step != pluginkit.StepRecord {
-		t.Fatalf("the first start = %+v, want notes started and its record failed", firstOutcome)
+	if len(firstOutcome.Started) != 1 || len(firstOutcome.Failed) != 0 {
+		t.Fatalf("the first start = %+v, want notes started with no write of its version after its file", firstOutcome)
 	}
 	siteStores.migrationVersions = recordedVersions
 
 	nextOutcome := startEachOn(t, siteStores, notesWithChangedItemsFile())
 
-	want := "the files numbered up to 1 changed after the site applied them, add each change as a new file numbered " +
-		"above 1"
+	wantReason := "the files numbered up to 1 changed after the site applied them, add each change as a new file " +
+		"numbered above 1"
 	if len(nextOutcome.Started) != 0 || len(nextOutcome.Failed) != 1 ||
-		nextOutcome.Failed[0].Step != pluginkit.StepMigrate || nextOutcome.Failed[0].Reason != want {
-		t.Errorf("a start with the applied file changed = %+v, want notes failed at migrate with %q", nextOutcome, want)
+		nextOutcome.Failed[0].Step != pluginkit.StepMigrate || nextOutcome.Failed[0].Reason != wantReason {
+		t.Errorf("a start with the applied file changed = %+v, want notes failed at migrate with %q", nextOutcome,
+			wantReason)
 	}
 }
 
@@ -228,7 +228,7 @@ func TestTheSQLiteSiteRunsAPluginsFilesOnceInItsFileAndRecordsTheirVersion(t *te
 	checkOneRunAndItsRecord(t, logs.String(), versionsByID, err)
 }
 
-func TestThePostgreSQLSitePausesAPluginWhoseAppliedFileChangedAfterAStartThatFailedToRecordIt(t *testing.T) {
+func TestThePostgreSQLSiteRecordsAPluginsVersionWithItsFileAndPausesThePluginWhenTheFileChanges(t *testing.T) {
 	t.Parallel()
 
 	siteStores, err := openSite(siteConfig{
@@ -239,10 +239,10 @@ func TestThePostgreSQLSitePausesAPluginWhoseAppliedFileChangedAfterAStartThatFai
 	}
 	defer siteStores.close()
 
-	checkChangedFilePausesNotesAfterAFailedRecord(t, siteStores)
+	checkNotesRecordsItsVersionWithItsFile(t, siteStores)
 }
 
-func TestTheSQLiteSitePausesAPluginWhoseAppliedFileChangedAfterAStartThatFailedToRecordIt(t *testing.T) {
+func TestTheSQLiteSiteRecordsAPluginsVersionWithItsFileAndPausesThePluginWhenTheFileChanges(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
@@ -254,7 +254,7 @@ func TestTheSQLiteSitePausesAPluginWhoseAppliedFileChangedAfterAStartThatFailedT
 		t.Fatalf("openSite() error = %v, want nil", err)
 	}
 
-	checkChangedFilePausesNotesAfterAFailedRecord(t, siteStores)
+	checkNotesRecordsItsVersionWithItsFile(t, siteStores)
 }
 
 func TestTheSQLiteSiteReadsTheMigrationLockSettingsWhenAPluginsFilesRun(t *testing.T) {
