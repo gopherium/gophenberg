@@ -2,13 +2,16 @@
 
 import { parse, registerCuratedBlocks } from '@gophenberg/frontend-sdk/editor'
 import type { Block } from '@gophenberg/frontend-sdk/editor'
+import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
-import { beforeAll, expect, test, vi } from 'vitest'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { beforeAll, expect, test } from 'vitest'
 
+import type { PostDetail } from '../content/api'
 import { AdminToaster } from '../toasts'
 import { useEditorBuffer } from '../content/useEditorBuffer'
 import type { EditorBuffer } from '../content/useEditorBuffer'
+import { gate } from './gate'
 import { storedPost } from './postFixture'
 
 beforeAll(() => {
@@ -16,13 +19,14 @@ beforeAll(() => {
 }, 120000)
 
 /**
- * Returns a buffer held over the stored fixture.
- * @param content - The markup the post is stored with.
+ * Renders a buffer over the stored fixture.
+ * @param storedValues - The values the post is stored with instead of the fixture's.
  * @returns The rendered hook result.
  */
-function renderBuffer(content: string = storedPost.content) {
+function renderBuffer(storedValues: Partial<PostDetail> = {}) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-	return renderHook(() => useEditorBuffer(storedPost.id, { ...storedPost, content, publishedAt: null } as never), {
+	const post = { ...storedPost, parentId: null, publishedAt: null, ...storedValues } as never
+	return renderHook(() => useEditorBuffer(storedPost.id, post), {
 		wrapper: ({ children }) => (
 			<QueryClientProvider client={client}>
 				<AdminToaster>{children}</AdminToaster>
@@ -32,20 +36,34 @@ function renderBuffer(content: string = storedPost.content) {
 }
 
 /**
- * Holds every write open until the test answers it, so a save can be read mid-flight.
- * @returns The callbacks answering the writes, in the order they were made.
+ * Saves or publishes a buffer and waits until the server's answer has landed.
+ * @param result - The rendered buffer.
+ * @param action - The buffer's action that starts the write.
+ * @param answeredValues - The values the server answers with instead of the fixture's.
+ * @param editDuringWrite - The edit made while the write runs, when the test needs one.
+ * @returns The changes the write sent.
  */
-function holdSaves() {
-	const answering: Array<(body: unknown) => void> = []
-	vi.stubGlobal('fetch', (_url: string, init?: { method?: string }) => {
-		if ((init?.method ?? 'GET') !== 'PATCH') {
-			return Promise.resolve(new Response('{}', { status: 200 }))
-		}
-		return new Promise<Response>((resolve) => {
-			answering.push((body) => resolve(new Response(JSON.stringify(body), { status: 200 })))
-		})
-	})
-	return answering
+async function runWrite(
+	result: { current: EditorBuffer },
+	action: 'save' | 'publish',
+	answeredValues: Record<string, unknown>,
+	editDuringWrite?: (buffer: EditorBuffer) => void,
+): Promise<unknown> {
+	const answerGate = gate()
+	let sentChanges: unknown
+	server.use(
+		http.patch(`/api/content/${storedPost.id}`, async ({ request }) => {
+			sentChanges = await request.json()
+			await answerGate.held
+			return HttpResponse.json({ ...storedPost, updated_at: '2026-07-28T09:05:00Z', ...answeredValues })
+		}),
+	)
+	act(() => result.current[action]())
+	await waitFor(() => expect(result.current.saving).toBe(true))
+	act(() => editDuringWrite?.(result.current))
+	answerGate.release()
+	await waitFor(() => expect(result.current.saving).toBe(false))
+	return sentChanges
 }
 
 /**
@@ -65,7 +83,7 @@ test('opens with no history to walk', () => {
 })
 
 test('opens a post whose markup does not round trip with nothing to save', () => {
-	const { result } = renderBuffer('<!-- wp:paragraph --><p>Tight</p><!-- /wp:paragraph -->')
+	const { result } = renderBuffer({ content: '<!-- wp:paragraph --><p>Tight</p><!-- /wp:paragraph -->' })
 
 	expect(result.current.dirty).toBe(false)
 })
@@ -100,64 +118,36 @@ test('keeps typing out of the history until it is committed', () => {
 	expect(result.current.hasUndo).toBe(false)
 })
 
-/**
- * Runs a save that stays open, edits the buffer meanwhile, and answers with the stored post.
- * @param editBefore - The edit made before the save, when the test needs one.
- * @param editDuring - The edit made while the write is in flight.
- * @param answer - The post the server answers with.
- * @returns The hook result once the answer has landed.
- */
-async function saveAround(
-	editBefore: ((buffer: EditorBuffer) => void) | null,
-	editDuring: (buffer: EditorBuffer) => void,
-	answer: Record<string, unknown>,
-) {
-	const answering = holdSaves()
+test('keeps an excerpt typed while a save runs and shows the slug the server changed', async () => {
 	const { result } = renderBuffer()
-	if (editBefore !== null) {
-		act(() => editBefore(result.current))
-	}
-	await act(async () => {
-		result.current.save()
-		await Promise.resolve()
-	})
-	act(() => editDuring(result.current))
-	await act(async () => {
-		answering[0]?.({ ...storedPost, updated_at: '2026-07-28T09:05:00Z', ...answer })
-		await Promise.resolve()
-	})
-	return result
-}
+	act(() => result.current.setExcerpt('Words sent with the save.'))
 
-test('keeps an edit made while a save was still running', async () => {
-	const result = await saveAround(
-		(buffer) => buffer.setExcerpt('Words sent with the save.'),
-		(buffer) => buffer.setExcerpt('Typed while the save ran.'),
-		{ excerpt: 'Words sent with the save.', slug: 'welcome-2' },
+	await runWrite(result, 'save', { excerpt: 'Words sent with the save.', slug: 'welcome-2' }, (buffer) =>
+		buffer.setExcerpt('Typed while the save ran.'),
 	)
 
 	expect(result.current.excerpt).toBe('Typed while the save ran.')
 	expect(result.current.slug).toBe('welcome-2')
-	vi.unstubAllGlobals()
+	expect(result.current.dirty).toBe(true)
 })
 
-test('keeps a field cleared back to its stored value while a save was still running', async () => {
-	const result = await saveAround(
-		(buffer) => buffer.setExcerpt('Words sent with the save.'),
-		(buffer) => buffer.setExcerpt(''),
-		{ excerpt: 'Words sent with the save.' },
-	)
+test('keeps an excerpt cleared back to its stored value while a save runs', async () => {
+	const { result } = renderBuffer()
+	act(() => result.current.setExcerpt('Words sent with the save.'))
+
+	await runWrite(result, 'save', { excerpt: 'Words sent with the save.' }, (buffer) => buffer.setExcerpt(''))
 
 	expect(result.current.excerpt).toBe('')
 	expect(result.current.dirty).toBe(true)
-	vi.unstubAllGlobals()
 })
 
-test('keeps a parent page picked while a save was still running', async () => {
-	const result = await saveAround(null, (buffer) => buffer.setParentId('019fb000-0000-7000-8000-0000000000aa'), {
-		parent_id: null,
-	})
+test('keeps a parent page picked while a save runs', async () => {
+	const { result } = renderBuffer()
+
+	await runWrite(result, 'save', { parent_id: null }, (buffer) =>
+		buffer.setParentId('019fb000-0000-7000-8000-0000000000aa'),
+	)
 
 	expect(result.current.parentId).toBe('019fb000-0000-7000-8000-0000000000aa')
-	vi.unstubAllGlobals()
+	expect(result.current.dirty).toBe(true)
 })
