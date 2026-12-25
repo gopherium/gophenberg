@@ -98,7 +98,7 @@ func discardConnection(ctx context.Context, conn *sql.Conn) {
 	})
 }
 
-// runOnPgxConn hands run the pgx connection of conn, so database/sql never pools a session whose context ended.
+// runOnPgxConn calls run with the pgx connection of conn and returns its error.
 func runOnPgxConn(conn *sql.Conn, run func(pgxConn *pgx.Conn) error) error {
 	return conn.Raw(func(driverConn any) error { return run(driverConn.(*stdlib.Conn).Conn()) })
 }
