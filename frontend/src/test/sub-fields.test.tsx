@@ -451,11 +451,11 @@ test('places a saved sub field at its dotted path though the groups could not be
 })
 
 test('moves the stale draft of a sub field onto its saved version, marking the label both changed', async () => {
-	const theirs = { ...NAME, label: 'Given name', updated_at: '2026-08-02T09:00:00Z' }
+	const otherVersion = { ...NAME, label: 'Given name', updated_at: '2026-08-02T09:00:00Z' }
 	listing([{ ...DETAILS, fields: [AUTHOR] }, EXTRAS])
 	server.use(
 		http.patch('/api/groups/3/fields/author.name', () => {
-			listing([{ ...DETAILS, fields: [{ ...AUTHOR, fields: [theirs] }] }, EXTRAS])
+			listing([{ ...DETAILS, fields: [{ ...AUTHOR, fields: [otherVersion] }] }, EXTRAS])
 			return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 		}),
 	)
@@ -468,9 +468,9 @@ test('moves the stale draft of a sub field onto its saved version, marking the l
 
 	await userEvent.click(await within(part).findByRole('button', { name: 'Load saved version' }))
 
-	const label = within(part).getByRole('textbox', { name: 'Label' })
-	await waitFor(() => expect(label).toHaveValue('Given name'))
-	expect(label).toHaveAccessibleDescription('Changed elsewhere too. Your edit was not kept.')
+	const labelInput = within(part).getByRole('textbox', { name: 'Label' })
+	await waitFor(() => expect(labelInput).toHaveValue('Given name'))
+	expect(labelInput).toHaveAccessibleDescription('Changed elsewhere too. Your edit was not kept.')
 	expect(within(part).queryByRole('alert')).toBeNull()
 	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
 })

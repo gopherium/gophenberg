@@ -206,7 +206,7 @@ test('sends back the settings no tab shows, so an email field stays one and keep
 	const rules = [[{ source: 'reading-time', operator: '==', value: '5' }]]
 	const contact = { ...SUBTITLE, key: 'contact', label: 'Contact', settings: { variant: 'email', conditions: rules } }
 	listing([{ ...DETAILS, fields: [contact, READING_TIME] }, EXTRAS])
-	const sent = recordingEdits(contact)
+	const sentEdits = recordingEdits(contact)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Contact')
@@ -216,7 +216,7 @@ test('sends back the settings no tab shows, so an email field stays one and keep
 	await userEvent.click(saveOf(main))
 
 	await waitFor(() =>
-		expect(sent).toEqual([
+		expect(sentEdits).toEqual([
 			{
 				path: 'contact',
 				body: editOf(contact, {
@@ -513,10 +513,10 @@ test(
 test("names the server's words of a setting changed while the header Save ran in the notice at the top", async () => {
 	const shapeMessage =
 		'The setting placeholder cannot hold the value it was given. Check what this setting takes and try again.'
-	const answer = gate()
+	const answerGate = gate()
 	server.use(
 		http.patch('/api/groups/3/fields/subtitle', async () => {
-			await answer.held
+			await answerGate.held
 			return HttpResponse.json(
 				{ error: 'content: setting shape', code: 'setting_shape', meta: { setting: 'placeholder' } },
 				{ status: 422 },
@@ -527,20 +527,20 @@ test("names the server's words of a setting changed while the header Save ran in
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
 	await showTab(part, 'Presentation')
-	const placeholder = within(part).getByRole('textbox', { name: 'Placeholder' })
-	await userEvent.type(placeholder, 'Maria Perez')
+	const placeholderInput = within(part).getByRole('textbox', { name: 'Placeholder' })
+	await userEvent.type(placeholderInput, 'Maria Perez')
 
 	await userEvent.click(saveOf(main))
 	await waitBusy(main, 'Save changes')
-	await userEvent.type(placeholder, '!')
-	answer.release()
+	await userEvent.type(placeholderInput, '!')
+	answerGate.release()
 
-	const words = `Could not save Subtitle. ${shapeMessage}`
-	expect(await findSaveFailedNotice(main, words)).toBeInTheDocument()
-	expect(screen.queryByText(words, { selector: '.godmin-toast' })).toBeNull()
+	const saveFailedMessage = `Could not save Subtitle. ${shapeMessage}`
+	expect(await findSaveFailedNotice(main, saveFailedMessage)).toBeInTheDocument()
+	expect(screen.queryByText(saveFailedMessage, { selector: '.godmin-toast' })).toBeNull()
 	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
-	expect(placeholder).toHaveValue('Maria Perez!')
-	expect(placeholder).toHaveAccessibleDescription('')
+	expect(placeholderInput).toHaveValue('Maria Perez!')
+	expect(placeholderInput).toHaveAccessibleDescription('')
 	expect(within(part).queryByRole('alert')).toBeNull()
 })
 
@@ -604,16 +604,17 @@ test('keeps a field open on what was typed when its save is rejected, naming why
 
 	await userEvent.click(saveOf(main))
 
-	const said = 'The setting min falls outside the others. Keep min below max and the default inside the bounds.'
-	expect(await findSaveFailedNotice(main, `Could not save Subtitle. ${said}`)).toBeInTheDocument()
+	const boundsMessage = 'The setting min falls outside the others. Keep min below max and the default inside the bounds.'
+	expect(await findSaveFailedNotice(main, `Could not save Subtitle. ${boundsMessage}`)).toBeInTheDocument()
 	expect(toggleOf(await fieldRow(main, 'Subtitle'), 'Subtitle')).toHaveAttribute('aria-expanded', 'true')
 	expect(within(part).getByRole('textbox', { name: 'Instructions' })).toHaveValue('Say who wrote it.')
-	expect(within(part).getByRole('alert')).toHaveTextContent(said)
+	expect(within(part).getByRole('alert')).toHaveTextContent(boundsMessage)
 	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 test('names a partial save in one notice at the top with no toast, the failed field open on its words', async () => {
-	const said = 'The setting placeholder cannot hold the value it was given. Check what this setting takes and try again.'
+	const shapeMessage =
+		'The setting placeholder cannot hold the value it was given. Check what this setting takes and try again.'
 	server.use(
 		http.patch('/api/groups/3/fields/subtitle', () =>
 			HttpResponse.json(
@@ -625,28 +626,30 @@ test('names a partial save in one notice at the top with no toast, the failed fi
 	)
 	renderAt('/field-groups')
 	const main = await openFields()
-	const failing = await openField(main, 'Subtitle')
-	await showTab(failing, 'Presentation')
-	await userEvent.type(within(failing).getByRole('textbox', { name: 'Placeholder' }), 'Maria')
-	await showTab(failing, 'General')
-	const saving = await openField(main, 'Reading time')
-	await userEvent.type(within(saving).getByRole('textbox', { name: 'Label' }), ' left')
+	const subtitlePart = await openField(main, 'Subtitle')
+	await showTab(subtitlePart, 'Presentation')
+	await userEvent.type(within(subtitlePart).getByRole('textbox', { name: 'Placeholder' }), 'Maria')
+	await showTab(subtitlePart, 'General')
+	const readingTimePart = await openField(main, 'Reading time')
+	await userEvent.type(within(readingTimePart).getByRole('textbox', { name: 'Label' }), ' left')
 
 	await userEvent.click(saveOf(main))
 
-	expect(await findSaveFailedNotice(main, `Saved 1 of 2 changes. Could not save Subtitle. ${said}`)).toBeInTheDocument()
+	expect(
+		await findSaveFailedNotice(main, `Saved 1 of 2 changes. Could not save Subtitle. ${shapeMessage}`),
+	).toBeInTheDocument()
 	expect(document.querySelector('.godmin-toast')).toBeNull()
 	expect(toggleOf(await fieldRow(main, 'Reading time'), 'Reading time')).toHaveAttribute('aria-expanded', 'false')
 	expect(toggleOf(await fieldRow(main, 'Subtitle'), 'Subtitle')).toHaveAttribute('aria-expanded', 'true')
-	expect(within(failing).getByRole('tab', { name: 'Presentation' })).toHaveAttribute('aria-selected', 'true')
-	const placeholder = within(failing).getByRole('textbox', { name: 'Placeholder' })
-	await waitFor(() => expect(placeholder).toHaveAccessibleDescription(said))
+	expect(within(subtitlePart).getByRole('tab', { name: 'Presentation' })).toHaveAttribute('aria-selected', 'true')
+	const placeholderInput = within(subtitlePart).getByRole('textbox', { name: 'Placeholder' })
+	await waitFor(() => expect(placeholderInput).toHaveAccessibleDescription(shapeMessage))
 	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
-	expect(placeholder).toHaveValue('Maria')
-	expect(within(failing).queryByRole('alert')).toBeNull()
-	await userEvent.type(placeholder, '!')
-	expect(placeholder).toHaveValue('Maria!')
-	expect(placeholder).toHaveAccessibleDescription('')
+	expect(placeholderInput).toHaveValue('Maria')
+	expect(within(subtitlePart).queryByRole('alert')).toBeNull()
+	await userEvent.type(placeholderInput, '!')
+	expect(placeholderInput).toHaveValue('Maria!')
+	expect(placeholderInput).toHaveAccessibleDescription('')
 })
 
 test('opens a closed field whose save was rejected, so the words show beside its draft', async () => {
@@ -682,29 +685,29 @@ test('keeps the draft of a field someone else saved first, with Load saved versi
 
 	await userEvent.click(saveOf(main))
 
-	const said = 'Someone saved Subtitle after you opened it.'
-	expect(await findSaveFailedNotice(main, `Could not save Subtitle. ${said}`)).toBeInTheDocument()
-	expect(within(part).getByRole('alert')).toHaveTextContent(said)
+	const staleMessage = 'Someone saved Subtitle after you opened it.'
+	expect(await findSaveFailedNotice(main, `Could not save Subtitle. ${staleMessage}`)).toBeInTheDocument()
+	expect(within(part).getByRole('alert')).toHaveTextContent(staleMessage)
 	expect(within(part).getByRole('button', { name: 'Load saved version' })).toBeInTheDocument()
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle line')
 	expect(within(labelOf(await fieldRow(main, 'Subtitle'))).getByText('Unsaved changes')).toBeInTheDocument()
 })
 
 test('moves a stale draft onto the saved version, keeping its own changes and marking the one both made', async () => {
-	const theirs = {
+	const otherVersion = {
 		...SUBTITLE,
 		settings: { instructions: 'Say who wrote it.', default: 'Their default', listed: false },
 		updated_at: OTHER_SAVE_STAMP,
 	}
-	const sent: unknown[] = []
+	const requestBodies: unknown[] = []
 	server.use(
 		http.patch('/api/groups/3/fields/subtitle', async ({ request }) => {
-			sent.push(await request.json())
-			if (sent.length === 1) {
-				listing([{ ...DETAILS, fields: [theirs, READING_TIME] }, EXTRAS])
+			requestBodies.push(await request.json())
+			if (requestBodies.length === 1) {
+				listing([{ ...DETAILS, fields: [otherVersion, READING_TIME] }, EXTRAS])
 				return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 			}
-			return HttpResponse.json(theirs)
+			return HttpResponse.json(otherVersion)
 		}),
 	)
 	renderAt('/field-groups')
@@ -719,23 +722,23 @@ test('moves a stale draft onto the saved version, keeping its own changes and ma
 
 	await userEvent.click(within(part).getByRole('button', { name: 'Load saved version' }))
 
-	const lost = 'Changed elsewhere too. Your edit was not kept.'
+	const changedElsewhereSentence = 'Changed elsewhere too. Your edit was not kept.'
 	await waitFor(() => expect(within(part).queryByRole('button', { name: 'Load saved version' })).toBeNull())
 	expect(within(part).getByRole('textbox', { name: 'Placeholder' })).toHaveValue('Maria')
 	expect(within(part).getByRole('textbox', { name: 'Placeholder' })).toHaveAccessibleDescription('')
-	const instructions = within(part).getByRole('textbox', { name: 'Instructions' })
-	expect(instructions).toHaveValue('Say who wrote it.')
-	expect(instructions).toHaveAccessibleDescription(lost)
-	const listed = within(part).getByRole('checkbox', { name: 'Show in the list' })
-	expect(listed).not.toBeChecked()
-	expect(listed.closest('label')?.nextElementSibling).toHaveTextContent(lost)
+	const instructionsInput = within(part).getByRole('textbox', { name: 'Instructions' })
+	expect(instructionsInput).toHaveValue('Say who wrote it.')
+	expect(instructionsInput).toHaveAccessibleDescription(changedElsewhereSentence)
+	const showInListCheckbox = within(part).getByRole('checkbox', { name: 'Show in the list' })
+	expect(showInListCheckbox).not.toBeChecked()
+	expect(showInListCheckbox.closest('label')?.nextElementSibling).toHaveTextContent(changedElsewhereSentence)
 	await showTab(part, 'General')
-	const fallback = within(part).getByRole('textbox', { name: 'Default' })
-	expect(fallback).toHaveValue('Their default')
-	expect(fallback).toHaveAccessibleDescription('')
+	const defaultValueInput = within(part).getByRole('textbox', { name: 'Default' })
+	expect(defaultValueInput).toHaveValue('Their default')
+	expect(defaultValueInput).toHaveAccessibleDescription('')
 	await userEvent.click(saveOf(main))
-	await waitFor(() => expect(sent).toHaveLength(2))
-	expect(sent[1]).toEqual({
+	await waitFor(() => expect(requestBodies).toHaveLength(2))
+	expect(requestBodies[1]).toEqual({
 		label: 'Subtitle',
 		required: false,
 		settings: { instructions: 'Say who wrote it.', default: 'Their default', listed: false, placeholder: 'Maria' },
