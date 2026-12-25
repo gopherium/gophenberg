@@ -5,16 +5,20 @@
 package sqlite_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/gopherium/framework/dbkit"
+	"github.com/gopherium/framework/pluginkit"
 
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/internal/sqlite"
 )
 
@@ -39,6 +43,36 @@ var (
 // migrationFile returns a migration file whose Up part runs statement.
 func migrationFile(statement string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte("-- +goose Up\n" + statement + "\n")}
+}
+
+// notesRun returns the run of files for the plugin notes, each file's version its number and a hash of the digit a.
+func notesRun(t *testing.T, files fstest.MapFS) pluginmigrations.MigrationRun {
+	t.Helper()
+	versionsByFileNumber := make(map[int64]string, len(files))
+	for name := range files {
+		numberText, _, _ := strings.Cut(name, "_")
+		number, err := strconv.Atoi(numberText)
+		if err != nil {
+			t.Fatalf("reading the number of the migration file %s: %v", name, err)
+		}
+		versionsByFileNumber[int64(number)] = versionText(number, "a")
+	}
+	return pluginmigrations.MigrationRun{
+		PluginID: "notes", VersionTable: notesVersionTable, Files: files, VersionsByFileNumber: versionsByFileNumber,
+	}
+}
+
+// checkNotesVersion checks that the record of the plugin notes in db holds the migration version want, none when empty.
+func checkNotesVersion(t *testing.T, db *sql.DB, want string) {
+	t.Helper()
+	var version string
+	query := "SELECT coalesce((SELECT migration_version FROM core_plugins WHERE id = 'notes'), '')"
+	if err := db.QueryRowContext(t.Context(), query).Scan(&version); err != nil {
+		t.Fatalf("reading the migration version of the plugin notes: %v", err)
+	}
+	if version != want {
+		t.Errorf("the record of the plugin notes holds the migration version %q, want %q", version, want)
+	}
 }
 
 // recordedFileNumbers returns the file numbers the version table of the plugin notes records as applied, in run order.
@@ -75,10 +109,10 @@ func TestMigratePluginAppliesEachFileOnce(t *testing.T) {
 
 	db := migrated(t)
 
-	_, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, fstest.MapFS{
+	err := sqlite.MigratePlugin(t.Context(), db, notesRun(t, fstest.MapFS{
 		"00001_create_items.sql": createItemsFile,
 		"00002_create_tags.sql":  createTagsFile,
-	}, testMigrate)
+	}), testMigrate)
 
 	if err != nil {
 		t.Fatalf("MigratePlugin() error = %v, want nil", err)
@@ -89,18 +123,19 @@ func TestMigratePluginAppliesEachFileOnce(t *testing.T) {
 	if !hasTable(t, db, "plugin_notes__items") || !hasTable(t, db, "plugin_notes__tags") {
 		t.Errorf("the schema is %s, want the items and tags tables of the plugin notes", schemaText(t, db))
 	}
+	checkNotesVersion(t, db, versionText(2, "a"))
 }
 
 func TestMigratePluginAppliesNothingOnASecondRun(t *testing.T) {
 	t.Parallel()
 
 	db := migrated(t)
-	files := fstest.MapFS{"00001_create_items.sql": createItemsFile}
-	if _, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, files, testMigrate); err != nil {
+	itemsRun := notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile})
+	if err := sqlite.MigratePlugin(t.Context(), db, itemsRun, testMigrate); err != nil {
 		t.Fatalf("a first MigratePlugin() error = %v, want nil", err)
 	}
 
-	_, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, files, testMigrate)
+	err := sqlite.MigratePlugin(t.Context(), db, itemsRun, testMigrate)
 
 	if err != nil {
 		t.Fatalf("a second MigratePlugin() error = %v, want nil with file 1 not run again", err)
@@ -114,14 +149,14 @@ func TestMigratePluginRunsANewFileAlone(t *testing.T) {
 	t.Parallel()
 
 	db := migrated(t)
-	firstReleaseFiles := fstest.MapFS{"00001_create_items.sql": createItemsFile}
-	if _, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, firstReleaseFiles, testMigrate); err != nil {
+	firstReleaseRun := notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile})
+	if err := sqlite.MigratePlugin(t.Context(), db, firstReleaseRun, testMigrate); err != nil {
 		t.Fatalf("MigratePlugin() of the first release error = %v, want nil", err)
 	}
 	mustExec(t, db, "INSERT INTO plugin_notes__items (title) VALUES ('Shopping list')")
 	nextReleaseFiles := fstest.MapFS{"00001_create_items.sql": createItemsFile, "00002_create_tags.sql": createTagsFile}
 
-	_, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, nextReleaseFiles, testMigrate)
+	err := sqlite.MigratePlugin(t.Context(), db, notesRun(t, nextReleaseFiles), testMigrate)
 
 	if err != nil {
 		t.Fatalf("MigratePlugin() of the next release error = %v, want nil with file 1 not run again", err)
@@ -140,11 +175,11 @@ func TestMigratePluginKeepsTheFilesBeforeAFailingOneAndNamesIt(t *testing.T) {
 
 	db := migrated(t)
 
-	_, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, fstest.MapFS{
+	err := sqlite.MigratePlugin(t.Context(), db, notesRun(t, fstest.MapFS{
 		"00001_create_items.sql":              createItemsFile,
 		"00002_insert_into_missing_table.sql": insertIntoMissingTableFile,
 		"00003_create_tags.sql":               createTagsFile,
-	}, testMigrate)
+	}), testMigrate)
 
 	if err == nil || !strings.HasPrefix(err.Error(), pluginRunPrefix) || !strings.Contains(err.Error(), "version:2") {
 		t.Errorf("MigratePlugin() error = %v, want file 2 named under %q", err, pluginRunPrefix)
@@ -157,12 +192,12 @@ func TestMigratePluginKeepsTheFilesBeforeAFailingOneAndNamesIt(t *testing.T) {
 	}
 }
 
-func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
+func TestMigratePluginRecordsTheVersionOfTheLastFileAFailedRunApplied(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
 		earlierReleaseFiles, files fstest.MapFS
-		want                       int64
+		want                       string
 	}{
 		"the first file fails": {
 			files: fstest.MapFS{"00001_insert_into_missing_table.sql": insertIntoMissingTableFile},
@@ -172,7 +207,7 @@ func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
 				"00001_create_items.sql":              createItemsFile,
 				"00002_insert_into_missing_table.sql": insertIntoMissingTableFile,
 			},
-			want: 1,
+			want: versionText(1, "a"),
 		},
 		"a new release fails at its second new file": {
 			earlierReleaseFiles: fstest.MapFS{"00001_create_items.sql": createItemsFile},
@@ -181,7 +216,7 @@ func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
 				"00002_create_tags.sql":               createTagsFile,
 				"00003_insert_into_missing_table.sql": insertIntoMissingTableFile,
 			},
-			want: 2,
+			want: versionText(2, "a"),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -189,19 +224,99 @@ func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
 
 			db := migrated(t)
 			if tc.earlierReleaseFiles != nil {
-				_, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, tc.earlierReleaseFiles, testMigrate)
+				err := sqlite.MigratePlugin(t.Context(), db, notesRun(t, tc.earlierReleaseFiles), testMigrate)
 				if err != nil {
 					t.Fatalf("MigratePlugin() of the earlier release error = %v, want nil", err)
 				}
 			}
 
-			highestAppliedNumber, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, tc.files, testMigrate)
+			err := sqlite.MigratePlugin(t.Context(), db, notesRun(t, tc.files), testMigrate)
 
-			if err == nil || highestAppliedNumber != tc.want {
-				t.Errorf("MigratePlugin() = %d, %v, want %d and the error of the failing file", highestAppliedNumber, err, tc.want)
+			if err == nil {
+				t.Error("MigratePlugin() error = nil, want the error of the failing file")
 			}
+			checkNotesVersion(t, db, tc.want)
 		})
 	}
+}
+
+func TestMigratePluginRollsBackAFileWhoseVersionItCannotRecord(t *testing.T) {
+	t.Parallel()
+
+	db := migrated(t)
+	mustExec(t, db, "CREATE TRIGGER reject_each_plugin_record BEFORE INSERT ON core_plugins "+
+		"BEGIN SELECT RAISE(ABORT, 'the plugin record is rejected'); END")
+
+	err := sqlite.MigratePlugin(t.Context(), db,
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}), testMigrate)
+
+	if err == nil || !strings.Contains(err.Error(), "run the statement of version 1") {
+		t.Errorf("MigratePlugin() with each plugin record rejected error = %v, want the record of file 1 named", err)
+	}
+	if got := recordedFileNumbers(t, db); len(got) != 0 || hasTable(t, db, "plugin_notes__items") {
+		t.Errorf("the plugin version table records the files %v in the schema %s, want file 1 rolled back", got,
+			schemaText(t, db))
+	}
+}
+
+func TestMigratePluginRollsBackTheFileRunningWhenItsContextEnds(t *testing.T) {
+	t.Parallel()
+
+	db := migrated(t)
+	slowFile := migrationFile("CREATE TABLE plugin_notes__items (title TEXT NOT NULL);\n" +
+		"WITH RECURSIVE counter(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM counter WHERE n < 100000000) " +
+		"SELECT count(*) FROM counter;")
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+
+	err := sqlite.MigratePlugin(ctx, db, notesRun(t, fstest.MapFS{"00001_create_items.sql": slowFile}), testMigrate)
+
+	if err == nil || hasTable(t, db, "plugin_notes__items") {
+		t.Errorf("MigratePlugin() past its context error = %v with the schema %s, want its running file rolled back",
+			err, schemaText(t, db))
+	}
+	checkNotesVersion(t, db, "")
+}
+
+func TestMigratePluginRecordsItsVersionAndLeavesAPauseAlone(t *testing.T) {
+	t.Parallel()
+
+	db := migrated(t)
+	store := sqlite.NewPluginStore(db)
+	if err := store.Pause(t.Context(), "notes", pluginkit.StepMigrate, "the items table is missing"); err != nil {
+		t.Fatalf("Pause() error = %v, want the record paused", err)
+	}
+
+	err := sqlite.MigratePlugin(t.Context(), db,
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}), testMigrate)
+
+	if err != nil {
+		t.Fatalf("MigratePlugin() error = %v, want nil", err)
+	}
+	pausedRecord := pluginkit.PluginRecord{
+		ID: "notes", State: pluginkit.PluginPaused, Step: pluginkit.StepMigrate, LastError: "the items table is missing",
+	}
+	checkStoreHolds(t, store, pausedRecord, map[string]string{"notes": versionText(1, "a")})
+}
+
+func TestMigratePluginKeepsAHigherRecordedVersion(t *testing.T) {
+	t.Parallel()
+
+	db := migrated(t)
+	store := sqlite.NewPluginStore(db)
+	higherVersion := versionText(3, "a")
+	if err := store.Record(t.Context(), "notes", higherVersion); err != nil {
+		t.Fatalf("Record() error = %v, want the version kept", err)
+	}
+
+	err := sqlite.MigratePlugin(t.Context(), db,
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}), testMigrate)
+
+	if err != nil {
+		t.Fatalf("MigratePlugin() error = %v, want nil", err)
+	}
+	activeRecord := pluginkit.PluginRecord{ID: "notes", State: pluginkit.PluginActive}
+	checkStoreHolds(t, store, activeRecord, map[string]string{"notes": higherVersion})
 }
 
 func TestMigratePluginKeepsItsVersionsInATableNamedForThePlugin(t *testing.T) {
@@ -210,8 +325,8 @@ func TestMigratePluginKeepsItsVersionsInATableNamedForThePlugin(t *testing.T) {
 	db := migrated(t)
 	coreRowCount := count(t, db, "SELECT count(*) FROM core_goose_db_version")
 
-	_, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable,
-		fstest.MapFS{"00001_create_items.sql": createItemsFile}, testMigrate)
+	err := sqlite.MigratePlugin(t.Context(), db,
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}), testMigrate)
 
 	if err != nil {
 		t.Fatalf("MigratePlugin() error = %v, want nil", err)
@@ -231,16 +346,16 @@ func TestMigratePluginGivesUpOnAMigrationLockHeldPastItsWait(t *testing.T) {
 	migrationLock(t, db)
 
 	startTime := time.Now()
-	highestAppliedNumber, err := sqlite.MigratePlugin(t.Context(), db, notesVersionTable, fstest.MapFS{
-		"00001_create_items.sql": createItemsFile,
-	}, sqlite.MigrateOptions{LockWait: 100 * time.Millisecond, LockPoll: 10 * time.Millisecond})
+	err := sqlite.MigratePlugin(t.Context(), db,
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}),
+		sqlite.MigrateOptions{LockWait: 100 * time.Millisecond, LockPoll: 10 * time.Millisecond})
 	waitTime := time.Since(startTime)
 
 	isLockNamed := err != nil && strings.HasPrefix(err.Error(), pluginRunPrefix) &&
 		strings.Contains(err.Error(), "migration lock")
-	if !isLockNamed || highestAppliedNumber != 0 {
-		t.Errorf("MigratePlugin() behind a held lock = %d, %v, want 0 and the migration lock named under %q",
-			highestAppliedNumber, err, pluginRunPrefix)
+	if !isLockNamed {
+		t.Errorf("MigratePlugin() behind a held lock error = %v, want the migration lock named under %q",
+			err, pluginRunPrefix)
 	}
 	if hasTable(t, db, "plugin_notes__items") {
 		t.Error("MigratePlugin() behind a held lock created the items table, want nothing applied")
@@ -266,8 +381,8 @@ func TestMigratePluginReportsAFileAnotherWriterHoldsAsBusy(t *testing.T) {
 	shortBusyTimeoutSettings.BusyTimeout, shortBusyTimeoutSettings.BusyPoll = time.Millisecond, time.Millisecond
 	shortBusyTimeoutDB := open(t, "sqlite:"+mainFile(t, db), shortBusyTimeoutSettings)
 
-	_, err = sqlite.MigratePlugin(t.Context(), shortBusyTimeoutDB, notesVersionTable,
-		fstest.MapFS{"00001_create_items.sql": createItemsFile}, testMigrate)
+	err = sqlite.MigratePlugin(t.Context(), shortBusyTimeoutDB,
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}), testMigrate)
 
 	if !errors.Is(err, dbkit.ErrBusy) || !strings.HasPrefix(err.Error(), pluginRunPrefix) {
 		t.Errorf("MigratePlugin() behind another writer error = %v, want dbkit.ErrBusy under %q", err, pluginRunPrefix)

@@ -12,7 +12,8 @@ import (
 
 	dbsqlite "github.com/gopherium/framework/dbkit/sqlite"
 	"github.com/gopherium/framework/gonsole"
-	"github.com/pressly/goose/v3"
+
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 )
 
 const (
@@ -61,30 +62,18 @@ func Migrate(ctx context.Context, db *sql.DB, opts MigrateOptions) error {
 	return nil
 }
 
-// MigratePlugin applies a plugin's files under its version table and file lock, answering what a failed run applied.
+// MigratePlugin applies a plugin's files under db's file lock, recording each file's version in the file's transaction.
 func MigratePlugin(
-	ctx context.Context, db *sql.DB, pluginVersionTable string, files fs.FS, opts MigrateOptions,
-) (int64, error) {
+	ctx context.Context, db *sql.DB, migrationRun pluginmigrations.MigrationRun, opts MigrateOptions,
+) error {
 	err := dbsqlite.Migrate(ctx, db, dbsqlite.Migrations{
-		Table: pluginVersionTable, FS: files, LockWait: opts.LockWait, LockPoll: opts.LockPoll,
+		Table: migrationRun.VersionTable, FS: migrationRun.Files, StatementsByVersion: versionStatementsOf(migrationRun),
+		LockWait: opts.LockWait, LockPoll: opts.LockPoll,
 	})
 	if err != nil {
-		return highestAppliedNumber(err), fmt.Errorf("sqlite: apply plugin migrations: %w", dbsqlite.Classify(err))
+		return fmt.Errorf("sqlite: apply plugin migrations: %w", dbsqlite.Classify(err))
 	}
-	return 0, nil
-}
-
-// highestAppliedNumber returns the highest file number a failed run applied before err, or zero.
-func highestAppliedNumber(err error) int64 {
-	var partialErr *goose.PartialError
-	if !errors.As(err, &partialErr) {
-		return 0
-	}
-	var highestNumber int64
-	for _, result := range partialErr.Applied {
-		highestNumber = max(highestNumber, result.Source.Version)
-	}
-	return highestNumber
+	return nil
 }
 
 // checkAccounts returns ErrNoAccounts when db holds no account table for the core tables to point at.

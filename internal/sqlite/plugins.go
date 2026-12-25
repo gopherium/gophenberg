@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"fmt"
 
+	dbsqlite "github.com/gopherium/framework/dbkit/sqlite"
 	"github.com/gopherium/framework/pluginkit"
 
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/internal/sqlite/db"
 )
 
@@ -80,4 +82,15 @@ func (s *PluginStore) Record(ctx context.Context, id, version string) error {
 		return failed(fmt.Sprintf("recording the migration version of the plugin %q", id), err)
 	}
 	return nil
+}
+
+// versionStatementsOf returns the statements that record the versions of migrationRun, each under its file number.
+func versionStatementsOf(migrationRun pluginmigrations.MigrationRun) map[int64]dbsqlite.VersionStatement {
+	statements := make(map[int64]dbsqlite.VersionStatement, len(migrationRun.VersionsByFileNumber))
+	for fileNumber, version := range migrationRun.VersionsByFileNumber {
+		statements[fileNumber] = dbsqlite.VersionStatement{
+			Query: db.RecordPluginMigrationVersion, Args: []any{migrationRun.PluginID, version},
+		}
+	}
+	return statements
 }
