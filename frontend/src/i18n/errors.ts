@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { errorText as templateText } from '@gopherium/gottext'
+import { formatList, errorText as templateText } from '@gopherium/gottext'
 import { __ } from '@wordpress/i18n'
 
 import { authTemplates, errorTemplates, serverTemplates, typeTemplates, updateTemplates } from './errorTemplates'
@@ -30,19 +30,24 @@ export function codeTemplates(): Record<string, string> {
 }
 
 /**
- * Returns the data an error carries, every number written in the format locale.
+ * Returns a value as a message shows it, a number in the format locale and a list in the interface language.
+ * @param value - The value an error carries.
+ * @returns The value to fill a template with.
+ */
+function formattedValue(value: unknown): unknown {
+	if (Array.isArray(value)) {
+		return formatList(value.map(String))
+	}
+	return typeof value === 'number' ? everyDecimal(value) : value
+}
+
+/**
+ * Returns the data an error carries, every value as a message shows it.
  * @param meta - The data the error carries.
  * @returns The data a template is filled from.
  */
 function writtenMeta(meta: Record<string, unknown>): Record<string, unknown> {
-	return Object.fromEntries(
-		Object.entries(meta).map(([name, value]) => {
-			if (name === 'allowed' && Array.isArray(value)) {
-				return [name, value.join(', ')]
-			}
-			return [name, typeof value === 'number' ? everyDecimal(value) : value]
-		}),
-	)
+	return Object.fromEntries(Object.entries(meta).map(([name, value]) => [name, formattedValue(value)]))
 }
 
 /**

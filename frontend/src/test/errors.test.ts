@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from 'vitest'
+import { rememberLocale } from '@gopherium/gottext'
+import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
+import { expect, onTestFinished, test } from 'vitest'
 
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 
+import { catalogFor, DEFAULT_LOCALE } from '../i18n/catalog'
 import { codeTemplates, errorText } from '../i18n/errors'
+import { DOMAIN } from '../i18n/start'
 import { repositoryRoot } from '../../scripts/config.ts'
 
 test('reads the message a code stands for', () => {
@@ -27,7 +31,7 @@ test('puts the data an error carries into its message', () => {
 
 test('separates allowed values in a validation message with a comma and a space', () => {
 	const meta = { value: 'gallery', allowed: ['single', 'archive'] }
-	const held = errorText({ error: 'content: page kind unknown', code: 'page_kind_unknown', meta })
+	const held = errorText({ error: 'content: invalid page kind', code: 'page_kind_unknown', meta })
 
 	expect(held).toBe('There is no page kind called gallery. Pick one of these instead: single, archive.')
 	expect(meta).toEqual({ value: 'gallery', allowed: ['single', 'archive'] })
@@ -53,14 +57,24 @@ test('names the rejected status and the allowed statuses', () => {
 	expect(held).toBe('There is no status called archived. Pick one of these instead: draft, published.')
 })
 
-test('leaves other arrays and prewritten allowed values unchanged', () => {
-	const held = errorText({
-		error: 'content: page kind unknown',
-		code: 'page_kind_unknown',
-		meta: { value: ['gallery', 'catalog'], allowed: 'single,archive' },
+test('lists the formats a release reads in the language of the interface', async () => {
+	setLocaleData(await catalogFor('es-ES'), DOMAIN)
+	rememberLocale('es-ES')
+	onTestFinished(() => {
+		resetLocaleData({}, DOMAIN)
+		rememberLocale(DEFAULT_LOCALE)
 	})
 
-	expect(held).toBe('There is no page kind called gallery,catalog. Pick one of these instead: single,archive.')
+	const message = errorText({
+		error: 'definitions: the format is not one this release reads',
+		code: 'definitions_format_unsupported',
+		meta: { declared: '9.0.0', served: ['1.0.0', '2.0.0'] },
+	})
+
+	expect(message).toBe(
+		'Este archivo está escrito en el formato 9.0.0, y esta versión lee 1.0.0 y 2.0.0. ' +
+			'Actualiza el sitio del que viene el archivo, o este.',
+	)
 })
 
 test('names the capability a refused request lacks', () => {
