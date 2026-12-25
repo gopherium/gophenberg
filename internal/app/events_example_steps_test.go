@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
+	"github.com/gopherium/framework/gonsole"
+	"github.com/gopherium/framework/gonsole/testkit"
 	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/examples/events"
@@ -19,8 +21,8 @@ import (
 // eventsExampleFeature is the feature a site answers to while it carries the events example plugin.
 const eventsExampleFeature = "../../test/features/features/events-example.feature"
 
-// eventsManifest is the manifest the events example plugin ships with.
-const eventsManifest = "../../examples/events/plugin.json"
+// eventsManifestPath is the path of the manifest the events example plugin ships with.
+const eventsManifestPath = "../../examples/events/plugin.json"
 
 // eventsReservationsRoute is the address the events example plugin takes reservations and answers seat totals at.
 const eventsReservationsRoute = "/api/plugins/events/reservations"
@@ -49,7 +51,7 @@ func (p *pausingScenario) bindEventsExample(scenarioContext *godog.ScenarioConte
 
 // compileEvents compiles the events example plugin into the site under the manifest it ships with.
 func (e *eventsScenario) compileEvents() error {
-	manifestJSON, err := os.ReadFile(eventsManifest)
+	manifestJSON, err := os.ReadFile(eventsManifestPath)
 	if err != nil {
 		return err
 	}
@@ -107,4 +109,25 @@ func TestEventsExample(t *testing.T) {
 	t.Parallel()
 
 	runOperatorFeature(t, eventsExampleFeature, postgresOperators())
+}
+
+func TestMigrateRunsTheFileOfTheEventsExampleOnSQLite(t *testing.T) {
+	t.Parallel()
+
+	manifestJSON, err := os.ReadFile(eventsManifestPath)
+	if err != nil {
+		t.Fatalf("reading the manifest of the events example: %v", err)
+	}
+	path := emptySQLiteFile(t)
+	index := []byte("[" + string(manifestJSON) + "]")
+	program := ProgramWithIndex(migratingSQLite(path), listedAs("events", events.Register), index)
+
+	got := testkit.Run(t, program, "", "migrate")
+
+	if got.Code != gonsole.ExitDone {
+		t.Fatalf("migrate = %d with stderr %q, want 0", got.Code, got.Stderr)
+	}
+	if !hasTable(t, openSQLiteFile(t, path), "plugin_events__reservations") {
+		t.Error("the file holds no plugin_events__reservations, want the table the events example creates")
+	}
 }
