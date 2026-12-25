@@ -156,14 +156,14 @@ test.each(['es-ES', 'fr-FR'] as const)(
 	async (locale) => {
 		setLocaleData(await catalogFor(locale), 'gophenberg')
 		onTestFinished(() => resetLocaleData({}, 'gophenberg'))
-		const words = TRANSLATED_FAILURE_WORDS[locale]
+		const { heading: translatedHeading, notice: translatedNotice } = TRANSLATED_FAILURE_WORDS[locale]
 		serveBackupFiles([])
 		serveUpdates(sqliteOverviewWithFailedScheduledBackupAndNoBackup)
 		renderAt('/update-core')
 
-		const heading = await screen.findByRole('heading', { level: 3, name: words.heading })
+		const heading = await screen.findByRole('heading', { level: 3, name: translatedHeading })
 
-		expect(heading.parentElement?.textContent).toBe(words.heading + words.notice + shortOfSpaceFailure.error)
+		expect(heading.parentElement?.textContent).toBe(translatedHeading + translatedNotice + shortOfSpaceFailure.error)
 	},
 )
 
