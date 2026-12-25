@@ -86,7 +86,7 @@ func (*rootFolder) Read([]byte) (int, error) {
 	return 0, &fs.PathError{Op: "read", Path: ".", Err: fs.ErrInvalid}
 }
 
-// Close closes nothing, since the root folder holds no open file.
+// Close closes nothing.
 func (*rootFolder) Close() error {
 	return nil
 }
@@ -115,7 +115,7 @@ func (rootFolderInfo) Size() int64 {
 	return 0
 }
 
-// Mode returns a folder that anyone may read and list.
+// Mode returns the mode of a folder that anyone may read and list.
 func (rootFolderInfo) Mode() fs.FileMode {
 	return fs.ModeDir | 0o555
 }
@@ -130,7 +130,7 @@ func (rootFolderInfo) IsDir() bool {
 	return true
 }
 
-// Sys returns nil, since the root folder has no system data.
+// Sys returns nil.
 func (rootFolderInfo) Sys() any {
 	return nil
 }

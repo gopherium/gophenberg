@@ -23,7 +23,7 @@ const MigrationsFolder = "migrations"
 // SharedMigrationsFolder is the folder of migration files that every engine the plugin lists runs.
 const SharedMigrationsFolder = "shared"
 
-// maxIDBytesWithTables is the most bytes the id of a plugin with tables takes, so its version table fits 63 bytes.
+// maxIDBytesWithTables is the most bytes the id of a plugin with tables takes.
 const maxIDBytesWithTables = 38
 
 // fileNamePattern matches the name of a migration file the site runs and captures the number it starts with.
