@@ -1563,9 +1563,10 @@ time=2026-11-08T09:30:12.401Z level=WARN msg="plugin started slower than its bud
 ```
 
 The site records the version of a plugin's migration files with each
-file it runs. After the last file, `serve` writes that version once
-more. When this write fails, the plugin still starts and the next start
-runs none of its files again, so `serve` only logs a warning:
+file it runs, then reads the record back. It writes the version again
+only when the record lost it. When that read or write fails, the
+plugin still starts and the next start runs none of its files again,
+so `serve` only logs a warning:
 
 ```text
 time=2026-11-08T09:30:12.402Z level=WARN msg="plugin migration version write failed" plugin=events error="pluginkit: events record: postgres: recording the migration version of the plugin \"events\": dbkit: the database is busy: ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)"
