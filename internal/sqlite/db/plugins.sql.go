@@ -23,22 +23,63 @@ func (q *Queries) ActivatePlugin(ctx context.Context, id string) error {
 	return err
 }
 
+const ListPluginMigrationVersions = `-- name: ListPluginMigrationVersions :many
+SELECT id, migration_version
+FROM core_plugins
+WHERE migration_version <> ''
+`
+
+type ListPluginMigrationVersionsRow struct {
+	ID               string
+	MigrationVersion string
+}
+
+func (q *Queries) ListPluginMigrationVersions(ctx context.Context) ([]ListPluginMigrationVersionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, ListPluginMigrationVersions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPluginMigrationVersionsRow
+	for rows.Next() {
+		var i ListPluginMigrationVersionsRow
+		if err := rows.Scan(&i.ID, &i.MigrationVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ListPlugins = `-- name: ListPlugins :many
 
 SELECT id, state, last_error, step
 FROM core_plugins
 `
 
+type ListPluginsRow struct {
+	ID        string
+	State     string
+	LastError string
+	Step      string
+}
+
 // SPDX-License-Identifier: Apache-2.0
-func (q *Queries) ListPlugins(ctx context.Context) ([]CorePlugin, error) {
+func (q *Queries) ListPlugins(ctx context.Context) ([]ListPluginsRow, error) {
 	rows, err := q.db.QueryContext(ctx, ListPlugins)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CorePlugin
+	var items []ListPluginsRow
 	for rows.Next() {
-		var i CorePlugin
+		var i ListPluginsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.State,
@@ -75,5 +116,39 @@ type PausePluginParams struct {
 
 func (q *Queries) PausePlugin(ctx context.Context, arg PausePluginParams) error {
 	_, err := q.db.ExecContext(ctx, PausePlugin, arg.ID, arg.LastError, arg.Step)
+	return err
+}
+
+const RecordPluginMigrationVersion = `-- name: RecordPluginMigrationVersion :exec
+INSERT INTO core_plugins (id, state, last_error, step, migration_version)
+VALUES (?1, 'active', '', '', ?2)
+ON CONFLICT (id) DO UPDATE
+SET migration_version = excluded.migration_version
+WHERE CASE
+    WHEN length(core_plugins.migration_version) = length(CAST(core_plugins.migration_version AS BLOB))
+        AND substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1) GLOB '[1-9]*'
+        AND printf('%d', substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1))
+            = substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1)
+        AND length(core_plugins.migration_version) - instr(core_plugins.migration_version, ':') = 64
+        AND substr(core_plugins.migration_version, instr(core_plugins.migration_version, ':') + 1) NOT GLOB '*[^0-9a-f]*'
+        AND length(excluded.migration_version) = length(CAST(excluded.migration_version AS BLOB))
+        AND substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1) GLOB '[1-9]*'
+        AND printf('%d', substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1))
+            = substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1)
+        AND length(excluded.migration_version) - instr(excluded.migration_version, ':') = 64
+        AND substr(excluded.migration_version, instr(excluded.migration_version, ':') + 1) NOT GLOB '*[^0-9a-f]*'
+        THEN CAST(substr(core_plugins.migration_version, 1, instr(core_plugins.migration_version, ':') - 1) AS INTEGER)
+            <= CAST(substr(excluded.migration_version, 1, instr(excluded.migration_version, ':') - 1) AS INTEGER)
+    ELSE 1
+END
+`
+
+type RecordPluginMigrationVersionParams struct {
+	ID               string
+	MigrationVersion string
+}
+
+func (q *Queries) RecordPluginMigrationVersion(ctx context.Context, arg RecordPluginMigrationVersionParams) error {
+	_, err := q.db.ExecContext(ctx, RecordPluginMigrationVersion, arg.ID, arg.MigrationVersion)
 	return err
 }

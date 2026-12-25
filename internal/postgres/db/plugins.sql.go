@@ -23,22 +23,60 @@ func (q *Queries) ActivatePlugin(ctx context.Context, id string) error {
 	return err
 }
 
+const listPluginMigrationVersions = `-- name: ListPluginMigrationVersions :many
+SELECT id, migration_version
+FROM core.plugins
+WHERE migration_version <> ''
+`
+
+type ListPluginMigrationVersionsRow struct {
+	ID               string
+	MigrationVersion string
+}
+
+func (q *Queries) ListPluginMigrationVersions(ctx context.Context) ([]ListPluginMigrationVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listPluginMigrationVersions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPluginMigrationVersionsRow
+	for rows.Next() {
+		var i ListPluginMigrationVersionsRow
+		if err := rows.Scan(&i.ID, &i.MigrationVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlugins = `-- name: ListPlugins :many
 
 SELECT id, state, last_error, step
 FROM core.plugins
 `
 
+type ListPluginsRow struct {
+	ID        string
+	State     string
+	LastError string
+	Step      string
+}
+
 // SPDX-License-Identifier: Apache-2.0
-func (q *Queries) ListPlugins(ctx context.Context) ([]CorePlugin, error) {
+func (q *Queries) ListPlugins(ctx context.Context) ([]ListPluginsRow, error) {
 	rows, err := q.db.Query(ctx, listPlugins)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CorePlugin
+	var items []ListPluginsRow
 	for rows.Next() {
-		var i CorePlugin
+		var i ListPluginsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.State,

@@ -56,14 +56,32 @@ func TestIndexOfReadsTheHooksAndTheSettingsOfEachPluginFromOneIndex(t *testing.T
 	}
 }
 
+func TestIndexOfKeepsTheEnginesEachPluginLists(t *testing.T) {
+	t.Parallel()
+
+	index, err := indexOf([]byte(`[
+		{"id": "events", "name": "Events", "engines": ["postgres", "sqlite"]},
+		{"id": "reports", "name": "Reports", "engines": ["postgres"]},
+		{"id": "quiet", "name": "Quiet"}
+	]`))
+
+	want := map[string][]string{"events": {"postgres", "sqlite"}, "reports": {"postgres"}, "quiet": nil}
+	if err != nil || !maps.EqualFunc(index.engines, want, slices.Equal) {
+		t.Errorf("indexOf() keeps the engines %v (%v), want %v", index.engines, err, want)
+	}
+}
+
 func TestIndexOfReadsNothingWithoutAnIndex(t *testing.T) {
 	t.Parallel()
 
-	read, err := indexOf(nil)
+	index, err := indexOf(nil)
 
-	want := manifestIndex{hooks: listedHooks{byPlugin: map[string][]string{}}, settings: map[string][]wire.Setting{}}
-	if err != nil || !reflect.DeepEqual(read, want) {
-		t.Errorf("indexOf(nil) = %+v (%v), want no hook, no setting and no error", read, err)
+	want := manifestIndex{
+		hooks: listedHooks{byPlugin: map[string][]string{}}, settings: map[string][]wire.Setting{},
+		engines: map[string][]string{},
+	}
+	if err != nil || !reflect.DeepEqual(index, want) {
+		t.Errorf("indexOf(nil) = %+v (%v), want no hook, no setting, no engine and no error", index, err)
 	}
 }
 

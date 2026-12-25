@@ -52,13 +52,13 @@ Feature: A site keeps running when one plugin fails at start
     And the plugin records hold no record of "notez"
     And the site logged that "notes" is paused at the step "register"
 
-  Scenario: A plugin whose migration fails is paused and never starts
-    Given the migration of "notes" fails with "schema exploded"
+  Scenario: A plugin whose migration file fails is paused and never starts
+    Given "notes" ships a migration file that fills the table "plugin_notes__missing", which no file creates
     When the site serves
     Then the route of "events" answers 200
     And the route of "notes" answers 404
     And the Start of "notes" never ran
-    And the plugin records hold "notes" as paused at the step "migrate", its error saying "schema exploded"
+    And the plugin records hold "notes" as paused at the step "migrate", its error saying "plugin_notes__missing"
     And the site logged that "notes" is paused at the step "migrate"
 
   Scenario: A plugin whose Start fails is paused and its routes are not mounted
@@ -106,7 +106,7 @@ Feature: A site keeps running when one plugin fails at start
     Examples:
       | method       | step     |
       | Register     | register |
-      | Migrate      | migrate  |
+      | Migrations   | migrate  |
       | Roles        | roles    |
       | DeclareTypes | types    |
       | Start        | start    |
@@ -205,7 +205,7 @@ Feature: A site keeps running when one plugin fails at start
     Then the site logged a warning that "notes" started slower than its budget
     And the site logged no slow start for "events"
 
-  Scenario: Commands leave the plugin records alone
+  Scenario: gophenberg migrate writes no record for a plugin with no migration files
     When the operator runs "migrate"
     Then the command succeeds
     And the plugin records hold no record

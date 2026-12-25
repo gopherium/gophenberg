@@ -10,12 +10,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/gopherium/framework/dbkit"
 	authkitpg "github.com/gopherium/gouncer/authkit/postgres"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/peterldowns/pgtestdb"
-	"github.com/pressly/goose/v3/lock"
 
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/testdb"
@@ -107,23 +106,17 @@ func accountsMigrated(t *testing.T) string {
 func TestMigrateWaitsForTheMigrationLock(t *testing.T) {
 	t.Parallel()
 
-	databaseURL := accountsMigrated(t)
-	db := testdb.Open(t, databaseURL)
-	holder, err := db.Conn(t.Context())
-	if err != nil {
-		t.Fatalf("taking a connection: %v", err)
-	}
-	defer func() { _ = holder.Close() }()
-	if _, err := holder.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", lock.DefaultLockID); err != nil {
-		t.Fatalf("holding the migration lock: %v", err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-	defer cancel()
+	address := accountsMigrated(t)
+	ctx, config := contextAndConfigOfBlockedRun(t, address)
+	database := stdlib.OpenDB(*config)
+	defer func() { _ = database.Close() }()
 
-	err = postgres.Migrate(ctx, testdb.Open(t, databaseURL))
+	err := postgres.Migrate(ctx, database)
 
-	if created := schemaExists(t, db, "core"); !errors.Is(err, context.DeadlineExceeded) || created {
-		t.Errorf("Migrate() = %v with the core schema created %v, want the deadline and nothing applied", err, created)
+	isCreated := schemaExists(t, testdb.Open(t, address), "core")
+	if !errors.Is(err, context.Canceled) || isCreated {
+		t.Errorf("Migrate() error = %v with the core schema created %v, want %v and nothing applied", err, isCreated,
+			context.Canceled)
 	}
 }
 

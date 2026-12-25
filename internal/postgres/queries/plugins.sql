@@ -19,3 +19,8 @@ ON CONFLICT (id) DO UPDATE
 SET state = excluded.state,
     last_error = excluded.last_error,
     step = excluded.step;
+
+-- name: ListPluginMigrationVersions :many
+SELECT id, migration_version
+FROM core.plugins
+WHERE migration_version <> '';

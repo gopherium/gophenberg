@@ -129,10 +129,11 @@ type CoreMedia struct {
 }
 
 type CorePlugin struct {
-	ID        string
-	State     string
-	LastError string
-	Step      string
+	ID               string
+	State            string
+	LastError        string
+	Step             string
+	MigrationVersion string
 }
 
 type CorePluginSetting struct {

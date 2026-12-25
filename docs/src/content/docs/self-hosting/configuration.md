@@ -53,6 +53,7 @@ so it takes the default.
 | `GOPHENBERG_PLUGIN_DB_RESERVE` | No | `2` | How many of the database pool's connections the plugins' share always leaves to the site, from 1 to 1000. The share holds at most `GOPHENBERG_DATABASE_MAX_CONNS` less this reserve. The server refuses to start when the reserve leaves plugins no connection, so a cap of 2 needs a reserve of 1 |
 | `GOPHENBERG_PLUGIN_QUERY_TIMEOUT` | No | `5s` | How long one plugin statement may run, its wait for a slot included. It also ends a plugin's read of account names |
 | `GOPHENBERG_PLUGIN_TX_TIMEOUT` | No | `30s` | How long one plugin transaction may stay open |
+| `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT` | No | `10m` | How long one plugin's [migration files](/extending/plugin-tables/#how-the-site-runs-the-files) may take at one start or one `migrate`, the wait for their lock included. A wait or a run past it is cut, a file running then is rolled back, and `serve` pauses the plugin, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
 | `GOPHENBERG_PLUGIN_START_BUDGET` | No | `10ms` | How long one plugin's `Start` may take before `serve` logs a warning naming it. A slower plugin still starts, see [a plugin that fails at start](#a-plugin-that-fails-at-start) |
 | `GOPHENBERG_PLUGIN_HOOK_BUDGET` | No | `2ms` | How long one call of a plugin hook may take, all its plugins together. A plugin still working when it runs out is logged, see [a plugin whose hook fails](#a-plugin-whose-hook-fails) |
 | `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` | No | `50ms` | How long one call of a plugin hook after a saved write may take, all its plugins together, such as `content.changed`, and each read of an item the site hands them |
@@ -260,13 +261,20 @@ database stay open at once. It takes a whole number from 2 to
 On PostgreSQL Gophenberg opens one pool of that size. Everything the
 site does draws from it, the cron jobs and the plugins' share
 included. `seed -yes` stores the demo data through the same pool, and
-the core migration opens its connections under the same cap. Two
-things open short-lived connections of their own, outside the cap:
+the core migration opens its connections under the same cap. These
+open connections of their own, outside the cap:
 
 - The migration of the account and record tables, at every start and
   in every command that migrates, such as `migrate`, `seed -yes` and
   `account:create-admin`.
 - The `account:` commands, while they read or change an account.
+- A plugin command that names a capability, while the site checks the
+  account in `-as` and stores the record of the run.
+- The run of a plugin's new
+  [migration files](/extending/plugin-tables/), which takes one
+  connection at a time.
+- The backup of an update, where `pg_dump` uses one connection until
+  it ends.
 
 PostgreSQL turns away connections past its own `max_connections`, 100
 by default, so keep the caps of every copy of Gophenberg on one
@@ -836,8 +844,8 @@ connections to the file, as it caps a PostgreSQL pool.
 | `GOPHENBERG_SQLITE_CACHE_SIZE` | `2000` | The page cache of each connection, in kibibytes, up to 2147483647. All the caches together may take this times `GOPHENBERG_DATABASE_MAX_CONNS` |
 | `GOPHENBERG_SQLITE_SYNCHRONOUS` | `full` | `full` writes the log to disk at every commit. `normal` writes it only at each checkpoint, which is faster, but a power cut can lose the last commits |
 | `GOPHENBERG_SQLITE_JOURNAL_SIZE_LIMIT` | | The size in bytes the write-ahead log is cut back to after a checkpoint. Unset sets no limit, so the log keeps the largest size it reached |
-| `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT` | `30s` | How long a migration waits for the lock file before it stops with an error. A command that needs its backup while another backup runs waits as long, see [backups of the file](#backups-of-the-file) |
-| `GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL` | `250ms` | How often a waiting migration tries the lock file again, and how often a command waiting for another backup checks again |
+| `GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT` | `30s` | How long a migration waits for the lock file before it stops with an error. A plugin's [migration files](/extending/plugin-tables/#how-the-site-runs-the-files) wait as long for their lock on the folder of the file. A command that needs its backup while another backup runs waits as long, see [backups of the file](#backups-of-the-file) |
+| `GOPHENBERG_SQLITE_MIGRATE_LOCK_POLL` | `250ms` | How often a waiting migration tries the lock file again, how often a plugin's migration files try their lock again, and how often a command waiting for another backup checks again |
 | `GOPHENBERG_SQLITE_BACKUP_INTERVAL` | `24h` | How often the schedule checks the file and backs it up when its data changed, from `1h` to `744h`, 31 days. `0` turns the schedule off. It runs only while `serve` runs |
 | `GOPHENBERG_SQLITE_BACKUPS_KEEP` | `3` | How many update and scheduled backups the backups folder keeps together, from 1 to 100. The backup just taken always stays, and a backup `database:backup` took stays out of the count. A run also copies when nothing changed if it finds the newest scheduled backup about as old as the interval times this count |
 | `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` | `15m` | How long one scheduled run may take before it is cut short, its check for a change and its copy together, up to `24h`, in place of `GOPHENBERG_CRON_TIME_LIMIT`. The check reads the site's data, so on a day with a change a run takes longer than the copy alone. When the check and the copy together pass this limit, the run stops and its error names this setting, so raise it for a large file. A copy cut short is deleted. A copy that was already complete stays |
@@ -1385,6 +1393,7 @@ The server refuses to start, and says why, when:
 - Any of the theme timings, HTTP timeouts, shutdown graces, cron job
   timings, update timings, the upload timeout, the backup download
   write timeout, `GOPHENBERG_INVITE_TTL`,
+  `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`,
   `GOPHENBERG_PLUGIN_START_BUDGET`, `GOPHENBERG_PLUGIN_HOOK_BUDGET`,
   `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` or
   `GOPHENBERG_DATABASE_WAIT_INTERVAL` is not a positive duration.
@@ -1497,7 +1506,12 @@ error or panics, and the rest of the site starts and serves:
   [a plugin whose hook fails](#a-plugin-whose-hook-fails)
 - `routes`, when its `Routes` or `PublicPaths` runs, or when `Routes`
   returns no handler
-- `migrate`, when its schema is applied
+- `migrate`, when one of its migration files breaks a rule, changed
+  after the site ran it or fails, when its files and the wait for
+  their lock take longer than `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`,
+  when its `engines` leave out this site's database, or when it still
+  has a `Migrate` method, see
+  [when the site pauses a plugin](/extending/plugin-tables/#when-the-site-pauses-a-plugin)
 - `start`, when its `Start` runs
 
 While a plugin is paused:
@@ -1555,8 +1569,24 @@ being slow:
 time=2026-11-08T09:30:12.401Z level=WARN msg="plugin started slower than its budget" plugin=feed took=52.318ms budget=10ms
 ```
 
-Every other command registers every compiled plugin and never reads
-or writes these records. So a plugin that fails to register shows
+The site records the version of a plugin's migration files with each
+file it runs, then reads the record back. It writes the version again
+only when the record lost it. When that read or write fails, the
+plugin still starts and the next start runs none of its files again,
+so `serve` only logs a warning:
+
+```text
+time=2026-11-08T09:30:12.402Z level=WARN msg="plugin migration version write failed" plugin=events error="pluginkit: events record: postgres: recording the migration version of the plugin \"events\": dbkit: the database is busy: ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)"
+```
+
+`gophenberg migrate` and `gophenberg seed -yes` stop with that error
+instead. Run the command again and it goes on.
+
+Every other command registers every compiled plugin and never pauses
+one. Only `migrate` and `seed -yes` write to these records, and only
+for a plugin whose migration files they ran: the version of those
+files, with an active record when the plugin has none yet. So a
+plugin that fails to register shows
 under `Not loaded:` in `gophenberg list`, and `check`, `migrate`,
 `seed -yes` and every account command except `account:list` and
 `account:records` fail until it is fixed. Run `check` before a

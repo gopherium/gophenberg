@@ -367,12 +367,26 @@ gophenberg migrate
 ```
 
 Applies every schema step in order, `accounts`, `records` and `core`,
-then every plugin's schema, and prints `migrated accounts`,
-`migrated records`, `migrated core` and `migrated plugins`.
-`serve` applies the same steps when it starts, except that a plugin
-whose schema fails there is paused while the rest of the site starts,
-see
+then each plugin's migration files, and prints `migrated accounts`,
+`migrated records`, `migrated core` and `migrated plugins`. For each
+plugin it runs only the files that have not run yet, and it skips a
+plugin whose files all ran and did not change. It logs
+`plugin migrations ran` for each plugin once all its files ran, see
+[keep data in a plugin's own tables](/extending/plugin-tables/).
+
+`migrate` stops at the first plugin whose files fail or break a rule,
+with that plugin's error:
+
+```text
+gophenberg: migrate plugins: pluginkit: events migration version: the files numbered up to 1 changed after the site applied them, add each change as a new file numbered above 1
+```
+
+`serve` applies the same steps when it starts, except that it pauses
+only that plugin and the rest of the site starts, see
 [a plugin that fails at start](/self-hosting/configuration/#a-plugin-that-fails-at-start).
+So a plugin whose `engines` leave out the site's database stops every
+`migrate` on that site, while `serve` keeps it paused.
+
 Every step waits for a lock in the database, so two servers starting
 together, or a server and `migrate`, never apply the same step at
 once. The second waits, then finds nothing left to do.

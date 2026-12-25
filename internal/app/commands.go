@@ -9,6 +9,7 @@ import (
 	"github.com/gopherium/framework/gonsole"
 	"github.com/gopherium/framework/pluginkit"
 
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/sdk"
 )
 
@@ -75,11 +76,15 @@ func misusedAs(err error) error {
 	return err
 }
 
-// hostOf returns the plugin host over the registered plugins.
-func hostOf(plugins []sdk.Plugin) *pluginkit.Host {
-	hosted := make([]pluginkit.Plugin, 0, len(plugins))
+// hostOf returns the host of the registered plugins, running their migration files when migrationOptions has versions.
+func hostOf(plugins []sdk.Plugin, migrationOptions pluginmigrations.Options) (*pluginkit.Host, error) {
+	pluginkitPlugins := make([]pluginkit.Plugin, 0, len(plugins))
 	for _, plugin := range plugins {
-		hosted = append(hosted, plugin)
+		pluginkitPlugins = append(pluginkitPlugins, plugin)
 	}
-	return pluginkit.NewHost(hosted...)
+	if migrationOptions.Versions == nil {
+		return pluginkit.NewHost(pluginkitPlugins...), nil
+	}
+	migratorOf := pluginmigrations.MigratorOf(migrationOptions)
+	return pluginkit.NewHostWithMigrationStore(migrationOptions.Versions, migratorOf, pluginkitPlugins...)
 }

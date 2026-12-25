@@ -1,0 +1,11 @@
+{
+	"id": "events",
+	"name": "Events",
+	"description": "Takes reservations for events and keeps them in a table of its own.",
+	"version": "0.0.1",
+	"backend": "github.com/gopherium/gophenberg/examples/events",
+	"engines": ["postgres", "sqlite"],
+	"settings": [
+		{ "key": "max_seats", "type": "count", "default": "4", "min": 1, "max": 50, "label": "Seats per reservation", "help": "The most seats one reservation may take" }
+	]
+}

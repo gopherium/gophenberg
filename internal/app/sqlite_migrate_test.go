@@ -15,6 +15,7 @@ import (
 
 	"github.com/gopherium/framework/gonsole"
 	"github.com/gopherium/framework/gonsole/testkit"
+	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/internal/sqlite"
 	"github.com/gopherium/gophenberg/internal/sqlite/backupfiles"
@@ -177,9 +178,10 @@ func TestMigrateBuildsEveryOwnersSchemaOnAnEmptySQLiteFile(t *testing.T) {
 	t.Parallel()
 
 	path := emptySQLiteFile(t)
-	k := &keeper{}
+	notesIndex := indexOver(t, wire.Manifest{ID: "notes", Name: "notes", Engines: bothEnginesOfNotes()["notes"]})
+	program := ProgramWithIndex(migratingSQLite(path), listOf(notesWithItemsFile()...), notesIndex)
 
-	got := testkit.Run(t, Program(migratingSQLite(path), keeping(k)), "", "migrate")
+	got := testkit.Run(t, program, "", "migrate")
 
 	if got.Code != gonsole.ExitDone || got.Stdout != migratedLines {
 		t.Fatalf("migrate = %d, stdout %q, stderr %q, want 0 and %q", got.Code, got.Stdout, got.Stderr, migratedLines)
@@ -188,22 +190,22 @@ func TestMigrateBuildsEveryOwnersSchemaOnAnEmptySQLiteFile(t *testing.T) {
 	if names := folderNames(t, filepath.Dir(path)); !slices.Equal(names, want) {
 		t.Errorf("the folder holds %v after migrate, want %v with the run's one handle closed", names, want)
 	}
-	db := openSQLiteFile(t, path)
-	for table, versions := range appliedVersions(t, db) {
+	handle := openSQLiteFile(t, path)
+	for table, versions := range appliedVersions(t, handle) {
 		if !appliedOne(versions) {
 			t.Errorf("%s holds the versions %v after migrate, want at least one applied migration", table, versions)
 		}
 	}
 	for _, table := range []string{"core_media", "core_cron_jobs"} {
-		if !hasTable(t, db, table) {
+		if !hasTable(t, handle, table) {
 			t.Errorf("the file holds no %s table after migrate, want the core schema", table)
 		}
 	}
 	if _, err := os.Stat(path + ".migrate.lock"); err != nil {
 		t.Errorf("the migration lock file after migrate: %v, want it beside the database file", err)
 	}
-	if !slices.Contains(k.steps(), "migrate") {
-		t.Errorf("the plugin was asked %v, want its schema migrated", k.steps())
+	if !hasTable(t, handle, "plugin_notes__items") {
+		t.Error("the file holds no plugin_notes__items table after migrate, want the schema of the plugin notes")
 	}
 }
 

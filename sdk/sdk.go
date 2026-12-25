@@ -18,12 +18,6 @@ type Plugin interface {
 	Stop(ctx context.Context) error
 }
 
-// Migrator is implemented by plugins that own database schema, which
-// the host migrates before starting any plugin.
-type Migrator interface {
-	Migrate(ctx context.Context) error
-}
-
 // RouteProvider is implemented by plugins that expose HTTP endpoints
 // under their own namespace.
 type RouteProvider interface {

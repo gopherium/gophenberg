@@ -16,11 +16,13 @@ import (
 	"github.com/gopherium/framework/goncierge"
 	"github.com/gopherium/framework/gonsole/testkit"
 	"github.com/gopherium/framework/pluginkit"
+	"github.com/gopherium/framework/pluginkit/migrationstoretest"
 	"github.com/gopherium/framework/pluginkit/pluginstoretest"
 	"github.com/gopherium/framework/pluginkit/settings"
 	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/internal/accountbridge"
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/internal/pluginsettings"
 	"github.com/gopherium/gophenberg/internal/role"
 	"github.com/gopherium/gophenberg/sdk"
@@ -326,6 +328,71 @@ type failingHeads struct {
 // Start fails.
 func (failingHeads) Start(context.Context) error {
 	return errors.New("no route table")
+}
+
+// storeFailingEachRecord is a migration store that answers the versions of the store it holds and fails every Record.
+type storeFailingEachRecord struct {
+	pluginkit.MigrationStore
+}
+
+// Record answers errDropped and records nothing.
+func (storeFailingEachRecord) Record(context.Context, string, string) error {
+	return errDropped
+}
+
+// rolesAndFilesPlugin is a files plugin that also declares the roles it holds.
+type rolesAndFilesPlugin struct {
+	filesPlugin
+	roles []sdk.RoleDeclaration
+}
+
+// Roles returns the roles the plugin holds.
+func (p rolesAndFilesPlugin) Roles() []sdk.RoleDeclaration {
+	return p.roles
+}
+
+func TestStartPluginsKeepsAPluginWhoseMigrationVersionWriteFailsServingWithItsRoles(t *testing.T) {
+	t.Parallel()
+
+	store := pluginstoretest.NewMemory()
+	var logs strings.Builder
+	siteBoot := bootOver(store)
+	siteBoot.logger = testLogger(&logs)
+	siteBoot.siteStores.pluginEngines = bothEnginesOfNotes()
+	siteBoot.siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(
+		storeFailingEachRecord{MigrationStore: migrationstoretest.NewMemory(nil)},
+	)
+	siteBoot.siteStores.lockPluginMigrations = takeNoPluginMigrationLock
+	siteBoot.siteStores.runPluginMigrations = func(context.Context, pluginmigrations.MigrationRun) error { return nil }
+	siteBoot.siteStores.pluginMigrationTimeout = time.Minute
+	notes := rolesAndFilesPlugin{
+		filesPlugin: filesPlugin{routePlugin: "notes", files: itemsFileInShared()},
+		roles:       []sdk.RoleDeclaration{{Name: "archivist", Capabilities: []string{"notes.manage"}}},
+	}
+
+	startOutcome, err := siteBoot.startPlugins(t.Context(), listOf(notes))
+
+	if err != nil {
+		t.Fatalf("startPlugins() = %v, want the site to start", err)
+	}
+	if _, isServed := startOutcome.routes["notes"]; !isServed {
+		t.Error("the routes of notes are not served, want them served since pluginkit started the plugin")
+	}
+	if !siteBoot.siteStores.roles.Can("archivist", "notes.manage") {
+		t.Error("archivist lost notes.manage, want the roles of a started plugin kept")
+	}
+	if startOutcome.walked["notes"].Paused {
+		t.Error("the declarations of notes are marked paused, want them kept as a started plugin's")
+	}
+	records, err := store.Records(t.Context())
+	if err != nil || records["notes"] != activeRecord("notes") {
+		t.Errorf("Records() = %+v (%v), want notes active with no error", records, err)
+	}
+	logText := logs.String()
+	if !strings.Contains(logText, `msg="plugin migration version write failed" plugin=notes`) ||
+		strings.Contains(logText, pausedLine) {
+		t.Errorf("the site logged %q, want the failed version write of notes named and no pause", logText)
+	}
 }
 
 func TestDeclarePluginsRefusesACoreTableTheRegistryRefuses(t *testing.T) {

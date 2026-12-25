@@ -20,14 +20,14 @@ type savedSetting struct {
 	pluginID, key, value any
 }
 
-// beforePluginSettings returns a database at the shape before plugin settings and the provider that carries it on.
-func beforePluginSettings(t *testing.T) (*sql.DB, *goose.Provider) {
+// databaseBeforePluginSettings returns a database before plugin settings and its migration provider.
+func databaseBeforePluginSettings(t *testing.T) (*sql.DB, *goose.Provider) {
 	t.Helper()
-	db, provider := beforePauseSteps(t)
+	database, provider := databaseBeforePauseSteps(t)
 	if _, err := provider.UpTo(t.Context(), pluginSettingsVersion-1); err != nil {
 		t.Fatalf("migrating to the shape before plugin settings: %v", err)
 	}
-	return db, provider
+	return database, provider
 }
 
 // insertPluginSetting stores one saved value of a plugin as it stands.
@@ -157,26 +157,26 @@ func TestPluginSettingsMigrationDeletesTheValuesWithTheirPluginRecord(t *testing
 func TestPluginSettingsMigrationAddsAnEmptyTableBesideTheRecordsAndDropsItOnTheWayDown(t *testing.T) {
 	t.Parallel()
 
-	db, provider := beforePluginSettings(t)
-	mustRecordPlugin(t, db, "notes")
+	database, provider := databaseBeforePluginSettings(t)
+	mustRecordPlugin(t, database, "notes")
 
 	if _, err := provider.Up(t.Context()); err != nil {
 		t.Fatalf("migrating the stored record: %v, want nil", err)
 	}
-	if count := savedCount(t, db, "notes"); count != 0 {
+	if count := savedCount(t, database, "notes"); count != 0 {
 		t.Errorf("values saved for notes after the migration = %d, want none", count)
 	}
-	mustInsertPluginSetting(t, db, savedSetting{"notes", "title", "Field Notes"})
+	mustInsertPluginSetting(t, database, savedSetting{"notes", "title", "Field Notes"})
 	if _, err := provider.DownTo(t.Context(), pluginSettingsVersion-1); err != nil {
 		t.Fatalf("rolling the plugin settings back: %v, want nil", err)
 	}
 
-	if settingsTableExists(t, db) {
+	if settingsTableExists(t, database) {
 		t.Error("the plugin settings table is still there after the rollback, want it dropped")
 	}
-	var records int
-	err := db.QueryRow(`SELECT count(*) FROM core.plugins WHERE id = 'notes'`).Scan(&records)
-	if err != nil || records != 1 {
-		t.Errorf("notes records after the rollback = %d (%v), want the record kept", records, err)
+	var recordCount int
+	err := database.QueryRow(`SELECT count(*) FROM core.plugins WHERE id = 'notes'`).Scan(&recordCount)
+	if err != nil || recordCount != 1 {
+		t.Errorf("notes records after the rollback = %d (%v), want the record kept", recordCount, err)
 	}
 }

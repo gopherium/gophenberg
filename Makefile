@@ -1,4 +1,4 @@
-.PHONY: peers dev seed test test-race cover cover-app cover-sqlite cover-html mutate lint fmt generate outdated db-up db-down pot catalogs \
+.PHONY: peers dev serve-examples seed test test-race cover cover-app cover-sqlite cover-html mutate lint fmt generate outdated db-up db-down pot catalogs \
 	translations \
 	translations-push translations-retire \
 	e2e e2e-build e2e-theme e2e-serve e2e-serve-mail e2e-db-reset e2e-seed e2e-reset bump bump-kit sdk-compat \
@@ -6,8 +6,8 @@
 
 # The root module packages make cover and make cover-app test, outside generated code, test helpers and SQLite.
 BACKEND_COVERPKGS = $(shell go list ./... | grep -v -e /internal/postgres/db -e /internal/sqlite -e /internal/testdb -e /internal/content/contenttest -e /internal/media/mediatest -e /internal/cron/crontest)
-# The packages make cover-app tests, the program and the feature suite.
-APP_COVERPKGS = $(filter %/cmd/gophenberg %/internal/app %/test/features,$(BACKEND_COVERPKGS))
+# The packages make cover-app tests, both programs and the feature suite.
+APP_COVERPKGS = $(filter %/cmd/gophenberg %/cmd/gophenberg-examples %/internal/app %/test/features,$(BACKEND_COVERPKGS))
 # The backend packages make cover tests, all but those of make cover-app.
 COVERPKGS = $(filter-out $(APP_COVERPKGS),$(BACKEND_COVERPKGS))
 SQLITE_COVERPKGS = $(shell go list ./internal/sqlite/... | grep -v -e /internal/sqlite/db)
@@ -157,6 +157,9 @@ sdk-compat:
 dev: db-up
 	go run ./cmd/gophenberg serve
 
+serve-examples: db-up
+	go run ./cmd/gophenberg-examples serve
+
 seed: db-up
 	go run ./cmd/gophenberg seed -yes
 
@@ -227,8 +230,8 @@ APP_COVERDATA = $(COVERDATA)/app
 cover-app:
 	rm -rf $(APP_COVERDATA)
 	mkdir -p $(APP_COVERDATA)/bin $(APP_COVERDATA)/counters
-	go build -cover -covermode=atomic -coverpkg=./cmd/gophenberg,./internal/app/... -o $(APP_COVERDATA)/bin/ \
-		./cmd/gophenberg
+	go build -cover -covermode=atomic -coverpkg=./cmd/gophenberg,./cmd/gophenberg-examples,./internal/app/... \
+		-o $(APP_COVERDATA)/bin/ ./cmd/gophenberg ./cmd/gophenberg-examples
 	GOPHENBERG_COVER_BINDIR=$(CURDIR)/$(APP_COVERDATA)/bin \
 	GOPHENBERG_COVER_GOCOVERDIR=$(CURDIR)/$(APP_COVERDATA)/counters \
 	go test -cover -covermode=atomic $(GOTESTFLAGS) $(APP_COVERPKGS) \

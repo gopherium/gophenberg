@@ -3,6 +3,9 @@
 package sqlite
 
 import (
+	"errors"
+	"io/fs"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +14,9 @@ import (
 	authkitsqlite "github.com/gopherium/gouncer/authkit/sqlite"
 	"github.com/pressly/goose/v3"
 )
+
+// lockOptions are the lock settings of a take that has no other take to wait for.
+var lockOptions = MigrateOptions{LockWait: time.Second, LockPoll: 10 * time.Millisecond}
 
 func TestMustSubPanicsOnAFolderOutsideTheTree(t *testing.T) {
 	t.Parallel()
@@ -22,6 +28,28 @@ func TestMustSubPanicsOnAFolderOutsideTheTree(t *testing.T) {
 	}()
 
 	mustSub(migrations, "..")
+}
+
+func TestLockedFolderOfRejectsTheEmptyPathOfAnInMemoryDatabase(t *testing.T) {
+	t.Parallel()
+
+	folder, err := lockedFolderOf(t.Context(), "", lockOptions)
+
+	if !errors.Is(err, errNoDatabaseFile) || folder != nil {
+		t.Errorf("lockedFolderOf() with no database path = %v, %v, want no folder and errNoDatabaseFile", folder, err)
+	}
+}
+
+func TestLockedFolderOfReportsAFolderItCannotOpen(t *testing.T) {
+	t.Parallel()
+
+	missingFolderFile := filepath.Join(t.TempDir(), "missing", "site.db")
+
+	folder, err := lockedFolderOf(t.Context(), missingFolderFile, lockOptions)
+
+	if !errors.Is(err, fs.ErrNotExist) || folder != nil {
+		t.Errorf("lockedFolderOf() in a missing folder = %v, %v, want no folder and fs.ErrNotExist", folder, err)
+	}
 }
 
 func TestTheBaselineRollsBackOverAStoredPostAndAppliesAgain(t *testing.T) {
