@@ -22,7 +22,7 @@ the WPDS and Gutenberg block editor.
   `/api/content/v1`
 - Optional Astro themes through `@gophenberg/astro`, with the built-in renderer taking
   over whenever no theme is active or a theme is down
-- Compile-time plugins owning routes, public paths, and their own schema, with a
+- Compile-time plugins owning routes, public paths, and their own tables, with a
   reference plugin serving the posts as an RSS channel
 
 ## Running it locally
