@@ -103,6 +103,16 @@ func startEachOn(t *testing.T, siteStores site, plugins []sdk.Plugin) pluginkit.
 	return outcome
 }
 
+// lockTimeoutOf returns the lock timeout of a session from pool.
+func lockTimeoutOf(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var lockTimeout string
+	if err := pool.QueryRow(t.Context(), "SELECT current_setting('lock_timeout')").Scan(&lockTimeout); err != nil {
+		t.Fatalf("reading the lock timeout of a session: %v", err)
+	}
+	return lockTimeout
+}
+
 // checkNotesRecordsItsVersionWithItsFile checks that the run of the file of notes also records its version.
 func checkNotesRecordsItsVersionWithItsFile(t *testing.T, siteStores site) {
 	t.Helper()
@@ -172,7 +182,7 @@ func TestAPostgreSQLSiteDescribingItselfHoldsNoRecordedVersions(t *testing.T) {
 	}
 }
 
-func TestThePostgreSQLSiteRunsAPluginsFilesOnceOnItsHandleAndRecordsTheirVersion(t *testing.T) {
+func TestThePostgreSQLSiteRunsAPluginsFilesOnceInItsDatabaseAndRecordsTheirVersion(t *testing.T) {
 	t.Parallel()
 
 	databaseURL := emptyDatabaseURL(t)
@@ -203,6 +213,31 @@ func TestThePostgreSQLSiteRunsAPluginsFilesOnceOnItsHandleAndRecordsTheirVersion
 	}
 	versionsByID, err := postgres.NewPluginStore(pool).Versions(t.Context())
 	checkOneRunAndItsRecord(t, logs.String(), versionsByID, err)
+}
+
+func TestASettingAPluginsFileChangesStaysOffTheSessionsOfThePostgreSQLSite(t *testing.T) {
+	t.Parallel()
+
+	siteStores, err := openSite(siteConfig{databaseURL: testdb.New(t, testdb.Migrator()), fieldDepth: 4})
+	if err != nil {
+		t.Fatalf("openSite() error = %v, want nil", err)
+	}
+	defer siteStores.close()
+	lockTimeoutBefore := lockTimeoutOf(t, siteStores.pgHandle.Pool)
+
+	err = siteStores.runPluginMigrations(t.Context(), pluginmigrations.MigrationRun{
+		PluginID: "notes", VersionTable: notesVersionTable, Files: fstest.MapFS{
+			"00001_set_lock_timeout.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nSET lock_timeout = '2s';\n")},
+		},
+	})
+
+	if err != nil {
+		t.Fatalf("runPluginMigrations() error = %v, want nil", err)
+	}
+	if lockTimeout := lockTimeoutOf(t, siteStores.pgHandle.Pool); lockTimeout != lockTimeoutBefore {
+		t.Errorf("a session of the site has the lock timeout %q after the run of the file, want %q as before it",
+			lockTimeout, lockTimeoutBefore)
+	}
 }
 
 func TestTheSQLiteSiteRunsAPluginsFilesOnceInItsFileAndRecordsTheirVersion(t *testing.T) {

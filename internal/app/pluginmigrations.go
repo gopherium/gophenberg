@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/gopherium/framework/gonsole"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/sqlite"
 )
 
-// pluginMigrationTimeoutFrom reads how long one plugin's migration files may run, ten minutes by default.
+// pluginMigrationTimeoutFrom reads how long one plugin may wait for the lock and run its files, ten minutes by default.
 func pluginMigrationTimeoutFrom(getenv func(string) string) (time.Duration, error) {
 	return settingsEnv(getenv).Duration("PLUGIN_MIGRATION_TIMEOUT", 10*time.Minute)
 }
@@ -46,10 +47,10 @@ func sqlitePluginMigrationLocker(env gonsole.Env, db *sql.DB) pluginmigrations.L
 	}
 }
 
-// postgresPluginMigrationRunner returns the runner of plugin migration files on the site's handle db.
-func postgresPluginMigrationRunner(db *sql.DB) pluginmigrations.Runner {
+// postgresPluginMigrationRunner returns the runner of plugin migration files, opening a session from config each run.
+func postgresPluginMigrationRunner(config *pgx.ConnConfig) pluginmigrations.Runner {
 	return func(ctx context.Context, migrationRun pluginmigrations.MigrationRun) error {
-		return postgres.MigratePlugin(ctx, db, migrationRun)
+		return postgres.MigratePlugin(ctx, config, migrationRun)
 	}
 }
 

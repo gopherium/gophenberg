@@ -137,7 +137,7 @@ func postgresStores(cfg siteConfig) (site, error) {
 
 		migrationVersions:    pluginmigrations.NewRecordedVersions(pluginStore),
 		lockPluginMigrations: postgresPluginMigrationLocker(handle.DB),
-		runPluginMigrations:  postgresPluginMigrationRunner(handle.DB),
+		runPluginMigrations:  postgresPluginMigrationRunner(pool.Config().ConnConfig),
 	}
 	siteStores.registry = registryFrom(cfg.fieldDepth, siteStores.types)
 	return siteStores, nil
