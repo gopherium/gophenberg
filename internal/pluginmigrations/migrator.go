@@ -28,7 +28,7 @@ const olderFilesLine = "plugin migration files older than the recorded version"
 // fileMigrator meets the migrator contract.
 var _ pluginkit.Migrator = (*fileMigrator)(nil)
 
-// fileMigrator meets the migration versioner contract, so a host with a store can skip it.
+// fileMigrator meets the migration versioner contract.
 var _ pluginkit.MigrationVersioner = (*fileMigrator)(nil)
 
 // MigrationRun is one run of a plugin's migration files: the plugin, its version table, its files and their versions.
