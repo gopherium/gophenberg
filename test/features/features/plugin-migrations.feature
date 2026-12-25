@@ -6,11 +6,12 @@ Feature: A site runs each plugin's migration files on either engine
   engines it runs on in its manifest. A site runs the files of its own
   engine and the shared ones as one list, in number order, each file
   once and in a transaction of its own, under a version table of the
-  plugin's own. It keeps the version of each plugin's files on the
-  plugin's record, so a start runs nothing for a plugin whose files did
-  not change. A plugin whose files break a rule, changed after they ran
-  or fail is paused at the step migrate with its own error, the rest of
-  the site serves, and every start tries it again.
+  plugin's own. That transaction also records the version of the files
+  up to that one on the plugin's record, so a start runs nothing for a
+  plugin whose files did not change. A plugin whose files break a rule,
+  changed after they ran or fail is paused at the step migrate with its
+  own error, the rest of the site serves, and every start tries it
+  again.
 
   Background:
     Given the settings point at an empty database
@@ -61,6 +62,7 @@ Feature: A site runs each plugin's migration files on either engine
     And the route of "notes" answers 404
     And the plugin records hold "notes" as paused at the step "migrate", its error saying "version:2"
     And the database holds the table "plugin_notes__items"
+    And the record of "notes" holds the migration version of its files up to 1
     When the migration file "shared/00002_fill_missing.sql" of "notes" is fixed so it creates the table "plugin_notes__missing"
     And the site restarts
     Then the route of "notes" answers 200
