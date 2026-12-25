@@ -21,7 +21,7 @@ through 0.8.0 shipped in step with Gophenberg under its `vX.Y.Z` tags.
 
 - A direct request for `/500` shows the 404 page, even when an item is stored there.
 - A theme's own `src/pages/500.astro` now collides with the kit's 500 page. Write a `ServerError` layout instead.
-- The build stops when a theme's Astro config sets `trailingSlash` to `'always'`. Use `'ignore'`, the default, or `'never'`.
+- The build stops when a theme sets `trailingSlash` to `'always'`. Use `'ignore'`, the default, or `'never'`.
 
 ### Fixed
 
