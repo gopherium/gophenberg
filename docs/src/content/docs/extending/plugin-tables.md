@@ -141,6 +141,13 @@ server holds at a time. While it holds the lock, it reads the record
 again, checks the files against it and runs them, then lets go. A
 server that waited and finds its files already ran runs nothing.
 
+On PostgreSQL the files of one run share a connection of their own,
+which the site closes after them. So a `SET` in a file changes
+nothing for the rest of the site, but it stays on for the later files
+of the same run. Write `SET LOCAL` instead, which ends with the file's
+transaction. Do not change `search_path` with either one, or the site
+may not find the table it records the file in.
+
 Two servers can also start together with builds that hold different
 files under one number. The second one then runs nothing and pauses
 the plugin with the error in
@@ -222,9 +229,12 @@ the example does.
 
 ## On SQLite
 
-The site runs the files on a SQLite database too, through its own
-connection. `deps.DB` stays closed on SQLite for now, so a plugin
-cannot read or write its tables there yet, see
+The site runs the files on a SQLite database too, through a
+connection it goes on using. A `PRAGMA` statement changes a setting of
+SQLite. Most would stay set on that connection, and
+`PRAGMA foreign_keys` does nothing inside a file's transaction, so
+leave `PRAGMA` out of your files. `deps.DB` stays closed on SQLite for
+now, so a plugin cannot read or write its tables there yet, see
 [the database](/extending/the-plugin-sdk/#the-database).
 
 ## Try the example
