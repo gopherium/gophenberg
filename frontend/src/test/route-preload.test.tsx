@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest'
 
 import { createAppRouter } from '../router'
 import { renderWithRouterAt } from './render'
+import { warmTypesScreen } from './typeFixtures'
 
 const settingsCode = await vi.hoisted(async () => (await import('./gate')).gate())
 
@@ -25,6 +26,8 @@ const SPLIT_ROUTES = [
 
 /** Longer than the second the router waits before it draws a pending screen, had one been set. */
 const PAST_PENDING_DELAY = 1100
+
+warmTypesScreen()
 
 test('splits every heavy route behind a component a preload can fetch before the click', () => {
 	const router = createAppRouter()

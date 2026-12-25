@@ -3,7 +3,7 @@
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 
 import { groupsQueryKey } from '../content/groups'
 import { findSaveFailedNotice } from './announcements'
@@ -39,6 +39,11 @@ const SERVED_TIME_LIMIT = 30000
 const TIME_BEFORE_LIMIT = 5000
 
 serveFieldGroups()
+
+beforeAll(async () => {
+	await import('../content/GroupsScreen')
+	await import('../content/FieldGroupScreen')
+})
 
 /**
  * Returns how many milliseconds pass, so a request that went out has the time to arrive.
