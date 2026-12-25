@@ -212,7 +212,7 @@ test('sends back the settings no tab shows, so an email field stays one and keep
 	const part = await openField(main, 'Contact')
 
 	await showTab(part, 'Presentation')
-	await userEvent.type(within(part).getByRole('textbox', { name: 'Instructions' }), 'Write to maria.perez@example.com')
+	await userEvent.type(within(part).getByRole('textbox', { name: 'Instructions' }), 'Work email')
 	await userEvent.click(saveOf(main))
 
 	await waitFor(() =>
@@ -220,7 +220,7 @@ test('sends back the settings no tab shows, so an email field stays one and keep
 			{
 				path: 'contact',
 				body: editOf(contact, {
-					settings: { variant: 'email', conditions: rules, instructions: 'Write to maria.perez@example.com' },
+					settings: { variant: 'email', conditions: rules, instructions: 'Work email' },
 				}),
 			},
 		]),
@@ -627,10 +627,10 @@ test('names a partial save in one notice at the top with no toast, the failed fi
 	const main = await openFields()
 	const failing = await openField(main, 'Subtitle')
 	await showTab(failing, 'Presentation')
-	await userEvent.type(within(failing).getByRole('textbox', { name: 'Placeholder' }), 'Maria Perez')
+	await userEvent.type(within(failing).getByRole('textbox', { name: 'Placeholder' }), 'Maria')
 	await showTab(failing, 'General')
 	const saving = await openField(main, 'Reading time')
-	await userEvent.type(within(saving).getByRole('textbox', { name: 'Label' }), ' in minutes')
+	await userEvent.type(within(saving).getByRole('textbox', { name: 'Label' }), ' left')
 
 	await userEvent.click(saveOf(main))
 
@@ -642,10 +642,10 @@ test('names a partial save in one notice at the top with no toast, the failed fi
 	const placeholder = within(failing).getByRole('textbox', { name: 'Placeholder' })
 	await waitFor(() => expect(placeholder).toHaveAccessibleDescription(said))
 	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
-	expect(placeholder).toHaveValue('Maria Perez')
+	expect(placeholder).toHaveValue('Maria')
 	expect(within(failing).queryByRole('alert')).toBeNull()
 	await userEvent.type(placeholder, '!')
-	expect(placeholder).toHaveValue('Maria Perez!')
+	expect(placeholder).toHaveValue('Maria!')
 	expect(placeholder).toHaveAccessibleDescription('')
 })
 
@@ -711,8 +711,8 @@ test('moves a stale draft onto the saved version, keeping its own changes and ma
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
 	await showTab(part, 'Presentation')
-	await userEvent.type(within(part).getByRole('textbox', { name: 'Placeholder' }), 'Maria Perez')
-	await userEvent.type(within(part).getByRole('textbox', { name: 'Instructions' }), 'Write to maria.perez@example.com')
+	await userEvent.type(within(part).getByRole('textbox', { name: 'Placeholder' }), 'Maria')
+	await userEvent.type(within(part).getByRole('textbox', { name: 'Instructions' }), 'Be brief')
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Show in the list' }))
 	await userEvent.click(saveOf(main))
 	await within(part).findByRole('button', { name: 'Load saved version' })
@@ -721,7 +721,7 @@ test('moves a stale draft onto the saved version, keeping its own changes and ma
 
 	const lost = 'Changed elsewhere too. Your edit was not kept.'
 	await waitFor(() => expect(within(part).queryByRole('button', { name: 'Load saved version' })).toBeNull())
-	expect(within(part).getByRole('textbox', { name: 'Placeholder' })).toHaveValue('Maria Perez')
+	expect(within(part).getByRole('textbox', { name: 'Placeholder' })).toHaveValue('Maria')
 	expect(within(part).getByRole('textbox', { name: 'Placeholder' })).toHaveAccessibleDescription('')
 	const instructions = within(part).getByRole('textbox', { name: 'Instructions' })
 	expect(instructions).toHaveValue('Say who wrote it.')
@@ -738,7 +738,7 @@ test('moves a stale draft onto the saved version, keeping its own changes and ma
 	expect(sent[1]).toEqual({
 		label: 'Subtitle',
 		required: false,
-		settings: { instructions: 'Say who wrote it.', default: 'Their default', listed: false, placeholder: 'Maria Perez' },
+		settings: { instructions: 'Say who wrote it.', default: 'Their default', listed: false, placeholder: 'Maria' },
 		updated_at: OTHER_SAVE_STAMP,
 	})
 })
