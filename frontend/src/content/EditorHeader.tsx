@@ -25,10 +25,10 @@ import { DocumentBar } from './DocumentBar'
 import { PREVIEW_WIDTHS, previewItem } from './editorSetup'
 import type { PreviewWidth } from './editorSetup'
 import { pluralOf } from './typeText'
+import type { EditorBreakpoints } from './useEditorBreakpoints'
 import type { EditorBuffer } from './useEditorBuffer'
 import { useContentType } from './useContentType'
 import type { EditorViews } from './useEditorViews'
-import type { EditorWidth } from './useEditorWidth'
 
 /**
  * Returns the word the header shows for the state of the buffer.
@@ -166,10 +166,10 @@ function StateAndPreview({ buffer, views }: { buffer: EditorBuffer, views: Edito
 
 /**
  * Renders the control that saves a draft, named after the action when wide and after the state it shows below.
- * @param props - The buffer it saves and the window it sits in.
+ * @param props - The buffer it saves and the breakpoints the window sits below.
  * @returns The save control, in words or, below 600 pixels, as an icon.
  */
-function SaveDraft({ buffer, breakpoints }: { buffer: EditorBuffer, breakpoints: EditorWidth }) {
+function SaveDraft({ buffer, breakpoints }: { buffer: EditorBuffer, breakpoints: EditorBreakpoints }) {
 	const isSaveDisabled = !buffer.dirty || buffer.saving
 	if (!breakpoints.isNarrow) {
 		return (
@@ -180,7 +180,7 @@ function SaveDraft({ buffer, breakpoints }: { buffer: EditorBuffer, breakpoints:
 	}
 	const saveButtonLabel = saveStateName(buffer.dirty, buffer.saving)
 	const pulseClass = buffer.saving ? SAVING_PULSE : undefined
-	if (breakpoints.savesAsIcon) {
+	if (breakpoints.showsSaveIcon) {
 		return (
 			<IconButton
 				label={saveButtonLabel}
@@ -204,16 +204,18 @@ function SaveDraft({ buffer, breakpoints }: { buffer: EditorBuffer, breakpoints:
  * @param props - The views it toggles and the reference the sidebar hands focus back through.
  * @returns The settings button.
  */
-function SettingsToggle({ views, settingsRef }: { views: EditorViews, settingsRef: Ref<HTMLButtonElement> }) {
+function SettingsToggle(
+	{ views, settingsButtonRef }: { views: EditorViews, settingsButtonRef: Ref<HTMLButtonElement> },
+) {
 	return (
 		<IconButton
-			ref={settingsRef}
+			ref={settingsButtonRef}
 			label={_x('Settings', 'panel button label', 'gophenberg')}
 			icon={isRTL() ? drawerLeft : drawerRight}
 			variant="minimal"
 			tone="neutral"
-			aria-pressed={views.sidebarOpen}
-			aria-expanded={views.sidebarOpen}
+			aria-pressed={views.isSidebarOpen}
+			aria-expanded={views.isSidebarOpen}
 			aria-controls={views.sidebarId}
 			onClick={views.toggleSidebar}
 		/>
@@ -222,16 +224,17 @@ function SettingsToggle({ views, settingsRef }: { views: EditorViews, settingsRe
 
 /**
  * Renders the editor header with its navigation, history and write controls.
- * @param props - The buffer and views it drives, the type of post, the window and the settings reference.
+ * @param props - The buffer and views it drives, the key of the post type, the breakpoints and the reference of the
+ *   settings button.
  * @returns The header element.
  */
 export function EditorHeader(
-	{ buffer, type, views, breakpoints, settingsRef }: {
+	{ buffer, typeKey, views, breakpoints, settingsButtonRef }: {
 		buffer: EditorBuffer,
-		type: string,
+		typeKey: string,
 		views: EditorViews,
-		breakpoints: EditorWidth,
-		settingsRef: Ref<HTMLButtonElement>,
+		breakpoints: EditorBreakpoints,
+		settingsButtonRef: Ref<HTMLButtonElement>,
 	},
 ) {
 	const primaryButton = primaryControl(buffer)
@@ -239,7 +242,7 @@ export function EditorHeader(
 	return (
 		<div className="gophenberg-editor__header">
 			<Stack direction="row" gap="xs" align="center" className="gophenberg-editor__tools">
-				<BackLink typeKey={type} />
+				<BackLink typeKey={typeKey} />
 				<Inserter position="bottom right" toggleProps={{ label: __('Add block', 'gophenberg') }} />
 				{breakpoints.isNarrow ? null : <HistoryButtons buffer={buffer} />}
 				<IconButton
@@ -247,17 +250,17 @@ export function EditorHeader(
 					icon={listView}
 					variant="minimal"
 					tone="neutral"
-					aria-pressed={views.listOpen}
-					onClick={views.toggleList}
+					aria-pressed={views.isListViewOpen}
+					onClick={views.toggleListView}
 				/>
 			</Stack>
 			{breakpoints.hidesDocumentBar ? null : (
-				<DocumentBar title={buffer.title} typeKey={type} short={breakpoints.shortensDocumentBar} />
+				<DocumentBar title={buffer.title} typeKey={typeKey} hidesTypeName={breakpoints.shortensDocumentBar} />
 			)}
 			<Stack direction="row" gap="sm" align="center" className="gophenberg-editor__actions">
 				{breakpoints.isNarrow ? null : <StateAndPreview buffer={buffer} views={views} />}
 				{canSaveDraft && <SaveDraft buffer={buffer} breakpoints={breakpoints} />}
-				<SettingsToggle views={views} settingsRef={settingsRef} />
+				<SettingsToggle views={views} settingsButtonRef={settingsButtonRef} />
 				<Button loading={buffer.saving} onClick={primaryButton.write}>
 					{primaryButton.label}
 				</Button>

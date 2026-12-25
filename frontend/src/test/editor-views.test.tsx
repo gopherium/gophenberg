@@ -14,12 +14,12 @@ import { storedPost } from './postFixture'
 const EDITOR_PATH = `/content/post/${storedPost.id}/edit`
 
 /**
- * Renders the editor views over a window of the given width.
- * @param narrow - Whether the window starts below the editor breakpoint.
+ * Renders the editor views over a window that starts narrow or wide.
+ * @param startsNarrow - Whether the window starts below the editor breakpoint.
  * @returns The rendered hook, its views and a way to change the window.
  */
-function viewsOver(narrow: boolean) {
-	return renderHook(({ below }) => useEditorViews(below), { initialProps: { below: narrow } })
+function renderEditorViews(startsNarrow: boolean) {
+	return renderHook(({ isNarrow }) => useEditorViews(isNarrow), { initialProps: { isNarrow: startsNarrow } })
 }
 
 beforeAll(async () => {
@@ -96,113 +96,113 @@ test('keeps the preview width when the select reports nothing', () => {
 })
 
 test('opens the settings on a wide window', () => {
-	const { result } = viewsOver(false)
+	const { result } = renderEditorViews(false)
 
-	expect(result.current.sidebarOpen).toBe(true)
+	expect(result.current.isSidebarOpen).toBe(true)
 })
 
 test('keeps the settings closed on a narrow window', () => {
-	const { result } = viewsOver(true)
+	const { result } = renderEditorViews(true)
 
-	expect(result.current.sidebarOpen).toBe(false)
+	expect(result.current.isSidebarOpen).toBe(false)
 })
 
 test('closes the settings when the window narrows', () => {
-	const { result, rerender } = viewsOver(false)
+	const { result, rerender } = renderEditorViews(false)
 
-	rerender({ below: true })
+	rerender({ isNarrow: true })
 
-	expect(result.current.sidebarOpen).toBe(false)
+	expect(result.current.isSidebarOpen).toBe(false)
 })
 
 test('opens the settings again when the window widens', () => {
-	const { result, rerender } = viewsOver(false)
-	rerender({ below: true })
+	const { result, rerender } = renderEditorViews(false)
+	rerender({ isNarrow: true })
 
-	rerender({ below: false })
+	rerender({ isNarrow: false })
 
-	expect(result.current.sidebarOpen).toBe(true)
+	expect(result.current.isSidebarOpen).toBe(true)
 })
 
 test('keeps settings closed by hand closed through a narrow window and back', () => {
-	const { result, rerender } = viewsOver(false)
+	const { result, rerender } = renderEditorViews(false)
 	act(() => result.current.closeSidebar())
 
-	rerender({ below: true })
-	rerender({ below: false })
+	rerender({ isNarrow: true })
+	rerender({ isNarrow: false })
 
-	expect(result.current.sidebarOpen).toBe(false)
+	expect(result.current.isSidebarOpen).toBe(false)
 })
 
 test('keeps settings opened on a narrow window open as it widens', () => {
-	const { result, rerender } = viewsOver(true)
+	const { result, rerender } = renderEditorViews(true)
 	act(() => result.current.toggleSidebar())
 
-	rerender({ below: false })
+	rerender({ isNarrow: false })
 
-	expect(result.current.sidebarOpen).toBe(true)
+	expect(result.current.isSidebarOpen).toBe(true)
 })
 
 test('reopens the settings a narrowing closed, even after they were shown and shut on the narrow window', () => {
-	const { result, rerender } = viewsOver(false)
-	rerender({ below: true })
+	const { result, rerender } = renderEditorViews(false)
+	rerender({ isNarrow: true })
 	act(() => result.current.toggleSidebar())
 	act(() => result.current.closeSidebar())
 
-	rerender({ below: false })
+	rerender({ isNarrow: false })
 
-	expect(result.current.sidebarOpen).toBe(true)
+	expect(result.current.isSidebarOpen).toBe(true)
 })
 
 test('flips the settings each time they are toggled', () => {
-	const { result } = viewsOver(false)
+	const { result } = renderEditorViews(false)
 
 	act(() => result.current.toggleSidebar())
-	expect(result.current.sidebarOpen).toBe(false)
+	expect(result.current.isSidebarOpen).toBe(false)
 
 	act(() => result.current.toggleSidebar())
-	expect(result.current.sidebarOpen).toBe(true)
+	expect(result.current.isSidebarOpen).toBe(true)
 })
 
 test('holds the settings still on load, so settings open from the start never slide in', () => {
-	const { result } = viewsOver(false)
+	const { result } = renderEditorViews(false)
 
-	expect(result.current.sidebarMoved).toBe(false)
+	expect(result.current.hasSidebarMoved).toBe(false)
 })
 
 test('lets the settings slide once they are toggled', () => {
-	const { result } = viewsOver(false)
+	const { result } = renderEditorViews(false)
 
 	act(() => result.current.toggleSidebar())
 
-	expect(result.current.sidebarMoved).toBe(true)
+	expect(result.current.hasSidebarMoved).toBe(true)
 })
 
 test('lets the settings slide once they are closed', () => {
-	const { result } = viewsOver(false)
+	const { result } = renderEditorViews(false)
 
 	act(() => result.current.closeSidebar())
 
-	expect(result.current.sidebarMoved).toBe(true)
+	expect(result.current.hasSidebarMoved).toBe(true)
 })
 
 test('lets the settings slide once the window crosses the breakpoint', () => {
-	const { result, rerender } = viewsOver(false)
+	const { result, rerender } = renderEditorViews(false)
 
-	rerender({ below: true })
-	rerender({ below: false })
+	rerender({ isNarrow: true })
+	rerender({ isNarrow: false })
 
-	expect(result.current.sidebarMoved).toBe(true)
+	expect(result.current.hasSidebarMoved).toBe(true)
 })
 
 test('names the settings panel by an id that holds across renders', () => {
-	const { result, rerender } = viewsOver(false)
-	const named = result.current.sidebarId
+	const { result, rerender } = renderEditorViews(false)
+	const firstSidebarId = result.current.sidebarId
 
-	rerender({ below: true })
+	rerender({ isNarrow: true })
 
-	expect(named).toEqual(expect.stringMatching(/\S/))
-	expect(result.current.sidebarId).toBe(named)
+	expect(firstSidebarId).toEqual(expect.stringMatching(/\S/))
+	expect(result.current.sidebarId).toBe(firstSidebarId)
 })
 
 test('gives each preview width a size to render at', () => {

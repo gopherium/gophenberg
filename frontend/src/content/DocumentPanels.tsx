@@ -19,7 +19,7 @@ interface StatusItem {
  * Returns the statuses an author can put a post into.
  * @returns The items the select offers.
  */
-function authoredStatuses(): StatusItem[] {
+function settableStatuses(): StatusItem[] {
 	return [
 		{ label: _x('Draft', 'post status', 'gophenberg'), value: 'draft' },
 		{ label: __('Pending', 'gophenberg'), value: 'pending' },
@@ -45,14 +45,14 @@ function statusLabels(): Record<string, string> {
  * @param status - The status the post holds.
  * @returns The items to offer and the selected item, which is one of them.
  */
-function statusItems(status: string): { items: StatusItem[], selected: StatusItem } {
-	const offered = authoredStatuses()
-	const authored = offered.find((item) => item.value === status)
-	if (authored !== undefined) {
-		return { items: offered, selected: authored }
+function statusItems(status: string): { items: StatusItem[], selectedItem: StatusItem } {
+	const settableItems = settableStatuses()
+	const matchingItem = settableItems.find((item) => item.value === status)
+	if (matchingItem !== undefined) {
+		return { items: settableItems, selectedItem: matchingItem }
 	}
-	const held = { label: statusLabels()[status] ?? status, value: status }
-	return { items: [...offered, held], selected: held }
+	const currentItem = { label: statusLabels()[status] ?? status, value: status }
+	return { items: [...settableItems, currentItem], selectedItem: currentItem }
 }
 
 /**
@@ -70,28 +70,28 @@ export function chosenStatus(item: { value: string | null } | null, current: str
 
 /**
  * Renders the summary panels of the post being edited.
- * @param props - The buffer the panels drive and what parks its unsaved words at once.
+ * @param props - The post being edited, the buffer the panels drive and what autosaves its unsaved words at once.
  * @returns The panels element.
  */
 export function DocumentPanels(
-	{ postId, buffer, pauseAutosave }: { postId: string, buffer: EditorBuffer, pauseAutosave: () => Promise<() => void> },
+	{ postId, buffer, autosaveNow }: { postId: string, buffer: EditorBuffer, autosaveNow: () => Promise<() => void> },
 ) {
-	const { items, selected } = useMemo(() => statusItems(buffer.status), [buffer.status])
-	const listed = useContentType()
+	const { items, selectedItem } = useMemo(() => statusItems(buffer.status), [buffer.status])
+	const contentType = useContentType()
 	return (
 		<Stack direction="column" gap="lg">
 			<Stack direction="column" gap="md">
 				<SelectControl
 					label={_x('Status', 'post', 'gophenberg')}
 					items={items}
-					value={selected}
+					value={selectedItem}
 					onValueChange={(item) => buffer.setStatus(chosenStatus(item, buffer.status))}
 				/>
 				<InputControl label={__('Slug', 'gophenberg')} value={buffer.slug} onValueChange={buffer.setSlug} />
-				{listed.hierarchical && (
+				{contentType.hierarchical && (
 					<ParentPicker
 						postId={postId}
-						type={listed.key}
+						type={contentType.key}
 						parentId={buffer.parentId}
 						onChange={buffer.setParentId}
 					/>
@@ -102,8 +102,8 @@ export function DocumentPanels(
 					onValueChange={buffer.setExcerpt}
 				/>
 			</Stack>
-			<TrashPost postId={postId} title={buffer.title} pauseAutosave={pauseAutosave} />
-			<FieldsPanel postId={postId} declared={listed.fields} buffer={buffer} />
+			<TrashPost postId={postId} title={buffer.title} autosaveNow={autosaveNow} />
+			<FieldsPanel postId={postId} declared={contentType.fields} buffer={buffer} />
 		</Stack>
 	)
 }

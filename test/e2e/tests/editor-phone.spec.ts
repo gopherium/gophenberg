@@ -544,11 +544,11 @@ test.describe('across widths', () => {
 		await page.setViewportSize(DESKTOP)
 		await openDraft(page)
 
-		const pill = await edges(page.getByTestId('document-bar'))
+		const documentBar = await edges(page.getByTestId('document-bar'))
 		const tools = await edges(page.locator('.gophenberg-editor__tools'))
 		const actions = await edges(page.locator('.gophenberg-editor__actions'))
 
-		expect(Math.abs((pill.left + pill.right) / 2 - (tools.right + actions.left) / 2)).toBeLessThan(1)
+		expect(Math.abs((documentBar.left + documentBar.right) / 2 - (tools.right + actions.left) / 2)).toBeLessThan(1)
 	})
 
 	test('keeps the header words on one line at 1280 while changes wait to be saved', async ({ page }) => {
@@ -576,12 +576,12 @@ test.describe('across widths', () => {
 
 		for (const width of [782, 800, 900]) {
 			await page.setViewportSize({ width, height: 900 })
-			const pill = await edges(page.getByTestId('document-bar'))
+			const documentBar = await edges(page.getByTestId('document-bar'))
 			const tools = await edges(page.locator('.gophenberg-editor__tools'))
 			const actions = await edges(page.locator('.gophenberg-editor__actions'))
 
-			expect(pill.left - tools.right, `the room before the name at ${width}`).toBeGreaterThanOrEqual(7.5)
-			expect(actions.left - pill.right, `the room after the name at ${width}`).toBeGreaterThanOrEqual(7.5)
+			expect(documentBar.left - tools.right, `the room before the name at ${width}`).toBeGreaterThanOrEqual(7.5)
+			expect(actions.left - documentBar.right, `the room after the name at ${width}`).toBeGreaterThanOrEqual(7.5)
 		}
 	})
 })

@@ -41,9 +41,9 @@ import { RestoreBanner } from './RestoreBanner'
 import { singularOf } from './typeText'
 import { useAutosave } from './useAutosave'
 import { useContentType } from './useContentType'
+import { useEditorBreakpoints } from './useEditorBreakpoints'
 import { useEditorBuffer } from './useEditorBuffer'
 import { useEditorViews } from './useEditorViews'
-import { useEditorWidth } from './useEditorWidth'
 
 registerCuratedBlocks()
 installApiFetchGuard()
@@ -85,7 +85,7 @@ export function EditorScreen() {
 			</Layout>
 		)
 	}
-	return <Editor key={postId} postId={postId} stored={postQuery.data} />
+	return <Editor key={postId} postId={postId} storedPost={postQuery.data} />
 }
 
 /**
@@ -93,18 +93,18 @@ export function EditorScreen() {
  * @param props - The post to edit and its id.
  * @returns The editor element.
  */
-function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
-	const contentType = useContentType(stored.type)
-	const buffer = useEditorBuffer(postId, stored, contentType.fields)
-	const breakpoints = useEditorWidth()
+function Editor({ postId, storedPost }: { postId: string, storedPost: PostDetail }) {
+	const contentType = useContentType(storedPost.type)
+	const buffer = useEditorBuffer(postId, storedPost, contentType.fields)
+	const breakpoints = useEditorBreakpoints()
 	const views = useEditorViews(breakpoints.isNarrow)
-	const settingsRef = useRef<HTMLButtonElement>(null)
+	const settingsButtonRef = useRef<HTMLButtonElement>(null)
 	const settings = useMemo(() => editorSettings(breakpoints.isNarrow), [breakpoints.isNarrow])
 	const toaster = useToaster()
 	useBlockNotices(toaster.show)
-	const pauseAutosave = useAutosave(postId, buffer)
+	const autosaveNow = useAutosave(postId, buffer)
 	const closeSettings = () => {
-		const settingsButton = settingsRef.current as HTMLButtonElement
+		const settingsButton = settingsButtonRef.current as HTMLButtonElement
 		views.closeSidebar()
 		settingsButton.focus()
 	}
@@ -121,13 +121,13 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 						<div className={editorClass(breakpoints.isNarrow)}>
 							<EditorHeader
 								buffer={buffer}
-								type={stored.type}
+								typeKey={storedPost.type}
 								views={views}
 								breakpoints={breakpoints}
-								settingsRef={settingsRef}
+								settingsButtonRef={settingsButtonRef}
 							/>
 							<div className="gophenberg-editor__main">
-								{views.listOpen ? (
+								{views.isListViewOpen ? (
 									<div className="gophenberg-editor__outline">
 										<ListView focusOnMount />
 									</div>
@@ -135,7 +135,7 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 								<div className="gophenberg-editor__content">
 									<RestoreBanner
 										postId={postId}
-										stored={stored}
+										stored={storedPost}
 										onRestore={buffer.restore}
 									/>
 									{breakpoints.isNarrow ? <BlockToolbar hideDragHandle showPlaceholder /> : null}
@@ -153,11 +153,11 @@ function Editor({ postId, stored }: { postId: string, stored: PostDetail }) {
 										</BlockCanvas>
 									</div>
 								</div>
-								<div className={sidebarClass(views.sidebarMoved)} id={views.sidebarId} hidden={!views.sidebarOpen}>
+								<div className={sidebarClass(views.hasSidebarMoved)} id={views.sidebarId} hidden={!views.isSidebarOpen}>
 									<EditorSidebar
 										postId={postId}
 										buffer={buffer}
-										pauseAutosave={pauseAutosave}
+										autosaveNow={autosaveNow}
 										onClose={closeSettings}
 									/>
 								</div>
