@@ -50,10 +50,10 @@ function useTypesView(fields: Field<ContentType>[]) {
 		sort: { ...TYPE_SORT },
 		perPage: settings?.list_page_size,
 	})
-	const offered = offeredView(list.view, fields, TYPE_VIEW_GUARD)
+	const drawableView = offeredView(list.view, fields, TYPE_VIEW_GUARD)
 	const view = {
-		...offered,
-		perPage: offeredSize(offered.perPage, settings?.list_page_sizes, settings?.list_page_size),
+		...drawableView,
+		perPage: offeredSize(drawableView.perPage, settings?.list_page_sizes, settings?.list_page_size),
 	}
 	return { list, view, settings }
 }
@@ -65,23 +65,23 @@ function useTypesView(fields: Field<ContentType>[]) {
  * @returns The list, or the failure notice.
  */
 function TypesTable(props: {
-	types: UseQueryResult<ContentType[]>
+	typesQuery: UseQueryResult<ContentType[]>
 	list: ListView<View>
 	view: OfferedView<View>
 	fields: Field<ContentType>[]
 	settings: ListSettings | undefined
 	actions: Action<ContentType>[]
-	refreshing: boolean
+	isRefreshing: boolean
 }) {
-	const { types, list, view, fields } = props
-	if (types.isError) {
+	const { typesQuery, list, view, fields } = props
+	if (typesQuery.isError) {
 		return <ErrorNotice>{__('The content types could not be loaded.', 'gophenberg')}</ErrorNotice>
 	}
-	const shown = filterSortAndPaginate(types.data ?? NO_TYPES, view, fields)
+	const shownPage = filterSortAndPaginate(typesQuery.data ?? NO_TYPES, view, fields)
 	return (
 		<DataViews
-			data={shown.data}
-			paginationInfo={shown.paginationInfo}
+			data={shownPage.data}
+			paginationInfo={shownPage.paginationInfo}
 			config={{ perPageSizes: props.settings?.list_page_sizes ?? [] }}
 			empty={<ListNoResults />}
 			fields={fields}
@@ -91,7 +91,7 @@ function TypesTable(props: {
 			defaultLayouts={list.defaultLayouts}
 			selection={list.selection}
 			onChangeSelection={list.onChangeSelection}
-			isLoading={types.isPending || props.refreshing}
+			isLoading={typesQuery.isPending || props.isRefreshing}
 			getItemId={(type) => type.key}
 			searchLabel={sprintf(__('Search %(type)s…', 'gophenberg'), {
 				type: __('Content Types', 'gophenberg').toLowerCase(),
@@ -122,11 +122,11 @@ function AddType({ list }: { list: ListRun }) {
  * @returns The registry screen element.
  */
 export function TypesScreen() {
-	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	const fields = useTypeFields(types.data)
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const fields = useTypeFields(typesQuery.data)
 	const { list, view, settings } = useTypesView(fields)
 	const { run, region, refreshing } = useListRun('content-types', list.onChangeSelection)
-	const focusBack = useFocusBack(types.isFetching, region)
+	const focusBack = useFocusBack(typesQuery.isFetching, region)
 	const tools = useTypeTools(run)
 	const [dialog, setDialog] = useState<TypeDialogState>()
 	const actions = useTypeActions(tools, setDialog)
@@ -141,15 +141,15 @@ export function TypesScreen() {
 			listRef={region}
 		>
 			<TypesTable
-				types={types}
+				typesQuery={typesQuery}
 				list={list}
 				view={view}
 				fields={fields}
 				settings={settings}
 				actions={actions}
-				refreshing={refreshing}
+				isRefreshing={refreshing}
 			/>
-			<OpenTypeDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} onBack={focusBack} />
+			<OpenTypeDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
 		</Page>
 	)
 }

@@ -65,7 +65,7 @@ const EVERY_STATUS_BUT_TRASH = 'draft,pending,private,scheduled,published'
  * Reports whether the list offers to empty the trash.
  * @param status - The status the list shows.
  * @param page - The page the list shows, absent until it arrives.
- * @param held - How many items the trash of the type holds, 0 until the count arrives.
+ * @param trashTotal - How many items the trash of the type holds, 0 until the count arrives.
  * @param session - The signed in account, or nothing.
  * @returns Whether the empty trash control shows, which takes a page showing rows, as WordPress offers it, and a
  *   count for its confirm to name.
@@ -73,56 +73,62 @@ const EVERY_STATUS_BUT_TRASH = 'draft,pending,private,scheduled,published'
 function offersEmptyTrash(
 	status: string,
 	page: PostPage | undefined,
-	held: number,
+	trashTotal: number,
 	session: Session | null | undefined,
 ): boolean {
-	return status === 'trash' && (page?.items.length ?? 0) > 0 && held > 0 && can(session, CHANGE_OTHERS_WORK)
+	return status === 'trash' && (page?.items.length ?? 0) > 0 && trashTotal > 0 && can(session, CHANGE_OTHERS_WORK)
 }
 
 /**
  * Reports whether a query read the list of the given type and status.
- * @param key - The key of the query, absent before any query ran.
- * @param type - The type the list shows.
+ * @param queryKey - The key of the query, absent before any query ran.
+ * @param typeKey - The key of the type the list shows.
  * @param status - The status the list shows.
  * @returns Whether the query read that same list.
  */
-function readsList(key: QueryKey | undefined, type: string, status: string): boolean {
-	return key?.[1] === type && key[2] === status
+function readsList(queryKey: QueryKey | undefined, typeKey: string, status: string): boolean {
+	return queryKey?.[1] === typeKey && queryKey[2] === status
 }
 
 /**
  * Reads the page of posts a request asks for once the type registry answered.
- * @param type - The type the list shows.
+ * @param typeKey - The key of the type the list shows.
  * @param status - The status the list shows.
- * @param asked - The search, sort, page and filters to ask for.
+ * @param listingRequest - The search, sort, page and filters to ask for.
  * @returns The page query, whether the list waits for the registry and whether the registry holds the type.
  */
-function usePostPage(type: string, status: string, asked: PostQuery) {
-	const registry = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	const query = { ...asked, type, status: status === '' ? EVERY_STATUS_BUT_TRASH : status }
-	const posts = useQuery({
-		queryKey: ['posts', type, status, query],
-		queryFn: () => listPosts(query),
-		enabled: !registry.isPending,
-		placeholderData: (previous, last) => (readsList(last?.queryKey, type, status) ? previous : undefined),
+function usePostPage(typeKey: string, status: string, listingRequest: PostQuery) {
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const postsRequest = { ...listingRequest, type: typeKey, status: status === '' ? EVERY_STATUS_BUT_TRASH : status }
+	const postsQuery = useQuery({
+		queryKey: ['posts', typeKey, status, postsRequest],
+		queryFn: () => listPosts(postsRequest),
+		enabled: !typesQuery.isPending,
+		placeholderData: (previousData, previousQuery) => (
+			readsList(previousQuery?.queryKey, typeKey, status) ? previousData : undefined
+		),
 	})
-	return { posts, waiting: registry.isPending, registered: registry.data?.some((held) => held.key === type) === true }
+	return {
+		postsQuery,
+		isRegistryPending: typesQuery.isPending,
+		isTypeRegistered: typesQuery.data?.some((registeredType) => registeredType.key === typeKey) === true,
+	}
 }
 
 /**
  * Reads how many items the trash of a type holds, whatever narrows the list, under the posts family a run refreshes.
- * @param type - The type the list shows.
+ * @param typeKey - The key of the type the list shows.
  * @param status - The status the list shows, the count read only in the trash.
  * @returns The count, 0 until it arrives.
  */
-function useTrashTotal(type: string, status: string): number {
-	const total = useQuery({
-		queryKey: ['posts', type, 'trash', 'total'],
-		queryFn: () => listPosts({ type, status: 'trash', perPage: 1 }),
+function useTrashTotal(typeKey: string, status: string): number {
+	const trashTotalQuery = useQuery({
+		queryKey: ['posts', typeKey, 'trash', 'total'],
+		queryFn: () => listPosts({ type: typeKey, status: 'trash', perPage: 1 }),
 		enabled: status === 'trash',
 		select: (page) => page.total,
 	})
-	return total.data ?? 0
+	return trashTotalQuery.data ?? 0
 }
 
 /**
@@ -153,13 +159,14 @@ function opensSorted(view: View): boolean {
 
 /**
  * Holds the view of a type's list in the address, sized by the settings once they are known, and reads its page.
- * @param listed - The type the list shows.
+ * @param contentType - The type the list shows.
  * @param status - The status the list shows.
- * @returns The list view, the columns, the view the columns can draw, the settings and the page query.
+ * @returns The list view, the columns, the view the columns can draw, the settings, the page query, whether the list
+ *   waits for the type registry and whether the registry holds the type.
  */
-function usePostList(listed: ContentType, status: string) {
+function usePostList(contentType: ContentType, status: string) {
 	const settings = useListSettings().data
-	const columns = useMemo(() => postFields(listed), [listed])
+	const columns = useMemo(() => postFields(contentType), [contentType])
 	const list = useListView<View>({
 		fields: openingColumns(columns),
 		phoneFields: PHONE_COLUMNS,
@@ -169,13 +176,13 @@ function usePostList(listed: ContentType, status: string) {
 		perPage: settings?.list_page_size,
 		layoutSettings: { table: TABLE_LAYOUT },
 	})
-	const offered = offeredView(list.view, columns, POST_VIEW_GUARD)
+	const drawableView = offeredView(list.view, columns, POST_VIEW_GUARD)
 	const view = {
-		...offered,
-		perPage: offeredSize(offered.perPage, settings?.list_page_sizes, settings?.list_page_size),
-		showLevels: listed.hierarchical && opensSorted(offered),
+		...drawableView,
+		perPage: offeredSize(drawableView.perPage, settings?.list_page_sizes, settings?.list_page_size),
+		showLevels: contentType.hierarchical && opensSorted(drawableView),
 	}
-	return { list, columns, view, settings, ...usePostPage(listed.key, status, listingOf(view, settings)) }
+	return { list, columns, view, settings, ...usePostPage(contentType.key, status, listingOf(view, settings)) }
 }
 
 /**
@@ -190,29 +197,29 @@ function columnsOn(columns: Field<Post>[], status: string): Field<Post>[] {
 
 /**
  * Returns the sentence shown under the title of a list.
- * @param listed - The type the list shows.
+ * @param contentType - The type the list shows.
  * @returns The type's own description, or a sentence of the admin's when it holds none.
  */
-function subtitleOf(listed: ContentType): string {
-	if (listed.description.trim() === '') {
+function subtitleOf(contentType: ContentType): string {
+	if (contentType.description.trim() === '') {
 		return __('Manage the items of this content type.', 'gophenberg')
 	}
-	return typeText(listed, 'description', listed.description)
+	return typeText(contentType, 'description', contentType.description)
 }
 
 /**
  * Returns the rows, the paging, the page sizes and the levels DataViews draws the page of a list with.
- * @param listed - The type the list shows.
+ * @param contentType - The type the list shows.
  * @param page - The page the server served, absent until it arrives.
  * @param settings - The list settings, absent when they could not be read.
  * @returns The props of the page.
  */
-function pageProps(listed: ContentType, page: PostPage | undefined, settings: ListSettings | undefined) {
+function pageProps(contentType: ContentType, page: PostPage | undefined, settings: ListSettings | undefined) {
 	return {
 		data: page?.items ?? NO_POSTS,
 		paginationInfo: paginationOf(page === undefined ? undefined : { total: page.total, limit: page.perPage }),
 		config: { perPageSizes: settings?.list_page_sizes ?? [] },
-		getItemLevel: listed.hierarchical ? levelOf(listed) : undefined,
+		getItemLevel: contentType.hierarchical ? levelOf(contentType) : undefined,
 	}
 }
 
@@ -255,28 +262,28 @@ function PostsEmpty({ view, status, addButton }: { view: OfferedView<View>, stat
  * @returns The list, or the failure notice.
  */
 function PostsTable(props: {
-	listed: ContentType
+	contentType: ContentType
 	status: string
-	posts: UseQueryResult<PostPage>
-	waiting: boolean
-	adding: ReactNode
+	postsQuery: UseQueryResult<PostPage>
+	isRegistryPending: boolean
+	addButton: ReactNode
 	list: ListView<View>
 	view: OfferedView<View>
 	columns: Field<Post>[]
 	settings: ListSettings | undefined
 	actions: Action<Post>[]
-	refreshing: boolean
+	isRefreshing: boolean
 }) {
 	const navigate = useNavigate()
-	const { listed, posts, list } = props
-	if (posts.isError) {
+	const { contentType, postsQuery, list } = props
+	if (postsQuery.isError) {
 		return <ErrorNotice>{__('Items could not be loaded.', 'gophenberg')}</ErrorNotice>
 	}
 	return (
 		<DataViews
-			key={listed.key}
-			{...pageProps(listed, posts.data, props.settings)}
-			empty={<PostsEmpty view={props.view} status={props.status} addButton={props.adding} />}
+			key={contentType.key}
+			{...pageProps(contentType, postsQuery.data, props.settings)}
+			empty={<PostsEmpty view={props.view} status={props.status} addButton={props.addButton} />}
 			fields={columnsOn(props.columns, props.status)}
 			actions={props.actions}
 			view={props.view}
@@ -284,27 +291,27 @@ function PostsTable(props: {
 			defaultLayouts={list.defaultLayouts}
 			selection={list.selection}
 			onChangeSelection={openOnTap(list, (postId) => {
-				void navigate({ to: '/content/$typeKey/$postId/edit', params: { typeKey: listed.key, postId } })
+				void navigate({ to: '/content/$typeKey/$postId/edit', params: { typeKey: contentType.key, postId } })
 			})}
 			renderItemLink={({ item, ...link }) => (
 				<Link to="/content/$typeKey/$postId/edit" params={{ typeKey: item.type, postId: item.id }} {...link} />
 			)}
-			isLoading={posts.isPending || posts.isPlaceholderData || props.waiting || props.refreshing}
+			isLoading={postsQuery.isPending || postsQuery.isPlaceholderData || props.isRegistryPending || props.isRefreshing}
 			getItemId={(post) => post.id}
-			searchLabel={sprintf(__('Search %(type)s…', 'gophenberg'), { type: pluralOf(listed).toLowerCase() })}
+			searchLabel={sprintf(__('Search %(type)s…', 'gophenberg'), { type: pluralOf(contentType).toLowerCase() })}
 		/>
 	)
 }
 
 /**
  * Renders the add button of a list, its failure shown in a toast like the failure of any write.
- * @param props - The type the list shows, the draft both add buttons create and the button size, compact when absent,
- *   as a page header button.
+ * @param props - The type the list shows, the mutation creating a draft of it, shared by both add buttons, and the
+ *   button size, compact when absent, as a page header button.
  * @returns The add button.
  */
-function HeaderAddNew({ listed, addNew, size = 'compact' }: {
-	listed: ContentType
-	addNew: ReturnType<typeof useAddNew>
+function AddNewButton({ contentType, createDraftMutation, size = 'compact' }: {
+	contentType: ContentType
+	createDraftMutation: ReturnType<typeof useAddNew>
 	size?: 'compact' | 'default'
 }) {
 	const toaster = useToaster()
@@ -312,10 +319,10 @@ function HeaderAddNew({ listed, addNew, size = 'compact' }: {
 		<Button
 			variant="solid"
 			size={size}
-			loading={addNew.isPending}
-			onClick={() => addNew.mutate(undefined, { onError: (failure) => toaster.show(failure.message) })}
+			loading={createDraftMutation.isPending}
+			onClick={() => createDraftMutation.mutate(undefined, { onError: (failure) => toaster.show(failure.message) })}
 		>
-			{addLabelOf(listed)}
+			{addLabelOf(contentType)}
 		</Button>
 	)
 }
@@ -325,16 +332,16 @@ function HeaderAddNew({ listed, addNew, size = 'compact' }: {
  * @param list - The list view the screen holds.
  * @returns The handler, given the ids of the posts, the same for as long as the screen stays.
  */
-function useUnpick(list: ListView<View>): (ids: string[]) => void {
-	const ticked = useRef(list.selection)
+function useDeselect(list: ListView<View>): (ids: string[]) => void {
+	const selectedIds = useRef(list.selection)
 	useLayoutEffect(() => {
-		ticked.current = list.selection
+		selectedIds.current = list.selection
 	})
 	const { onChangeSelection } = list
 	return useCallback(
 		(ids: string[]) => {
-			ticked.current = ticked.current.filter((id) => !ids.includes(id))
-			onChangeSelection(ticked.current)
+			selectedIds.current = selectedIds.current.filter((id) => !ids.includes(id))
+			onChangeSelection(selectedIds.current)
 		},
 		[onChangeSelection],
 	)
@@ -342,14 +349,14 @@ function useUnpick(list: ListView<View>): (ids: string[]) => void {
 
 /**
  * Holds the dialog the screen keeps open on the picked posts, closed when the list moves to another type.
- * @param type - The key of the type the list shows.
+ * @param typeKey - The key of the type the list shows.
  * @returns The open dialog, none while no dialog is open, beside the setter that opens or closes one.
  */
-function useRowDialog(type: string) {
+function useRowDialog(typeKey: string) {
 	const [dialog, setDialog] = useState<PostDialogState>()
-	const [openedFor, setOpenedFor] = useState(type)
-	if (openedFor !== type) {
-		setOpenedFor(type)
+	const [previousTypeKey, setPreviousTypeKey] = useState(typeKey)
+	if (previousTypeKey !== typeKey) {
+		setPreviousTypeKey(typeKey)
 		setDialog(undefined)
 	}
 	return [dialog, setDialog] as const
@@ -360,51 +367,55 @@ function useRowDialog(type: string) {
  * @returns The list screen element.
  */
 export function PostsScreen() {
-	const listed = useContentType()
-	const current = useSearch({ strict: false, select: (search) => search.status })
-	const status = current ?? ''
-	const { list, columns, view, settings, posts, waiting, registered } = usePostList(listed, status)
-	const { run, region, refreshing } = useListRun(`${listed.key} ${status}`, list.onChangeSelection)
+	const contentType = useContentType()
+	const tabStatus = useSearch({ strict: false, select: (search) => search.status })
+	const status = tabStatus ?? ''
+	const {
+		list, columns, view, settings, postsQuery, isRegistryPending, isTypeRegistered,
+	} = usePostList(contentType, status)
+	const { run, region, refreshing } = useListRun(`${contentType.key} ${status}`, list.onChangeSelection)
 	useShareListRun(run)
-	const focusBack = useFocusBack(posts.isFetching, region)
-	const tools = usePostTools(run, useUnpick(list))
-	const [dialog, setDialog] = useRowDialog(listed.key)
-	const actions = usePostActions(status, listed, tools, setDialog)
-	const held = useTrashTotal(listed.key, status)
+	const focusBack = useFocusBack(postsQuery.isFetching, region)
+	const tools = usePostTools(run, useDeselect(list))
+	const [dialog, setDialog] = useRowDialog(contentType.key)
+	const actions = usePostActions(status, contentType, tools, setDialog)
+	const trashTotal = useTrashTotal(contentType.key, status)
 	const session = useSession().data
-	const addNew = useAddNew(listed)
+	const createDraftMutation = useAddNew(contentType)
 	return (
 		<Page
-			title={pluralOf(listed)}
+			title={pluralOf(contentType)}
 			headingLevel={2}
-			subtitle={waiting ? undefined : subtitleOf(listed)}
+			subtitle={isRegistryPending ? undefined : subtitleOf(contentType)}
 			actions={
 				<>
-					{offersEmptyTrash(status, posts.data, held, session) ? (
-						<EmptyTrash type={listed.key} count={held} list={run} />
+					{offersEmptyTrash(status, postsQuery.data, trashTotal, session) ? (
+						<EmptyTrash type={contentType.key} count={trashTotal} list={run} />
 					) : null}
-					{registered ? <HeaderAddNew listed={listed} addNew={addNew} /> : null}
+					{isTypeRegistered ? <AddNewButton contentType={contentType} createDraftMutation={createDraftMutation} /> : null}
 				</>
 			}
-			tabs={<StatusTabs current={current} />}
+			tabs={<StatusTabs current={tabStatus} />}
 			list
-			listLabel={pluralOf(listed)}
+			listLabel={pluralOf(contentType)}
 			listRef={region}
 		>
 			<PostsTable
-				listed={listed}
+				contentType={contentType}
 				status={status}
-				posts={posts}
-				waiting={waiting}
-				adding={registered ? <HeaderAddNew listed={listed} addNew={addNew} size="default" /> : null}
+				postsQuery={postsQuery}
+				isRegistryPending={isRegistryPending}
+				addButton={isTypeRegistered ? (
+					<AddNewButton contentType={contentType} createDraftMutation={createDraftMutation} size="default" />
+				) : null}
 				list={list}
 				view={view}
 				columns={columns}
 				settings={settings}
 				actions={actions}
-				refreshing={refreshing}
+				isRefreshing={refreshing}
 			/>
-			<OpenPostDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} onBack={focusBack} />
+			<OpenPostDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
 		</Page>
 	)
 }

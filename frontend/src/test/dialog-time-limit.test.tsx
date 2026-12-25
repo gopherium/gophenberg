@@ -118,7 +118,7 @@ function MakeDefault({ type }: { type: ContentType }) {
 function DeleteTypes({ items, list }: { items: ContentType[], list: ListRun }) {
 	const tools = useTypeTools(list)
 	const dialog = { action: 'delete', items, trigger: 'bulk' } as const
-	return <OpenTypeDialog dialog={dialog} tools={tools} onClose={() => {}} onBack={() => {}} />
+	return <OpenTypeDialog dialog={dialog} tools={tools} onClose={() => {}} focusBack={() => {}} />
 }
 
 /**
@@ -129,7 +129,7 @@ function DeleteTypes({ items, list }: { items: ContentType[], list: ListRun }) {
 function DeletePosts({ items }: { items: Post[] }) {
 	const tools = usePostTools(QUIET_LIST, () => {})
 	const dialog = { action: 'delete', items, trigger: 'bulk' } as const
-	return <OpenPostDialog dialog={dialog} tools={tools} onClose={() => {}} onBack={() => {}} />
+	return <OpenPostDialog dialog={dialog} tools={tools} onClose={() => {}} focusBack={() => {}} />
 }
 
 /**

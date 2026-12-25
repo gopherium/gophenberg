@@ -56,28 +56,28 @@ export interface TypeDialogState {
 
 /**
  * Returns the actions opening a form or a confirm about one type.
- * @param open - Opens the form or the confirm on the type in a dialog the screen holds.
+ * @param openDialog - Opens the form or the confirm on the type in a dialog the screen holds.
  * @returns Describe, Change address and Make default.
  */
-function formActions(open: (dialog: TypeDialogState) => void): Action<ContentType>[] {
+function formActions(openDialog: (dialog: TypeDialogState) => void): Action<ContentType>[] {
 	return [
 		{
 			id: 'describe',
 			label: __('Describe', 'gophenberg'),
 			isEligible: madeHere,
-			callback: (items) => open({ action: 'describe', items, trigger: focusedTrigger() }),
+			callback: (items) => openDialog({ action: 'describe', items, trigger: focusedTrigger() }),
 		},
 		{
 			id: 'change-address',
 			label: __('Change address', 'gophenberg'),
 			isEligible: madeHere,
-			callback: (items) => open({ action: 'change-address', items, trigger: focusedTrigger() }),
+			callback: (items) => openDialog({ action: 'change-address', items, trigger: focusedTrigger() }),
 		},
 		{
 			id: 'make-default',
 			label: __('Make default', 'gophenberg'),
 			isEligible: demotable,
-			callback: (items) => open({ action: 'make-default', items, trigger: focusedTrigger() }),
+			callback: (items) => openDialog({ action: 'make-default', items, trigger: focusedTrigger() }),
 		},
 	]
 }
@@ -138,26 +138,26 @@ const ROW_FORMS = { describe: DescribeDialog, 'change-address': AddressDialog }
  * @returns Describe, Change address or Make default on one type, or the red confirm deleting the types for good, each
  *   busy until its write ends and giving the focus back to the trigger it opened from once it closed.
  */
-export function OpenTypeDialog({ dialog, tools, onClose, onBack }: {
+export function OpenTypeDialog({ dialog, tools, onClose, focusBack }: {
 	dialog?: TypeDialogState
 	tools: ActionTools
 	onClose: () => void
-	onBack: (id: string, trigger: Trigger) => void
+	focusBack: (id: string, trigger: Trigger) => void
 }) {
 	if (dialog === undefined) {
 		return null
 	}
 	const [type] = dialog.items
-	const close = () => {
+	const closeDialog = () => {
 		onClose()
-		onBack(type.key, dialog.trigger)
+		focusBack(type.key, dialog.trigger)
 	}
 	if (dialog.action === 'make-default') {
-		return <MakeDefaultConfirm type={type} run={tools.run} onClose={close} />
+		return <MakeDefaultConfirm type={type} run={tools.run} onClose={closeDialog} />
 	}
 	if (dialog.action !== 'delete') {
 		const Form = ROW_FORMS[dialog.action]
-		return <Form key={`${dialog.action} ${type.key}`} type={type} write={tools.write} onClose={close} />
+		return <Form key={`${dialog.action} ${type.key}`} type={type} write={tools.write} onClose={closeDialog} />
 	}
 	return (
 		<ConfirmDialog
@@ -169,24 +169,24 @@ export function OpenTypeDialog({ dialog, tools, onClose, onBack }: {
 			onConfirm={(signal) =>
 				tools.run(dialog.items, (type) => deleteInTurn(tools.client, type.key, signal), removalWords())
 			}
-			onClose={close}
+			onClose={closeDialog}
 		/>
 	)
 }
 
 /**
  * Returns the action deleting the picked types for good, behind a confirm the screen holds.
- * @param open - Opens the confirm on the picked types.
+ * @param openDialog - Opens the confirm on the picked types.
  * @returns Delete, taking several types.
  */
-function deleteAction(open: (dialog: TypeDialogState) => void): Action<ContentType> {
+function deleteAction(openDialog: (dialog: TypeDialogState) => void): Action<ContentType> {
 	return {
 		id: 'delete',
 		label: __('Delete', 'gophenberg'),
 		icon: trash,
 		supportsBulk: true,
 		isEligible: demotable,
-		callback: (items) => open({ action: 'delete', items, trigger: focusedTrigger() }),
+		callback: (items) => openDialog({ action: 'delete', items, trigger: focusedTrigger() }),
 	}
 }
 
@@ -206,9 +206,15 @@ export function useTypeTools(list: ListRun): ActionTools {
 /**
  * Returns the actions offered on each row of the types list: the forms first, the one click switches, Delete last.
  * @param tools - What the actions need from the screen.
- * @param open - Opens a form or a confirm on the picked types that the screen holds.
+ * @param openDialog - Opens a form or a confirm on the picked types that the screen holds.
  * @returns The row actions, the same for as long as the screen stays.
  */
-export function useTypeActions(tools: ActionTools, open: (dialog: TypeDialogState) => void): Action<ContentType>[] {
-	return useMemo(() => [...formActions(open), ...switchActions(tools), deleteAction(open)], [open, tools])
+export function useTypeActions(
+	tools: ActionTools,
+	openDialog: (dialog: TypeDialogState) => void,
+): Action<ContentType>[] {
+	return useMemo(
+		() => [...formActions(openDialog), ...switchActions(tools), deleteAction(openDialog)],
+		[openDialog, tools],
+	)
 }
