@@ -7,14 +7,17 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/gopherium/framework/dbkit"
+	"github.com/gopherium/framework/pluginkit"
 	"github.com/pressly/goose/v3/lock"
 
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/testdb"
 )
@@ -40,10 +43,40 @@ func migrationFile(statement string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte("-- +goose Up\n" + statement + "\n")}
 }
 
+// notesRun returns the run of files for the plugin notes, each file's version its number and a hash of the digit a.
+func notesRun(t *testing.T, files fstest.MapFS) pluginmigrations.MigrationRun {
+	t.Helper()
+	versionsByFileNumber := make(map[int64]string, len(files))
+	for name := range files {
+		numberText, _, _ := strings.Cut(name, "_")
+		number, err := strconv.Atoi(numberText)
+		if err != nil {
+			t.Fatalf("reading the number of the migration file %s: %v", name, err)
+		}
+		versionsByFileNumber[int64(number)] = versionText(number, "a")
+	}
+	return pluginmigrations.MigrationRun{
+		PluginID: "notes", VersionTable: notesVersionTable, Files: files, VersionsByFileNumber: versionsByFileNumber,
+	}
+}
+
 // migratedDB returns a handle on a fresh migrated database, the site's own tables in place as a plugin run finds them.
 func migratedDB(t *testing.T) *sql.DB {
 	t.Helper()
 	return testdb.Open(t, migratedAddress(t))
+}
+
+// checkNotesVersion checks that the record of the plugin notes in db holds the migration version want, none when empty.
+func checkNotesVersion(t *testing.T, db *sql.DB, want string) {
+	t.Helper()
+	var version string
+	query := "SELECT coalesce((SELECT migration_version FROM core.plugins WHERE id = 'notes'), '')"
+	if err := db.QueryRowContext(t.Context(), query).Scan(&version); err != nil {
+		t.Fatalf("reading the migration version of the plugin notes: %v", err)
+	}
+	if version != want {
+		t.Errorf("the record of the plugin notes holds the migration version %q, want %q", version, want)
+	}
 }
 
 // recordedFileNumbers returns the file numbers the version table of the plugin notes records as applied, in run order.
@@ -80,10 +113,10 @@ func TestMigratePluginAppliesEachFileOnce(t *testing.T) {
 
 	db := migratedDB(t)
 
-	_, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, fstest.MapFS{
+	err := postgres.MigratePlugin(t.Context(), db, notesRun(t, fstest.MapFS{
 		"00001_create_items.sql": createItemsFile,
 		"00002_create_tags.sql":  createTagsFile,
-	})
+	}))
 
 	if err != nil {
 		t.Fatalf("MigratePlugin() error = %v, want nil", err)
@@ -94,18 +127,19 @@ func TestMigratePluginAppliesEachFileOnce(t *testing.T) {
 	if !hasTable(t, db, "plugin_notes__items") || !hasTable(t, db, "plugin_notes__tags") {
 		t.Errorf("tables = %v, want the items and tags tables of the plugin notes", tables(t, db))
 	}
+	checkNotesVersion(t, db, versionText(2, "a"))
 }
 
 func TestMigratePluginAppliesNothingOnASecondRun(t *testing.T) {
 	t.Parallel()
 
 	db := migratedDB(t)
-	files := fstest.MapFS{"00001_create_items.sql": createItemsFile}
-	if _, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, files); err != nil {
+	itemsRun := notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile})
+	if err := postgres.MigratePlugin(t.Context(), db, itemsRun); err != nil {
 		t.Fatalf("a first MigratePlugin() error = %v, want nil", err)
 	}
 
-	_, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, files)
+	err := postgres.MigratePlugin(t.Context(), db, itemsRun)
 
 	if err != nil {
 		t.Fatalf("a second MigratePlugin() error = %v, want nil with file 1 not run again", err)
@@ -119,8 +153,8 @@ func TestMigratePluginRunsANewFileAlone(t *testing.T) {
 	t.Parallel()
 
 	db := migratedDB(t)
-	firstReleaseFiles := fstest.MapFS{"00001_create_items.sql": createItemsFile}
-	if _, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, firstReleaseFiles); err != nil {
+	firstReleaseRun := notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile})
+	if err := postgres.MigratePlugin(t.Context(), db, firstReleaseRun); err != nil {
 		t.Fatalf("MigratePlugin() of the first release error = %v, want nil", err)
 	}
 	storeItemStatement := "INSERT INTO plugin_notes__items (title) VALUES ('Shopping list')"
@@ -129,7 +163,7 @@ func TestMigratePluginRunsANewFileAlone(t *testing.T) {
 	}
 	nextReleaseFiles := fstest.MapFS{"00001_create_items.sql": createItemsFile, "00002_create_tags.sql": createTagsFile}
 
-	_, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, nextReleaseFiles)
+	err := postgres.MigratePlugin(t.Context(), db, notesRun(t, nextReleaseFiles))
 
 	if err != nil {
 		t.Fatalf("MigratePlugin() of the next release error = %v, want nil with file 1 not run again", err)
@@ -151,11 +185,11 @@ func TestMigratePluginKeepsTheFilesBeforeAFailingOneAndNamesIt(t *testing.T) {
 
 	db := migratedDB(t)
 
-	_, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, fstest.MapFS{
+	err := postgres.MigratePlugin(t.Context(), db, notesRun(t, fstest.MapFS{
 		"00001_create_items.sql":              createItemsFile,
 		"00002_insert_into_missing_table.sql": insertIntoMissingTableFile,
 		"00003_create_tags.sql":               createTagsFile,
-	})
+	}))
 
 	if err == nil || !strings.HasPrefix(err.Error(), pluginRunPrefix) || !strings.Contains(err.Error(), "version:2") {
 		t.Errorf("MigratePlugin() error = %v, want file 2 named under %q", err, pluginRunPrefix)
@@ -168,12 +202,12 @@ func TestMigratePluginKeepsTheFilesBeforeAFailingOneAndNamesIt(t *testing.T) {
 	}
 }
 
-func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
+func TestMigratePluginRecordsTheVersionOfTheLastFileAFailedRunApplied(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
 		earlierReleaseFiles, files fstest.MapFS
-		want                       int64
+		want                       string
 	}{
 		"the first file fails": {
 			files: fstest.MapFS{"00001_insert_into_missing_table.sql": insertIntoMissingTableFile},
@@ -183,7 +217,7 @@ func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
 				"00001_create_items.sql":              createItemsFile,
 				"00002_insert_into_missing_table.sql": insertIntoMissingTableFile,
 			},
-			want: 1,
+			want: versionText(1, "a"),
 		},
 		"a new release fails at its second new file": {
 			earlierReleaseFiles: fstest.MapFS{"00001_create_items.sql": createItemsFile},
@@ -192,7 +226,7 @@ func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
 				"00002_create_tags.sql":               createTagsFile,
 				"00003_insert_into_missing_table.sql": insertIntoMissingTableFile,
 			},
-			want: 2,
+			want: versionText(2, "a"),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -200,18 +234,94 @@ func TestMigratePluginAnswersTheHighestNumberAFailedRunApplied(t *testing.T) {
 
 			db := migratedDB(t)
 			if tc.earlierReleaseFiles != nil {
-				if _, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, tc.earlierReleaseFiles); err != nil {
+				if err := postgres.MigratePlugin(t.Context(), db, notesRun(t, tc.earlierReleaseFiles)); err != nil {
 					t.Fatalf("MigratePlugin() of the earlier release error = %v, want nil", err)
 				}
 			}
 
-			highestAppliedNumber, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable, tc.files)
+			err := postgres.MigratePlugin(t.Context(), db, notesRun(t, tc.files))
 
-			if err == nil || highestAppliedNumber != tc.want {
-				t.Errorf("MigratePlugin() = %d, %v, want %d and the error of the failing file", highestAppliedNumber, err, tc.want)
+			if err == nil {
+				t.Error("MigratePlugin() error = nil, want the error of the failing file")
 			}
+			checkNotesVersion(t, db, tc.want)
 		})
 	}
+}
+
+func TestMigratePluginRollsBackAFileWhoseVersionItCannotRecord(t *testing.T) {
+	t.Parallel()
+
+	url := migratedAddress(t)
+	holdInRival(t, url, "LOCK TABLE core.plugins IN ACCESS EXCLUSIVE MODE")
+
+	err := postgres.MigratePlugin(t.Context(), lockTimedHandle(t, url),
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}))
+
+	if !errors.Is(err, dbkit.ErrBusy) || !strings.Contains(err.Error(), "run the statement of version 1") {
+		t.Errorf("MigratePlugin() behind locked plugin records error = %v, want dbkit.ErrBusy at the record of file 1", err)
+	}
+	db := testdb.Open(t, url)
+	if got := recordedFileNumbers(t, db); len(got) != 0 || hasTable(t, db, "plugin_notes__items") {
+		t.Errorf("the plugin version table records the files %v among the tables %v, want file 1 rolled back", got,
+			tables(t, db))
+	}
+}
+
+func TestMigratePluginRollsBackTheFileRunningWhenItsContextEnds(t *testing.T) {
+	t.Parallel()
+
+	db := migratedDB(t)
+	slowFile := migrationFile("CREATE TABLE plugin_notes__items (title text NOT NULL);\nSELECT pg_sleep(10);")
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+
+	err := postgres.MigratePlugin(ctx, db, notesRun(t, fstest.MapFS{"00001_create_items.sql": slowFile}))
+
+	if err == nil || hasTable(t, db, "plugin_notes__items") {
+		t.Errorf("MigratePlugin() past its context error = %v among the tables %v, want its running file rolled back",
+			err, tables(t, db))
+	}
+	checkNotesVersion(t, db, "")
+}
+
+func TestMigratePluginRecordsItsVersionAndLeavesAPauseAlone(t *testing.T) {
+	t.Parallel()
+
+	store, pool := pluginStoreWithPool(t)
+	if err := store.Pause(t.Context(), "notes", pluginkit.StepMigrate, "the items table is missing"); err != nil {
+		t.Fatalf("Pause() error = %v, want the record paused", err)
+	}
+
+	err := postgres.MigratePlugin(t.Context(), testdb.Open(t, pool.Config().ConnString()),
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}))
+
+	if err != nil {
+		t.Fatalf("MigratePlugin() error = %v, want nil", err)
+	}
+	pausedRecord := pluginkit.PluginRecord{
+		ID: "notes", State: pluginkit.PluginPaused, Step: pluginkit.StepMigrate, LastError: "the items table is missing",
+	}
+	checkStoreHolds(t, store, pausedRecord, map[string]string{"notes": versionText(1, "a")})
+}
+
+func TestMigratePluginKeepsAHigherRecordedVersion(t *testing.T) {
+	t.Parallel()
+
+	store, pool := pluginStoreWithPool(t)
+	higherVersion := versionText(3, "a")
+	if err := store.Record(t.Context(), "notes", higherVersion); err != nil {
+		t.Fatalf("Record() error = %v, want the version kept", err)
+	}
+
+	err := postgres.MigratePlugin(t.Context(), testdb.Open(t, pool.Config().ConnString()),
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}))
+
+	if err != nil {
+		t.Fatalf("MigratePlugin() error = %v, want nil", err)
+	}
+	activeRecord := pluginkit.PluginRecord{ID: "notes", State: pluginkit.PluginActive}
+	checkStoreHolds(t, store, activeRecord, map[string]string{"notes": higherVersion})
 }
 
 func TestMigratePluginKeepsItsVersionsInATableNamedForThePlugin(t *testing.T) {
@@ -220,8 +330,7 @@ func TestMigratePluginKeepsItsVersionsInATableNamedForThePlugin(t *testing.T) {
 	db := migratedDB(t)
 	coreRows := versionRows(t, db)
 
-	_, err := postgres.MigratePlugin(t.Context(), db, notesVersionTable,
-		fstest.MapFS{"00001_create_items.sql": createItemsFile})
+	err := postgres.MigratePlugin(t.Context(), db, notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}))
 
 	if err != nil {
 		t.Fatalf("MigratePlugin() error = %v, want nil", err)
@@ -250,13 +359,13 @@ func TestMigratePluginWaitsForTheMigrationLockOfTheCoreRuns(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 
-	highestAppliedNumber, err := postgres.MigratePlugin(ctx, testdb.Open(t, url), notesVersionTable,
-		fstest.MapFS{"00001_create_items.sql": createItemsFile})
+	err = postgres.MigratePlugin(ctx, testdb.Open(t, url),
+		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}))
 
 	isCreated := hasTable(t, db, "plugin_notes__items")
-	if !errors.Is(err, context.DeadlineExceeded) || isCreated || highestAppliedNumber != 0 {
-		t.Errorf("MigratePlugin() = %d, %v with the items table created %v, want 0, the deadline and nothing applied",
-			highestAppliedNumber, err, isCreated)
+	if !errors.Is(err, context.DeadlineExceeded) || isCreated {
+		t.Errorf("MigratePlugin() error = %v with the items table created %v, want the deadline and nothing applied",
+			err, isCreated)
 	}
 }
 
@@ -264,13 +373,13 @@ func TestMigratePluginBehindALockedVersionTableAnswersDbkitsBusyClass(t *testing
 	t.Parallel()
 
 	url := migratedAddress(t)
-	files := fstest.MapFS{"00001_create_items.sql": createItemsFile}
-	if _, err := postgres.MigratePlugin(t.Context(), testdb.Open(t, url), notesVersionTable, files); err != nil {
+	itemsRun := notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile})
+	if err := postgres.MigratePlugin(t.Context(), testdb.Open(t, url), itemsRun); err != nil {
 		t.Fatalf("a first MigratePlugin() error = %v, want nil", err)
 	}
 	holdInRival(t, url, "LOCK TABLE plugin_notes__goose_db_version IN ACCESS EXCLUSIVE MODE")
 
-	_, err := postgres.MigratePlugin(t.Context(), lockTimedHandle(t, url), notesVersionTable, files)
+	err := postgres.MigratePlugin(t.Context(), lockTimedHandle(t, url), itemsRun)
 
 	if !errors.Is(err, dbkit.ErrBusy) || !strings.HasPrefix(err.Error(), pluginRunPrefix) {
 		t.Errorf("MigratePlugin() behind a locked version table error = %v, want dbkit.ErrBusy under %q",

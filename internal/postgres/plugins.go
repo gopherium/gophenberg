@@ -6,9 +6,11 @@ import (
 	"context"
 	"fmt"
 
+	dbkitpg "github.com/gopherium/framework/dbkit/postgres"
 	"github.com/gopherium/framework/pluginkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/gopherium/gophenberg/internal/pluginmigrations"
 	"github.com/gopherium/gophenberg/internal/postgres/db"
 )
 
@@ -96,4 +98,15 @@ func (s *PluginStore) Record(ctx context.Context, id, version string) error {
 		return fmt.Errorf("postgres: recording the migration version of the plugin %q: %w", id, err)
 	}
 	return nil
+}
+
+// versionStatementsOf returns the statements that record the versions of migrationRun, each under its file number.
+func versionStatementsOf(migrationRun pluginmigrations.MigrationRun) map[int64]dbkitpg.VersionStatement {
+	statements := make(map[int64]dbkitpg.VersionStatement, len(migrationRun.VersionsByFileNumber))
+	for fileNumber, version := range migrationRun.VersionsByFileNumber {
+		statements[fileNumber] = dbkitpg.VersionStatement{
+			Query: recordPluginMigrationVersionQuery, Args: []any{migrationRun.PluginID, version},
+		}
+	}
+	return statements
 }

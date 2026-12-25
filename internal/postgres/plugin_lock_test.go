@@ -277,20 +277,16 @@ func TestLockPluginMigrationsLetsAPluginRunAndItsRecordCompleteOnAPoolOfTwo(t *t
 	store := postgres.NewPluginStore(handle.Pool)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	filesVersion := versionText(2, "a")
 
 	unlock := takePluginMigrationLock(t, ctx, handle.DB)
 	if _, err := store.Versions(ctx); err != nil {
 		t.Fatalf("Versions() with the lock held error = %v, want nil", err)
 	}
-	if _, err := postgres.MigratePlugin(ctx, handle.DB, notesVersionTable, fstest.MapFS{
+	if err := postgres.MigratePlugin(ctx, handle.DB, notesRun(t, fstest.MapFS{
 		"00001_create_items.sql": createItemsFile,
 		"00002_create_tags.sql":  createTagsFile,
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("MigratePlugin() with the lock held error = %v, want nil", err)
-	}
-	if err := store.Record(ctx, "notes", filesVersion); err != nil {
-		t.Fatalf("Record() with the lock held error = %v, want nil", err)
 	}
 	if err := unlock(); err != nil {
 		t.Fatalf("the unlock error = %v, want nil", err)
@@ -300,7 +296,7 @@ func TestLockPluginMigrationsLetsAPluginRunAndItsRecordCompleteOnAPoolOfTwo(t *t
 		t.Errorf("the plugin version table records the files %v, want 1 and 2", got)
 	}
 	versions, err := store.Versions(t.Context())
-	if want := map[string]string{"notes": filesVersion}; err != nil || !maps.Equal(versions, want) {
+	if want := map[string]string{"notes": versionText(2, "a")}; err != nil || !maps.Equal(versions, want) {
 		t.Errorf("Versions() = %v, %v, want %v", versions, err, want)
 	}
 }
