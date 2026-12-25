@@ -134,8 +134,8 @@ A stop tells a running job to stop as soon as the server stops taking
 requests, and gives it `GOPHENBERG_CRON_STOP_GRACE`, two seconds unless
 set, to end and record itself, before the plugins stop. A job that ends
 and records itself within that time runs again at the first check after
-the restart. One that does not keeps its hold, and runs again once its
-hold runs out.
+the restart. One that takes longer might not get to record itself, and
+then it keeps its hold and runs again once its hold runs out.
 
 ## The jobs that ship
 
