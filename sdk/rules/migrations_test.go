@@ -262,6 +262,24 @@ func TestCheckMigrationsRejectsEachRuleAPluginBreaks(t *testing.T) {
 			wantErrText: "migrations/shared/00002_Create_tags.sql must be named as a number above zero, an underscore, " +
 				"lowercase letters, digits, underscores or hyphens, then .sql",
 		},
+		"a letter before the number": {
+			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/v00002_create_tags.sql")),
+			engines: bothEngines,
+			wantErrText: "migrations/shared/v00002_create_tags.sql must be named as a number above zero, an underscore, " +
+				"lowercase letters, digits, underscores or hyphens, then .sql",
+		},
+		"an ending other than .sql": {
+			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/00002_create_tags.txt")),
+			engines: bothEngines,
+			wantErrText: "migrations/shared/00002_create_tags.txt must be named as a number above zero, an underscore, " +
+				"lowercase letters, digits, underscores or hyphens, then .sql",
+		},
+		"an ending after .sql": {
+			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "shared/00002_create_tags.sql.bak")),
+			engines: bothEngines,
+			wantErrText: "migrations/shared/00002_create_tags.sql.bak must be named as a number above zero, an underscore, " +
+				"lowercase letters, digits, underscores or hyphens, then .sql",
+		},
 		"a number in the shared folder and an engine folder": {
 			plugin:  notesPlugin(migrationFiles("shared/00001_create_items.sql", "postgres/00001_index_titles.sql")),
 			engines: bothEngines,
