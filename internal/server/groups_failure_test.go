@@ -117,6 +117,31 @@ func TestGroupRoutesRefuseAnIdentifierAboveTheColumnRange(t *testing.T) {
 	}
 }
 
+func TestGroupRoutesTellAMalformedIdentifierFromOneOutOfRange(t *testing.T) {
+	t.Parallel()
+
+	handler, _, _, _ := typedPostServer(t)
+
+	for asked, want := range map[string]string{
+		"4294967297":            "group_not_found",
+		"-4294967297":           "group_not_found",
+		"99999999999999999999":  "group_not_found",
+		"4294967297x":           "group_id_malformed",
+		"5000000000x1":          "group_id_malformed",
+		"99999999999999999999x": "group_id_malformed",
+	} {
+		t.Run(asked, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := doRequest(t, handler, http.MethodDelete, "/api/groups/"+asked, "")
+
+			if code := errorCode(t, recorder); code != want {
+				t.Errorf("code = %q, want %q", code, want)
+			}
+		})
+	}
+}
+
 func TestGroupPatchReportsAGroupThatIsGone(t *testing.T) {
 	t.Parallel()
 

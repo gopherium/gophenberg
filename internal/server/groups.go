@@ -622,8 +622,10 @@ func (s *server) storedGroup(r *http.Request) (content.Group, error) {
 
 // groupIDOf returns the group identifier the path names, or the reason it names none.
 func groupIDOf(r *http.Request) (int, error) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 32)
-	if errors.Is(err, strconv.ErrRange) {
+	asked := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(asked, 10, 32)
+	// ParseInt reports the range before it reads the rest, which may not be digits.
+	if errors.Is(err, strconv.ErrRange) && strings.Trim(asked[1:], "0123456789") == "" {
 		return 0, content.ErrGroupNotFound
 	}
 	if err != nil {
