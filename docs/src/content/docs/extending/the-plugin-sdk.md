@@ -1342,7 +1342,11 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
    ```
 
    Stop every server that runs the old build before the new build
-   starts, so nothing writes to the old schema after the copy.
+   starts, so nothing writes to the old schema after the copy. To go
+   back to the old build, restore the backup taken before the update, see
+   [going back to an older version](/self-hosting/updates-and-backups/#going-back-to-an-older-version).
+   That backup does not hold the new tables yet, so the next update
+   creates them and copies every old row again.
 6. List the engines those files run on under `engines` in
    `plugin.json`.
 7. If your plugin's id is `migration`, give it another one, as step 6
