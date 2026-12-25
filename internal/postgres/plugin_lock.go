@@ -9,7 +9,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -29,7 +28,6 @@ var errSessionHasNoPluginMigrationLock = errors.New("the session did not hold th
 
 // LockPluginMigrations takes the plugin migration lock on a connection of its own from db and returns what releases it.
 func LockPluginMigrations(ctx context.Context, db *sql.DB) (unlock func() error, err error) {
-	openUnlockContext := unlockContextOpener(ctx)
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: take the plugin migration lock: %w", err)
@@ -40,29 +38,17 @@ func LockPluginMigrations(ctx context.Context, db *sql.DB) (unlock func() error,
 			return nil, fmt.Errorf("postgres: take the plugin migration lock: %w", err)
 		}
 	}
-	return func() error {
-		unlockCtx, cancel := openUnlockContext()
-		defer cancel()
-		return releasePluginMigrationLock(unlockCtx, conn)
-	}, nil
+	return func() error { return releasePluginMigrationLock(ctx, conn) }, nil
 }
 
-// unlockContextOpener returns what opens an unlock context that keeps ctx's values and lasts the time ctx has left now.
-func unlockContextOpener(ctx context.Context) func() (context.Context, context.CancelFunc) {
-	detachedCtx := context.WithoutCancel(ctx)
-	deadline, hasDeadline := ctx.Deadline()
-	if !hasDeadline {
-		return func() (context.Context, context.CancelFunc) { return context.WithCancel(detachedCtx) }
-	}
-	timeLeft := time.Until(deadline)
-	return func() (context.Context, context.CancelFunc) { return context.WithTimeout(detachedCtx, timeLeft) }
-}
-
-// releasePluginMigrationLock releases the plugin migration lock of conn and discards conn.
+// releasePluginMigrationLock unlocks the plugin migration lock of conn while ctx lasts, then ends the session of conn.
 func releasePluginMigrationLock(ctx context.Context, conn *sql.Conn) error {
+	defer discardConnection(ctx, conn)
+	if ctx.Err() != nil {
+		return nil
+	}
 	var isReleased bool
 	err := conn.QueryRowContext(ctx, pluginMigrationUnlockQuery).Scan(&isReleased)
-	discardConnection(ctx, conn)
 	if err == nil && isReleased {
 		return nil
 	}

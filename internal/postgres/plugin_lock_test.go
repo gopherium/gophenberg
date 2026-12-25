@@ -35,6 +35,8 @@ const (
 	shortSessionTimeout = 2 * time.Second
 	// waitPastSessionTimeout is how long a test waits for shortSessionTimeout to pass.
 	waitPastSessionTimeout = 3 * time.Second
+	// slowUnlockDefinition defines a pg_advisory_unlock that sleeps 10 seconds before it answers true.
+	slowUnlockDefinition = "LANGUAGE plpgsql AS $$BEGIN PERFORM pg_sleep(10); RETURN true; END$$"
 )
 
 // emptyDatabaseAddress returns the address of a new database holding no schema, skipping in short mode.
@@ -272,12 +274,12 @@ func TestLockPluginMigrationsUnlocksAfterItsContextEnds(t *testing.T) {
 	checkPluginMigrationLockIsFree(t, address)
 }
 
-func TestLockPluginMigrationsGivesTheUnlockAsLongAsTheContextOfTheTake(t *testing.T) {
+func TestLockPluginMigrationsEndsASlowUnlockAtTheDeadlineOfTheTake(t *testing.T) {
 	t.Parallel()
 
-	slowUnlockDefinition := "LANGUAGE plpgsql AS $$BEGIN PERFORM pg_sleep(2); RETURN true; END$$"
-	db := handleWithUnlockReplaced(t, emptyDatabaseAddress(t), slowUnlockDefinition)
-	ctx, cancel := context.WithTimeout(t.Context(), secondTakeWait)
+	address := emptyDatabaseAddress(t)
+	db := handleWithUnlockReplaced(t, address, slowUnlockDefinition)
+	ctx, cancel := context.WithTimeout(t.Context(), freeLockWait)
 	defer cancel()
 	unlock := takePluginMigrationLock(t, ctx, db)
 
@@ -288,9 +290,29 @@ func TestLockPluginMigrationsGivesTheUnlockAsLongAsTheContextOfTheTake(t *testin
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), lockReleasePrefix) {
 		t.Errorf("a slow unlock error = %v, want the deadline under %q", err, lockReleasePrefix)
 	}
-	if unlockTime >= 2*time.Second {
-		t.Errorf("a slow unlock ended after %v, want the %v the take had to end it first", unlockTime, secondTakeWait)
+	if unlockTime >= 10*time.Second {
+		t.Errorf("a slow unlock ended after %v, want it ended at the deadline of the take, %v after the take began",
+			unlockTime, freeLockWait)
 	}
+	checkPluginMigrationLockIsFree(t, address)
+}
+
+func TestLockPluginMigrationsFreesTheLockWhenTheUnlockStartsPastTheDeadlineOfTheTake(t *testing.T) {
+	t.Parallel()
+
+	address := emptyDatabaseAddress(t)
+	db := handleWithUnlockReplaced(t, address, slowUnlockDefinition)
+	ctx, cancel := context.WithTimeout(t.Context(), freeLockWait)
+	defer cancel()
+	unlock := takePluginMigrationLock(t, ctx, db)
+	<-ctx.Done()
+
+	err := unlock()
+
+	if err != nil {
+		t.Errorf("an unlock that starts past the deadline of the take error = %v, want nil", err)
+	}
+	checkPluginMigrationLockIsFree(t, address)
 }
 
 func TestLockPluginMigrationsWaitsPastTheLockStatementAndTransactionTimeoutsOfItsSession(t *testing.T) {
