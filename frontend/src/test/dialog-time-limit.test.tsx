@@ -140,7 +140,7 @@ function DeletePosts({ items }: { items: Post[] }) {
 function DeleteMedia({ items }: { items: MediaItem[] }) {
 	const tools = useMediaTools(QUIET_LIST)
 	const dialog = { action: 'delete', items, trigger: 'bulk' } as const
-	return <OpenMediaDialog dialog={dialog} tools={tools} onClose={() => {}} onBack={() => {}} />
+	return <OpenMediaDialog dialog={dialog} tools={tools} onClose={() => {}} focusBack={() => {}} />
 }
 
 /**

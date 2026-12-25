@@ -97,18 +97,18 @@ function useUpload(list: ListRun, region: RefObject<HTMLDivElement | null>) {
 	const toaster = useToaster()
 	const refresh = useRefreshMedia()
 	const batch = useRef<UploadBatch>({ runs: 0, asked: 0, failures: [] })
-	const [busy, setBusy] = useState(false)
+	const [isUploading, setIsUploading] = useState(false)
 	const [notice, setNotice] = useState<string>()
 	const finish = (failures: BulkFailure<File>[]) => {
 		batch.current = ended(batch.current, failures)
 		if (batch.current.runs === 0) {
-			setBusy(false)
+			setIsUploading(false)
 			setNotice(batchNotice(batch.current))
 		}
 	}
 	const upload = async (files: File[]) => {
 		batch.current = joined(batch.current, files)
-		setBusy(true)
+		setIsUploading(true)
 		setNotice(undefined)
 		const outcome = await runEach(files, uploadMedia)
 		const toast = bulkNotes(files, outcome, uploadWords()).toast
@@ -122,10 +122,10 @@ function useUpload(list: ListRun, region: RefObject<HTMLDivElement | null>) {
 		if (!focusInDialog()) {
 			region.current?.focus()
 		}
-		const reloaded = list.onRefresh()
-		await refresh().then(reloaded, reloaded)
+		const endReload = list.onRefresh()
+		await refresh().then(endReload, endReload)
 	}
-	return { busy, notice, upload: (files: File[]) => void upload(files) }
+	return { isUploading, notice, upload: (files: File[]) => void upload(files) }
 }
 
 /**
@@ -141,8 +141,12 @@ function addLabel(): string {
  * @param props - Whether a search or a filter narrowed the library, whether an upload runs and what takes the files.
  * @returns The empty state, offering the add button when nothing narrowed the library.
  */
-function MediaEmpty({ narrowed, busy, upload }: { narrowed: boolean, busy: boolean, upload: (files: File[]) => void }) {
-	if (narrowed) {
+function MediaEmpty({ isListNarrowed, isUploading, upload }: {
+	isListNarrowed: boolean
+	isUploading: boolean
+	upload: (files: File[]) => void
+}) {
+	if (isListNarrowed) {
 		return <ListNoResults />
 	}
 	return (
@@ -150,7 +154,7 @@ function MediaEmpty({ narrowed, busy, upload }: { narrowed: boolean, busy: boole
 			icon={mediaIcon}
 			title={__('No media items yet', 'gophenberg')}
 			actions={
-				<FileButton multiple size="default" icon={uploadIcon} busy={busy} inputLabel={addLabel()} onChoose={upload}>
+				<FileButton multiple size="default" icon={uploadIcon} busy={isUploading} inputLabel={addLabel()} onChoose={upload}>
 					{addLabel()}
 				</FileButton>
 			}
@@ -185,18 +189,18 @@ function useMediaList() {
 		layouts: { wide: 'grid', phone: 'list' },
 		layoutSettings: { grid: { layout: { previewSize: PREVIEW_SIZE } } },
 	})
-	const offered = offeredView(list.view, fields, MEDIA_VIEW_GUARD)
+	const drawableView = offeredView(list.view, fields, MEDIA_VIEW_GUARD)
 	const view = {
-		...offered,
-		perPage: offeredSize(offered.perPage, settings?.list_page_sizes, settings?.list_page_size),
+		...drawableView,
+		perPage: offeredSize(drawableView.perPage, settings?.list_page_sizes, settings?.list_page_size),
 	}
-	const asked = listingOf(view, settings)
-	const media = useQuery({
-		queryKey: [...mediaQueryKey, 'library', asked],
-		queryFn: () => listMedia(asked),
+	const listingRequest = listingOf(view, settings)
+	const libraryQuery = useQuery({
+		queryKey: [...mediaQueryKey, 'library', listingRequest],
+		queryFn: () => listMedia(listingRequest),
 		placeholderData: keepPreviousData,
 	})
-	return { list, fields, view, settings, media }
+	return { list, fields, view, settings, libraryQuery }
 }
 
 /**
@@ -244,37 +248,41 @@ function openTapped(
  * @returns The list, or the failure notice.
  */
 function MediaList(props: {
-	media: UseQueryResult<MediaPage>
+	libraryQuery: UseQueryResult<MediaPage>
 	list: ListView<View>
 	view: OfferedView<View>
 	fields: Field<MediaItem>[]
 	settings: ListSettings | undefined
 	mayChange: (item: MediaItem) => boolean
-	open: (dialog: MediaDialogState) => void
-	busy: boolean
+	openDialog: (dialog: MediaDialogState) => void
+	isUploading: boolean
 	upload: (files: File[]) => void
-	refreshing: boolean
+	isRefreshing: boolean
 }) {
-	const actions = useMediaActions(props.mayChange, props.open)
-	const { media, list, view } = props
-	const edit = (item: MediaItem, trigger: Trigger) => props.open({ action: 'edit', item, trigger })
-	if (media.isError) {
+	const actions = useMediaActions(props.mayChange, props.openDialog)
+	const { libraryQuery, list, view } = props
+	const openEditDialog = (item: MediaItem, trigger: Trigger) =>
+		props.openDialog({ action: 'edit', item, trigger })
+	if (libraryQuery.isError) {
 		return <ErrorNotice>{__('The media library could not be loaded.', 'gophenberg')}</ErrorNotice>
 	}
 	return (
 		<DataViews
-			{...pageProps(media.data, props.settings)}
-			empty={<MediaEmpty narrowed={viewNarrows(view)} busy={props.busy} upload={props.upload} />}
+			{...pageProps(libraryQuery.data, props.settings)}
+			empty={<MediaEmpty isListNarrowed={viewNarrows(view)} isUploading={props.isUploading} upload={props.upload} />}
 			fields={props.fields}
 			actions={actions}
 			view={view}
 			onChangeView={list.onChangeView}
 			defaultLayouts={list.defaultLayouts}
 			selection={list.selection}
-			onChangeSelection={openOnTap(list, openTapped(media.data, props.mayChange, (item) => edit(item, 'row')))}
+			onChangeSelection={openOnTap(
+				list,
+				openTapped(libraryQuery.data, props.mayChange, (item) => openEditDialog(item, 'row')),
+			)}
 			isItemClickable={props.mayChange}
-			onClickItem={(item: MediaItem) => edit(item, focusedTrigger())}
-			isLoading={media.isPending || media.isPlaceholderData || props.refreshing}
+			onClickItem={(item: MediaItem) => openEditDialog(item, focusedTrigger())}
+			isLoading={libraryQuery.isPending || libraryQuery.isPlaceholderData || props.isRefreshing}
 			getItemId={(item: MediaItem) => String(item.id)}
 			searchLabel={sprintf(__('Search %(type)s…', 'gophenberg'), {
 				type: _x('Media', 'admin section', 'gophenberg').toLowerCase(),
@@ -288,13 +296,13 @@ function MediaList(props: {
  * @returns The library screen element.
  */
 export function MediaScreen() {
-	const { list, fields, view, settings, media } = useMediaList()
+	const { list, fields, view, settings, libraryQuery } = useMediaList()
 	const { run, region, refreshing } = useListRun('media', list.onChangeSelection)
 	const tools = useMediaTools(run)
 	const mayChange = useMayChange()
 	const [dialog, setDialog] = useState<MediaDialogState>()
-	const focusBack = useFocusBack(media.isFetching, region)
-	const { busy, notice, upload } = useUpload(run, region)
+	const focusBack = useFocusBack(libraryQuery.isFetching, region)
+	const { isUploading, notice, upload } = useUpload(run, region)
 	const title = _x('Media', 'admin section', 'gophenberg')
 	const uploadLabel = addLabel()
 	return (
@@ -303,7 +311,7 @@ export function MediaScreen() {
 			headingLevel={2}
 			subtitle={__('Manage the images and files this site holds.', 'gophenberg')}
 			actions={
-				<FileButton multiple icon={uploadIcon} busy={busy} inputLabel={uploadLabel} onChoose={upload}>
+				<FileButton multiple icon={uploadIcon} busy={isUploading} inputLabel={uploadLabel} onChoose={upload}>
 					{uploadLabel}
 				</FileButton>
 			}
@@ -317,19 +325,19 @@ export function MediaScreen() {
 				</div>
 			)}
 			<MediaList
-				media={media}
+				libraryQuery={libraryQuery}
 				list={list}
 				view={view}
 				fields={fields}
 				settings={settings}
 				mayChange={mayChange}
-				open={setDialog}
-				busy={busy}
+				openDialog={setDialog}
+				isUploading={isUploading}
 				upload={upload}
-				refreshing={refreshing}
+				isRefreshing={refreshing}
 			/>
 			<DropZone className="godmin-list-overlay" label={__('Drop files to upload', 'gophenberg')} onFilesDrop={upload} />
-			<OpenMediaDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} onBack={focusBack} />
+			<OpenMediaDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
 		</Page>
 	)
 }

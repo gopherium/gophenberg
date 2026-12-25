@@ -37,16 +37,16 @@ interface PickerFootProps {
 interface PickerDialogProps extends PickerFootProps {
 	title: string
 	accept: string | undefined
-	media: UseQueryResult<MediaPage>
+	libraryQuery: UseQueryResult<MediaPage>
 	view: View
 	onChangeView: (view: View) => void
 	fields: Field<MediaItem>[]
 	actions: ActionButton<MediaItem>[]
 	selection: string[]
 	onChangeSelection: (selection: string[]) => void
-	sizes: number[] | undefined
-	isNarrowed: boolean
-	choiceNote: string
+	pageSizes: number[] | undefined
+	isListNarrowed: boolean
+	selectionFailureMessage: string
 	toast: UploadNotice | null
 }
 
@@ -107,8 +107,8 @@ function PickerNotice({ children }: { children: ReactNode }) {
  * @param props - Whether a search, a filter or the block's kinds narrow the list.
  * @returns The empty state, saying nothing was found while something narrows the list.
  */
-function PickerEmpty({ isNarrowed }: { isNarrowed: boolean }) {
-	if (isNarrowed) {
+function PickerEmpty({ isListNarrowed }: { isListNarrowed: boolean }) {
+	if (isListNarrowed) {
 		return <ListNoResults />
 	}
 	return <ListEmpty icon={media} title={__('No media items yet', 'gophenberg')} />
@@ -170,7 +170,7 @@ function PickerFailedFooter({ uploads, frame }: PickerFootProps) {
  * @returns The list.
  */
 function PickerList(props: PickerDialogProps) {
-	const page = props.media.data ?? EMPTY_PAGE
+	const page = props.libraryQuery.data ?? EMPTY_PAGE
 	return (
 		<DataViewsPicker
 			data={page.items}
@@ -180,13 +180,13 @@ function PickerList(props: PickerDialogProps) {
 			onChangeView={props.onChangeView}
 			selection={props.selection}
 			onChangeSelection={props.onChangeSelection}
-			isLoading={props.media.isFetching}
+			isLoading={props.libraryQuery.isFetching}
 			getItemId={(item: MediaItem) => String(item.id)}
 			itemListLabel={__('Media items', 'gophenberg')}
-			config={{ perPageSizes: props.sizes ?? [], mediaFitControl: true }}
+			config={{ perPageSizes: props.pageSizes ?? [], mediaFitControl: true }}
 			paginationInfo={paginationOf({ total: page.total, limit: page.perPage })}
 			defaultLayouts={LAYOUTS}
-			empty={<PickerEmpty isNarrowed={props.isNarrowed} />}
+			empty={<PickerEmpty isListNarrowed={props.isListNarrowed} />}
 		>
 			<Stack direction="row" align="top" justify="space-between" className="dataviews__view-actions" gap="xs">
 				<Stack direction="row" gap="sm" justify="start" className="dataviews__search">
@@ -210,7 +210,7 @@ function PickerList(props: PickerDialogProps) {
  * @returns The body of the dialog.
  */
 function PickerBody(props: PickerDialogProps) {
-	if (props.media.isError) {
+	if (props.libraryQuery.isError) {
 		return (
 			<>
 				<PickerNotice>{__('The media library could not be loaded.', 'gophenberg')}</PickerNotice>
@@ -220,7 +220,7 @@ function PickerBody(props: PickerDialogProps) {
 	}
 	return (
 		<>
-			{props.choiceNote !== '' && <PickerNotice>{props.choiceNote}</PickerNotice>}
+			{props.selectionFailureMessage !== '' && <PickerNotice>{props.selectionFailureMessage}</PickerNotice>}
 			<PickerList {...props} />
 		</>
 	)

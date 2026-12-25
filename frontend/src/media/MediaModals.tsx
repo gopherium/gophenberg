@@ -27,7 +27,7 @@ export interface MediaTools {
 }
 
 /** A dialog the screen holds open on one file, so a card moving to another row of the grid never takes it away. */
-interface OpenedOnFile {
+interface ItemDialogState {
 	/** The action the dialog belongs to. */
 	action: 'edit' | 'rename'
 	/** The file the dialog is open on. */
@@ -37,7 +37,7 @@ interface OpenedOnFile {
 }
 
 /** The confirm the screen holds open on the picked files. */
-interface OpenedDelete {
+interface DeleteDialogState {
 	/** The action the confirm belongs to. */
 	action: 'delete'
 	/** The files the confirm is open on. */
@@ -47,7 +47,7 @@ interface OpenedDelete {
 }
 
 /** A dialog the screen holds open on one file or on the picked files. */
-export type MediaDialogState = OpenedOnFile | OpenedDelete
+export type MediaDialogState = ItemDialogState | DeleteDialogState
 
 /** What a dialog the screen holds open on one file takes. */
 interface MediaDialogProps {
@@ -245,7 +245,7 @@ function RenameMediaDialog({ item, tools, onClose }: MediaDialogProps) {
 }
 
 /** The dialogs the screen holds open on one file, by the action they belong to. */
-const OPENED_DIALOGS = { edit: EditMediaDialog, rename: RenameMediaDialog }
+const ITEM_DIALOGS = { edit: EditMediaDialog, rename: RenameMediaDialog }
 
 /**
  * Renders the confirm deleting the picked files for good, busy until the run ends.
@@ -286,22 +286,22 @@ export function OpenMediaDialog({
 	dialog,
 	tools,
 	onClose,
-	onBack,
+	focusBack,
 }: {
 	dialog?: MediaDialogState
-	onBack: (id: string, trigger: Trigger) => void
+	focusBack: (id: string, trigger: Trigger) => void
 } & Omit<MediaDialogProps, 'item'>) {
 	if (dialog === undefined) {
 		return null
 	}
-	const [first] = dialog.action === 'delete' ? dialog.items : [dialog.item]
-	const close = () => {
+	const [firstItem] = dialog.action === 'delete' ? dialog.items : [dialog.item]
+	const closeDialog = () => {
 		onClose()
-		onBack(String(first.id), dialog.trigger)
+		focusBack(String(firstItem.id), dialog.trigger)
 	}
 	if (dialog.action === 'delete') {
-		return <DeleteMediaConfirm items={dialog.items} tools={tools} onClose={close} />
+		return <DeleteMediaConfirm items={dialog.items} tools={tools} onClose={closeDialog} />
 	}
-	const Dialog = OPENED_DIALOGS[dialog.action]
-	return <Dialog key={`${dialog.action} ${first.id}`} item={first} tools={tools} onClose={close} />
+	const ItemDialog = ITEM_DIALOGS[dialog.action]
+	return <ItemDialog key={`${dialog.action} ${firstItem.id}`} item={firstItem} tools={tools} onClose={closeDialog} />
 }

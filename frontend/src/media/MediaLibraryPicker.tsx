@@ -87,16 +87,16 @@ function pickerFields(): Field<MediaItem>[] {
 /**
  * Reads the ticked files, whatever page of the library they sit on.
  * @param ids - The ticked ids, in the order they were ticked.
- * @param sizes - The page sizes the settings name, the largest being one call's worth.
+ * @param pageSizes - The page sizes the settings name, the largest being one call's worth.
  * @returns The attachments, and the words saying why there is nothing to hand over, empty when there is.
  */
-async function readChosen(ids: string[], sizes: readonly number[] | undefined) {
+async function readSelectedMedia(ids: string[], pageSizes: readonly number[] | undefined) {
 	try {
-		const items = await listMediaByIDs(ids.map(Number), sizes)
-		const note = items.length > 0 ? '' : __('The selected media is no longer in the library.', 'gophenberg')
-		return { attachments: items.map(toAttachment), note }
+		const items = await listMediaByIDs(ids.map(Number), pageSizes)
+		const failureMessage = items.length > 0 ? '' : __('The selected media is no longer in the library.', 'gophenberg')
+		return { attachments: items.map(toAttachment), failureMessage }
 	} catch {
-		return { attachments: [], note: __('The media library could not be loaded.', 'gophenberg') }
+		return { attachments: [], failureMessage: __('The media library could not be loaded.', 'gophenberg') }
 	}
 }
 
@@ -108,15 +108,15 @@ async function readChosen(ids: string[], sizes: readonly number[] | undefined) {
  */
 function usePickerState(value: MediaLibraryProps['value'], onClose: MediaLibraryProps['onClose']) {
 	const [isOpen, setIsOpen] = useState(false)
-	const [held, setHeld] = usePickerView()
+	const [pickerView, setPickerView] = usePickerView()
 	const [selection, setSelection] = useState<string[]>([])
-	const [choiceNote, setChoiceNote] = useState('')
+	const [selectionFailureMessage, setSelectionFailureMessage] = useState('')
 	const sessions = useRef(0)
 	/**
 	 * Opens the picker on what the block holds, at the first page with no search.
 	 */
 	function open() {
-		setHeld((view) => ({ ...view, page: 1, search: '' }))
+		setPickerView((view) => ({ ...view, page: 1, search: '' }))
 		setSelection(selectionFrom(value))
 		setIsOpen(true)
 	}
@@ -125,12 +125,23 @@ function usePickerState(value: MediaLibraryProps['value'], onClose: MediaLibrary
 	 */
 	function close() {
 		sessions.current += 1
-		setChoiceNote('')
+		setSelectionFailureMessage('')
 		setIsOpen(false)
 		setSelection([])
 		onClose?.()
 	}
-	return { isOpen, held, setHeld, selection, setSelection, choiceNote, setChoiceNote, sessions, open, close }
+	return {
+		isOpen,
+		pickerView,
+		setPickerView,
+		selection,
+		setSelection,
+		selectionFailureMessage,
+		setSelectionFailureMessage,
+		sessions,
+		open,
+		close,
+	}
 }
 
 /**
@@ -141,10 +152,15 @@ function usePickerState(value: MediaLibraryProps['value'], onClose: MediaLibrary
  * @returns The page query.
  */
 function usePickerPage(view: View, allowedTypes: string[] | undefined, isOpen: boolean) {
-	const asked = { mimes: allowedMimes(allowedTypes), ...mediaListing(view), page: view.page, perPage: view.perPage }
+	const listingRequest = {
+		mimes: allowedMimes(allowedTypes),
+		...mediaListing(view),
+		page: view.page,
+		perPage: view.perPage,
+	}
 	return useQuery({
-		queryKey: [...mediaQueryKey, 'picker', asked],
-		queryFn: () => listMedia(asked),
+		queryKey: [...mediaQueryKey, 'picker', listingRequest],
+		queryFn: () => listMedia(listingRequest),
 		enabled: isOpen,
 		placeholderData: keepPreviousData,
 	})
@@ -153,13 +169,13 @@ function usePickerPage(view: View, allowedTypes: string[] | undefined, isOpen: b
 /**
  * Returns the Select action, handing the block every ticked file, read again, unless a close outran the read.
  * @param state - The state of the picker.
- * @param sizes - The page sizes the settings name.
+ * @param pageSizes - The page sizes the settings name.
  * @param props - Whether the block takes many files, and the handler taking what it chose.
  * @returns The action.
  */
 function selectAction(
 	state: ReturnType<typeof usePickerState>,
-	sizes: readonly number[] | undefined,
+	pageSizes: readonly number[] | undefined,
 	{ takesMany, onSelect }: { takesMany: boolean, onSelect: MediaLibraryProps['onSelect'] },
 ) {
 	return {
@@ -169,14 +185,14 @@ function selectAction(
 		supportsBulk: takesMany,
 		callback: async () => {
 			const session = state.sessions.current
-			state.setChoiceNote('')
-			const chosen = await readChosen(state.selection, sizes)
+			state.setSelectionFailureMessage('')
+			const selectedMedia = await readSelectedMedia(state.selection, pageSizes)
 			if (session !== state.sessions.current) {
 				return
 			}
-			state.setChoiceNote(chosen.note)
-			if (chosen.note === '') {
-				onSelect(takesMany ? chosen.attachments : chosen.attachments[0])
+			state.setSelectionFailureMessage(selectedMedia.failureMessage)
+			if (selectedMedia.failureMessage === '') {
+				onSelect(takesMany ? selectedMedia.attachments : selectedMedia.attachments[0])
 				state.close()
 			}
 		},
@@ -222,13 +238,16 @@ export function MediaLibraryPicker({
 	render,
 }: MediaLibraryProps) {
 	const settings = useListSettings().data
-	const sizes = settings?.list_page_sizes
+	const pageSizes = settings?.list_page_sizes
 	const fields = useMemo(() => pickerFields(), [])
 	const frame = useRef<HTMLDivElement>(null)
 	const state = usePickerState(value, onClose)
-	const view = { ...state.held, perPage: offeredSize(state.held.perPage, sizes, settings?.picker_page_size) }
+	const view = {
+		...state.pickerView,
+		perPage: offeredSize(state.pickerView.perPage, pageSizes, settings?.picker_page_size),
+	}
 	const takesMany = Boolean(multiple)
-	const media = usePickerPage(view, allowedTypes, state.isOpen)
+	const libraryQuery = usePickerPage(view, allowedTypes, state.isOpen)
 	const uploads = useUploadRun({ allowedTypes, onBatch: () => tickerFor(state, takesMany) })
 	return (
 		<>
@@ -247,16 +266,16 @@ export function MediaLibraryPicker({
 							<PickerDialog
 								title={title ?? __('Select Media', 'gophenberg')}
 								accept={acceptOf(allowedTypes)}
-								media={media}
+								libraryQuery={libraryQuery}
 								view={view}
-								onChangeView={state.setHeld}
+								onChangeView={state.setPickerView}
 								fields={fields}
-								actions={[selectAction(state, sizes, { takesMany, onSelect })]}
+								actions={[selectAction(state, pageSizes, { takesMany, onSelect })]}
 								selection={state.selection}
 								onChangeSelection={state.setSelection}
-								sizes={sizes}
-								isNarrowed={viewNarrows(view) || allowedMimes(allowedTypes).length > 0}
-								choiceNote={state.choiceNote}
+								pageSizes={pageSizes}
+								isListNarrowed={viewNarrows(view) || allowedMimes(allowedTypes).length > 0}
+								selectionFailureMessage={state.selectionFailureMessage}
 								uploads={uploads}
 								toast={state.isOpen ? uploads.toast : null}
 								frame={frame}
