@@ -42,15 +42,15 @@ func storedAt(kind, title, path string) content.Content {
 func TestSiteSendsAListingPageToTheOneAddressItAnswersAt(t *testing.T) {
 	t.Parallel()
 
-	news := content.Content{
+	newsCategory := content.Content{
 		ID: uuid.Must(uuid.NewV7()), Type: "category", Status: content.StatusPublished,
 		Path: "categories/news", Slug: "news", Title: "News", Content: blockMarkup,
 	}
-	handler, _ := siteWith(append(manyPosts(25), news)...)
+	handler, _ := siteWith(append(manyPosts(25), newsCategory)...)
 
-	for _, tc := range []struct {
-		requested string
-		want      string
+	for _, testCase := range []struct {
+		address string
+		want    string
 	}{
 		{"/page/1", "/"},
 		{"/page/01", "/"},
@@ -66,13 +66,13 @@ func TestSiteSendsAListingPageToTheOneAddressItAnswersAt(t *testing.T) {
 		{"/categories/news/page/1", "/categories/news"},
 		{"/categories/news/page/03", "/categories/news/page/3"},
 	} {
-		recorder := get(t, handler, tc.requested)
+		recorder := get(t, handler, testCase.address)
 
 		if recorder.Code != http.StatusMovedPermanently {
-			t.Errorf("GET %s status = %d, want %d", tc.requested, recorder.Code, http.StatusMovedPermanently)
+			t.Errorf("GET %s status = %d, want %d", testCase.address, recorder.Code, http.StatusMovedPermanently)
 		}
-		if got := recorder.Header().Get("Location"); got != tc.want {
-			t.Errorf("GET %s Location = %q, want %q", tc.requested, got, tc.want)
+		if got := recorder.Header().Get("Location"); got != testCase.want {
+			t.Errorf("GET %s Location = %q, want %q", testCase.address, got, testCase.want)
 		}
 	}
 }
@@ -190,9 +190,9 @@ func TestSiteSendsAPostOrPageToTheOneAddressItAnswersAt(t *testing.T) {
 	aboutPage := storedAt("page", "About", "pages/about")
 	handler, _ := siteWith(helloPost, aboutPage)
 
-	for _, tc := range []struct {
-		requested string
-		want      string
+	for _, testCase := range []struct {
+		address string
+		want    string
 	}{
 		{"/hello-world/", "/hello-world"},
 		{"//hello-world", "/hello-world"},
@@ -206,13 +206,13 @@ func TestSiteSendsAPostOrPageToTheOneAddressItAnswersAt(t *testing.T) {
 		{"/hello-world/page/01?utm_source=feed", "/hello-world?utm_source=feed"},
 		{"/pages/about/page/1", "/pages/about"},
 	} {
-		recorder := get(t, handler, tc.requested)
+		recorder := get(t, handler, testCase.address)
 
 		if recorder.Code != http.StatusMovedPermanently {
-			t.Errorf("GET %s status = %d, want %d", tc.requested, recorder.Code, http.StatusMovedPermanently)
+			t.Errorf("GET %s status = %d, want %d", testCase.address, recorder.Code, http.StatusMovedPermanently)
 		}
-		if got := recorder.Header().Get("Location"); got != tc.want {
-			t.Errorf("GET %s Location = %q, want %q", tc.requested, got, tc.want)
+		if got := recorder.Header().Get("Location"); got != testCase.want {
+			t.Errorf("GET %s Location = %q, want %q", testCase.address, got, testCase.want)
 		}
 	}
 }
@@ -225,7 +225,7 @@ func TestSiteKeepsTheAddressesAPostOrPageAlreadyAnswersAt(t *testing.T) {
 	chinesePost := publishedPost("A Post in Chinese", "中文", blockMarkup, time.Now().UTC())
 	handler, _ := siteWith(helloPost, aboutPage, chinesePost)
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		address   string
 		wantTitle string
 	}{
@@ -234,13 +234,13 @@ func TestSiteKeepsTheAddressesAPostOrPageAlreadyAnswersAt(t *testing.T) {
 		{"/pages/about", "About | A Test Site"},
 		{"/%E4%B8%AD%E6%96%87", "A Post in Chinese | A Test Site"},
 	} {
-		recorder := get(t, handler, tc.address)
+		recorder := get(t, handler, testCase.address)
 
 		if recorder.Code != http.StatusOK {
-			t.Errorf("GET %s status = %d, want %d", tc.address, recorder.Code, http.StatusOK)
+			t.Errorf("GET %s status = %d, want %d", testCase.address, recorder.Code, http.StatusOK)
 		}
-		if body := recorder.Body.String(); !strings.Contains(body, "<title>"+tc.wantTitle+"</title>") {
-			t.Errorf("GET %s body = %q, want the page titled %q", tc.address, body, tc.wantTitle)
+		if body := recorder.Body.String(); !strings.Contains(body, "<title>"+testCase.wantTitle+"</title>") {
+			t.Errorf("GET %s body = %q, want the page titled %q", testCase.address, body, testCase.wantTitle)
 		}
 	}
 }
