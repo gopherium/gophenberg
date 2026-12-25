@@ -77,6 +77,46 @@ func TestGroupRoutesRefuseAnIdentifierThatIsNotANumber(t *testing.T) {
 	}
 }
 
+func TestGroupRoutesRefuseAnIdentifierAboveTheColumnRange(t *testing.T) {
+	t.Parallel()
+
+	for name, asked := range map[string]struct {
+		method string
+		path   string
+		body   string
+	}{
+		"patch":       {http.MethodPatch, "", `{"title": "Extras"}`},
+		"delete":      {http.MethodDelete, "", ""},
+		"declare":     {http.MethodPost, "/fields", `{"key": "a", "label": "A", "kind": "text"}`},
+		"move":        {http.MethodPost, "/fields/a/move", `{"to_group": 1}`},
+		"fieldPatch":  {http.MethodPatch, "/fields/a", `{"label": "A", "updated_at": "2000-01-01T00:00:00Z"}`},
+		"fieldDelete": {http.MethodDelete, "/fields/a", ""},
+		"fieldOrder":  {http.MethodPut, "/fields/order", `{"order": []}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handler, _, types, _ := typedPostServer(t)
+			id := createGroup(t, handler, "Article details")
+			types.listErr = errRegistryDown
+
+			recorder := doRequest(t, handler, asked.method, "/api/groups/4294967297"+asked.path, asked.body)
+
+			if recorder.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want %d before the registry is asked, body %s",
+					recorder.Code, http.StatusNotFound, recorder.Body.String())
+			}
+			if code := errorCode(t, recorder); code != "group_not_found" {
+				t.Errorf("code = %q, want group_not_found", code)
+			}
+			types.listErr = nil
+			if title := groupTitled(t, handler, id); title != "Article details" {
+				t.Errorf("title = %q, want the stored group untouched", title)
+			}
+		})
+	}
+}
+
 func TestGroupPatchReportsAGroupThatIsGone(t *testing.T) {
 	t.Parallel()
 

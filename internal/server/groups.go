@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -621,10 +622,13 @@ func (s *server) storedGroup(r *http.Request) (content.Group, error) {
 
 // groupIDOf returns the group identifier the path names, or the reason it names none.
 func groupIDOf(r *http.Request) (int, error) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 32)
+	if errors.Is(err, strconv.ErrRange) {
+		return 0, content.ErrGroupNotFound
+	}
 	if err != nil {
 		return 0, content.Refuse(content.ErrGroupNotFound, "group_id_malformed",
 			"content: the group identifier is not a number", nil)
 	}
-	return id, nil
+	return int(id), nil
 }
