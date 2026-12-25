@@ -55,6 +55,9 @@ export interface EditorBuffer {
 /** The values the panels beside the editor change. */
 type PanelValues = Pick<EditorBuffer, 'status' | 'slug' | 'parentId' | 'excerpt' | 'fields'>
 
+/** The values a save stores. */
+type PostValues = PanelValues & Pick<EditorBuffer, 'title' | 'content'>
+
 /**
  * Returns the editing buffer held over a stored post.
  * @param postId - The post being edited.
@@ -137,14 +140,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		excerpt,
 		fields,
 		totals,
-		dirty:
-			title !== savedValues.title ||
-			content !== savedValues.content ||
-			slug !== savedValues.slug ||
-			parentId !== savedValues.parentId ||
-			excerpt !== savedValues.excerpt ||
-			status !== savedValues.status ||
-			!sameFieldValues(fields, savedValues.fields),
+		dirty: hasUnsavedChanges({ title, content, slug, parentId, excerpt, status, fields }, savedValues),
 		shown: shownFields,
 		saving: write.isPending,
 		version,
@@ -202,6 +198,24 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			setVersion(autosave.savedAt)
 		},
 	}
+}
+
+/**
+ * Reports whether the editor shows a value the server has not saved.
+ * @param currentValues - The values the editor shows.
+ * @param savedValues - The values the server last saved.
+ * @returns Whether there is something to save.
+ */
+function hasUnsavedChanges(currentValues: PostValues, savedValues: PostValues): boolean {
+	return (
+		currentValues.title !== savedValues.title ||
+		currentValues.content !== savedValues.content ||
+		currentValues.slug !== savedValues.slug ||
+		currentValues.parentId !== savedValues.parentId ||
+		currentValues.excerpt !== savedValues.excerpt ||
+		currentValues.status !== savedValues.status ||
+		!sameFieldValues(currentValues.fields, savedValues.fields)
+	)
 }
 
 /**
