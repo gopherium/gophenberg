@@ -109,14 +109,14 @@ func TestImportKeepsTheGenericErrorUnlessItDerivedTheWord(t *testing.T) {
 			if !errors.Is(err, test.want) {
 				t.Errorf("validateTypes() error = %v, want %v", err, test.want)
 			}
-			if code, named := content.CodeOf(err); named {
+			if code, hasCode := content.CodeOf(err); hasCode {
 				t.Errorf("code = %q, want none", code)
 			}
 		})
 	}
 }
 
-func TestImportUnknownPageKindDetails(t *testing.T) {
+func TestImportWithAnUnknownPageKindNamesTheAllowedOnes(t *testing.T) {
 	t.Parallel()
 
 	declaration := TypeDefinition{

@@ -113,18 +113,18 @@ func TestAddressOutsideRouteWordNamesTheTypeTheWordTheCountAndTheFirstAddress(t 
 	}
 }
 
-func TestUnknownValueDetails(t *testing.T) {
+func TestUnknownKindOrStatusNamesTheAllowedValues(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		code     string
-		call     func() error
+		validate func() error
 		sentinel error
 		wantJSON string
 	}{
 		{
 			code: "field_kind_unknown",
-			call: func() error {
+			validate: func() error {
 				return content.Field{Key: "title", Label: "Title", Kind: "sonnet"}.Validate()
 			},
 			sentinel: content.ErrInvalidFieldKind,
@@ -133,7 +133,7 @@ func TestUnknownValueDetails(t *testing.T) {
 		},
 		{
 			code: "page_kind_unknown",
-			call: func() error {
+			validate: func() error {
 				return content.Type{
 					Key:           "article",
 					SingularLabel: "Article",
@@ -146,7 +146,7 @@ func TestUnknownValueDetails(t *testing.T) {
 		},
 		{
 			code: "status_unknown",
-			call: func() error {
+			validate: func() error {
 				_, err := content.ParseStatus("archived")
 				return err
 			},
@@ -155,21 +155,21 @@ func TestUnknownValueDetails(t *testing.T) {
 		},
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.code, func(t *testing.T) {
+	for _, test := range cases {
+		t.Run(test.code, func(t *testing.T) {
 			t.Parallel()
 
-			err := tc.call()
-			if !errors.Is(err, tc.sentinel) {
-				t.Fatalf("errors.Is(%v, %v) = false, want true", err, tc.sentinel)
+			err := test.validate()
+			if !errors.Is(err, test.sentinel) {
+				t.Fatalf("errors.Is(%v, %v) = false, want true", err, test.sentinel)
 			}
-			if err.Error() != tc.sentinel.Error() {
-				t.Errorf("Error() = %q, want %q", err.Error(), tc.sentinel.Error())
+			if err.Error() != test.sentinel.Error() {
+				t.Errorf("Error() = %q, want %q", err.Error(), test.sentinel.Error())
 			}
 
 			code, ok := content.CodeOf(err)
-			if !ok || code != tc.code {
-				t.Errorf("CodeOf() = %q, %v, want %q, true", code, ok, tc.code)
+			if !ok || code != test.code {
+				t.Errorf("CodeOf() = %q, %v, want %q, true", code, ok, test.code)
 			}
 
 			details, ok := content.DetailsOf(err)
@@ -181,8 +181,8 @@ func TestUnknownValueDetails(t *testing.T) {
 			if marshalErr != nil {
 				t.Fatalf("json.Marshal(details) error = %v", marshalErr)
 			}
-			if string(got) != tc.wantJSON {
-				t.Errorf("details JSON = %s, want %s", got, tc.wantJSON)
+			if string(got) != test.wantJSON {
+				t.Errorf("details JSON = %s, want %s", got, test.wantJSON)
 			}
 		})
 	}
