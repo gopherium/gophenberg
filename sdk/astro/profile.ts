@@ -9,6 +9,7 @@ const nodeAdapter = '@astrojs/node'
 /** The parts of an Astro config the profile reads. */
 export interface ProfileConfig {
 	output?: string
+	trailingSlash?: string
 	adapter?: { name?: string }
 	image?: { service?: { entrypoint?: string } | { build: { entrypoint?: string }, runtime: { entrypoint?: string } } }
 	vite?: { ssr?: { noExternal?: unknown } }
@@ -34,6 +35,22 @@ export function buildProfile() {
 function outputIssue(config: ProfileConfig): string | undefined {
 	if (config.output !== 'server') {
 		return `gophenberg: output is ${config.output}, want server, since a theme is served on demand`
+	}
+	return undefined
+}
+
+/**
+ * Returns the issue for a config ending every address in a slash.
+ * @param config - The config Astro settled on.
+ * @returns The issue, or nothing when the setting holds.
+ */
+function trailingSlashIssue(config: ProfileConfig): string | undefined {
+	if (config.trailingSlash === 'always') {
+		return (
+			'gophenberg: trailingSlash is always, want ignore or never, ' +
+			'since Gophenberg redirects to the address without the slash while the theme is down, ' +
+			'and a theme adding it back loops the visitors behind a cache that keeps that redirect'
+		)
 	}
 	return undefined
 }
@@ -95,7 +112,7 @@ function bundlingIssue(config: ProfileConfig): string | undefined {
 }
 
 /** The checks a resolved config must hold, one per pinned setting. */
-const profileChecks = [outputIssue, adapterIssue, imageIssue, bundlingIssue]
+const profileChecks = [outputIssue, trailingSlashIssue, adapterIssue, imageIssue, bundlingIssue]
 
 /**
  * Returns the issue with a resolved config, or nothing when it holds the profile.
