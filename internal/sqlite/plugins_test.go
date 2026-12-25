@@ -136,36 +136,36 @@ func TestPluginStoreAddsAnActiveRecordWithTheMigrationVersionOfAPluginItHasNoRec
 func TestPluginStoreKeepsARecordedVersionWhoseFileNumberIsHigherThanTheOneItIsGiven(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		recordedVersion, givenVersion, want string
+	for name, testCase := range map[string]struct {
+		recordedVersion, givenVersion, wantVersion string
 	}{
 		"a lower file number": {
-			recordedVersion: versionText(10, "c"), givenVersion: versionText(9, "b"), want: versionText(10, "c"),
+			recordedVersion: versionText(10, "c"), givenVersion: versionText(9, "b"), wantVersion: versionText(10, "c"),
 		},
 		"the same file number": {
-			recordedVersion: versionText(1, "b"), givenVersion: versionText(1, "a"), want: versionText(1, "a"),
+			recordedVersion: versionText(1, "b"), givenVersion: versionText(1, "a"), wantVersion: versionText(1, "a"),
 		},
 		"a higher file number": {
-			recordedVersion: versionText(9, "b"), givenVersion: versionText(10, "c"), want: versionText(10, "c"),
+			recordedVersion: versionText(9, "b"), givenVersion: versionText(10, "c"), wantVersion: versionText(10, "c"),
 		},
 		"a given text no version writes": {
-			recordedVersion: versionText(1, "a"), givenVersion: "another program's", want: "another program's",
+			recordedVersion: versionText(1, "a"), givenVersion: "another program's", wantVersion: "another program's",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			store := sqlite.NewPluginStore(migrated(t))
-			if err := store.Record(t.Context(), "notes", tc.recordedVersion); err != nil {
+			if err := store.Record(t.Context(), "notes", testCase.recordedVersion); err != nil {
 				t.Fatalf("Record() of the recorded version error = %v, want nil", err)
 			}
 
-			if err := store.Record(t.Context(), "notes", tc.givenVersion); err != nil {
+			if err := store.Record(t.Context(), "notes", testCase.givenVersion); err != nil {
 				t.Fatalf("Record() of the given version error = %v, want nil", err)
 			}
 
-			if versions, err := store.Versions(t.Context()); err != nil || versions["notes"] != tc.want {
-				t.Errorf("Versions() = %v (%v), want notes at %q", versions, err, tc.want)
+			if versions, err := store.Versions(t.Context()); err != nil || versions["notes"] != testCase.wantVersion {
+				t.Errorf("Versions() = %v (%v), want notes at %q", versions, err, testCase.wantVersion)
 			}
 		})
 	}
@@ -229,15 +229,15 @@ func TestPluginStoreListsNoMigrationVersionForARecordWithoutOne(t *testing.T) {
 func TestPluginStoreReportsAStatementThatFails(t *testing.T) {
 	t.Parallel()
 
-	for _, storeCall := range slices.Concat(pluginReads, pluginWrites) {
-		t.Run(storeCall.name, func(t *testing.T) {
+	for _, testCase := range slices.Concat(pluginReads, pluginWrites) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			handle, faults := faultyHandle(t)
-			faults.FailStatement(storeCall.statement, errPlanted)
+			faults.FailStatement(testCase.statement, errPlanted)
 
-			err := storeCall.call(t.Context(), sqlite.NewPluginStore(handle))
+			err := testCase.call(t.Context(), sqlite.NewPluginStore(handle))
 
-			wantPlanted(t, err, storeCall.prefix)
+			wantPlanted(t, err, testCase.prefix)
 		})
 	}
 }
@@ -245,16 +245,16 @@ func TestPluginStoreReportsAStatementThatFails(t *testing.T) {
 func TestPluginWritesBehindAnotherWriterAnswerDbkitsBusyClass(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range pluginWrites {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range pluginWrites {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			handle := impatientHandle(t)
 			holdWrites(t, handle)
 
-			err := tc.call(t.Context(), sqlite.NewPluginStore(handle))
+			err := testCase.call(t.Context(), sqlite.NewPluginStore(handle))
 
-			if !errors.Is(err, dbkit.ErrBusy) || !strings.HasPrefix(fmt.Sprint(err), tc.prefix) {
-				t.Errorf("the write behind another writer = %v, want dbkit.ErrBusy under %q", err, tc.prefix)
+			if !errors.Is(err, dbkit.ErrBusy) || !strings.HasPrefix(fmt.Sprint(err), testCase.prefix) {
+				t.Errorf("the write behind another writer = %v, want dbkit.ErrBusy under %q", err, testCase.prefix)
 			}
 		})
 	}
