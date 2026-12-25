@@ -144,6 +144,9 @@ func TestRecordedVersionsKeepsWhatItsStoreKeeps(t *testing.T) {
 		"a version after a text no version writes": {
 			storedText: unreadableText, recordText: createItemsVersion, want: createItemsVersion,
 		},
+		"a version after a higher number that no hash follows": {
+			storedText: "9:", recordText: createItemsVersion, want: createItemsVersion,
+		},
 		"a text no version writes after a version": {
 			storedText: indexTitlesVersion, recordText: unreadableText, want: unreadableText,
 		},
