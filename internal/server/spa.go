@@ -120,49 +120,28 @@ func spaHandler(webFS fs.FS, assetCache string, head []byte) http.HandlerFunc {
 	fileServer := http.FileServerFS(webFS)
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(strings.TrimPrefix(path.Clean(r.URL.Path), adminPrefix), "/")
-		standsIn := name == "" || !servesAFile(webFS, name)
-		if standsIn {
-			// The page stands in for this path, so it is the only thing that can answer it. Handing the
-			// request to the file server instead would list the folder the page is served from (issue
-			// #754), which is the operator's directory and can hold files the app never publishes.
-			if serveAdminPage(w, r, webFS, head) {
-				return
-			}
-			if _, err := fs.ReadDir(webFS, "."); err == nil {
-				respondPageUnavailable(w)
-				return
-			}
-			// The folder itself cannot be read either, so the file server's own answer stands.
+		if name == "" || !servesAFile(webFS, name) {
+			serveAdminPage(w, r, webFS, head)
+			return
 		}
 		r = r.Clone(r.Context())
 		r.URL.Path = "/" + name
-		if standsIn {
-			r.URL.Path = "/"
-		}
 		w.Header().Set("Cache-Control", adminCacheFor(r.URL.Path, assetCache))
 		fileServer.ServeHTTP(w, r)
 	}
 }
 
-// respondPageUnavailable reports that the admin page could not be read, in place of a listing of the folder it is
-// served from (issue #754). The folder being unreadable as well is left to the file server, which already answers
-// 403 for that, so the two faults keep the answers they had.
-func respondPageUnavailable(w http.ResponseWriter) {
-	authkit.RespondError(w, http.StatusServiceUnavailable, authkit.ErrorResponse{
-		Message: "admin page unavailable", Code: "admin_page_unavailable",
-	})
-}
-
-// serveAdminPage writes index.html with head in it and reports whether the page could be read.
-func serveAdminPage(w http.ResponseWriter, r *http.Request, webFS fs.FS, head []byte) bool {
+// serveAdminPage writes index.html with head in it, or a 503 when the page cannot be read.
+func serveAdminPage(w http.ResponseWriter, r *http.Request, webFS fs.FS, head []byte) {
 	page, err := fs.ReadFile(webFS, "index.html")
 	if err != nil {
-		return false
+		w.Header().Set("Cache-Control", uncachedControl)
+		http.Error(w, "the admin page is unavailable", http.StatusServiceUnavailable)
+		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", adminPageCache)
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(withHead(page, head)))
-	return true
 }
 
 // withHead returns page with head written just after the doctype, html and head tags it opens with.
