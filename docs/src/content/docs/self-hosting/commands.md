@@ -370,8 +370,8 @@ Applies every schema step in order, `accounts`, `records` and `core`,
 then each plugin's migration files, and prints `migrated accounts`,
 `migrated records`, `migrated core` and `migrated plugins`. For each
 plugin it runs only the files that have not run yet, and it skips a
-plugin whose files did not change since the last run. It logs
-`plugin migrations ran` for each plugin whose files ran, see
+plugin whose files all ran and did not change. It logs
+`plugin migrations ran` for each plugin once all its files ran, see
 [keep data in a plugin's own tables](/extending/plugin-tables/).
 
 `migrate` stops at the first plugin whose files fail or break a rule,

@@ -1562,14 +1562,17 @@ being slow:
 time=2026-11-08T09:30:12.401Z level=WARN msg="plugin started slower than its budget" plugin=feed took=52.318ms budget=10ms
 ```
 
-When a plugin's migration files ran but the site could not record
-their version, `serve` logs a warning and still starts the plugin,
-since its tables are right. The next start runs its files again,
-skips each one that ran, and records the version then:
+The site records the version of a plugin's migration files with each
+file it runs. After the last file, `serve` writes that version once
+more. When this write fails, the plugin still starts and the next start
+runs none of its files again, so `serve` only logs a warning:
 
 ```text
-time=2026-11-08T09:30:12.402Z level=WARN msg="plugin migration version not recorded" plugin=events error="pluginkit: events record: postgres: recording the migration version of the plugin \"events\": context deadline exceeded"
+time=2026-11-08T09:30:12.402Z level=WARN msg="plugin migration version write failed" plugin=events error="pluginkit: events record: postgres: recording the migration version of the plugin \"events\": dbkit: the database is busy: ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)"
 ```
+
+`gophenberg migrate` and `gophenberg seed -yes` stop with that error
+instead. Run the command again and it goes on.
 
 Every other command registers every compiled plugin and never pauses
 one. Only `migrate` and `seed -yes` write to these records, and only
