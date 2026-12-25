@@ -9,7 +9,9 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -45,6 +47,35 @@ func takePluginMigrationLock(t *testing.T, db *sql.DB, opts sqlite.MigrateOption
 	return unlock
 }
 
+func TestLockPluginMigrationsMakesASecondTakeWaitUntilTheFirstUnlocks(t *testing.T) {
+	t.Parallel()
+
+	db := emptyFileDB(t)
+	firstUnlock := takePluginMigrationLock(t, db, testMigrate)
+	secondTakeError := make(chan error, 1)
+	var secondUnlock func() error
+	go func() {
+		unlock, err := sqlite.LockPluginMigrations(t.Context(), db, testMigrate)
+		secondUnlock = unlock
+		secondTakeError <- err
+	}()
+
+	select {
+	case err := <-secondTakeError:
+		t.Fatalf("a second LockPluginMigrations() ended with %v while the first holds the lock, want it to wait", err)
+	case <-time.After(shortLockWait):
+	}
+	if err := firstUnlock(); err != nil {
+		t.Fatalf("the first unlock error = %v, want nil", err)
+	}
+	if err := <-secondTakeError; err != nil {
+		t.Fatalf("a second LockPluginMigrations() after the first unlocked error = %v, want the lock taken", err)
+	}
+	if err := secondUnlock(); err != nil {
+		t.Errorf("the second unlock error = %v, want nil", err)
+	}
+}
+
 func TestLockPluginMigrationsMakesASecondTakeGiveUpAfterTheLockWaitUntilTheFirstUnlocks(t *testing.T) {
 	t.Parallel()
 
@@ -70,6 +101,26 @@ func TestLockPluginMigrationsMakesASecondTakeGiveUpAfterTheLockWaitUntilTheFirst
 	thirdUnlock := takePluginMigrationLock(t, db, shortWaitOptions)
 	if err := thirdUnlock(); err != nil {
 		t.Errorf("the unlock of a take after the first unlocked error = %v, want nil", err)
+	}
+}
+
+func TestLockPluginMigrationsWaitsForTheLockAnotherBuildHolds(t *testing.T) {
+	t.Parallel()
+
+	address, path := emptyFile(t)
+	folder, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		t.Fatalf("opening the folder of the database file: %v", err)
+	}
+	defer func() { _ = folder.Close() }()
+	if err := syscall.Flock(int(folder.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatalf("taking the plugin migration lock as another build: %v", err)
+	}
+
+	_, err = sqlite.LockPluginMigrations(t.Context(), open(t, address, testSettings()), shortWaitOptions)
+
+	if err == nil || !strings.Contains(err.Error(), "stayed locked past the lock wait of 100ms") {
+		t.Errorf("LockPluginMigrations() while another build holds the lock error = %v, want the lock wait named", err)
 	}
 }
 
