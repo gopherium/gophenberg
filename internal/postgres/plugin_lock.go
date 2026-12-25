@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -33,7 +34,11 @@ func LockPluginMigrations(ctx context.Context, db *sql.DB) (unlock func() error,
 		return nil, fmt.Errorf("postgres: take the plugin migration lock: %w", err)
 	}
 	for _, query := range []string{sessionTimeoutsOffQuery, pluginMigrationLockQuery} {
-		if _, err := conn.ExecContext(ctx, query); err != nil {
+		err := runOnPgxConn(conn, func(pgxConn *pgx.Conn) error {
+			_, err := pgxConn.Exec(ctx, query)
+			return err
+		})
+		if err != nil {
 			discardConnection(ctx, conn)
 			return nil, fmt.Errorf("postgres: take the plugin migration lock: %w", err)
 		}
@@ -48,7 +53,9 @@ func releasePluginMigrationLock(ctx context.Context, conn *sql.Conn) error {
 		return nil
 	}
 	var isReleased bool
-	err := conn.QueryRowContext(ctx, pluginMigrationUnlockQuery).Scan(&isReleased)
+	err := runOnPgxConn(conn, func(pgxConn *pgx.Conn) error {
+		return pgxConn.QueryRow(ctx, pluginMigrationUnlockQuery).Scan(&isReleased)
+	})
 	if err == nil && isReleased {
 		return nil
 	}
@@ -57,10 +64,13 @@ func releasePluginMigrationLock(ctx context.Context, conn *sql.Conn) error {
 
 // discardConnection ends the session of conn and marks conn bad.
 func discardConnection(ctx context.Context, conn *sql.Conn) {
-	_ = conn.Raw(func(driverConn any) error {
-		if pgxConn, isPgx := driverConn.(*stdlib.Conn); isPgx {
-			_ = pgxConn.Conn().Close(ctx)
-		}
+	_ = runOnPgxConn(conn, func(pgxConn *pgx.Conn) error {
+		_ = pgxConn.Close(ctx)
 		return driver.ErrBadConn
 	})
+}
+
+// runOnPgxConn hands run the pgx connection of conn, so database/sql never pools a session whose context ended.
+func runOnPgxConn(conn *sql.Conn, run func(pgxConn *pgx.Conn) error) error {
+	return conn.Raw(func(driverConn any) error { return run(driverConn.(*stdlib.Conn).Conn()) })
 }

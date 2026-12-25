@@ -14,6 +14,7 @@ import (
 	"time"
 
 	dbkitpg "github.com/gopherium/framework/dbkit/postgres"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/peterldowns/pgtestdb"
@@ -38,6 +39,25 @@ const (
 	// slowUnlockDefinition defines a pg_advisory_unlock that sleeps 10 seconds before it answers true.
 	slowUnlockDefinition = "LANGUAGE plpgsql AS $$BEGIN PERFORM pg_sleep(10); RETURN true; END$$"
 )
+
+// sessionStartTimeouts holds timeouts the sessions of a test handle start with, each one other than the server's own.
+var sessionStartTimeouts = map[string]string{
+	"idle_session_timeout": "7s", "lock_timeout": "5s", "statement_timeout": "6s", "transaction_timeout": "8s",
+}
+
+// queryStartTracer is a pgx tracer that is called with the context and the text of each query before pgx sends it.
+type queryStartTracer func(ctx context.Context, query string)
+
+// TraceQueryStart calls the tracer with ctx and the text of the query that starts, and returns ctx.
+func (tracer queryStartTracer) TraceQueryStart(
+	ctx context.Context, _ *pgx.Conn, queryStart pgx.TraceQueryStartData,
+) context.Context {
+	tracer(ctx, queryStart.SQL)
+	return ctx
+}
+
+// TraceQueryEnd does nothing.
+func (queryStartTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // emptyDatabaseAddress returns the address of a new database holding no schema, skipping in short mode.
 func emptyDatabaseAddress(t *testing.T) string {
@@ -81,6 +101,18 @@ func checkPluginMigrationLockIsFree(t *testing.T, address string) {
 	}
 }
 
+// checkPooledSessionTimeouts fails t unless the pooled session of db has the timeouts of sessionStartTimeouts.
+func checkPooledSessionTimeouts(t *testing.T, db *sql.DB) {
+	t.Helper()
+	for name, want := range sessionStartTimeouts {
+		var got string
+		err := db.QueryRowContext(t.Context(), "SELECT current_setting($1)", name).Scan(&got)
+		if err != nil || got != want {
+			t.Errorf("the pooled session's %s = %q, %v, want %q as the session started", name, got, err, want)
+		}
+	}
+}
+
 // handleWithUnlockReplaced returns a handle on address whose sessions call a public pg_advisory_unlock of definition.
 func handleWithUnlockReplaced(t *testing.T, address, definition string) *sql.DB {
 	t.Helper()
@@ -94,12 +126,20 @@ func handleWithUnlockReplaced(t *testing.T, address, definition string) *sql.DB 
 // handleWithSessionSettings returns a handle of one pooled connection on address whose sessions start with settings.
 func handleWithSessionSettings(t *testing.T, address string, settings map[string]string) *sql.DB {
 	t.Helper()
+	return handleOfOneConnection(t, address, func(config *pgxpool.Config) {
+		maps.Copy(config.ConnConfig.RuntimeParams, settings)
+	})
+}
+
+// handleOfOneConnection returns a handle on address over a pool of one connection whose config changeConfig adjusts.
+func handleOfOneConnection(t *testing.T, address string, changeConfig func(config *pgxpool.Config)) *sql.DB {
+	t.Helper()
 	config, err := pgxpool.ParseConfig(address)
 	if err != nil {
 		t.Fatalf("parsing the handle address: %v", err)
 	}
 	config.MaxConns = 1
-	maps.Copy(config.ConnConfig.RuntimeParams, settings)
+	changeConfig(config)
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
 		t.Fatalf("connecting the pool: %v", err)
@@ -190,6 +230,40 @@ func TestLockPluginMigrationsEndsAWaitWithItsContext(t *testing.T) {
 		t.Fatalf("the first unlock error = %v, want nil", err)
 	}
 	checkPluginMigrationLockIsFree(t, address)
+}
+
+func TestLockPluginMigrationsEndsTheSessionOfATakeWhoseContextEndsBeforeAStatementIsSent(t *testing.T) {
+	t.Parallel()
+
+	for name, statementPart := range map[string]string{
+		"before the session timeouts are turned off": "set_config",
+		"before the lock is asked for":               "pg_advisory_lock",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			address := emptyDatabaseAddress(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			db := handleOfOneConnection(t, address, func(config *pgxpool.Config) {
+				maps.Copy(config.ConnConfig.RuntimeParams, sessionStartTimeouts)
+				config.ConnConfig.Tracer = queryStartTracer(func(_ context.Context, query string) {
+					if strings.Contains(query, statementPart) {
+						cancel()
+					}
+				})
+			})
+
+			_, err := lockPluginMigrationsWithUnlockCleanup(t, ctx, db)
+
+			if !errors.Is(err, context.Canceled) || !strings.HasPrefix(err.Error(), lockTakePrefix) {
+				t.Errorf("LockPluginMigrations() whose context ends %s error = %v, want %v under %q", name, err,
+					context.Canceled, lockTakePrefix)
+			}
+			checkPooledSessionTimeouts(t, db)
+			checkPluginMigrationLockIsFree(t, address)
+		})
+	}
 }
 
 func TestLockPluginMigrationsLetsAPluginRunAndItsRecordCompleteOnAPoolOfTwo(t *testing.T) {
@@ -315,6 +389,30 @@ func TestLockPluginMigrationsFreesTheLockWhenTheUnlockStartsPastTheDeadlineOfThe
 	checkPluginMigrationLockIsFree(t, address)
 }
 
+func TestLockPluginMigrationsFreesTheLockWhenTheDeadlineOfTheTakePassesBeforeTheUnlockIsSent(t *testing.T) {
+	t.Parallel()
+
+	address := emptyDatabaseAddress(t)
+	db := handleOfOneConnection(t, address, func(config *pgxpool.Config) {
+		config.ConnConfig.Tracer = queryStartTracer(func(ctx context.Context, query string) {
+			if strings.Contains(query, "pg_advisory_unlock") {
+				<-ctx.Done()
+			}
+		})
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), freeLockWait)
+	defer cancel()
+	unlock := takePluginMigrationLock(t, ctx, db)
+
+	err := unlock()
+
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), lockReleasePrefix) {
+		t.Errorf("an unlock whose deadline passes before it is sent error = %v, want the deadline under %q", err,
+			lockReleasePrefix)
+	}
+	checkPluginMigrationLockIsFree(t, address)
+}
+
 func TestLockPluginMigrationsWaitsPastTheLockStatementAndTransactionTimeoutsOfItsSession(t *testing.T) {
 	t.Parallel()
 
@@ -367,22 +465,14 @@ func TestLockPluginMigrationsKeepsTheLockPastTheIdleSessionTimeoutOfItsSession(t
 func TestLockPluginMigrationsLeavesThePooledSessionsWithTheTimeoutsTheyStartedWith(t *testing.T) {
 	t.Parallel()
 
-	sessionStartTimeouts := map[string]string{
-		"idle_session_timeout": "7s", "lock_timeout": "5s", "statement_timeout": "6s", "transaction_timeout": "8s",
-	}
 	db := handleWithSessionSettings(t, emptyDatabaseAddress(t), sessionStartTimeouts)
 	unlock := takePluginMigrationLock(t, t.Context(), db)
+
 	if err := unlock(); err != nil {
 		t.Fatalf("the unlock error = %v, want nil", err)
 	}
 
-	for name, want := range sessionStartTimeouts {
-		var got string
-		err := db.QueryRowContext(t.Context(), "SELECT current_setting($1)", name).Scan(&got)
-		if err != nil || got != want {
-			t.Errorf("the pooled session's %s after an unlock = %q, %v, want %q", name, got, err, want)
-		}
-	}
+	checkPooledSessionTimeouts(t, db)
 }
 
 func TestLockPluginMigrationsReportsAHandleItCannotUse(t *testing.T) {
