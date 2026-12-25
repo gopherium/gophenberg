@@ -31,21 +31,22 @@ export function changedFieldValues(held: FieldValues, settled: FieldValues): Fie
 
 /**
  * Reports whether two field values stand for the same thing.
- * @param held - The value one side holds.
- * @param other - The value the other side holds.
- * @returns True when the values match, comparing relation lists by their ordered targets.
+ * @param value - The value one side holds.
+ * @param otherValue - The value the other side holds.
+ * @returns True when the values match, comparing lists, sections and links by every value inside them.
  */
-function sameValue(held: unknown, other: unknown): boolean {
-	if (Array.isArray(held) || Array.isArray(other)) {
-		return (
-			Array.isArray(held) &&
-			Array.isArray(other) &&
-			held.length === other.length &&
-			held.every((target, i) => target === other[i])
-		)
+function sameValue(value: unknown, otherValue: unknown): boolean {
+	if (isObject(value) && isObject(otherValue)) {
+		return Array.isArray(value) === Array.isArray(otherValue) && sameFieldValues(value, otherValue)
 	}
-	if (held === null || held === undefined) {
-		return other === null || other === undefined
-	}
-	return held === other
+	return (value ?? null) === (otherValue ?? null)
+}
+
+/**
+ * Reports whether a value is an object, as a list, a section and a link are.
+ * @param value - The value to look at.
+ * @returns Whether it is one.
+ */
+function isObject(value: unknown): value is FieldValues {
+	return typeof value === 'object' && value !== null
 }

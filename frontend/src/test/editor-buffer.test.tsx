@@ -242,3 +242,32 @@ test('leaves nothing to save after a save that left out a custom field its condi
 	expect(result.current.fields).toEqual(answeredFields)
 	expect(result.current.dirty).toBe(false)
 })
+
+test('leaves nothing to save when a section is changed and changed back while a save runs', async () => {
+	const { result } = renderBuffer({ fields: { hero: { heading: 'Welcome' } } })
+
+	await runWrite(result, 'save', { fields: { hero: { heading: 'Welcome' } } }, (buffer) => {
+		buffer.setFields({ hero: { heading: 'Welcome back' } })
+		buffer.setFields({ hero: { heading: 'Welcome' } })
+	})
+
+	expect(result.current.dirty).toBe(false)
+})
+
+test('leaves nothing to save once an autosave stores a post that holds a section', () => {
+	const { result } = renderBuffer({ fields: { hero: { heading: 'Welcome' } } })
+	act(() => result.current.setTitle('Welcome back'))
+	expect(result.current.dirty).toBe(true)
+
+	act(() =>
+		result.current.adoptParked({
+			title: 'Welcome back',
+			content: result.current.content,
+			excerpt: result.current.excerpt,
+			fields: { hero: { heading: 'Welcome' } },
+			savedAt: '2026-07-28T09:05:00Z',
+		}),
+	)
+
+	expect(result.current.dirty).toBe(false)
+})
