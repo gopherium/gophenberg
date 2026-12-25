@@ -5,6 +5,7 @@ package pluginmigrations
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -652,21 +653,38 @@ func TestMigrateRunsTheSitesEngineFilesUnderThePluginsVersionTable(t *testing.T)
 func TestMigrateEndsARunPastTheTimeout(t *testing.T) {
 	t.Parallel()
 
-	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
-	site.options.Timeout = time.Millisecond
-	site.options.Run = func(ctx context.Context, _ MigrationRun) error {
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
+	for name, tc := range map[string]struct {
+		runErr error
+		want   string
+	}{
+		"with an error that names the deadline": {
+			runErr: context.DeadlineExceeded, want: "context deadline exceeded",
+		},
+		"with an error that leaves the deadline out": {
+			runErr: sql.ErrTxDone,
+			want:   "context deadline exceeded: sql: transaction has already been committed or rolled back",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	err := site.migratorOf(t, plugin).Migrate(t.Context())
+			site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
+			site.options.Timeout = time.Millisecond
+			site.options.Run = func(ctx context.Context, _ MigrationRun) error {
+				<-ctx.Done()
+				return tc.runErr
+			}
+			plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
 
-	if !errors.Is(err, context.DeadlineExceeded) || err.Error() != context.DeadlineExceeded.Error() {
-		t.Errorf("Migrate error = %v, want %v alone", err, context.DeadlineExceeded)
-	}
-	if site.hasLogged(`msg="plugin migrations ran"`) {
-		t.Errorf("the log holds a run:\n%s", site.logs.String())
+			err := site.migratorOf(t, plugin).Migrate(t.Context())
+
+			if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, tc.runErr) || err.Error() != tc.want {
+				t.Errorf("Migrate error = %v, want %q, wrapping the deadline and the run's own error", err, tc.want)
+			}
+			if site.hasLogged(`msg="plugin migrations ran"`) {
+				t.Errorf("the log holds a run:\n%s", site.logs.String())
+			}
+		})
 	}
 }
 

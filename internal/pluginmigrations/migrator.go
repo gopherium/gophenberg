@@ -169,6 +169,9 @@ func (m *fileMigrator) migrateUnlessRecorded(ctx context.Context) error {
 		VersionsByFileNumber: versionsByFileNumber(m.filesInOrder),
 	}
 	if err := m.options.Run(ctx, migrationRun); err != nil {
+		if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
+			err = fmt.Errorf("%w: %w", ctx.Err(), err)
+		}
 		return err
 	}
 	m.options.Logger.Info(migrationRunLine, "plugin", m.id, "version", m.filesVersion.String())
