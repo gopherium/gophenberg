@@ -108,13 +108,13 @@ func (s *listeningScenario) nameSocket(header string) {
 
 // nameAddress names a free address in the settings.
 func (s *listeningScenario) nameAddress() {
-	s.address = testkit.FreeAddr(s.t)
+	s.address = reservedAddress(s.t)
 	s.env["GOPHENBERG_ADDR"] = s.address
 }
 
 // namePort names a free port the way a host does, in the bare PORT.
 func (s *listeningScenario) namePort() error {
-	_, port, err := net.SplitHostPort(testkit.FreeAddr(s.t))
+	_, port, err := net.SplitHostPort(reservedAddress(s.t))
 	s.port, s.env["PORT"] = port, port
 	return err
 }

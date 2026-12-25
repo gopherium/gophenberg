@@ -84,7 +84,7 @@ func (w *waitScenario) moveDatabase() (string, string, error) {
 		return "", "", err
 	}
 	upstream := held.Host
-	held.Host = testkit.FreeAddr(w.t)
+	held.Host = reservedAddress(w.t)
 	w.env["GOPHENBERG_DATABASE_URL"] = held.String()
 	return held.Host, upstream, nil
 }

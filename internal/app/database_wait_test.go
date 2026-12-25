@@ -463,7 +463,7 @@ func TestNotUpYetHoldsWhatAPoolAnswersWithNoServerThere(t *testing.T) {
 	t.Parallel()
 
 	for name, address := range map[string]string{
-		"a port nothing listens on": "postgres://maria@" + testkit.FreeAddr(t) + "/blog?sslmode=disable",
+		"a port nothing listens on": unreachableDatabaseURL,
 		"a socket not made yet":     "postgres://maria@/blog?host=" + filepath.Join(t.TempDir(), "run"),
 	} {
 		handle, err := dbkitpg.Open(address, dbkitpg.Options{MaxConns: 2})
