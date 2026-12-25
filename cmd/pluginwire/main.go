@@ -56,7 +56,7 @@ func generateWiring(root string) error {
 	return wire.Run(root, examplesWiring)
 }
 
-// checkExamplesNameNoFrontend rejects an example plugin that names a frontend, which would reach the release admin.
+// checkExamplesNameNoFrontend rejects an example plugin that names a frontend.
 func checkExamplesNameNoFrontend(root string) error {
 	manifests, err := wire.Load(root, []string{"examples"}, nil)
 	if err != nil {
