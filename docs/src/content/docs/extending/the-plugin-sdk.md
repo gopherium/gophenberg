@@ -1318,18 +1318,34 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
    `import { upload as uploadIcon } from '@gophenberg/frontend-sdk'`.
 4. If your plugin has a `Migrate` method and a schema of its own,
    create each table again in a numbered SQL file in a `migrations`
-   folder, and name each table `plugin_<id>__<name>`. Hand the folder
-   over from `Migrations`, then delete `Migrate`. The site does not
-   touch the old schema, so its rows stay there. To keep them, copy
-   them into the new tables in a file of their own in the `postgres`
-   folder, since the old schema exists only on PostgreSQL. Stop every
-   server that runs the old build before the new build starts, so
-   nothing writes to the old schema after the copy.
+   folder, and name each table `plugin_<id>__<name>`, with each hyphen
+   of the id written as an underscore. Hand the folder over from
+   `Migrations`, then delete `Migrate`.
    [Keep data in a plugin's own tables](/extending/plugin-tables/)
    lists the rules.
-5. List the engines those files run on under `engines` in
+5. The site does not touch the old schema, so its rows stay there. To
+   keep them, copy them into the new tables in a later file of the
+   `postgres` folder, since the old schema exists only on PostgreSQL. A
+   new site has no old schema, so the file copies only when the old
+   table exists. Write that check from the start, since an applied file
+   must never change:
+
+   ```sql
+   -- +goose Up
+   -- +goose StatementBegin
+   DO $$ BEGIN
+     IF to_regclass('notes.items') IS NOT NULL THEN
+       INSERT INTO plugin_notes__items (title) SELECT title FROM notes.items;
+     END IF;
+   END $$;
+   -- +goose StatementEnd
+   ```
+
+   Stop every server that runs the old build before the new build
+   starts, so nothing writes to the old schema after the copy.
+6. List the engines those files run on under `engines` in
    `plugin.json`.
-6. If your plugin's id is `migration`, give it another one, as step 6
+7. If your plugin's id is `migration`, give it another one, as step 6
    of [v0.6.0](#v060) says for the ids reserved there.
 
 ### v0.6.0
