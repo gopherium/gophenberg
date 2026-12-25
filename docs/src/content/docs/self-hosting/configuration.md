@@ -261,13 +261,20 @@ database stay open at once. It takes a whole number from 2 to
 On PostgreSQL Gophenberg opens one pool of that size. Everything the
 site does draws from it, the cron jobs and the plugins' share
 included. `seed -yes` stores the demo data through the same pool, and
-the core migration opens its connections under the same cap. Two
-things open short-lived connections of their own, outside the cap:
+the core migration opens its connections under the same cap. These
+open connections of their own, outside the cap:
 
 - The migration of the account and record tables, at every start and
   in every command that migrates, such as `migrate`, `seed -yes` and
   `account:create-admin`.
 - The `account:` commands, while they read or change an account.
+- A plugin command that names a capability, while the site checks the
+  account in `-as` and stores the record of the run.
+- The run of a plugin's new
+  [migration files](/extending/plugin-tables/), which takes one
+  connection at a time.
+- The backup of an update, where `pg_dump` uses one connection until
+  it ends.
 
 PostgreSQL turns away connections past its own `max_connections`, 100
 by default, so keep the caps of every copy of Gophenberg on one
