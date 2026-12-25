@@ -566,10 +566,6 @@ export function errorTemplates(): Record<string, string> {
  */
 export function serverTemplates(): Record<string, string> {
 	return {
-		admin_page_unavailable: __(
-			'The admin page could not be read from the server, so there is nothing to show yet. Ask whoever looks after your site to check the web folder.',
-			DOMAIN,
-		),
 		database_busy: __('The database was busy with another change, so nothing was saved. Try again.', DOMAIN),
 		internal: __(
 			'Something went wrong inside Gophenberg. Try again in a moment, and tell whoever looks after your site if it keeps happening.',

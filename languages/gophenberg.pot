@@ -1767,9 +1767,6 @@ msgid_plural "The %s types and their addresses are deleted, and their field grou
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "The admin page could not be read from the server, so there is nothing to show yet. Ask whoever looks after your site to check the web folder."
-msgstr ""
-
 msgid "The backup leaves the server for good. A copy you downloaded stays where you saved it."
 msgstr ""
 
