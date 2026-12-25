@@ -9,6 +9,7 @@ import { beforeAll, expect, test } from 'vitest'
 
 import type { PostDetail } from '../content/api'
 import { AdminToaster } from '../toasts'
+import type { ContentField } from '../content/types'
 import { useEditorBuffer } from '../content/useEditorBuffer'
 import type { EditorBuffer } from '../content/useEditorBuffer'
 import { gate } from './gate'
@@ -21,12 +22,13 @@ beforeAll(() => {
 /**
  * Renders a buffer over the stored fixture.
  * @param storedValues - The values the post is stored with instead of the fixture's.
+ * @param declaredFields - The fields the post's type declares.
  * @returns The rendered hook result.
  */
-function renderBuffer(storedValues: Partial<PostDetail> = {}) {
+function renderBuffer(storedValues: Partial<PostDetail> = {}, declaredFields: ContentField[] = []) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	const post = { ...storedPost, parentId: null, publishedAt: null, ...storedValues } as never
-	return renderHook(() => useEditorBuffer(storedPost.id, post), {
+	return renderHook(() => useEditorBuffer(storedPost.id, post, declaredFields), {
 		wrapper: ({ children }) => (
 			<QueryClientProvider client={client}>
 				<AdminToaster>{children}</AdminToaster>
@@ -64,6 +66,17 @@ async function runWrite(
 	answerGate.release()
 	await waitFor(() => expect(result.current.saving).toBe(false))
 	return sentChanges
+}
+
+/**
+ * Returns a field as a content type declares it.
+ * @param key - The key its value is stored under.
+ * @param kind - The kind of value it holds.
+ * @param settings - The settings it carries.
+ * @returns The field.
+ */
+function declaredField(key: string, kind: string, settings: Record<string, unknown> = {}): ContentField {
+	return { key, label: key, kind, relatesTo: '', many: false, required: false, settings, fields: [], updatedAt: '' }
 }
 
 /**
@@ -150,4 +163,82 @@ test('keeps a parent page picked while a save runs', async () => {
 
 	expect(result.current.parentId).toBe('019fb000-0000-7000-8000-0000000000aa')
 	expect(result.current.dirty).toBe(true)
+})
+
+test('takes the excerpt and the parent page from the answer when neither changed while the save ran', async () => {
+	const { result } = renderBuffer()
+	const answeredParentId = '019fb000-0000-7000-8000-0000000000aa'
+
+	await runWrite(result, 'save', { excerpt: 'Words the server stored.', parent_id: answeredParentId })
+
+	expect(result.current.excerpt).toBe('Words the server stored.')
+	expect(result.current.parentId).toBe(answeredParentId)
+	expect(result.current.dirty).toBe(false)
+})
+
+test('keeps a slug typed while a save runs', async () => {
+	const { result } = renderBuffer()
+
+	await runWrite(result, 'save', { slug: 'welcome-2' }, (buffer) => buffer.setSlug('typed-while-saving'))
+
+	expect(result.current.slug).toBe('typed-while-saving')
+	expect(result.current.dirty).toBe(true)
+})
+
+test('keeps a status picked while a publish runs', async () => {
+	const { result } = renderBuffer()
+
+	await runWrite(result, 'publish', { status: 'published' }, (buffer) => buffer.setStatus('private'))
+
+	expect(result.current.status).toBe('private')
+	expect(result.current.savedStatus).toBe('published')
+	expect(result.current.dirty).toBe(true)
+})
+
+test('sends the published status when a post is saved after its publish', async () => {
+	const { result } = renderBuffer()
+	await runWrite(result, 'publish', { status: 'published' })
+	act(() => result.current.setTitle('Welcome back'))
+
+	const sentChanges = await runWrite(result, 'save', { status: 'published', title: 'Welcome back' })
+
+	expect(sentChanges).toHaveProperty('status', 'published')
+	expect(result.current.dirty).toBe(false)
+})
+
+test('keeps a custom field changed while a save runs and takes the others from the answer', async () => {
+	const { result } = renderBuffer({ fields: { color: 'red', size: 'M' } })
+	act(() => result.current.setFields({ color: ' blue ', size: 'M' }))
+
+	await runWrite(result, 'save', { fields: { color: 'blue', size: 'M' } }, (buffer) =>
+		buffer.setFields({ ...buffer.fields, size: 'L' }),
+	)
+
+	expect(result.current.fields).toEqual({ color: 'blue', size: 'L' })
+	expect(result.current.dirty).toBe(true)
+})
+
+test('leaves nothing to save once the answer drops a cleared custom field', async () => {
+	const { result } = renderBuffer({ fields: { color: 'red' } })
+	act(() => result.current.setFields({ color: null }))
+
+	await runWrite(result, 'save', { fields: {} })
+
+	expect(result.current.fields).toEqual({})
+	expect(result.current.dirty).toBe(false)
+})
+
+test('leaves nothing to save after a save that left out a custom field its conditions hide', async () => {
+	const answeredFields = { 'on-sale': false, 'sale-note': 'Half price.' }
+	const { result } = renderBuffer({ fields: { 'on-sale': true, 'sale-note': 'Half price.' } }, [
+		declaredField('on-sale', 'boolean'),
+		declaredField('sale-note', 'text', { conditions: [[{ source: 'on-sale', operator: '==', value: 'true' }]] }),
+	])
+	act(() => result.current.setFields({ 'on-sale': false, 'sale-note': 'Typed before the sale ended.' }))
+
+	const sentChanges = await runWrite(result, 'save', { fields: answeredFields })
+
+	expect(sentChanges).toHaveProperty('fields', { 'on-sale': false })
+	expect(result.current.fields).toEqual(answeredFields)
+	expect(result.current.dirty).toBe(false)
 })

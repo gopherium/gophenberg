@@ -47,6 +47,9 @@ export interface EditorBuffer {
 	adoptParked: (parked: Autosave) => void
 }
 
+/** The values the panels beside the editor change. */
+type PanelValues = Pick<EditorBuffer, 'status' | 'slug' | 'parentId' | 'excerpt' | 'fields'>
+
 /**
  * Returns the editing buffer held over a stored post.
  * @param postId - The post being edited.
@@ -81,10 +84,11 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 	const content = useMemo(() => serialize(blocks), [blocks])
 	const write = useMutation({
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
-		onSuccess: async (outcome, changes) => {
+		onMutate: (): PanelValues => ({ status, slug, parentId, excerpt, fields }),
+		onSuccess: async (outcome, changes, valuesAtStart) => {
 			toaster.show(reportOf(outcome, changes))
 			if (outcome.kind === 'saved') {
-				adopt(outcome.post, changes)
+				adopt(outcome.post, valuesAtStart)
 				client.setQueryData<PostDetail>(['post', postId], (cached) => cached && outcome.post)
 				await client.invalidateQueries({ queryKey: ['posts'] })
 			}
@@ -92,11 +96,11 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 		onError: () => toaster.show(__('Could not save that post.', 'gophenberg')),
 	})
 	/**
-	 * Takes the post the server wrote as the new settled buffer.
+	 * Takes the post the server wrote, except the panel values changed while the write ran.
 	 * @param written - The post the server reported after the write.
-	 * @param sent - The changes the write asked the server for.
+	 * @param valuesAtStart - The panel values the buffer held when the write started.
 	 */
-	function adopt(written: PostDetail, sent: PostChanges) {
+	function adopt(written: PostDetail, valuesAtStart: PanelValues) {
 		setSaved({
 			title: written.title,
 			content: written.content,
@@ -106,21 +110,14 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 			status: written.status,
 			fields: written.fields,
 		})
-		// A field the author changed while the write was still running stays as they left
-		// it, compared against what the write sent rather than the older baseline, so
-		// clearing a field back to where it started is kept too. The slug always follows
-		// the server, which may have moved it to keep it unique.
-		if (excerpt === sent.excerpt) {
-			setExcerpt(written.excerpt)
-		}
-		if (parentId === sent.parent_id) {
-			setParentId(written.parentId)
-		}
-		if (status === sent.status) {
-			setStatus(written.status)
-		}
-		setFields({ ...written.fields, ...changedFieldValues(fields, { ...saved.fields, ...sent.fields }) })
-		setSlug(written.slug)
+		setStatus((currentStatus) => valueAfterSave(currentStatus, valuesAtStart.status, written.status))
+		setSlug((currentSlug) => valueAfterSave(currentSlug, valuesAtStart.slug, written.slug))
+		setParentId((currentParentId) => valueAfterSave(currentParentId, valuesAtStart.parentId, written.parentId))
+		setExcerpt((currentExcerpt) => valueAfterSave(currentExcerpt, valuesAtStart.excerpt, written.excerpt))
+		setFields((currentFields) => ({
+			...written.fields,
+			...changedFieldValues(currentFields, valuesAtStart.fields),
+		}))
 		setTotals(written.fieldTotals)
 		setVersion(written.updatedAt)
 	}
@@ -200,6 +197,17 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 			setVersion(parked.savedAt)
 		},
 	}
+}
+
+/**
+ * Returns the value a panel shows once a save answers.
+ * @param currentValue - The value the panel shows when the answer lands.
+ * @param valueAtStart - The value it showed when the save started.
+ * @param savedValue - The value the server saved.
+ * @returns The saved value, or the current one when it changed while the save ran.
+ */
+function valueAfterSave<Value>(currentValue: Value, valueAtStart: Value, savedValue: Value): Value {
+	return currentValue === valueAtStart ? savedValue : currentValue
 }
 
 /**
