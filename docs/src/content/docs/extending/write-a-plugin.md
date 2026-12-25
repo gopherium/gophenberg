@@ -22,7 +22,7 @@ A plugin is a directory under `plugins/` with a `plugin.json`:
 
 | Field | Rules |
 | --- | --- |
-| `id` | Required. Lowercase letters, digits, and hyphens, starting with a letter. Must equal the directory name and what the plugin's `ID()` returns. The id of a plugin with settings must not hold two hyphens in a row or end with one |
+| `id` | Required. Lowercase letters, digits, and hyphens, starting with a letter. Must equal the directory name and what the plugin's `ID()` returns. The id of a plugin with settings or [migration files](/extending/plugin-tables/#the-manifest-and-the-method) must not hold two hyphens in a row or end with one. With migration files it takes at most 38 bytes |
 | `name` | Required. The human readable name |
 | `description` | One short sentence saying what the plugin does, such as `Serves your published posts as an RSS feed.` The [Plugins screen](/guides/plugins/) shows it on one line, so keep it short |
 | `version` | The plugin's version as text, such as `0.0.1`. The Plugins screen shows it as written |

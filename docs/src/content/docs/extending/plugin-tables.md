@@ -198,7 +198,7 @@ empty database.
 `serve` pauses the plugin at the step `migrate`, and the rest of the
 site starts, when:
 
-- its files break a rule on this page, such as a file name with no
+- its files break a rule the site checks, such as a file name with no
   number
 - it ships migration files but lists no `engines`
 - its `engines` leave out the site's engine, with or without files

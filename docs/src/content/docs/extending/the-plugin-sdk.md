@@ -1317,18 +1317,19 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
    icon on import, such as
    `import { upload as uploadIcon } from '@gophenberg/frontend-sdk'`.
 4. If your plugin has a `Migrate` method and a schema of its own,
-   create each table again in a numbered SQL file in a `migrations`
-   folder, and name each table `plugin_<id>__<name>`, with each hyphen
-   of the id written as an underscore. Hand the folder over from
-   `Migrations`, then delete `Migrate`.
+   create each table again in a numbered SQL file in
+   `migrations/shared` or `migrations/postgres`, and name each table
+   `plugin_<id>__<name>`, with each hyphen of the id written as an
+   underscore. Hand the `migrations` folder over from `Migrations`,
+   then delete `Migrate`.
    [Keep data in a plugin's own tables](/extending/plugin-tables/)
    lists the rules.
 5. The site does not touch the old schema, so its rows stay there. To
-   keep them, copy them into the new tables in a later file of the
-   `postgres` folder, since the old schema exists only on PostgreSQL. A
-   new site has no old schema, so the file copies only when the old
-   table exists. Write that check from the start, since an applied file
-   must never change:
+   keep them, copy them into the new tables in a later file of
+   `migrations/postgres`, since the old schema exists only on
+   PostgreSQL. A new site has no old schema, so the file copies only
+   when the old table exists. Write that check from the start, since an
+   applied file must never change:
 
    ```sql
    -- +goose Up
