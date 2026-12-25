@@ -142,6 +142,29 @@ func TestLockPluginMigrationsMakesASecondTakeWaitUntilTheFirstUnlocks(t *testing
 	}
 }
 
+func TestLockPluginMigrationsWaitsForTheLockAnotherBuildHolds(t *testing.T) {
+	t.Parallel()
+
+	address := emptyDatabaseAddress(t)
+	otherBuildConn, err := testdb.Open(t, address).Conn(t.Context())
+	if err != nil {
+		t.Fatalf("taking a connection: %v", err)
+	}
+	defer func() { _ = otherBuildConn.Close() }()
+	lockQuery := "SELECT pg_advisory_lock(hashtext('core.plugin_migrations'))"
+	if _, err := otherBuildConn.ExecContext(t.Context(), lockQuery); err != nil {
+		t.Fatalf("taking the plugin migration lock as another build: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), secondTakeWait)
+	defer cancel()
+
+	_, err = lockPluginMigrationsWithUnlockCleanup(t, ctx, testdb.Open(t, address))
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("LockPluginMigrations() while another build holds the lock error = %v, want the deadline", err)
+	}
+}
+
 func TestLockPluginMigrationsEndsAWaitWithItsContext(t *testing.T) {
 	t.Parallel()
 
