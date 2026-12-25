@@ -112,28 +112,3 @@ func (q *Queries) PausePlugin(ctx context.Context, arg PausePluginParams) error 
 	_, err := q.db.Exec(ctx, pausePlugin, arg.ID, arg.LastError, arg.Step)
 	return err
 }
-
-const recordPluginMigrationVersion = `-- name: RecordPluginMigrationVersion :exec
-INSERT INTO core.plugins AS recorded (id, state, last_error, step, migration_version)
-VALUES ($1, 'active', '', '', $2)
-ON CONFLICT (id) DO UPDATE
-SET migration_version = excluded.migration_version
-WHERE CASE
-    WHEN recorded.migration_version ~ '^[1-9][0-9]{0,18}:[0-9a-f]{64}$'
-        AND excluded.migration_version ~ '^[1-9][0-9]{0,18}:[0-9a-f]{64}$'
-        THEN split_part(recorded.migration_version, ':', 1)::numeric > 9223372036854775807
-            OR split_part(recorded.migration_version, ':', 1)::numeric
-                <= split_part(excluded.migration_version, ':', 1)::numeric
-    ELSE true
-END
-`
-
-type RecordPluginMigrationVersionParams struct {
-	ID               string
-	MigrationVersion string
-}
-
-func (q *Queries) RecordPluginMigrationVersion(ctx context.Context, arg RecordPluginMigrationVersionParams) error {
-	_, err := q.db.Exec(ctx, recordPluginMigrationVersion, arg.ID, arg.MigrationVersion)
-	return err
-}

@@ -12,6 +12,21 @@ import (
 	"github.com/gopherium/gophenberg/internal/postgres/db"
 )
 
+// recordPluginMigrationVersionQuery records $2 as the migration version of the plugin $1 unless it holds a higher one.
+const recordPluginMigrationVersionQuery = `INSERT INTO core.plugins AS recorded
+    (id, state, last_error, step, migration_version)
+VALUES ($1, 'active', '', '', $2)
+ON CONFLICT (id) DO UPDATE
+SET migration_version = excluded.migration_version
+WHERE CASE
+    WHEN recorded.migration_version ~ '^[1-9][0-9]{0,18}:[0-9a-f]{64}$'
+        AND excluded.migration_version ~ '^[1-9][0-9]{0,18}:[0-9a-f]{64}$'
+        THEN split_part(recorded.migration_version, ':', 1)::numeric > 9223372036854775807
+            OR split_part(recorded.migration_version, ':', 1)::numeric
+                <= split_part(excluded.migration_version, ':', 1)::numeric
+    ELSE true
+END`
+
 // PluginStore meets the plugin record store contract.
 var _ pluginkit.PluginStore = (*PluginStore)(nil)
 
@@ -21,11 +36,13 @@ var _ pluginkit.MigrationStore = (*PluginStore)(nil)
 // PluginStore keeps each plugin's state, the step and error of a pause and its migration version, in the core schema.
 type PluginStore struct {
 	queries *db.Queries
+	conn    db.DBTX
 }
 
 // NewPluginStore returns a [PluginStore] backed by pool.
 func NewPluginStore(pool *pgxpool.Pool) *PluginStore {
-	return &PluginStore{queries: db.New(classified{conn: pool})}
+	conn := classified{conn: pool}
+	return &PluginStore{queries: db.New(conn), conn: conn}
 }
 
 // Records returns every plugin record, keyed by plugin id, in one read.
@@ -75,8 +92,7 @@ func (s *PluginStore) Versions(ctx context.Context) (map[string]string, error) {
 
 // Record keeps version as the migration version the plugin id applied, adding an active record when it has none.
 func (s *PluginStore) Record(ctx context.Context, id, version string) error {
-	versionRow := db.RecordPluginMigrationVersionParams{ID: id, MigrationVersion: version}
-	if err := s.queries.RecordPluginMigrationVersion(ctx, versionRow); err != nil {
+	if _, err := s.conn.Exec(ctx, recordPluginMigrationVersionQuery, id, version); err != nil {
 		return fmt.Errorf("postgres: recording the migration version of the plugin %q: %w", id, err)
 	}
 	return nil

@@ -3,6 +3,7 @@
 package postgres_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -262,16 +263,38 @@ func TestPluginMigrationRefusesAnUnknownState(t *testing.T) {
 	}
 }
 
-func TestPluginRecordsBehindALockedTableAnswersDbkitsBusyClass(t *testing.T) {
+func TestPluginStoreBehindALockedTableAnswersDbkitsBusyClass(t *testing.T) {
 	t.Parallel()
 
-	_, pool := pluginStoreWithPool(t)
-	holdInRival(t, pool.Config().ConnString(), "LOCK TABLE core.plugins IN ACCESS EXCLUSIVE MODE")
-	timed := postgres.NewPluginStore(lockTimedPool(t, pool.Config().ConnString()))
+	for name, tc := range map[string]struct {
+		prefix string
+		call   func(ctx context.Context, store *postgres.PluginStore) error
+	}{
+		"a read of the plugin records": {
+			prefix: "postgres: reading the plugin records: ",
+			call: func(ctx context.Context, store *postgres.PluginStore) error {
+				_, err := store.Records(ctx)
+				return err
+			},
+		},
+		"a write of a migration version": {
+			prefix: `postgres: recording the migration version of the plugin "notes": `,
+			call: func(ctx context.Context, store *postgres.PluginStore) error {
+				return store.Record(ctx, "notes", notesVersion)
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	_, err := timed.Records(t.Context())
+			address := migratedAddress(t)
+			holdInRival(t, address, "LOCK TABLE core.plugins IN ACCESS EXCLUSIVE MODE")
 
-	if !errors.Is(err, dbkit.ErrBusy) || !strings.Contains(fmt.Sprint(err), "reading the plugin records") {
-		t.Errorf("Records() behind a locked table error = %v, want dbkit.ErrBusy under the read", err)
+			err := tc.call(t.Context(), postgres.NewPluginStore(lockTimedPool(t, address)))
+
+			if !errors.Is(err, dbkit.ErrBusy) || !strings.HasPrefix(err.Error(), tc.prefix) {
+				t.Errorf("%s behind a locked table error = %v, want dbkit.ErrBusy under %q", name, err, tc.prefix)
+			}
+		})
 	}
 }
