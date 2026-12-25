@@ -34,14 +34,19 @@ func (r *RecordedVersions) Versions(ctx context.Context) (map[string]string, err
 	return versions, nil
 }
 
-// Record records version for the plugin id in the store and the kept versions, keeping a higher one as the store does.
+// Record reads the store again and records version for the plugin id unless the store holds it or a higher one.
 func (r *RecordedVersions) Record(ctx context.Context, id, version string) error {
+	versions, err := r.Versions(ctx)
+	if err != nil {
+		return err
+	}
+	if recordedText := versions[id]; recordedText == version || isRecordedVersionHigher(recordedText, version) {
+		return nil
+	}
 	if err := r.store.Record(ctx, id, version); err != nil {
 		return err
 	}
-	if !isRecordedVersionHigher(r.versionsByID[id], version) {
-		r.versionsByID[id] = version
-	}
+	r.versionsByID[id] = version
 	return nil
 }
 

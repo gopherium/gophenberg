@@ -812,7 +812,6 @@ func TestMigrateRunsNothingForOlderFilesWhenAnotherServerAppliedNewerOnesFirst(t
 	t.Parallel()
 
 	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
-	site.options.Versions = NewRecordedVersions(higherVersionKeepingStore{Memory: site.store})
 	site.options.Lock = (&testLock{store: site.store, otherServerVersion: indexTitlesVersion}).take
 	plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
 
@@ -875,7 +874,7 @@ func TestMigrateRunsNothingWhenItCannotReadTheRecordUnderTheLock(t *testing.T) {
 	site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
 	lock := &testLock{store: site.store}
 	site.options.Lock = lock.take
-	site.options.Versions = NewRecordedVersions(unreachableStore{})
+	site.options.Versions = NewRecordedVersions(storeFailingEachRead{MigrationStore: site.store})
 	migrator, isAnswered := MigratorOf(site.options)(notesPlugin(map[string]string{
 		"shared/00001_create_items.sql": createItemsSQL,
 	}))

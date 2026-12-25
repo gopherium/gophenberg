@@ -16,34 +16,24 @@ import (
 // errStoreUnreachable is the error of a migration store the site cannot reach.
 var errStoreUnreachable = errors.New("the migration store is unreachable")
 
-// unreachableStore is a migration store whose every read and write fails.
-type unreachableStore struct{}
+// storeFailingEachRead is a migration store that records in the store it holds and fails every Versions.
+type storeFailingEachRead struct {
+	pluginkit.MigrationStore
+}
 
 // Versions fails.
-func (unreachableStore) Versions(context.Context) (map[string]string, error) {
+func (storeFailingEachRead) Versions(context.Context) (map[string]string, error) {
 	return nil, errStoreUnreachable
 }
 
-// Record fails.
-func (unreachableStore) Record(context.Context, string, string) error {
-	return errStoreUnreachable
+// storeFailingEachRecord is a migration store that answers the versions of the store it holds and fails every Record.
+type storeFailingEachRecord struct {
+	pluginkit.MigrationStore
 }
 
-// higherVersionKeepingStore is a migration store in memory that keeps a version over a lower one, as the site's do.
-type higherVersionKeepingStore struct{ *migrationstoretest.Memory }
-
-// Record keeps version as the one the plugin id has now applied, unless both are versions and the stored one is higher.
-func (s higherVersionKeepingStore) Record(ctx context.Context, id, version string) error {
-	versions, err := s.Versions(ctx)
-	if err != nil {
-		return err
-	}
-	storedVersion, isStoredReadable := recordedVersionOf(versions[id])
-	newVersion, isNewReadable := recordedVersionOf(version)
-	if isStoredReadable && isNewReadable && storedVersion.highestNumber > newVersion.highestNumber {
-		return nil
-	}
-	return s.Memory.Record(ctx, id, version)
+// Record fails.
+func (storeFailingEachRecord) Record(context.Context, string, string) error {
+	return errStoreUnreachable
 }
 
 // readVersions reads every version into recordedVersions, stopping t when the store cannot answer.
@@ -56,11 +46,11 @@ func readVersions(t *testing.T, recordedVersions *RecordedVersions) map[string]s
 	return versions
 }
 
-// checkVersionOf checks that recordedVersions answers want as the version of the plugin id.
-func checkVersionOf(t *testing.T, recordedVersions *RecordedVersions, id, want string) {
+// checkVersionOf checks that recordedVersions answers wantVersion as the version of the plugin id.
+func checkVersionOf(t *testing.T, recordedVersions *RecordedVersions, id, wantVersion string) {
 	t.Helper()
-	if got := recordedVersions.VersionOf(id); got != want {
-		t.Errorf("VersionOf(%q) = %q, want %q", id, got, want)
+	if version := recordedVersions.VersionOf(id); version != wantVersion {
+		t.Errorf("VersionOf(%q) = %q, want %q", id, version, wantVersion)
 	}
 }
 
@@ -104,9 +94,9 @@ func TestRecordedVersionsAnswersEachVersionItRecords(t *testing.T) {
 
 	checkVersionOf(t, recordedVersions, "notes", indexTitlesVersion)
 	checkVersionOf(t, recordedVersions, "events", createItemsVersion)
-	want := map[string]string{"events": createItemsVersion, "notes": indexTitlesVersion}
-	if got, err := store.Versions(t.Context()); err != nil || !maps.Equal(got, want) {
-		t.Errorf("the store holds %v (%v), want %v", got, err, want)
+	wantVersions := map[string]string{"events": createItemsVersion, "notes": indexTitlesVersion}
+	if versions, err := store.Versions(t.Context()); err != nil || !maps.Equal(versions, wantVersions) {
+		t.Errorf("the store holds %v (%v), want %v", versions, err, wantVersions)
 	}
 }
 
@@ -126,54 +116,87 @@ func TestRecordedVersionsKeepsItsVersionsApartFromTheMapItReturns(t *testing.T) 
 	checkVersionOf(t, recordedVersions, "notes", createItemsVersion)
 }
 
-func TestRecordedVersionsKeepsWhatItsStoreKeeps(t *testing.T) {
+func TestRecordedVersionsReplacesWhatItsStoreHoldsUnlessThatIsAHigherVersion(t *testing.T) {
 	t.Parallel()
 
 	otherHashVersion := "2:" + strings.Repeat("0", 64)
 	unreadableText := "a version from another program"
-	for name, tc := range map[string]struct{ storedText, recordText, want string }{
+	for name, testCase := range map[string]struct{ storedText, newText, wantText string }{
 		"a lower version after a higher one": {
-			storedText: indexTitlesVersion, recordText: createItemsVersion, want: indexTitlesVersion,
+			storedText: indexTitlesVersion, newText: createItemsVersion, wantText: indexTitlesVersion,
 		},
 		"a higher version after a lower one": {
-			storedText: createItemsVersion, recordText: indexTitlesVersion, want: indexTitlesVersion,
+			storedText: createItemsVersion, newText: indexTitlesVersion, wantText: indexTitlesVersion,
 		},
 		"another hash under the same number": {
-			storedText: indexTitlesVersion, recordText: otherHashVersion, want: otherHashVersion,
+			storedText: indexTitlesVersion, newText: otherHashVersion, wantText: otherHashVersion,
 		},
 		"a version after a text no version writes": {
-			storedText: unreadableText, recordText: createItemsVersion, want: createItemsVersion,
+			storedText: unreadableText, newText: createItemsVersion, wantText: createItemsVersion,
 		},
 		"a version after a higher number that no hash follows": {
-			storedText: "9:", recordText: createItemsVersion, want: createItemsVersion,
+			storedText: "9:", newText: createItemsVersion, wantText: createItemsVersion,
 		},
 		"a text no version writes after a version": {
-			storedText: indexTitlesVersion, recordText: unreadableText, want: unreadableText,
+			storedText: indexTitlesVersion, newText: unreadableText, wantText: unreadableText,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			store := migrationstoretest.NewMemory(map[string]string{"notes": tc.storedText})
-			recordedVersions := NewRecordedVersions(higherVersionKeepingStore{Memory: store})
-			readVersions(t, recordedVersions)
+			store := migrationstoretest.NewMemory(map[string]string{"notes": testCase.storedText})
+			recordedVersions := NewRecordedVersions(store)
 
-			if err := recordedVersions.Record(t.Context(), "notes", tc.recordText); err != nil {
+			if err := recordedVersions.Record(t.Context(), "notes", testCase.newText); err != nil {
 				t.Fatalf("Record: %v", err)
 			}
 
-			checkVersionOf(t, recordedVersions, "notes", tc.want)
-			if got, err := store.Versions(t.Context()); err != nil || got["notes"] != tc.want {
-				t.Errorf("the store holds %v (%v), want notes at %q", got, err, tc.want)
+			checkVersionOf(t, recordedVersions, "notes", testCase.wantText)
+			if versions, err := store.Versions(t.Context()); err != nil || versions["notes"] != testCase.wantText {
+				t.Errorf("the store holds %v (%v), want notes at %q", versions, err, testCase.wantText)
 			}
 		})
 	}
 }
 
-func TestRecordedVersionsPassesOnAFailureOfItsStoreAndKeepsNoVersion(t *testing.T) {
+func TestRecordedVersionsWritesNothingWhenItsStoreHoldsTheVersionOrAHigherOne(t *testing.T) {
 	t.Parallel()
 
-	recordedVersions := NewRecordedVersions(unreachableStore{})
+	for name, storedVersion := range map[string]string{
+		"the version": createItemsVersion, "a higher version": indexTitlesVersion,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			store := migrationstoretest.NewMemory(map[string]string{"notes": storedVersion})
+			recordedVersions := NewRecordedVersions(storeFailingEachRecord{MigrationStore: store})
+
+			if err := recordedVersions.Record(t.Context(), "notes", createItemsVersion); err != nil {
+				t.Errorf("Record error = %v, want no write since the store holds %q", err, storedVersion)
+			}
+
+			checkVersionOf(t, recordedVersions, "notes", storedVersion)
+		})
+	}
+}
+
+func TestRecordedVersionsKeepsNoVersionItsStoreFailsToRecord(t *testing.T) {
+	t.Parallel()
+
+	recordedVersions := NewRecordedVersions(storeFailingEachRecord{MigrationStore: migrationstoretest.NewMemory(nil)})
+
+	if err := recordedVersions.Record(t.Context(), "notes", createItemsVersion); !errors.Is(err, errStoreUnreachable) {
+		t.Errorf("Record error = %v, want %v", err, errStoreUnreachable)
+	}
+
+	checkVersionOf(t, recordedVersions, "notes", "")
+}
+
+func TestRecordedVersionsWritesNothingWhenItCannotReadItsStore(t *testing.T) {
+	t.Parallel()
+
+	store := migrationstoretest.NewMemory(map[string]string{"notes": indexTitlesVersion})
+	recordedVersions := NewRecordedVersions(storeFailingEachRead{MigrationStore: store})
 
 	if _, err := recordedVersions.Versions(t.Context()); !errors.Is(err, errStoreUnreachable) {
 		t.Errorf("Versions error = %v, want %v", err, errStoreUnreachable)
@@ -181,5 +204,9 @@ func TestRecordedVersionsPassesOnAFailureOfItsStoreAndKeepsNoVersion(t *testing.
 	if err := recordedVersions.Record(t.Context(), "notes", createItemsVersion); !errors.Is(err, errStoreUnreachable) {
 		t.Errorf("Record error = %v, want %v", err, errStoreUnreachable)
 	}
+
 	checkVersionOf(t, recordedVersions, "notes", "")
+	if versions, err := store.Versions(t.Context()); err != nil || versions["notes"] != indexTitlesVersion {
+		t.Errorf("the store holds %v (%v), want notes still at %q", versions, err, indexTitlesVersion)
+	}
 }
