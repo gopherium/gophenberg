@@ -237,6 +237,10 @@ func TestAReservationTheCheckRejectsAnswers400AndStoresNothing(t *testing.T) {
 		"no JSON": {
 			body: `gophercon, 3`, want: `the body must be JSON such as {"event": "gophercon", "seats": 3}`,
 		},
+		"two reservations": {
+			body: `{"event": "gophercon", "seats": 3}{"event": "gophercon", "seats": 4}`,
+			want: `the body must be JSON such as {"event": "gophercon", "seats": 3}`,
+		},
 		"no event":               {body: `{"event": "", "seats": 3}`, want: eventNotSlugAnswer},
 		"an event with NUL":      {body: `{"event": "go\u0000con", "seats": 3}`, want: eventNotSlugAnswer},
 		"an event of 65 bytes":   {body: `{"event": "` + sixtyFiveByteEvent + `", "seats": 3}`, want: eventNotSlugAnswer},
@@ -266,18 +270,26 @@ func TestAReservationTheCheckRejectsAnswers400AndStoresNothing(t *testing.T) {
 func TestAReservationBodyOverTheReadLimitAnswers413AndStoresNothing(t *testing.T) {
 	t.Parallel()
 
-	share := newReservationsShare(0, nil)
-	eventsPlugin := pluginOver(t, share, sdktest.NewSettings(t, "."))
-	oversizedBody := `{"event": "` + strings.Repeat("a", 1024) + `", "seats": 3}`
+	for name, oversizedBody := range map[string]string{
+		"a long event":                     `{"event": "` + strings.Repeat("a", 1024) + `", "seats": 3}`,
+		"a reservation with spaces behind": `{"event": "gophercon", "seats": 3}` + strings.Repeat(" ", 1024),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	answer := answerTo(eventsPlugin, http.MethodPost, "/reservations", oversizedBody)
+			share := newReservationsShare(0, nil)
+			eventsPlugin := pluginOver(t, share, sdktest.NewSettings(t, "."))
 
-	want := "the body must hold at most 1024 bytes"
-	if answer.Code != http.StatusRequestEntityTooLarge || !strings.Contains(answer.Body.String(), want) {
-		t.Errorf("the reservation answered %d %q, want 413 saying %q", answer.Code, answer.Body, want)
-	}
-	if len(share.calls) != 0 {
-		t.Errorf("the share was handed %v, want no statement", share.calls)
+			answer := answerTo(eventsPlugin, http.MethodPost, "/reservations", oversizedBody)
+
+			want := "the body must hold at most 1024 bytes"
+			if answer.Code != http.StatusRequestEntityTooLarge || !strings.Contains(answer.Body.String(), want) {
+				t.Errorf("the reservation answered %d %q, want 413 saying %q", answer.Code, answer.Body, want)
+			}
+			if len(share.calls) != 0 {
+				t.Errorf("the share was handed %v, want no statement", share.calls)
+			}
+		})
 	}
 }
 

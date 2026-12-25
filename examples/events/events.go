@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"regexp"
@@ -125,9 +126,12 @@ func checkReservation(reservation reservationRequest, maxSeats int) error {
 
 // storeReservation stores a visitor's reservation and answers 201, 400 or 413 for one it rejects, 500 when not stored.
 func (p *plugin) storeReservation(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxReservationBytes)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxReservationBytes))
 	var reservation reservationRequest
-	if err := json.NewDecoder(r.Body).Decode(&reservation); err != nil {
+	if err == nil {
+		err = json.Unmarshal(body, &reservation)
+	}
+	if err != nil {
 		answerUnreadBody(w, err)
 		return
 	}
@@ -135,7 +139,7 @@ func (p *plugin) storeReservation(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	_, err := p.db.Exec(r.Context(), insertReservationStatement, reservation.Event, reservation.Seats, p.now().Unix())
+	_, err = p.db.Exec(r.Context(), insertReservationStatement, reservation.Event, reservation.Seats, p.now().Unix())
 	if err != nil {
 		http.Error(w, "the reservation was not stored", http.StatusInternalServerError)
 		return
