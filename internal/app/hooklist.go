@@ -41,8 +41,8 @@ func indexOf(indexJSON []byte) (manifestIndex, error) {
 		index.hooks.byPlugin[manifest.ID] = manifest.Hooks
 		index.settings[manifest.ID] = manifest.Settings
 		index.engines[manifest.ID] = manifest.Engines
-		for _, defined := range manifest.Defines {
-			index.hooks.defined = append(index.hooks.defined, defined.Hook)
+		for _, hookDefinition := range manifest.Defines {
+			index.hooks.defined = append(index.hooks.defined, hookDefinition.Hook)
 		}
 	}
 	return index, nil

@@ -302,7 +302,7 @@ func TestTheSQLiteSiteReadsTheMigrationLockSettingsWhenItTakesThePluginMigration
 func TestTheSQLiteSiteRunsNoPluginFilesWhileAnotherProcessHoldsThePluginMigrationLock(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		settings  map[string]string
 		wantCause string
 	}{
@@ -329,7 +329,7 @@ func TestTheSQLiteSiteRunsNoPluginFilesWhileAnotherProcessHoldsThePluginMigratio
 			defer func() { _ = unlock() }()
 			siteStores, err := openSite(siteConfig{
 				databaseURL: sqlitePrefix + path, handle: openSQLiteFile(t, path), fieldDepth: 4,
-				pluginEngines: bothEnginesOfNotes(), getenv: testkit.Getenv(tc.settings),
+				pluginEngines: bothEnginesOfNotes(), getenv: testkit.Getenv(testCase.settings),
 			})
 			if err != nil {
 				t.Fatalf("openSite() error = %v, want nil", err)
@@ -338,9 +338,9 @@ func TestTheSQLiteSiteRunsNoPluginFilesWhileAnotherProcessHoldsThePluginMigratio
 
 			err = migrateOnce(t, siteStores, notesWithItemsFile(), &logs)
 
-			if err == nil || !strings.Contains(err.Error(), tc.wantCause) {
+			if err == nil || !strings.Contains(err.Error(), testCase.wantCause) {
 				t.Errorf("Migrate() %s = %v, want the wait for the plugin migration lock ended with %q", name, err,
-					tc.wantCause)
+					testCase.wantCause)
 			}
 			if hasTable(t, openSQLiteFile(t, path), "plugin_notes__items") ||
 				strings.Contains(logs.String(), runLineOf("notes")) {
@@ -393,7 +393,7 @@ func TestAPluginsMigrationFilesStopAtTheTimeoutTheSiteRead(t *testing.T) {
 	t.Parallel()
 
 	sqlitePath := migratedSQLiteFile(t)
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		databaseURL   string
 		sqliteHandle  *sql.DB
 		slowStatement string
@@ -413,14 +413,15 @@ func TestAPluginsMigrationFilesStopAtTheTimeoutTheSiteRead(t *testing.T) {
 			t.Parallel()
 
 			siteStores, err := openSite(siteConfig{
-				databaseURL: tc.databaseURL, handle: tc.sqliteHandle, fieldDepth: 4, pluginEngines: bothEnginesOfNotes(),
-				getenv: testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT": "300ms"}),
+				databaseURL: testCase.databaseURL, handle: testCase.sqliteHandle, fieldDepth: 4,
+				pluginEngines: bothEnginesOfNotes(),
+				getenv:        testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT": "300ms"}),
 			})
 			if err != nil {
 				t.Fatalf("openSite() error = %v, want nil", err)
 			}
 			defer siteStores.close()
-			slowFile := &fstest.MapFile{Data: []byte("-- +goose Up\n" + tc.slowStatement + "\n")}
+			slowFile := &fstest.MapFile{Data: []byte("-- +goose Up\n" + testCase.slowStatement + "\n")}
 			slowFiles := fstest.MapFS{"migrations/shared/00001_wait.sql": slowFile}
 			notesPlugin := filesPlugin{routePlugin: "notes", files: slowFiles}
 			migrateStart := time.Now()

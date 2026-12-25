@@ -116,11 +116,11 @@ func (p *pausingScenario) bindMigrations(scenarioContext *godog.ScenarioContext)
 		scenario.stderrHoldsRun)
 	scenarioContext.Then(`^the site logged no run of the migrations of "([^"]*)"$`, scenario.stderrLacksRun)
 	scenarioContext.Then(`^the version table of "([^"]*)" holds each of the files (\d+) and (\d+) once$`,
-		scenario.versionTableHoldsEachOnce)
+		scenario.versionTableHoldsEachFileOnce)
 	scenarioContext.Then(`^the record of "([^"]*)" (?:still )?holds the migration version of its files up to (\d+)$`,
 		scenario.recordHoldsVersionUpTo)
 	scenarioContext.Then(`^the plugin records hold "([^"]*)" as paused at the step "migrate", its error naming `+
-		`the engine it lists and the engine of the site$`, scenario.holdsPausedNamingEngines)
+		`the engine it lists and the engine of the site$`, scenario.recordHoldsEngineRejection)
 }
 
 // siteEngine returns the engine the scenario's site runs on, the one its database address picks.
@@ -178,13 +178,13 @@ func (m *migrationScenario) writeIndex() error {
 	return err
 }
 
-// listEngines has the plugin id list the engines choice names, and writes the index again.
-func (m *migrationScenario) listEngines(id, choice string) error {
+// listEngines has the plugin id list the engines engineChoice names, and writes the index again.
+func (m *migrationScenario) listEngines(id, engineChoice string) error {
 	m.migrationPlugins[id].engines = map[string][]string{
 		"no engines":             nil,
 		"only the site's engine": {string(m.siteEngine())},
 		"only the other engine":  {string(m.otherEngine())},
-	}[choice]
+	}[engineChoice]
 	return m.writeIndex()
 }
 
@@ -351,10 +351,12 @@ func versionTableOf(id string) string {
 	return "plugin_" + strings.ReplaceAll(id, "-", "_") + "__goose_db_version"
 }
 
-// versionTableHoldsEachOnce fails unless the version table of the plugin id holds the files first and second once each.
-func (m *migrationScenario) versionTableHoldsEachOnce(ctx context.Context, id string, first, second int) error {
+// versionTableHoldsEachFileOnce fails unless the version table of the plugin id holds the two file numbers once each.
+func (m *migrationScenario) versionTableHoldsEachFileOnce(
+	ctx context.Context, id string, firstNumber, secondNumber int,
+) error {
 	query := fmt.Sprintf(m.queries().oneVersionRowQuery, versionTableOf(id))
-	for _, number := range []int{first, second} {
+	for _, number := range []int{firstNumber, secondNumber} {
 		isOneRow, err := m.answers(ctx, query, number)
 		if err != nil || !isOneRow {
 			return fmt.Errorf("the version table of %s holds the file %d once %v (%v), want it once", id, number,
@@ -374,8 +376,8 @@ func (m *migrationScenario) recordHoldsVersionUpTo(ctx context.Context, id strin
 	return nil
 }
 
-// holdsPausedNamingEngines fails unless the records hold the plugin id paused at migrate, naming both engines.
-func (m *migrationScenario) holdsPausedNamingEngines(ctx context.Context, id string) error {
+// recordHoldsEngineRejection fails unless the record of the plugin id is paused at migrate, naming both engines.
+func (m *migrationScenario) recordHoldsEngineRejection(ctx context.Context, id string) error {
 	engineRejection := fmt.Sprintf("lists the engines %s, but this site runs on %s", m.otherEngine(), m.siteEngine())
 	return m.holdsPaused(ctx, id, string(pluginkit.StepMigrate), engineRejection)
 }

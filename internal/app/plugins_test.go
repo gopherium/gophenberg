@@ -182,16 +182,16 @@ func TestACommandLogsAPluginMisreadToItsStandardError(t *testing.T) {
 func TestSeedYesSeedsAPluginAndStopsIt(t *testing.T) {
 	t.Parallel()
 
-	k := &keeper{}
+	keeperPlugin := &keeper{}
 	env := testkit.Getenv(map[string]string{"GOPHENBERG_DATABASE_URL": emptyDatabaseURL(t)})
 
-	got := testkit.Run(t, Program(env, keeping(k)), "", "seed", "-yes")
+	got := testkit.Run(t, Program(env, keeping(keeperPlugin)), "", "seed", "-yes")
 
 	if got.Code != gonsole.ExitDone {
 		t.Fatalf("seed -yes = %d with stderr %q, want 0", got.Code, got.Stderr)
 	}
-	if want := []string{"seed", "stop"}; !slices.Equal(k.steps(), want) {
-		t.Errorf("the plugin was asked %v, want %v", k.steps(), want)
+	if want := []string{"seed", "stop"}; !slices.Equal(keeperPlugin.steps(), want) {
+		t.Errorf("the plugin was asked %v, want %v", keeperPlugin.steps(), want)
 	}
 }
 

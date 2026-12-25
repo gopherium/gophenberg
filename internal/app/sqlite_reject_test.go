@@ -255,17 +255,17 @@ func TestSeedOnSQLiteMigratesTheFileThenStoresTheDemoData(t *testing.T) {
 	t.Parallel()
 
 	path := emptySQLiteFile(t)
-	k := &keeper{}
+	keeperPlugin := &keeper{}
 	notesIndex := indexOver(t, wire.Manifest{ID: "notes", Name: "notes", Engines: bothEnginesOfNotes()["notes"]})
-	plugins := append(keeping(k), listOf(notesWithItemsFile()...)...)
+	plugins := append(keeping(keeperPlugin), listOf(notesWithItemsFile()...)...)
 
 	got := testkit.Run(t, ProgramWithIndex(migratingSQLite(path), plugins, notesIndex), "", "seed", "-yes")
 
 	if want := seedLines("created"); got.Code != gonsole.ExitDone || got.Stdout != want {
 		t.Errorf("seed -yes = %d, stdout %q, stderr %q, want 0 and %q", got.Code, got.Stdout, got.Stderr, want)
 	}
-	if want := []string{"seed", "stop"}; !slices.Equal(k.steps(), want) {
-		t.Errorf("the plugin was asked %v, want %v with the demo data stored before its own", k.steps(), want)
+	if want := []string{"seed", "stop"}; !slices.Equal(keeperPlugin.steps(), want) {
+		t.Errorf("the plugin was asked %v, want %v with the demo data stored before its own", keeperPlugin.steps(), want)
 	}
 	handle := openSQLiteFile(t, path)
 	for table, versions := range appliedVersions(t, handle) {

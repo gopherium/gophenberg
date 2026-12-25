@@ -154,7 +154,7 @@ func TestOpenSiteWithPluginsReadsThePluginMigrationTimeoutWithItsTenMinuteDefaul
 	t.Parallel()
 
 	timeoutBySetting := map[string]time.Duration{"": 10 * time.Minute, "90s": 90 * time.Second, " 2h ": 2 * time.Hour}
-	for value, want := range timeoutBySetting {
+	for value, wantTimeout := range timeoutBySetting {
 		siteStores, err := openSiteWithPlugins(siteConfig{
 			describe: true, fieldDepth: 4,
 			getenv: testkit.Getenv(map[string]string{"GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT": value}),
@@ -164,9 +164,9 @@ func TestOpenSiteWithPluginsReadsThePluginMigrationTimeoutWithItsTenMinuteDefaul
 		}
 		siteStores.close()
 
-		if siteStores.pluginMigrationTimeout != want {
+		if siteStores.pluginMigrationTimeout != wantTimeout {
 			t.Errorf("GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT=%q gives the timeout %v, want %v", value,
-				siteStores.pluginMigrationTimeout, want)
+				siteStores.pluginMigrationTimeout, wantTimeout)
 		}
 	}
 }
