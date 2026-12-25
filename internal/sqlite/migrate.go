@@ -35,7 +35,7 @@ var ErrNoAccounts = errors.New("sqlite: the core tables need the account tables,
 // errNoDatabaseFile rejects a handle whose main database has no file, such as an in-memory one.
 var errNoDatabaseFile = errors.New("the handle has no database file, so it has no folder to lock")
 
-// MigrateOptions sets how a run of Migrate waits for the migration lock of the database file.
+// MigrateOptions sets how long to wait for a migration lock and how often to try to take it.
 type MigrateOptions struct {
 	LockWait time.Duration
 	LockPoll time.Duration
@@ -105,7 +105,7 @@ func LockPluginMigrations(ctx context.Context, db *sql.DB, opts MigrateOptions) 
 	}, nil
 }
 
-// lockedFolderOf returns the folder that holds the database file at path, open read-only and locked, rejecting no path.
+// lockedFolderOf returns the folder of the database file at path, open read-only and locked, and rejects an empty path.
 func lockedFolderOf(ctx context.Context, path string, opts MigrateOptions) (*os.File, error) {
 	if path == "" {
 		return nil, errNoDatabaseFile
