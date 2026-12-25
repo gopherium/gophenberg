@@ -123,7 +123,11 @@ A test rebuilds the template and compares it to the committed one byte
 for byte, so a forgotten `make pot` fails the build. A second test reads
 the Go source and templates with the real Go parsers and names any string
 missing from the template. The linter refuses bare text in the admin's
-markup. Nothing here depends on a human remembering.
+markup. In `frontend/src`, ESLint rejects a gettext call with a wrong or
+missing text domain, and a gettext function imported under another name.
+`make pot` can miss such a call, and then translators never see its text.
+Run `pnpm exec eslint .` in the root folder to check your calls. Nothing
+here depends on a human remembering.
 
 The template also reads four keys of every `plugins/*/plugin.json`: the
 plugin's `name` and `description`, and each setting's `label` and

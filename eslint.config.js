@@ -85,4 +85,33 @@ export default [
 			'jsdoc/require-returns-description': 'error',
 		},
 	},
+	{
+		files: ['frontend/src/**/*.{ts,tsx}'],
+		ignores: ['**/*.test.{ts,tsx}', 'frontend/src/test/**'],
+		languageOptions: {
+			parser: tseslint.parser,
+			parserOptions: { ecmaFeatures: { jsx: true } },
+		},
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				...[['__', 2], ['_x', 3], ['_n', 4], ['_nx', 5]].map(([functionName, argumentCount]) => ({
+					selector: `CallExpression[callee.name='${functionName}']:not([arguments.length=${argumentCount}]`
+						+ ":has(> :last-child:matches([value='gophenberg'], [name='DOMAIN'])))",
+					message: `${functionName} takes ${argumentCount} arguments, the last one 'gophenberg'.`,
+				})),
+				{
+					selector: "Program:not(:has(VariableDeclaration[kind='const'] > "
+						+ "VariableDeclarator[id.name='DOMAIN'][init.value='gophenberg'])) "
+						+ "CallExpression[callee.name=/^(__|_x|_n|_nx)$/] > Identifier.arguments[name='DOMAIN']",
+					message: "DOMAIN must be a constant of this file, set to 'gophenberg'.",
+				},
+				{
+					selector: "ImportDeclaration[source.value='@wordpress/i18n'] > ImportNamespaceSpecifier, "
+						+ 'ImportSpecifier[imported.name=/^(__|_x|_n|_nx)$/]:not([local.name=/^(__|_x|_n|_nx)$/])',
+					message: 'Import __, _x, _n and _nx by their own names, so ESLint and make pot find every call.',
+				},
+			],
+		},
+	},
 ]
