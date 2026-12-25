@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"slices"
@@ -44,12 +45,29 @@ func versionUpTo(filesInOrder []migrationFile, maxNumber int64) migrationVersion
 		if file.number > maxNumber {
 			break
 		}
-		text := strings.ReplaceAll(file.text, "\r\n", "\n")
-		_, _ = fmt.Fprintf(hash, "%d\n%d\n%s", file.number, len(text), text)
+		addFileToHash(hash, file)
 		version.highestNumber = file.number
 	}
 	version.filesHash = hex.EncodeToString(hash.Sum(nil))
 	return version
+}
+
+// versionsByFileNumber returns the version of the files of filesInOrder up to each file's number, keyed by that number.
+func versionsByFileNumber(filesInOrder []migrationFile) map[int64]string {
+	versions := make(map[int64]string, len(filesInOrder))
+	hash := sha256.New()
+	for _, file := range filesInOrder {
+		addFileToHash(hash, file)
+		version := migrationVersion{highestNumber: file.number, filesHash: hex.EncodeToString(hash.Sum(nil))}
+		versions[file.number] = version.String()
+	}
+	return versions
+}
+
+// addFileToHash writes the number, the length and the text of file to hash, each CRLF line end of the text as LF.
+func addFileToHash(hash io.Writer, file migrationFile) {
+	text := strings.ReplaceAll(file.text, "\r\n", "\n")
+	_, _ = fmt.Fprintf(hash, "%d\n%d\n%s", file.number, len(text), text)
 }
 
 // recordedVersionOf returns the version a recorded text holds, and whether the text is one a version writes.

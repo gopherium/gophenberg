@@ -31,8 +31,20 @@ var _ pluginkit.Migrator = (*fileMigrator)(nil)
 // fileMigrator meets the migration versioner contract, so a host with a store can skip it.
 var _ pluginkit.MigrationVersioner = (*fileMigrator)(nil)
 
-// Runner applies one plugin's migration files under the version table it names, answering what a failed run applied.
-type Runner func(ctx context.Context, versionTable string, files fs.FS) (highestAppliedNumber int64, err error)
+// MigrationRun is one run of a plugin's migration files: the plugin, its version table, its files and their versions.
+type MigrationRun struct {
+	// PluginID is the id of the plugin whose files run.
+	PluginID string
+	// VersionTable is the table that holds which of the plugin's files ran.
+	VersionTable string
+	// Files holds the plugin's migration files for the site's engine, at one root.
+	Files fs.FS
+	// VersionsByFileNumber holds the version of the files up to each file number, the one that file's run records.
+	VersionsByFileNumber map[int64]string
+}
+
+// Runner applies one plugin's migration files, recording the version of each file in the transaction that applies it.
+type Runner func(ctx context.Context, migrationRun MigrationRun) error
 
 // Locker takes the site's plugin migration lock, waiting while another process holds it, and returns what releases it.
 type Locker func(ctx context.Context) (unlock func() error, err error)
@@ -45,9 +57,9 @@ type Options struct {
 	Engine sdk.Engine
 	// EnginesByPlugin holds the engines each plugin's manifest lists, by plugin id.
 	EnginesByPlugin map[string][]string
-	// Lock takes the site's plugin migration lock around the check, the run and the record of each plugin's files.
+	// Lock takes the site's plugin migration lock around the check and the run of each plugin's files.
 	Lock Locker
-	// Run applies one plugin's migration files on the site's database.
+	// Run applies one plugin's migration files on the site's database and records their versions with them.
 	Run Runner
 	// Timeout is how long one plugin may wait for the plugin migration lock and run its migration files.
 	Timeout time.Duration
@@ -127,7 +139,7 @@ func (m *fileMigrator) MigrationVersion() (string, error) {
 	return m.filesVersion.String(), nil
 }
 
-// Migrate checks, runs and records the plugin's files under the plugin migration lock, all within the timeout.
+// Migrate checks and runs the plugin's files under the plugin migration lock, all within the timeout.
 func (m *fileMigrator) Migrate(ctx context.Context) (err error) {
 	runCtx, cancel := context.WithTimeout(ctx, m.options.Timeout)
 	defer cancel()
@@ -140,48 +152,25 @@ func (m *fileMigrator) Migrate(ctx context.Context) (err error) {
 			err = errors.Join(err, fmt.Errorf("releasing the plugin migration lock: %w", unlockErr))
 		}
 	}()
-	return m.migrateUnlessRecorded(ctx, runCtx)
+	return m.migrateUnlessRecorded(runCtx)
 }
 
-// migrateUnlessRecorded reads the record again and, unless it covers the files, runs them and tries to record them.
-func (m *fileMigrator) migrateUnlessRecorded(ctx, runCtx context.Context) error {
-	if _, err := m.options.Versions.Versions(runCtx); err != nil {
+// migrateUnlessRecorded reads the record again and, unless it covers the files, runs them and logs the run.
+func (m *fileMigrator) migrateUnlessRecorded(ctx context.Context) error {
+	if _, err := m.options.Versions.Versions(ctx); err != nil {
 		return fmt.Errorf("reading the recorded migration versions: %w", err)
 	}
 	version, err := m.MigrationVersion()
 	if err != nil || version == m.options.Versions.VersionOf(m.id) {
 		return err
 	}
-	highestAppliedNumber, err := m.options.Run(runCtx, rules.MigrationVersionTable(m.id), m.files)
-	if err != nil {
-		if recordErr := m.recordAppliedFiles(ctx, highestAppliedNumber); recordErr != nil {
-			return errors.Join(err, recordErr)
-		}
+	migrationRun := MigrationRun{
+		PluginID: m.id, VersionTable: rules.MigrationVersionTable(m.id), Files: m.files,
+		VersionsByFileNumber: versionsByFileNumber(m.filesInOrder),
+	}
+	if err := m.options.Run(ctx, migrationRun); err != nil {
 		return err
 	}
-	_ = m.recordVersion(ctx, m.filesVersion)
 	m.options.Logger.Info(migrationRunLine, "plugin", m.id, "version", m.filesVersion.String())
 	return nil
-}
-
-// recordAppliedFiles records the version of the files up to highestAppliedNumber when that number passes the record.
-func (m *fileMigrator) recordAppliedFiles(ctx context.Context, highestAppliedNumber int64) error {
-	if highestAppliedNumber == 0 {
-		return nil
-	}
-	recordedVersion, isReadable := recordedVersionOf(m.options.Versions.VersionOf(m.id))
-	if isReadable && highestAppliedNumber <= recordedVersion.highestNumber {
-		return nil
-	}
-	if err := m.recordVersion(ctx, versionUpTo(m.filesInOrder, highestAppliedNumber)); err != nil {
-		return fmt.Errorf("recording the version of the files the failed run applied: %w", err)
-	}
-	return nil
-}
-
-// recordVersion records version for the plugin under a context that outlives the end of ctx, within the timeout.
-func (m *fileMigrator) recordVersion(ctx context.Context, version migrationVersion) error {
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.options.Timeout)
-	defer cancel()
-	return m.options.Versions.Record(recordCtx, m.id, version.String())
 }

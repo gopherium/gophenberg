@@ -22,6 +22,8 @@ const (
 	createItemsVersion = "1:8a850cddc0ac1b0aae45a1390861d7a20afb837a46f4c375533be2c06f68f262"
 	// indexTitlesVersion is the version of the file 00001 holding createItemsSQL and 00002 holding indexTitlesSQL.
 	indexTitlesVersion = "2:9b81db1953fdc7cdcf05f67d3b002fe447b071c5ba5e02a55a886ff0795ddf66"
+	// createTagsVersion is the version of those two files and 00003 holding createTagsSQL.
+	createTagsVersion = "3:0dd1973262b6f09072a53f0c47b1e6d7d3a5bf8af39625ced69bff3e199fdb44"
 )
 
 // unreadableFiles is a file system whose file or folder at unreadablePath fails to open.
@@ -152,6 +154,26 @@ func TestVersionUpToCoversOnlyTheFilesNumberedUpToIt(t *testing.T) {
 	}
 	if got := versionOf(filesInOrder).String(); !strings.HasPrefix(got, "5:") || got == indexTitlesVersion {
 		t.Errorf("versionOf(files) = %q, want the version of all three files", got)
+	}
+}
+
+func TestVersionsByFileNumberHoldsTheVersionOfTheFilesUpToEachNumber(t *testing.T) {
+	t.Parallel()
+
+	filesInOrder := filesInOrderOf(t, rootFiles(map[string]string{
+		"00001_create_items.sql": strings.ReplaceAll(createItemsSQL, "\n", "\r\n"),
+		"00002_index_titles.sql": indexTitlesSQL,
+		"00003_create_tags.sql":  createTagsSQL,
+		"00007_create_items.sql": createItemsSQL,
+	}))
+
+	got := versionsByFileNumber(filesInOrder)
+
+	want := map[int64]string{
+		1: createItemsVersion, 2: indexTitlesVersion, 3: createTagsVersion, 7: versionOf(filesInOrder).String(),
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("versionsByFileNumber(files) = %v, want %v", got, want)
 	}
 }
 
