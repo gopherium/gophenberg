@@ -11,56 +11,56 @@ import { restorePost, trashPost } from './api'
 import { useListOnShow } from './listOnShow'
 
 /**
- * Renders the control parking the unsaved words, then moving the post to the trash at once, its toast offering Undo.
- * @param props - The post to trash, the name it is known by and what parks its unsaved words at once.
+ * Renders the control autosaving the unsaved words, then moving the post to the trash at once, its toast offering Undo.
+ * @param props - The post to trash, the title in the editor and what autosaves its unsaved words at once.
  * @returns The trash control, busy while the trash runs.
  */
 export function TrashPost(
-	{ postId, title, parkNow }: { postId: string, title: string, parkNow: () => Promise<() => void> },
+	{ postId, title, autosaveNow }: { postId: string, title: string, autosaveNow: () => Promise<() => void> },
 ) {
 	const navigate = useNavigate()
 	const router = useRouter()
 	const refresh = useRefresh()
 	const toaster = useToaster()
 	const listOnShow = useListOnShow()
-	const [trashing, setTrashing] = useState(false)
-	const named = title === '' ? __('(no title)', 'gophenberg') : title
+	const [isTrashing, setIsTrashing] = useState(false)
+	const postName = title === '' ? __('(no title)', 'gophenberg') : title
 	const restore = () => {
 		const list = listOnShow()
-		const settle = list?.onStart()
+		const settleRun = list?.onStart()
 		void restorePost(postId).then(
 			async () => {
-				toaster.show(sprintf(__('"%s" has been restored.', 'gophenberg'), named))
-				settle?.(true)
-				const ended = list?.onRefresh()
-				await refresh([postId]).finally(ended)
+				toaster.show(sprintf(__('"%s" has been restored.', 'gophenberg'), postName))
+				settleRun?.(true)
+				const endReload = list?.onRefresh()
+				await refresh([postId]).finally(endReload)
 			},
 			(failure: Error) => {
 				toaster.show(failure.message)
-				settle?.(false)
+				settleRun?.(false)
 			},
 		)
 	}
-	const unsaved = () => {
-		const words = __('"%s" was not moved to the trash, because its changes could not be saved.', 'gophenberg')
-		throw new Error(sprintf(words, named))
+	const throwAutosaveError = () => {
+		const message = __('"%s" was not moved to the trash, because its changes could not be saved.', 'gophenberg')
+		throw new Error(sprintf(message, postName))
 	}
-	const trash = () => {
-		setTrashing(true)
-		const editing = router.latestLocation.pathname
-		void parkNow().then((trashed) => trashPost(postId).then(trashed), unsaved).then(
+	const moveToTrash = () => {
+		setIsTrashing(true)
+		const editorPath = router.latestLocation.pathname
+		void autosaveNow().then((markTrashed) => trashPost(postId).then(markTrashed), throwAutosaveError).then(
 			async () => {
-				if (router.latestLocation.pathname === editing) {
+				if (router.latestLocation.pathname === editorPath) {
 					await navigate({ to: '/content/$typeKey' })
 				}
 				await refresh([postId])
-				toaster.show(sprintf(__('"%s" moved to the trash.', 'gophenberg'), named), {
+				toaster.show(sprintf(__('"%s" moved to the trash.', 'gophenberg'), postName), {
 					label: __('Undo', 'gophenberg'),
 					onAct: restore,
 				})
 			},
 			(failure: Error) => {
-				setTrashing(false)
+				setIsTrashing(false)
 				toaster.show(failure.message)
 			},
 		)
@@ -71,9 +71,9 @@ export function TrashPost(
 			className="gophenberg-editor__trash"
 			isDestructive
 			variant="secondary"
-			isBusy={trashing}
-			aria-disabled={trashing}
-			onClick={trashing ? undefined : trash}
+			isBusy={isTrashing}
+			aria-disabled={isTrashing}
+			onClick={isTrashing ? undefined : moveToTrash}
 		>
 			{__('Move to trash', 'gophenberg')}
 		</Button>

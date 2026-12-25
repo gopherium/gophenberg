@@ -35,13 +35,17 @@ function useTypeName(typeKey: string): string {
  * @param props - The title the post holds, the key of its type and whether the type is left out to save room.
  * @returns The document bar.
  */
-export function DocumentBar({ title, typeKey, short }: { title: string, typeKey: string, short: boolean }) {
+export function DocumentBar({ title, typeKey, hidesTypeName }: {
+	title: string
+	typeKey: string
+	hidesTypeName: boolean
+}) {
 	const typeName = useTypeName(typeKey)
 	return (
 		<div className="gophenberg-editor__document">
 			<Text data-testid="document-bar" className="gophenberg-editor__document-name">
 				{documentName(title)}
-				{short ? null : (
+				{hidesTypeName ? null : (
 					<>
 						{' '}
 						<span aria-hidden="true">{'·'}</span> {typeName}

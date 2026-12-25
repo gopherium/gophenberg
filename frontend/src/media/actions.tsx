@@ -12,7 +12,7 @@ import { useCallback, useMemo } from 'react'
 import { mediaQueryKey, mediaSrc } from './api'
 import type { MediaItem } from './api'
 import { displayFile } from './format'
-import type { MediaTools, OpenedDialog } from './MediaModals'
+import type { MediaDialogState, MediaTools } from './MediaModals'
 
 /**
  * Returns the handler that reloads the library.
@@ -72,13 +72,13 @@ function viewAction(): Action<MediaItem> {
 /**
  * Returns the actions offered on each file, View on every file and the others on a file the session may change.
  * @param mayChange - Whether the session may change a file.
- * @param open - Opens Edit or Rename on a file, or the permanent delete on the picked files, in a dialog the screen
- *   holds, which a card moving to another row of the grid never takes away.
+ * @param openDialog - Opens Edit or Rename on a file, or the permanent delete on the picked files, in a dialog the
+ *   screen holds, which a card moving to another row of the grid never takes away.
  * @returns The row actions, the same for as long as the screen stays.
  */
 export function useMediaActions(
 	mayChange: (item: MediaItem) => boolean,
-	open: (dialog: OpenedDialog) => void,
+	openDialog: (dialog: MediaDialogState) => void,
 ): Action<MediaItem>[] {
 	return useMemo(
 		() => [
@@ -87,13 +87,13 @@ export function useMediaActions(
 				id: 'edit',
 				label: __('Edit', 'gophenberg'),
 				isEligible: mayChange,
-				callback: ([item]) => open({ action: 'edit', item, trigger: 'actions' }),
+				callback: ([item]) => openDialog({ action: 'edit', item, trigger: 'actions' }),
 			},
 			{
 				id: 'rename',
 				label: __('Rename', 'gophenberg'),
 				isEligible: mayChange,
-				callback: ([item]) => open({ action: 'rename', item, trigger: 'actions' }),
+				callback: ([item]) => openDialog({ action: 'rename', item, trigger: 'actions' }),
 			},
 			{
 				id: 'delete',
@@ -101,9 +101,9 @@ export function useMediaActions(
 				icon: trash,
 				supportsBulk: true,
 				isEligible: mayChange,
-				callback: (items) => open({ action: 'delete', items, trigger: focusedTrigger() }),
+				callback: (items) => openDialog({ action: 'delete', items, trigger: focusedTrigger() }),
 			},
 		],
-		[mayChange, open],
+		[mayChange, openDialog],
 	)
 }

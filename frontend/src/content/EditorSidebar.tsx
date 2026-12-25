@@ -9,18 +9,18 @@ import type { EditorBuffer } from './useEditorBuffer'
 
 /**
  * Renders the editor sidebar holding the document and block panels.
- * @param props - The post being edited, the buffer its panels drive, what parks its words now and what closing does.
+ * @param props - The post being edited, the buffer its panels drive, what autosaves it now and what closing does.
  * @returns The sidebar element.
  */
 export function EditorSidebar({
 	postId,
 	buffer,
-	parkNow,
+	autosaveNow,
 	onClose,
 }: {
 	postId: string
 	buffer: EditorBuffer
-	parkNow: () => Promise<() => void>
+	autosaveNow: () => Promise<() => void>
 	onClose: () => void
 }) {
 	return (
@@ -40,7 +40,7 @@ export function EditorSidebar({
 				/>
 			</div>
 			<Tabs.Panel value="document" className="gophenberg-editor__sidebar-panel">
-				<DocumentPanels postId={postId} buffer={buffer} parkNow={parkNow} />
+				<DocumentPanels postId={postId} buffer={buffer} autosaveNow={autosaveNow} />
 			</Tabs.Panel>
 			<Tabs.Panel value="block">
 				<BlockInspector />

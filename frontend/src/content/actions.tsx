@@ -41,13 +41,13 @@ interface PostTools {
 	/** Runs the write of a row dialog and answers the dialog, the list reloading once the write ended. */
 	write: DialogRun<Post>
 	/** Takes the posts with the given ids off the ticked rows, keeping every other tick. */
-	unpick: (ids: string[]) => void
+	deselect: (ids: string[]) => void
 	/** Holds the writes still in flight to each post. */
 	client: QueryClient
 }
 
 /** A dialog the screen holds open on the picked posts. */
-export interface OpenedPosts {
+export interface PostDialogState {
 	/** The action the dialog belongs to. */
 	action: 'delete' | 'duplicate' | 'rename'
 	/** The posts the dialog is open on. */
@@ -59,16 +59,16 @@ export interface OpenedPosts {
 /**
  * Returns what the actions and the dialogs of the posts list need, the same for as long as the screen stays.
  * @param list - What the list does around a run.
- * @param unpick - Takes the posts with the given ids off the ticked rows.
+ * @param deselect - Takes the posts with the given ids off the ticked rows.
  * @returns The tools, whose run and write reload the listing and forget each post they acted on.
  */
-export function usePostTools(list: ListRun, unpick: (ids: string[]) => void): PostTools {
+export function usePostTools(list: ListRun, deselect: (ids: string[]) => void): PostTools {
 	const client = useQueryClient()
 	const refresh = useRefresh()
 	const refreshPosts = useCallback((posts: Post[]) => refresh(posts.map((post) => post.id)), [refresh])
 	const run = useBulkRun(list, refreshPosts)
 	const write = useDialogRun(list, refreshPosts)
-	return useMemo(() => ({ run, write, unpick, client }), [run, write, unpick, client])
+	return useMemo(() => ({ run, write, deselect, client }), [run, write, deselect, client])
 }
 
 /** The row forms the screen holds open on one post, by the action they belong to. */
@@ -81,33 +81,33 @@ const ROW_FORMS = { duplicate: DuplicateDialog, rename: RenamePostDialog }
  * @returns The duplicate or the rename of one post, or the confirm deleting the posts for good, each busy until its
  *   write ends and giving the focus back to the trigger it opened from once it closed.
  */
-export function OpenPostDialog({ opened, tools, onClose, onBack }: {
-	opened?: OpenedPosts
+export function OpenPostDialog({ dialog, tools, onClose, focusBack }: {
+	dialog?: PostDialogState
 	tools: PostTools
 	onClose: () => void
-	onBack: (id: string, trigger: Trigger) => void
+	focusBack: (id: string, trigger: Trigger) => void
 }) {
-	if (opened === undefined) {
+	if (dialog === undefined) {
 		return null
 	}
-	const [post] = opened.items
-	const close = () => {
+	const [post] = dialog.items
+	const closeDialog = () => {
 		onClose()
-		onBack(post.id, opened.trigger)
+		focusBack(post.id, dialog.trigger)
 	}
-	if (opened.action !== 'delete') {
-		const Form = ROW_FORMS[opened.action]
-		return <Form key={`${opened.action} ${post.id}`} post={post} write={tools.write} onClose={close} />
+	if (dialog.action !== 'delete') {
+		const Form = ROW_FORMS[dialog.action]
+		return <Form key={`${dialog.action} ${post.id}`} post={post} write={tools.write} onClose={closeDialog} />
 	}
 	return (
 		<ConfirmDialog
 			intent="irreversible"
-			title={deleteTitle(opened.items, postName)}
-			description={deleteDescription(opened.items.length)}
+			title={deleteTitle(dialog.items, postName)}
+			description={deleteDescription(dialog.items.length)}
 			confirmLabel={__('Delete permanently', 'gophenberg')}
 			cancelLabel={__('Cancel', 'gophenberg')}
-			onConfirm={(signal) => tools.run(opened.items, (item) => deletePost(item.id, signal), deleteWords(postName))}
-			onClose={close}
+			onConfirm={(signal) => tools.run(dialog.items, (item) => deletePost(item.id, signal), deleteWords(postName))}
+			onClose={closeDialog}
 		/>
 	)
 }
@@ -116,15 +116,15 @@ export function OpenPostDialog({ opened, tools, onClose, onBack }: {
  * Returns the actions offered on the rows of a trash view.
  * @param mayChangePost - Whether the session may change a post.
  * @param run - Runs one call over the picked posts.
- * @param type - The content type the list shows.
- * @param open - Opens the permanent delete on the picked posts in a confirm the screen holds.
+ * @param typeKey - The key of the type the list shows.
+ * @param openDialog - Opens the permanent delete on the picked posts in a confirm the screen holds.
  * @returns The restore first, a primary action DataViews also draws on the row, then the permanent delete.
  */
 function trashViewActions(
 	mayChangePost: (post: Post) => boolean,
 	run: BulkRun<Post>,
-	type: string,
-	open: (dialog: OpenedPosts) => void,
+	typeKey: string,
+	openDialog: (dialog: PostDialogState) => void,
 ): Action<Post>[] {
 	return [
 		{
@@ -134,7 +134,7 @@ function trashViewActions(
 			isPrimary: true,
 			supportsBulk: true,
 			isEligible: mayChangePost,
-			callback: (items) => run(items, (post) => restorePost(post.id), restoreWords(type)),
+			callback: (items) => run(items, (post) => restorePost(post.id), restoreWords(typeKey)),
 		},
 		{
 			id: 'delete',
@@ -142,7 +142,7 @@ function trashViewActions(
 			icon: trash,
 			supportsBulk: true,
 			isEligible: mayChangePost,
-			callback: (items) => open({ action: 'delete', items, trigger: focusedTrigger() }),
+			callback: (items) => openDialog({ action: 'delete', items, trigger: focusedTrigger() }),
 		},
 	]
 }
@@ -153,30 +153,30 @@ function trashViewActions(
  * @param post - The post to trash.
  * @returns The trashed post.
  */
-async function trashed(client: QueryClient, post: Post): Promise<Post> {
+async function trashAfterWrites(client: QueryClient, post: Post): Promise<Post> {
 	await writesSettled(client, post.id)
 	return trashPost(post.id)
 }
 
 /**
- * Returns the trash over the picked posts, run at once, its toast offering Undo, every post it moved left unticked.
+ * Returns the handler trashing the picked posts at once, its toast offering Undo, every post it moved left unticked.
  * @param tools - Runs one call over the picked posts, takes the posts it moved off the ticked rows and holds the writes
  *   still in flight to each post.
- * @param type - The content type the list shows.
+ * @param typeKey - The key of the type the list shows.
  * @returns The handler the trash action calls, each post trashed once the writes still in flight to it have answered.
  */
-function trashing(tools: PostTools, type: string): (posts: Post[]) => Promise<void> {
-	const { run, unpick, client } = tools
+function trashHandler(tools: PostTools, typeKey: string): (posts: Post[]) => Promise<void> {
+	const { run, deselect, client } = tools
 	return async (posts) => {
-		const moved: string[] = []
-		await run(posts, (post) => trashed(client, post).then(() => moved.push(post.id)), {
+		const trashedIds: string[] = []
+		await run(posts, (post) => trashAfterWrites(client, post).then(() => trashedIds.push(post.id)), {
 			...trashWords(),
-			undo: (done) => ({
+			undo: (trashedPosts) => ({
 				label: __('Undo', 'gophenberg'),
-				onAct: () => void run(done, (post) => restorePost(post.id), restoreWords(type)),
+				onAct: () => void run(trashedPosts, (post) => restorePost(post.id), restoreWords(typeKey)),
 			}),
 		})
-		unpick(moved)
+		deselect(trashedIds)
 	}
 }
 
@@ -184,9 +184,9 @@ function trashing(tools: PostTools, type: string): (posts: Post[]) => Promise<vo
  * Returns the actions offered on the rows of a list outside the trash, the view first and the trash last.
  * @param mayChangePost - Whether the session may change a post.
  * @param tools - What the actions need from the screen.
- * @param type - The content type the list shows.
+ * @param typeKey - The key of the type the list shows.
  * @param isTypeServed - Whether the site serves the type the list shows.
- * @param open - Opens the duplicate or the rename on a post in a dialog the screen holds.
+ * @param openDialog - Opens the duplicate or the rename on a post in a dialog the screen holds.
  * @returns The view, a primary action DataViews also draws on the row, then the duplicate, offered on every post not
  *   in the trash since every role may create, then the rename and the trash, offered on a post the session may change
  *   that is not in the trash yet.
@@ -194,9 +194,9 @@ function trashing(tools: PostTools, type: string): (posts: Post[]) => Promise<vo
 function listActions(
 	mayChangePost: (post: Post) => boolean,
 	tools: PostTools,
-	type: string,
+	typeKey: string,
 	isTypeServed: boolean,
-	open: (dialog: OpenedPosts) => void,
+	openDialog: (dialog: PostDialogState) => void,
 ): Action<Post>[] {
 	const mayChangeOutsideTrash = (post: Post) => post.status !== 'trash' && mayChangePost(post)
 	return [
@@ -205,13 +205,13 @@ function listActions(
 			id: 'duplicate',
 			label: _x('Duplicate', 'action label', 'gophenberg'),
 			isEligible: (post) => post.status !== 'trash',
-			callback: (items) => open({ action: 'duplicate', items, trigger: focusedTrigger() }),
+			callback: (items) => openDialog({ action: 'duplicate', items, trigger: focusedTrigger() }),
 		},
 		{
 			id: 'rename',
 			label: __('Rename', 'gophenberg'),
 			isEligible: mayChangeOutsideTrash,
-			callback: (items) => open({ action: 'rename', items, trigger: focusedTrigger() }),
+			callback: (items) => openDialog({ action: 'rename', items, trigger: focusedTrigger() }),
 		},
 		{
 			id: 'trash',
@@ -219,22 +219,22 @@ function listActions(
 			icon: trash,
 			supportsBulk: true,
 			isEligible: mayChangeOutsideTrash,
-			callback: trashing(tools, type),
+			callback: trashHandler(tools, typeKey),
 		},
 	]
 }
 
 /**
  * Returns the action opening the public address of an item in a new tab, a primary one click action.
- * @param served - Whether the site serves the type the list shows.
+ * @param isTypeServed - Whether the site serves the type the list shows.
  * @returns The view, offered on a published item of a served type, the only kind with a public address.
  */
-function viewAction(served: boolean): Action<Post> {
+function viewAction(isTypeServed: boolean): Action<Post> {
 	return {
 		id: 'view',
 		label: _x('View', 'verb', 'gophenberg'),
 		isPrimary: true,
-		isEligible: (post) => served && post.status === 'published',
+		isEligible: (post) => isTypeServed && post.status === 'published',
 		callback: ([post]) => {
 			window.open(`/${post.path}`, '_blank')
 		},
@@ -244,24 +244,24 @@ function viewAction(served: boolean): Action<Post> {
 /**
  * Returns the actions offered on each row of the posts list.
  * @param status - The status the list is filtered by, empty for every status.
- * @param listed - The content type the list shows.
+ * @param contentType - The content type the list shows.
  * @param tools - What the actions need from the screen.
- * @param open - Opens a dialog on the picked posts that the screen holds.
+ * @param openDialog - Opens a dialog on the picked posts that the screen holds.
  * @returns The row actions.
  */
 export function usePostActions(
 	status: string,
-	listed: ContentType,
+	contentType: ContentType,
 	tools: PostTools,
-	open: (opened: OpenedPosts) => void,
+	openDialog: (dialog: PostDialogState) => void,
 ): Action<Post>[] {
 	const session = useSession().data
-	const { key, active } = listed
+	const { key: typeKey, active: isTypeServed } = contentType
 	return useMemo(() => {
-		const mine = (post: Post) => sessionMayChange(session, post.authorId)
+		const mayChangePost = (post: Post) => sessionMayChange(session, post.authorId)
 		if (status === 'trash') {
-			return trashViewActions(mine, tools.run, key, open)
+			return trashViewActions(mayChangePost, tools.run, typeKey, openDialog)
 		}
-		return listActions(mine, tools, key, active, open)
-	}, [active, key, open, session, status, tools])
+		return listActions(mayChangePost, tools, typeKey, isTypeServed, openDialog)
+	}, [isTypeServed, typeKey, openDialog, session, status, tools])
 }
