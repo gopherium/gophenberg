@@ -5,6 +5,7 @@ package content
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -95,10 +96,21 @@ type Field struct {
 
 // NewField returns a field definition ready to store at the top of a group, or the reason it is not one.
 func NewField(f Field) (Field, error) {
-	if err := f.standsAlone(); err != nil {
+	if err := f.validateKind(Field.standsAlone); err != nil {
 		return Field{}, err
 	}
 	return built(f)
+}
+
+// validateKind reports whether the field's kind fits its place, with an error naming the kinds that do if not.
+func (f Field) validateKind(validatePlace func(Field) error) error {
+	if err := validatePlace(f); err != nil {
+		return err
+	}
+	allowedKinds := slices.DeleteFunc(slices.Clone(fieldKinds), func(kind FieldKind) bool {
+		return validatePlace(Field{Kind: kind}) != nil
+	})
+	return validateAllowedValue(f.Kind, allowedKinds, ErrInvalidFieldKind, "field_kind_unknown")
 }
 
 // standsAlone reports the reason the field may not stand at the top of a group, or nothing when it may.
@@ -190,7 +202,8 @@ func (k FieldKind) holdsOne() bool {
 
 // NewSubField returns a field definition ready to store inside the parent kind, or the reason it is not one.
 func NewSubField(f Field, parent FieldKind) (Field, error) {
-	if err := f.standsInside(parent); err != nil {
+	validatePlace := func(field Field) error { return field.standsInside(parent) }
+	if err := f.validateKind(validatePlace); err != nil {
 		return Field{}, err
 	}
 	return built(f)
