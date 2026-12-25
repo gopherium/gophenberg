@@ -24,8 +24,8 @@ type pluginRow struct {
 	state, lastError, step, migrationVersion string
 }
 
-// beforePauseSteps returns a database migrated to the shape before pause steps and the provider that carries it on.
-func beforePauseSteps(t *testing.T) (*sql.DB, *goose.Provider) {
+// databaseBeforePauseSteps returns a database before pause steps and its migration provider.
+func databaseBeforePauseSteps(t *testing.T) (*sql.DB, *goose.Provider) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping database test in short mode")
@@ -34,20 +34,20 @@ func beforePauseSteps(t *testing.T) (*sql.DB, *goose.Provider) {
 	if err := authkitpg.Migrate(t.Context(), databaseURL); err != nil {
 		t.Fatalf("auth Migrate() error = %v, want nil", err)
 	}
-	db := testdb.Open(t, databaseURL)
-	provider := coreProvider(t, db)
+	database := testdb.Open(t, databaseURL)
+	provider := coreProvider(t, database)
 	if _, err := provider.UpTo(t.Context(), pauseStepVersion-1); err != nil {
 		t.Fatalf("migrating to the shape before pause steps: %v", err)
 	}
-	return db, provider
+	return database, provider
 }
 
 func TestPauseStepMigrationKeepsAPausedRecordAsItWasWithAnEmptyStep(t *testing.T) {
 	t.Parallel()
 
-	db, provider := beforePauseSteps(t)
+	database, provider := databaseBeforePauseSteps(t)
 	const pauseError = "pluginkit: notes register: the title is too long"
-	if _, err := db.Exec(
+	if _, err := database.Exec(
 		`INSERT INTO core.plugins (id, state, last_error) VALUES ('notes', 'paused', $1)`, pauseError,
 	); err != nil {
 		t.Fatalf("storing a paused plugin before the migration: %v", err)
@@ -58,29 +58,29 @@ func TestPauseStepMigrationKeepsAPausedRecordAsItWasWithAnEmptyStep(t *testing.T
 	}
 
 	var row pluginRow
-	err := db.QueryRow(`SELECT state, last_error, step FROM core.plugins WHERE id = 'notes'`).
+	err := database.QueryRow(`SELECT state, last_error, step FROM core.plugins WHERE id = 'notes'`).
 		Scan(&row.state, &row.lastError, &row.step)
-	if want := (pluginRow{state: "paused", lastError: pauseError}); err != nil || row != want {
-		t.Errorf("the notes record = %+v (%v), want %+v, its old error kept and its step empty", row, err, want)
+	if wantRow := (pluginRow{state: "paused", lastError: pauseError}); err != nil || row != wantRow {
+		t.Errorf("the notes record = %+v (%v), want %+v, its old error kept and its step empty", row, err, wantRow)
 	}
 }
 
-// beforeMigrationVersions returns a database before migration versions and the provider that carries it on.
-func beforeMigrationVersions(t *testing.T) (*sql.DB, *goose.Provider) {
+// databaseBeforeMigrationVersions returns a database before migration versions and its migration provider.
+func databaseBeforeMigrationVersions(t *testing.T) (*sql.DB, *goose.Provider) {
 	t.Helper()
-	db, provider := beforePauseSteps(t)
+	database, provider := databaseBeforePauseSteps(t)
 	if _, err := provider.UpTo(t.Context(), migrationVersionColumnVersion-1); err != nil {
 		t.Fatalf("migrating to the shape before migration versions: %v", err)
 	}
-	return db, provider
+	return database, provider
 }
 
 func TestMigrationVersionMigrationKeepsEachRecordAsItWasWithAnEmptyVersion(t *testing.T) {
 	t.Parallel()
 
-	db, provider := beforeMigrationVersions(t)
+	database, provider := databaseBeforeMigrationVersions(t)
 	const pauseError = "pluginkit: notes migrate: the items table is missing"
-	if _, err := db.Exec(`INSERT INTO core.plugins (id, state, last_error, step)
+	if _, err := database.Exec(`INSERT INTO core.plugins (id, state, last_error, step)
 		VALUES ('feed', 'active', '', ''), ('notes', 'paused', $1, 'migrate')`, pauseError,
 	); err != nil {
 		t.Fatalf("storing an active and a paused plugin before the migration: %v", err)
@@ -90,15 +90,16 @@ func TestMigrationVersionMigrationKeepsEachRecordAsItWasWithAnEmptyVersion(t *te
 		t.Fatalf("migrating the stored plugins: %v, want nil", err)
 	}
 
-	for id, want := range map[string]pluginRow{
+	for id, wantRow := range map[string]pluginRow{
 		"feed":  {state: "active"},
 		"notes": {state: "paused", lastError: pauseError, step: "migrate"},
 	} {
 		var row pluginRow
-		err := db.QueryRow(`SELECT state, last_error, step, migration_version FROM core.plugins WHERE id = $1`, id).
+		err := database.QueryRow(`SELECT state, last_error, step, migration_version FROM core.plugins WHERE id = $1`, id).
 			Scan(&row.state, &row.lastError, &row.step, &row.migrationVersion)
-		if err != nil || row != want {
-			t.Errorf("the %s record = %+v (%v), want %+v, kept as it was with an empty migration version", id, row, err, want)
+		if err != nil || row != wantRow {
+			t.Errorf("the %s record = %+v (%v), want %+v, kept as it was with an empty migration version", id, row, err,
+				wantRow)
 		}
 	}
 }
