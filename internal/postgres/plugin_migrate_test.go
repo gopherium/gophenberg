@@ -59,7 +59,14 @@ const (
 	// slowUnlockDefinition defines a pg_advisory_unlock that sends a notice and sleeps before it answers true.
 	slowUnlockDefinition = "LANGUAGE plpgsql AS $$BEGIN RAISE NOTICE '" + slowUnlockNotice + "'; " +
 		"PERFORM pg_sleep(10); RETURN true; END$$"
-	// publicFirstSearchPath is the search path of a session that calls a replaced pg_advisory_unlock.
+	// secondFailedTryNotice is the notice the lock try of slowSecondTryDefinition sends before it sleeps.
+	secondFailedTryNotice = "the migration lock is taken at a second try"
+	// slowSecondTryDefinition defines a pg_try_advisory_lock that sends a notice and sleeps when a second try fails.
+	slowSecondTryDefinition = "LANGUAGE plpgsql AS $$DECLARE is_locked boolean := pg_catalog.pg_try_advisory_lock(key); " +
+		"BEGIN IF NOT is_locked THEN IF current_setting('test.has_failed_try', true) = 'yes' THEN " +
+		"RAISE NOTICE '" + secondFailedTryNotice + "'; PERFORM pg_sleep(10); END IF; " +
+		"PERFORM set_config('test.has_failed_try', 'yes', false); END IF; RETURN is_locked; END$$"
+	// publicFirstSearchPath is the search path of a session that calls a replaced lock function.
 	publicFirstSearchPath = "public, pg_catalog"
 	// sleepingFileNotice is the notice sleepingFile sends before it sleeps.
 	sleepingFileNotice = "the sleeping file began"
@@ -78,9 +85,10 @@ var (
 	createTagsFile = migrationFile("CREATE TABLE plugin_notes__tags (name text NOT NULL);")
 	// insertIntoMissingTableFile is a migration file that fails at its insert into a table no file creates.
 	insertIntoMissingTableFile = migrationFile("INSERT INTO plugin_notes__missing (title) VALUES ('Shopping list');")
-	// sleepingFile is a migration file that sends sleepingFileNotice and sleeps for ten seconds.
-	sleepingFile = migrationFile("-- +goose StatementBegin\nDO $$BEGIN RAISE NOTICE '" + sleepingFileNotice + "'; " +
-		"PERFORM pg_sleep(10); END$$;\n-- +goose StatementEnd")
+	// sleepingFile is a migration file that creates the items table, sends sleepingFileNotice and sleeps for ten seconds.
+	sleepingFile = migrationFile("CREATE TABLE plugin_notes__items (title text NOT NULL);\n" +
+		"-- +goose StatementBegin\nDO $$BEGIN RAISE NOTICE '" + sleepingFileNotice + "'; PERFORM pg_sleep(10); END$$;\n" +
+		"-- +goose StatementEnd")
 )
 
 // sessionStartTimeouts holds timeouts the sessions of a test handle start with, each one other than the server's own.
@@ -301,19 +309,39 @@ func errorOfCutRun(t *testing.T, config *pgx.ConnConfig) error {
 	return postgres.MigratePlugin(ctx, config, notesRun(t, fstest.MapFS{"00001_sleep.sql": sleepingFile}))
 }
 
-// replaceUnlock gives the database at address a public pg_advisory_unlock of definition.
-func replaceUnlock(t *testing.T, address, definition string) {
+// replaceLockFunction gives the database at address a public function of definition named as PostgreSQL's own.
+func replaceLockFunction(t *testing.T, address, name, definition string) {
 	t.Helper()
-	statement := "CREATE FUNCTION public.pg_advisory_unlock(key bigint) RETURNS boolean " + definition
+	statement := "CREATE FUNCTION public." + name + "(key bigint) RETURNS boolean " + definition
 	if _, err := testdb.Open(t, address).ExecContext(t.Context(), statement); err != nil {
-		t.Fatalf("replacing pg_advisory_unlock: %v", err)
+		t.Fatalf("replacing %s: %v", name, err)
 	}
+}
+
+// contextAndConfigOfBlockedRun returns the context and config of a run that ends at its second try for goose's lock.
+func contextAndConfigOfBlockedRun(t *testing.T, address string) (context.Context, *pgx.ConnConfig) {
+	t.Helper()
+	lockHolder, err := testdb.Open(t, address).Conn(t.Context())
+	if err != nil {
+		t.Fatalf("taking a connection: %v", err)
+	}
+	t.Cleanup(func() { _ = lockHolder.Close() })
+	if _, err := lockHolder.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", lock.DefaultLockID); err != nil {
+		t.Fatalf("taking the migration lock: %v", err)
+	}
+	replaceLockFunction(t, address, "pg_try_advisory_lock", slowSecondTryDefinition)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	config := connConfigOf(t, address)
+	config.RuntimeParams["search_path"] = publicFirstSearchPath
+	cancelOnNotice(config, secondFailedTryNotice, cancel)
+	return ctx, config
 }
 
 // handleWithUnlockReplaced returns a handle on address whose sessions call a public pg_advisory_unlock of definition.
 func handleWithUnlockReplaced(t *testing.T, address, definition string) *sql.DB {
 	t.Helper()
-	replaceUnlock(t, address, definition)
+	replaceLockFunction(t, address, "pg_advisory_unlock", definition)
 	return handleWithSessionSettings(t, address, map[string]string{"search_path": publicFirstSearchPath})
 }
 
@@ -510,11 +538,8 @@ func TestMigratePluginRollsBackTheFileRunningWhenItsContextEnds(t *testing.T) {
 	t.Parallel()
 
 	config, database := migratedDatabase(t)
-	slowFile := migrationFile("CREATE TABLE plugin_notes__items (title text NOT NULL);\nSELECT pg_sleep(10);")
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-	defer cancel()
 
-	err := postgres.MigratePlugin(ctx, config, notesRun(t, fstest.MapFS{"00001_create_items.sql": slowFile}))
+	err := errorOfCutRun(t, config)
 
 	if err == nil || hasTable(t, database, "plugin_notes__items") {
 		t.Errorf("MigratePlugin() past its context error = %v among the tables %v, want its running file rolled back",
@@ -585,26 +610,15 @@ func TestMigratePluginKeepsItsVersionsInATableNamedForThePlugin(t *testing.T) {
 func TestMigratePluginWaitsForTheMigrationLockOfTheCoreRuns(t *testing.T) {
 	t.Parallel()
 
-	url := migratedAddress(t)
-	database := testdb.Open(t, url)
-	lockHolder, err := database.Conn(t.Context())
-	if err != nil {
-		t.Fatalf("taking a connection: %v", err)
-	}
-	defer func() { _ = lockHolder.Close() }()
-	if _, err := lockHolder.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", lock.DefaultLockID); err != nil {
-		t.Fatalf("holding the migration lock: %v", err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-	defer cancel()
+	address := migratedAddress(t)
+	ctx, config := contextAndConfigOfBlockedRun(t, address)
 
-	err = postgres.MigratePlugin(ctx, connConfigOf(t, url),
-		notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}))
+	err := postgres.MigratePlugin(ctx, config, notesRun(t, fstest.MapFS{"00001_create_items.sql": createItemsFile}))
 
-	isCreated := hasTable(t, database, "plugin_notes__items")
-	if !errors.Is(err, context.DeadlineExceeded) || isCreated {
-		t.Errorf("MigratePlugin() error = %v with the items table created %v, want the deadline and nothing applied",
-			err, isCreated)
+	isCreated := hasTable(t, testdb.Open(t, address), "plugin_notes__items")
+	if !errors.Is(err, context.Canceled) || isCreated {
+		t.Errorf("MigratePlugin() error = %v with the items table created %v, want %v and nothing applied", err, isCreated,
+			context.Canceled)
 	}
 }
 
@@ -713,7 +727,7 @@ func TestMigratePluginEndsASlowUnlockOfTheMigrationLockWithItsContext(t *testing
 	t.Parallel()
 
 	address := migratedAddress(t)
-	replaceUnlock(t, address, slowUnlockDefinition)
+	replaceLockFunction(t, address, "pg_advisory_unlock", slowUnlockDefinition)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	config := connConfigOf(t, address)
