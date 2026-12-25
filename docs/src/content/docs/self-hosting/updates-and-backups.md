@@ -841,12 +841,12 @@ From top to bottom, the screen shows:
   The notice shows even while the folder holds no backup. It goes once
   a later scheduled run takes a backup or finds that nothing changed.
   That run falls due at most one `GOPHENBERG_SQLITE_BACKUP_INTERVAL`
-  after the failure, and the first visit or call of the cron address
-  after that runs it. So under the defaults the notice can stay for a
-  day after you fix the cause. A backup you take with `database:backup`
-  does not clear it. A run that passed
-  `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` after its copy landed shows as
-  failed, and that copy is kept and counted.
+  after the failure, and the first
+  [check for due cron jobs](/self-hosting/cron/) after that runs it. So
+  under the defaults the notice can stay for a day after you fix the
+  cause. A backup you take with `database:backup` does not clear it. A
+  run that passed `GOPHENBERG_SQLITE_BACKUP_TIME_LIMIT` after its copy
+  landed shows as failed, and that copy is kept and counted.
 - On a SQLite site, to a role that also carries `download_backups`,
   the backups in its backups folder, the newest first, each with its
   name, when it was taken, its size and a **Download file** link. A

@@ -722,9 +722,12 @@ at Warn, with `job=core/sqlite-backup` and the error, and the job runs
 again at its next due time. The **Updates** screen of the admin also
 says when it failed and why, until a later run takes a backup or finds
 that nothing changed, so you see it without reading the server log. A
-run that a stop or a restart cut short shows as failed too. Its error
-says the server stopped, and the job runs again at the first check
-after the site starts. A run that the host killed records nothing, see
+backup that a stop or a restart cut short shows as failed too, when the
+run ends and records itself within `GOPHENBERG_CRON_STOP_GRACE`, two
+seconds unless set. Its error says the server stopped, and the job runs
+again at the first check after the site starts. A run that takes longer,
+or that the host killed, records nothing, and the job runs again once
+its hold runs out, see
 [what a job may do](/self-hosting/cron/#what-a-job-may-do).
 
 A backup that fails before a new version migrates the file stops the
