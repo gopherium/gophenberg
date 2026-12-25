@@ -209,20 +209,26 @@ func TestLockPluginMigrationsLetsAPluginRunAndItsRecordCompleteOnAPoolOfTwo(t *t
 func TestLockPluginMigrationsDropsAConnectionWhoseUnlockFails(t *testing.T) {
 	t.Parallel()
 
-	for name, definition := range map[string]string{
-		"the unlock answers false": "LANGUAGE sql AS $$SELECT false$$",
-		"the unlock fails":         "LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'the unlock is rejected'; END$$",
+	for name, tc := range map[string]struct{ unlockDefinition, wantCause string }{
+		"the unlock answers false": {
+			unlockDefinition: "LANGUAGE sql AS $$SELECT false$$",
+			wantCause:        "the session did not hold the plugin migration lock",
+		},
+		"the unlock fails": {
+			unlockDefinition: "LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'the unlock is rejected'; END$$",
+			wantCause:        "ERROR: the unlock is rejected (SQLSTATE P0001)",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			address := emptyDatabaseAddress(t)
-			unlock := takePluginMigrationLock(t, t.Context(), handleWithUnlockReplaced(t, address, definition))
+			unlock := takePluginMigrationLock(t, t.Context(), handleWithUnlockReplaced(t, address, tc.unlockDefinition))
 
 			err := unlock()
 
-			if err == nil || !strings.HasPrefix(err.Error(), lockReleasePrefix) {
-				t.Errorf("the unlock error = %v when %s, want it reported under %q", err, name, lockReleasePrefix)
+			if err == nil || err.Error() != lockReleasePrefix+tc.wantCause {
+				t.Errorf("the unlock error = %v when %s, want %q under %q", err, name, tc.wantCause, lockReleasePrefix)
 			}
 			checkPluginMigrationLockIsFree(t, address)
 		})
