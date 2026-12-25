@@ -79,14 +79,14 @@ func (w *waitScenario) refuseFor(seconds int) error {
 
 // moveDatabase points the settings at a loopback address nothing listens on, answering it and the database's address.
 func (w *waitScenario) moveDatabase() (string, string, error) {
-	held, err := url.Parse(w.env["GOPHENBERG_DATABASE_URL"])
+	databaseURL, err := url.Parse(w.env["GOPHENBERG_DATABASE_URL"])
 	if err != nil {
 		return "", "", err
 	}
-	upstream := held.Host
-	held.Host = reservedAddress(w.t)
-	w.env["GOPHENBERG_DATABASE_URL"] = held.String()
-	return held.Host, upstream, nil
+	upstream := databaseURL.Host
+	databaseURL.Host = reservedAddress(w.t)
+	w.env["GOPHENBERG_DATABASE_URL"] = databaseURL.String()
+	return databaseURL.Host, upstream, nil
 }
 
 // openStandIn listens at address and forwards every connection it accepts to upstream, unless the scenario ended.
@@ -146,12 +146,12 @@ func forward(accepted net.Conn, upstream string) {
 
 // nameWrongPassword names the scenario's database with a password its role does not have.
 func (w *waitScenario) nameWrongPassword() error {
-	held, err := url.Parse(w.env["GOPHENBERG_DATABASE_URL"])
+	databaseURL, err := url.Parse(w.env["GOPHENBERG_DATABASE_URL"])
 	if err != nil {
 		return err
 	}
-	held.User = url.UserPassword(held.User.Username(), "wrongpassword")
-	w.env["GOPHENBERG_DATABASE_URL"] = held.String()
+	databaseURL.User = url.UserPassword(databaseURL.User.Username(), "wrongpassword")
+	w.env["GOPHENBERG_DATABASE_URL"] = databaseURL.String()
 	return nil
 }
 

@@ -437,10 +437,10 @@ func TestServeStopsCleanlyWhenItEndsWhileItWaitsForTheDatabase(t *testing.T) {
 	}
 }
 
-func TestNotUpYetHoldsOnlyFailuresWaitingCanFix(t *testing.T) {
+func TestNotUpYetIsTrueOnlyForFailuresWaitingCanFix(t *testing.T) {
 	t.Parallel()
 
-	for name, asked := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		err  error
 		want bool
 	}{
@@ -453,27 +453,27 @@ func TestNotUpYetHoldsOnlyFailuresWaitingCanFix(t *testing.T) {
 		"another failure":    {errors.New("tls: handshake failure"), false},
 		"no failure":         {nil, false},
 	} {
-		if held := notUpYet(asked.err); held != asked.want {
-			t.Errorf("notUpYet(%s) = %v, want %v", name, held, asked.want)
+		if got := notUpYet(testCase.err); got != testCase.want {
+			t.Errorf("notUpYet(%s) = %v, want %v", name, got, testCase.want)
 		}
 	}
 }
 
-func TestNotUpYetHoldsWhatAPoolAnswersWithNoServerThere(t *testing.T) {
+func TestNotUpYetIsTrueWhenAPoolFindsNoServer(t *testing.T) {
 	t.Parallel()
 
-	for name, address := range map[string]string{
+	for name, databaseURL := range map[string]string{
 		"a port nothing listens on": unreachableDatabaseURL,
 		"a socket not made yet":     "postgres://maria@/blog?host=" + filepath.Join(t.TempDir(), "run"),
 	} {
-		handle, err := dbkitpg.Open(address, dbkitpg.Options{MaxConns: 2})
+		handle, err := dbkitpg.Open(databaseURL, dbkitpg.Options{MaxConns: 2})
 		if err != nil {
 			t.Fatalf("opening a pool on %s: %v", name, err)
 		}
-		pinged := handle.Pool.Ping(t.Context())
+		pingErr := handle.Pool.Ping(t.Context())
 		_ = handle.Close()
-		if !notUpYet(pinged) {
-			t.Errorf("notUpYet(%v) = false for %s, want true", pinged, name)
+		if !notUpYet(pingErr) {
+			t.Errorf("notUpYet(%v) = false for %s, want true", pingErr, name)
 		}
 	}
 }
