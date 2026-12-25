@@ -32,7 +32,9 @@ const (
 	// freeLockWait is how long a take may wait for a plugin migration lock that no live session holds.
 	freeLockWait = 5 * time.Second
 	// shortSessionTimeout is the lock, statement, transaction or idle session timeout the sessions of a test handle get.
-	shortSessionTimeout = 100 * time.Millisecond
+	shortSessionTimeout = 2 * time.Second
+	// waitPastSessionTimeout is how long a test waits for shortSessionTimeout to pass.
+	waitPastSessionTimeout = 3 * time.Second
 )
 
 // emptyDatabaseAddress returns the address of a new database holding no schema, skipping in short mode.
@@ -146,10 +148,10 @@ func TestLockPluginMigrationsEndsAWaitWithItsContext(t *testing.T) {
 	address := emptyDatabaseAddress(t)
 	db := testdb.Open(t, address)
 	firstUnlock := takePluginMigrationLock(t, t.Context(), db)
+	startTime := time.Now()
 	ctx, cancel := context.WithTimeout(t.Context(), secondTakeWait)
 	defer cancel()
 
-	startTime := time.Now()
 	_, err := lockPluginMigrationsWithUnlockCleanup(t, ctx, db)
 	waitTime := time.Since(startTime)
 
@@ -272,10 +274,10 @@ func TestLockPluginMigrationsWaitsPastTheLockStatementAndTransactionTimeoutsOfIt
 		"statement_timeout":   shortSessionTimeout.String(),
 		"transaction_timeout": shortSessionTimeout.String(),
 	})
-	ctx, cancel := context.WithTimeout(t.Context(), secondTakeWait)
+	startTime := time.Now()
+	ctx, cancel := context.WithTimeout(t.Context(), waitPastSessionTimeout)
 	defer cancel()
 
-	startTime := time.Now()
 	_, err := lockPluginMigrationsWithUnlockCleanup(t, ctx, shortTimeoutsDB)
 	waitTime := time.Since(startTime)
 
@@ -283,9 +285,9 @@ func TestLockPluginMigrationsWaitsPastTheLockStatementAndTransactionTimeoutsOfIt
 		t.Errorf("LockPluginMigrations() on sessions with timeouts of %v error = %v, want its own deadline under %q",
 			shortSessionTimeout, err, lockTakePrefix)
 	}
-	if waitTime < secondTakeWait {
+	if waitTime < waitPastSessionTimeout {
 		t.Errorf("LockPluginMigrations() on sessions with timeouts of %v gave up after %v, want it to wait %v",
-			shortSessionTimeout, waitTime, secondTakeWait)
+			shortSessionTimeout, waitTime, waitPastSessionTimeout)
 	}
 	if err := firstUnlock(); err != nil {
 		t.Fatalf("the first unlock error = %v, want nil", err)
@@ -300,13 +302,13 @@ func TestLockPluginMigrationsKeepsTheLockPastTheIdleSessionTimeoutOfItsSession(t
 	shortIdleTimeoutDB := handleWithSessionSettings(t, address,
 		map[string]string{"idle_session_timeout": shortSessionTimeout.String()})
 	unlock := takePluginMigrationLock(t, t.Context(), shortIdleTimeoutDB)
-	time.Sleep(secondTakeWait)
+	time.Sleep(waitPastSessionTimeout)
 
 	err := unlock()
 
 	if err != nil {
 		t.Errorf("an unlock after %v idle on a session with an idle session timeout of %v error = %v, want nil",
-			secondTakeWait, shortSessionTimeout, err)
+			waitPastSessionTimeout, shortSessionTimeout, err)
 	}
 	checkPluginMigrationLockIsFree(t, address)
 }
