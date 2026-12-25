@@ -62,21 +62,26 @@ func filesInOrderOf(t *testing.T, files fs.FS) []migrationFile {
 func TestVersionOfIsTheHighestNumberThenTheHashOfEachNumberLengthAndText(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		textByName map[string]string
-		want       string
+	for name, testCase := range map[string]struct {
+		textByName  map[string]string
+		wantVersion string
 	}{
-		"one file": {textByName: map[string]string{"00001_create_items.sql": createItemsSQL}, want: createItemsVersion},
+		"one file": {
+			textByName:  map[string]string{"00001_create_items.sql": createItemsSQL},
+			wantVersion: createItemsVersion,
+		},
 		"two files": {
-			textByName: map[string]string{"00001_create_items.sql": createItemsSQL, "00002_index_titles.sql": indexTitlesSQL},
-			want:       indexTitlesVersion,
+			textByName:  map[string]string{"00001_create_items.sql": createItemsSQL, "00002_index_titles.sql": indexTitlesSQL},
+			wantVersion: indexTitlesVersion,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := versionOf(filesInOrderOf(t, rootFiles(tc.textByName))).String(); got != tc.want {
-				t.Errorf("versionOf(%v) = %q, want %q", slices.Sorted(maps.Keys(tc.textByName)), got, tc.want)
+			version := versionOf(filesInOrderOf(t, rootFiles(testCase.textByName))).String()
+			if version != testCase.wantVersion {
+				t.Errorf("versionOf(%v) = %q, want %q", slices.Sorted(maps.Keys(testCase.textByName)), version,
+					testCase.wantVersion)
 			}
 		})
 	}
@@ -94,8 +99,8 @@ func TestVersionOfLeavesOutFileNamesAndWindowsLineEndings(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := versionOf(filesInOrderOf(t, rootFiles(textByName))).String(); got != createItemsVersion {
-				t.Errorf("versionOf = %q, want %q", got, createItemsVersion)
+			if version := versionOf(filesInOrderOf(t, rootFiles(textByName))).String(); version != createItemsVersion {
+				t.Errorf("versionOf = %q, want %q", version, createItemsVersion)
 			}
 		})
 	}
@@ -104,7 +109,7 @@ func TestVersionOfLeavesOutFileNamesAndWindowsLineEndings(t *testing.T) {
 func TestVersionOfChangesWithEachNumberAndByte(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct{ firstFiles, secondFiles map[string]string }{
+	for name, testCase := range map[string]struct{ firstFiles, secondFiles map[string]string }{
 		"a byte of a file": {
 			firstFiles:  map[string]string{"00001_create_items.sql": createItemsSQL},
 			secondFiles: map[string]string{"00001_create_items.sql": createItemsSQL + "\n"},
@@ -125,8 +130,8 @@ func TestVersionOfChangesWithEachNumberAndByte(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			firstVersion := versionOf(filesInOrderOf(t, rootFiles(tc.firstFiles)))
-			secondVersion := versionOf(filesInOrderOf(t, rootFiles(tc.secondFiles)))
+			firstVersion := versionOf(filesInOrderOf(t, rootFiles(testCase.firstFiles)))
+			secondVersion := versionOf(filesInOrderOf(t, rootFiles(testCase.secondFiles)))
 			if firstVersion == secondVersion {
 				t.Errorf("versionOf gives %q for both, want two versions", firstVersion)
 			}
@@ -142,18 +147,16 @@ func TestVersionUpToCoversOnlyTheFilesNumberedUpToIt(t *testing.T) {
 		"00002_index_titles.sql": indexTitlesSQL,
 		"00005_create_tags.sql":  createTagsSQL,
 	}))
-	for maxNumber, want := range map[int64]string{
-		1: createItemsVersion,
-		2: indexTitlesVersion,
-		4: indexTitlesVersion,
-		5: versionOf(filesInOrder).String(),
-	} {
-		if got := versionUpTo(filesInOrder, maxNumber).String(); got != want {
-			t.Errorf("versionUpTo(files, %d) = %q, want %q", maxNumber, got, want)
-		}
+	fullVersion := versionOf(filesInOrder).String()
+	if !strings.HasPrefix(fullVersion, "5:") {
+		t.Errorf("versionOf(files) = %q, want the version of all three files", fullVersion)
 	}
-	if got := versionOf(filesInOrder).String(); !strings.HasPrefix(got, "5:") || got == indexTitlesVersion {
-		t.Errorf("versionOf(files) = %q, want the version of all three files", got)
+	for maxNumber, wantVersion := range map[int64]string{
+		1: createItemsVersion, 2: indexTitlesVersion, 4: indexTitlesVersion, 5: fullVersion,
+	} {
+		if version := versionUpTo(filesInOrder, maxNumber).String(); version != wantVersion {
+			t.Errorf("versionUpTo(files, %d) = %q, want %q", maxNumber, version, wantVersion)
+		}
 	}
 }
 
@@ -167,27 +170,27 @@ func TestVersionsByFileNumberHoldsTheVersionOfTheFilesUpToEachNumber(t *testing.
 		"00007_create_items.sql": createItemsSQL,
 	}))
 
-	got := versionsByFileNumber(filesInOrder)
+	versions := versionsByFileNumber(filesInOrder)
 
-	want := map[int64]string{
+	wantVersions := map[int64]string{
 		1: createItemsVersion, 2: indexTitlesVersion, 3: createTagsVersion, 7: versionOf(filesInOrder).String(),
 	}
-	if !maps.Equal(got, want) {
-		t.Errorf("versionsByFileNumber(files) = %v, want %v", got, want)
+	if !maps.Equal(versions, wantVersions) {
+		t.Errorf("versionsByFileNumber(files) = %v, want %v", versions, wantVersions)
 	}
 }
 
 func TestMigrationFilesOfReadsEachFileAtTheRootInNumberOrder(t *testing.T) {
 	t.Parallel()
 
-	got := filesInOrderOf(t, rootFiles(map[string]string{
+	filesInOrder := filesInOrderOf(t, rootFiles(map[string]string{
 		"10_index_titles.sql": indexTitlesSQL,
 		"2_create_items.sql":  createItemsSQL,
 	}))
 
-	want := []migrationFile{{number: 2, text: createItemsSQL}, {number: 10, text: indexTitlesSQL}}
-	if !slices.Equal(got, want) {
-		t.Errorf("migrationFilesOf = %v, want %v", got, want)
+	wantFiles := []migrationFile{{number: 2, text: createItemsSQL}, {number: 10, text: indexTitlesSQL}}
+	if !slices.Equal(filesInOrder, wantFiles) {
+		t.Errorf("migrationFilesOf = %v, want %v", filesInOrder, wantFiles)
 	}
 }
 
@@ -195,28 +198,28 @@ func TestMigrationFilesOfRejectsWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 
 	files := rootFiles(map[string]string{"00001_create_items.sql": createItemsSQL})
-	for name, tc := range map[string]struct {
-		files fs.FS
-		want  string
+	for name, testCase := range map[string]struct {
+		files       fs.FS
+		wantErrText string
 	}{
 		"a root it cannot list": {
-			files: unreadableFiles{FS: files, unreadablePath: "."},
-			want:  "reading the migration files: open .: permission denied",
+			files:       unreadableFiles{FS: files, unreadablePath: "."},
+			wantErrText: "reading the migration files: open .: permission denied",
 		},
 		"a file it cannot read": {
-			files: unreadableFiles{FS: files, unreadablePath: "00001_create_items.sql"},
-			want:  "reading 00001_create_items.sql: open 00001_create_items.sql: permission denied",
+			files:       unreadableFiles{FS: files, unreadablePath: "00001_create_items.sql"},
+			wantErrText: "reading 00001_create_items.sql: open 00001_create_items.sql: permission denied",
 		},
 		"a name with no number": {
-			files: rootFiles(map[string]string{"create_items.sql": createItemsSQL}),
-			want:  "create_items.sql does not start with a migration number",
+			files:       rootFiles(map[string]string{"create_items.sql": createItemsSQL}),
+			wantErrText: "create_items.sql does not start with a migration number",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, err := migrationFilesOf(tc.files); err == nil || err.Error() != tc.want {
-				t.Errorf("migrationFilesOf error = %v, want %q", err, tc.want)
+			if _, err := migrationFilesOf(testCase.files); err == nil || err.Error() != testCase.wantErrText {
+				t.Errorf("migrationFilesOf error = %v, want %q", err, testCase.wantErrText)
 			}
 		})
 	}
@@ -226,9 +229,9 @@ func TestRecordedVersionOfReadsBackTheTextOfEachVersion(t *testing.T) {
 	t.Parallel()
 
 	for _, text := range []string{createItemsVersion, indexTitlesVersion} {
-		got, isReadable := recordedVersionOf(text)
-		if !isReadable || got.String() != text {
-			t.Errorf("recordedVersionOf(%q) = %q, %v, want the same text, true", text, got, isReadable)
+		version, isReadable := recordedVersionOf(text)
+		if !isReadable || version.String() != text {
+			t.Errorf("recordedVersionOf(%q) = %q, %v, want the same text, true", text, version, isReadable)
 		}
 	}
 }
@@ -256,8 +259,8 @@ func TestRecordedVersionOfCannotReadATextNoVersionWrites(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if got, isReadable := recordedVersionOf(text); isReadable {
-				t.Errorf("recordedVersionOf(%q) = %q, true, want false", text, got)
+			if version, isReadable := recordedVersionOf(text); isReadable {
+				t.Errorf("recordedVersionOf(%q) = %q, true, want false", text, version)
 			}
 		})
 	}

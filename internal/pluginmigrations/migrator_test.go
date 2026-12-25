@@ -70,7 +70,7 @@ type migrationsPanicPlugin struct{ idPlugin }
 // Migrations panics.
 func (migrationsPanicPlugin) Migrations() fs.FS { panic("the migration files are out of reach") }
 
-// versionedMigrator is a migrator that reports the version of what it applies, as the host needs to skip it.
+// versionedMigrator is a migrator that reports the version of what it applies.
 type versionedMigrator interface {
 	pluginkit.Migrator
 	pluginkit.MigrationVersioner
@@ -289,37 +289,37 @@ func TestMigratorOfAnswersNoneForAPluginThatKeepsNoTablesAndRunsOnTheSitesEngine
 func TestMigratorOfRejectsAPluginWhoseEnginesLeaveOutTheSitesEngine(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		plugin  pluginkit.Plugin
-		engine  sdk.Engine
-		engines []string
-		want    string
+	for name, testCase := range map[string]struct {
+		plugin      pluginkit.Plugin
+		engine      sdk.Engine
+		engines     []string
+		wantErrText string
 	}{
 		"no tables and the other engine on PostgreSQL": {
 			plugin: idPlugin("notes"), engine: sdk.Postgres, engines: []string{"sqlite"},
-			want: "lists the engines sqlite, but this site runs on postgres",
+			wantErrText: "lists the engines sqlite, but this site runs on postgres",
 		},
 		"no tables and the other engine on SQLite": {
 			plugin: idPlugin("notes"), engine: sdk.SQLite, engines: []string{"postgres"},
-			want: "lists the engines postgres, but this site runs on sqlite",
+			wantErrText: "lists the engines postgres, but this site runs on sqlite",
 		},
 		"no tables and two engines the site does not run on": {
 			plugin: idPlugin("notes"), engine: sdk.Postgres, engines: []string{"mysql", "sqlite"},
-			want: "lists the engines mysql and sqlite, but this site runs on postgres",
+			wantErrText: "lists the engines mysql and sqlite, but this site runs on postgres",
 		},
 		"shared migration files and the other engine": {
 			plugin: notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL}),
 			engine: sdk.Postgres, engines: []string{"sqlite"},
-			want: "lists the engines sqlite, but this site runs on postgres",
+			wantErrText: "lists the engines sqlite, but this site runs on postgres",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			site := newTestSite(tc.engine, map[string][]string{"notes": tc.engines})
-			version, err := site.migratorOf(t, tc.plugin).MigrationVersion()
-			if err == nil || err.Error() != tc.want || version != "" {
-				t.Errorf("MigrationVersion = %q, %v, want the error %q", version, err, tc.want)
+			site := newTestSite(testCase.engine, map[string][]string{"notes": testCase.engines})
+			version, err := site.migratorOf(t, testCase.plugin).MigrationVersion()
+			if err == nil || err.Error() != testCase.wantErrText || version != "" {
+				t.Errorf("MigrationVersion = %q, %v, want the error %q", version, err, testCase.wantErrText)
 			}
 		})
 	}
@@ -328,32 +328,32 @@ func TestMigratorOfRejectsAPluginWhoseEnginesLeaveOutTheSitesEngine(t *testing.T
 func TestMigratorOfRejectsWhatTheMigrationRulesReject(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		plugin  pluginkit.Plugin
-		engines []string
-		want    string
+	for name, testCase := range map[string]struct {
+		plugin      pluginkit.Plugin
+		engines     []string
+		wantErrText string
 	}{
 		"a Migrate method": {
 			plugin: migrateMethodPlugin{idPlugin: "notes"}, engines: bothEngines,
-			want: "has a Migrate method, ship migration files instead",
+			wantErrText: "has a Migrate method, ship migration files instead",
 		},
 		"migration files and no engines": {
-			plugin: notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL}),
-			want:   "lists no engines, but a plugin with migration files must list each engine it runs on",
+			plugin:      notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL}),
+			wantErrText: "lists no engines, but a plugin with migration files must list each engine it runs on",
 		},
 		"a Migrate method and only the other engine": {
 			plugin: migrateMethodPlugin{idPlugin: "notes"}, engines: []string{"sqlite"},
-			want: "has a Migrate method, ship migration files instead\n" +
+			wantErrText: "has a Migrate method, ship migration files instead\n" +
 				"lists the engines sqlite, but this site runs on postgres",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			site := newTestSite(sdk.Postgres, map[string][]string{"notes": tc.engines})
-			version, err := site.migratorOf(t, tc.plugin).MigrationVersion()
-			if err == nil || err.Error() != tc.want || version != "" {
-				t.Errorf("MigrationVersion = %q, %v, want the error %q", version, err, tc.want)
+			site := newTestSite(sdk.Postgres, map[string][]string{"notes": testCase.engines})
+			version, err := site.migratorOf(t, testCase.plugin).MigrationVersion()
+			if err == nil || err.Error() != testCase.wantErrText || version != "" {
+				t.Errorf("MigrationVersion = %q, %v, want the error %q", version, err, testCase.wantErrText)
 			}
 		})
 	}
@@ -383,29 +383,30 @@ func TestEngineFilesOfRejectsFilesItCannotReadAtOneRoot(t *testing.T) {
 	t.Parallel()
 
 	files := pluginFiles(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
-	for name, tc := range map[string]struct {
-		files fs.FS
-		want  string
+	for name, testCase := range map[string]struct {
+		files       fs.FS
+		wantErrText string
 	}{
 		"a folder it cannot list": {
-			files: unreadableFiles{FS: files, unreadablePath: "migrations/shared"},
-			want:  "reading the folder migrations/shared: open migrations/shared: permission denied",
+			files:       unreadableFiles{FS: files, unreadablePath: "migrations/shared"},
+			wantErrText: "reading the folder migrations/shared: open migrations/shared: permission denied",
 		},
 		"a file it cannot read": {
 			files: unreadableFiles{FS: files, unreadablePath: "migrations/shared/00001_create_items.sql"},
-			want:  "reading 00001_create_items.sql: open migrations/shared/00001_create_items.sql: permission denied",
+			wantErrText: "reading 00001_create_items.sql: open migrations/shared/00001_create_items.sql: " +
+				"permission denied",
 		},
 		"a name with no number": {
-			files: pluginFiles(map[string]string{"shared/create_items.sql": createItemsSQL}),
-			want:  "create_items.sql does not start with a migration number",
+			files:       pluginFiles(map[string]string{"shared/create_items.sql": createItemsSQL}),
+			wantErrText: "create_items.sql does not start with a migration number",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, _, err := engineFilesOf(filesPlugin{idPlugin: "notes", files: tc.files}, sdk.Postgres)
-			if err == nil || err.Error() != tc.want {
-				t.Errorf("engineFilesOf error = %v, want %q", err, tc.want)
+			_, _, err := engineFilesOf(filesPlugin{idPlugin: "notes", files: testCase.files}, sdk.Postgres)
+			if err == nil || err.Error() != testCase.wantErrText {
+				t.Errorf("engineFilesOf error = %v, want %q", err, testCase.wantErrText)
 			}
 		})
 	}
@@ -490,14 +491,14 @@ func TestMigrationVersionKeepsANewerRecordForOlderFilesAndLogsThem(t *testing.T)
 func TestMigrationVersionPausesAPluginWhoseFilesChangedAfterTheSiteAppliedThem(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		appliedFiles, shippedFiles map[string]string
-		want                       string
+		wantReason                 string
 	}{
 		"the text of an applied file": {
 			appliedFiles: map[string]string{"shared/00001_create_items.sql": createItemsSQL},
 			shippedFiles: map[string]string{"shared/00001_create_items.sql": createItemsSQL + "\n"},
-			want: "the files numbered up to 1 changed after the site applied them, add each change as a new file " +
+			wantReason: "the files numbered up to 1 changed after the site applied them, add each change as a new file " +
 				"numbered above 1",
 		},
 		"the text of an applied file, with a new file after it": {
@@ -505,7 +506,7 @@ func TestMigrationVersionPausesAPluginWhoseFilesChangedAfterTheSiteAppliedThem(t
 			shippedFiles: map[string]string{
 				"shared/00001_create_items.sql": createTagsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
 			},
-			want: "the files numbered up to 1 changed after the site applied them, add each change as a new file " +
+			wantReason: "the files numbered up to 1 changed after the site applied them, add each change as a new file " +
 				"numbered above 1",
 		},
 		"an applied file left out": {
@@ -515,7 +516,7 @@ func TestMigrationVersionPausesAPluginWhoseFilesChangedAfterTheSiteAppliedThem(t
 			shippedFiles: map[string]string{
 				"shared/00001_create_items.sql": createItemsSQL, "shared/00003_create_tags.sql": createTagsSQL,
 			},
-			want: "the files numbered up to 2 changed after the site applied them, add each change as a new file " +
+			wantReason: "the files numbered up to 2 changed after the site applied them, add each change as a new file " +
 				"numbered above 2",
 		},
 		"a new file below the highest applied one": {
@@ -526,7 +527,7 @@ func TestMigrationVersionPausesAPluginWhoseFilesChangedAfterTheSiteAppliedThem(t
 				"shared/00001_create_items.sql": createItemsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
 				"shared/00003_create_tags.sql": createTagsSQL,
 			},
-			want: "the files numbered up to 3 changed after the site applied them, add each change as a new file " +
+			wantReason: "the files numbered up to 3 changed after the site applied them, add each change as a new file " +
 				"numbered above 3",
 		},
 	} {
@@ -534,15 +535,16 @@ func TestMigrationVersionPausesAPluginWhoseFilesChangedAfterTheSiteAppliedThem(t
 			t.Parallel()
 
 			engines := map[string][]string{"notes": bothEngines}
-			appliedVersion := newTestSite(sdk.Postgres, engines).migrationVersionOf(t, notesPlugin(tc.appliedFiles))
+			appliedPlugin := notesPlugin(testCase.appliedFiles)
+			appliedVersion := newTestSite(sdk.Postgres, engines).migrationVersionOf(t, appliedPlugin)
 			site := newTestSite(sdk.Postgres, engines)
 			site.recordNotesVersion(t, appliedVersion)
 
-			outcome := site.startEach(t, notesPlugin(tc.shippedFiles), idPlugin("links"))
+			outcome := site.startEach(t, notesPlugin(testCase.shippedFiles), idPlugin("links"))
 
 			if len(outcome.Failed) != 1 || outcome.Failed[0].Step != pluginkit.StepMigrate ||
-				outcome.Failed[0].Reason != tc.want {
-				t.Errorf("StartEach failed %+v, want notes at migrate with %q", outcome.Failed, tc.want)
+				outcome.Failed[0].Reason != testCase.wantReason {
+				t.Errorf("StartEach failed %+v, want notes at migrate with %q", outcome.Failed, testCase.wantReason)
 			}
 			if got := startedIDs(outcome); !slices.Equal(got, []string{"links"}) || len(site.runs) != 0 {
 				t.Errorf("StartEach started %v and ran %v, want links started with no run", got, site.runs)
@@ -614,7 +616,7 @@ func TestMigrateRunsTheSitesEngineFilesUnderThePluginsVersionTable(t *testing.T)
 		"sqlite/00002_index_titles.sql":   indexTitlesSQL,
 		"sqlite/00003_create_tags.sql":    createTagsSQL,
 	})
-	for engine, want := range map[sdk.Engine]runCall{
+	for engine, wantRun := range map[sdk.Engine]runCall{
 		sdk.Postgres: {
 			pluginID: "seat-maps", versionTable: "plugin_seat_maps__goose_db_version",
 			fileNames:            []string{"00001_create_items.sql", "00002_index_titles.sql"},
@@ -640,8 +642,8 @@ func TestMigrateRunsTheSitesEngineFilesUnderThePluginsVersionTable(t *testing.T)
 				t.Fatalf("Migrate: %v", err)
 			}
 
-			if !reflect.DeepEqual(site.runs, []runCall{want}) {
-				t.Errorf("Migrate ran %v, want %v once", site.runs, want)
+			if !reflect.DeepEqual(site.runs, []runCall{wantRun}) {
+				t.Errorf("Migrate ran %v, want %v once", site.runs, wantRun)
 			}
 			if line := runLineOf("seat-maps", version); !site.hasLogged(line) {
 				t.Errorf("the log lacks %q:\n%s", line, site.logs.String())
@@ -653,16 +655,16 @@ func TestMigrateRunsTheSitesEngineFilesUnderThePluginsVersionTable(t *testing.T)
 func TestMigrateEndsARunPastTheTimeout(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		runErr error
-		want   string
+	for name, testCase := range map[string]struct {
+		runErr      error
+		wantErrText string
 	}{
 		"with an error that names the deadline": {
-			runErr: context.DeadlineExceeded, want: "context deadline exceeded",
+			runErr: context.DeadlineExceeded, wantErrText: "context deadline exceeded",
 		},
 		"with an error that leaves the deadline out": {
-			runErr: sql.ErrTxDone,
-			want:   "context deadline exceeded: sql: transaction has already been committed or rolled back",
+			runErr:      sql.ErrTxDone,
+			wantErrText: "context deadline exceeded: sql: transaction has already been committed or rolled back",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -672,14 +674,16 @@ func TestMigrateEndsARunPastTheTimeout(t *testing.T) {
 			site.options.Timeout = time.Millisecond
 			site.options.Run = func(ctx context.Context, _ MigrationRun) error {
 				<-ctx.Done()
-				return tc.runErr
+				return testCase.runErr
 			}
 			plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
 
 			err := site.migratorOf(t, plugin).Migrate(t.Context())
 
-			if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, tc.runErr) || err.Error() != tc.want {
-				t.Errorf("Migrate error = %v, want %q, wrapping the deadline and the run's own error", err, tc.want)
+			if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, testCase.runErr) ||
+				err.Error() != testCase.wantErrText {
+				t.Errorf("Migrate error = %v, want %q, wrapping the deadline and the run's own error", err,
+					testCase.wantErrText)
 			}
 			if site.hasLogged(`msg="plugin migrations ran"`) {
 				t.Errorf("the log holds a run:\n%s", site.logs.String())
@@ -748,10 +752,11 @@ func TestMigrationVersionPausesAPluginWhoseFileChangedAfterAFailedRunAppliedIt(t
 		"shared/00001_create_items.sql": createTagsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
 	}))
 
-	want := "the files numbered up to 1 changed after the site applied them, add each change as a new file numbered " +
-		"above 1"
-	if len(outcome.Failed) != 1 || outcome.Failed[0].Step != pluginkit.StepMigrate || outcome.Failed[0].Reason != want {
-		t.Errorf("StartEach failed %+v, want notes at migrate with %q", outcome.Failed, want)
+	wantReason := "the files numbered up to 1 changed after the site applied them, add each change as a new file " +
+		"numbered above 1"
+	if len(outcome.Failed) != 1 || outcome.Failed[0].Step != pluginkit.StepMigrate ||
+		outcome.Failed[0].Reason != wantReason {
+		t.Errorf("StartEach failed %+v, want notes at migrate with %q", outcome.Failed, wantReason)
 	}
 	if len(site.runs) != 1 {
 		t.Errorf("the site ran %v, want the failed run alone", site.runs)
@@ -772,10 +777,11 @@ func TestMigrateRejectsFilesThatDifferFromWhatAnotherServerAppliedFirst(t *testi
 
 	outcome := site.startEach(t, plugin, idPlugin("links"))
 
-	want := "the files numbered up to 2 changed after the site applied them, add each change as a new file numbered " +
-		"above 2"
-	if len(outcome.Failed) != 1 || outcome.Failed[0].Step != pluginkit.StepMigrate || outcome.Failed[0].Reason != want {
-		t.Errorf("StartEach failed %+v, want notes at migrate with %q", outcome.Failed, want)
+	wantReason := "the files numbered up to 2 changed after the site applied them, add each change as a new file " +
+		"numbered above 2"
+	if len(outcome.Failed) != 1 || outcome.Failed[0].Step != pluginkit.StepMigrate ||
+		outcome.Failed[0].Reason != wantReason {
+		t.Errorf("StartEach failed %+v, want notes at migrate with %q", outcome.Failed, wantReason)
 	}
 	if got := startedIDs(outcome); !slices.Equal(got, []string{"links"}) || len(site.runs) != 0 {
 		t.Errorf("StartEach started %v and ran %v, want links started with no run", got, site.runs)
@@ -835,31 +841,31 @@ func TestMigrateRunsNothingForOlderFilesWhenAnotherServerAppliedNewerOnesFirst(t
 func TestMigrateRunsNothingWhenItCannotTakeTheLock(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		lock    Locker
 		timeout time.Duration
-		want    error
+		wantErr error
 	}{
-		"a lock that fails": {lock: (&testLock{takeErr: errLockUnreachable}).take, want: errLockUnreachable},
+		"a lock that fails": {lock: (&testLock{takeErr: errLockUnreachable}).take, wantErr: errLockUnreachable},
 		"a lock held past the timeout": {
-			lock: waitForTheContextEnd, timeout: time.Millisecond, want: context.DeadlineExceeded,
+			lock: waitForTheContextEnd, timeout: time.Millisecond, wantErr: context.DeadlineExceeded,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
-			site.options.Lock = tc.lock
-			if tc.timeout != 0 {
-				site.options.Timeout = tc.timeout
+			site.options.Lock = testCase.lock
+			if testCase.timeout != 0 {
+				site.options.Timeout = testCase.timeout
 			}
 			plugin := notesPlugin(map[string]string{"shared/00001_create_items.sql": createItemsSQL})
 
 			err := site.migratorOf(t, plugin).Migrate(t.Context())
 
-			want := "taking the plugin migration lock: " + tc.want.Error()
-			if !errors.Is(err, tc.want) || err.Error() != want {
-				t.Errorf("Migrate error = %v, want %q", err, want)
+			wantErrText := "taking the plugin migration lock: " + testCase.wantErr.Error()
+			if !errors.Is(err, testCase.wantErr) || err.Error() != wantErrText {
+				t.Errorf("Migrate error = %v, want %q", err, wantErrText)
 			}
 			if len(site.runs) != 0 || site.notesVersionInStore(t) != "" {
 				t.Errorf("Migrate ran %v and recorded %q, want no run and no record", site.runs, site.notesVersionInStore(t))
@@ -884,9 +890,9 @@ func TestMigrateRunsNothingWhenItCannotReadTheRecordUnderTheLock(t *testing.T) {
 
 	err := migrator.Migrate(t.Context())
 
-	want := "reading the recorded migration versions: the migration store is unreachable"
-	if !errors.Is(err, errStoreUnreachable) || err.Error() != want {
-		t.Errorf("Migrate error = %v, want %q", err, want)
+	wantErrText := "reading the recorded migration versions: the migration store is unreachable"
+	if !errors.Is(err, errStoreUnreachable) || err.Error() != wantErrText {
+		t.Errorf("Migrate error = %v, want %q", err, wantErrText)
 	}
 	if len(site.runs) != 0 || lock.unlockCount != 1 {
 		t.Errorf("Migrate ran %v and unlocked %d times, want no run and one unlock", site.runs, lock.unlockCount)
@@ -896,14 +902,17 @@ func TestMigrateRunsNothingWhenItCannotReadTheRecordUnderTheLock(t *testing.T) {
 func TestMigrateRunsTheFilesBeforeItUnlocks(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		run     func(site *testSite) Runner
-		wantErr error
-		want    string
+	for name, testCase := range map[string]struct {
+		runnerOf    func(site *testSite) Runner
+		wantErr     error
+		wantVersion string
 	}{
-		"a run that works": {run: func(site *testSite) Runner { return site.run }, want: indexTitlesVersion},
+		"a run that works": {
+			runnerOf: func(site *testSite) Runner { return site.run }, wantVersion: indexTitlesVersion,
+		},
 		"a run that fails after file 1": {
-			run: func(site *testSite) Runner { return site.runFile1ThenFail }, wantErr: errRunFailed, want: createItemsVersion,
+			runnerOf: func(site *testSite) Runner { return site.runFile1ThenFail },
+			wantErr:  errRunFailed, wantVersion: createItemsVersion,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -912,17 +921,17 @@ func TestMigrateRunsTheFilesBeforeItUnlocks(t *testing.T) {
 			site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
 			lock := &testLock{store: site.store}
 			site.options.Lock = lock.take
-			site.options.Run = tc.run(site)
+			site.options.Run = testCase.runnerOf(site)
 			plugin := notesPlugin(map[string]string{
 				"shared/00001_create_items.sql": createItemsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
 			})
 
-			if err := site.migratorOf(t, plugin).Migrate(t.Context()); !errors.Is(err, tc.wantErr) {
-				t.Errorf("Migrate error = %v, want %v", err, tc.wantErr)
+			if err := site.migratorOf(t, plugin).Migrate(t.Context()); !errors.Is(err, testCase.wantErr) {
+				t.Errorf("Migrate error = %v, want %v", err, testCase.wantErr)
 			}
-			if lock.unlockCount != 1 || lock.notesVersionAtUnlock != tc.want {
+			if lock.unlockCount != 1 || lock.notesVersionAtUnlock != testCase.wantVersion {
 				t.Errorf("Migrate unlocked %d times with %q recorded, want one unlock with %q recorded",
-					lock.unlockCount, lock.notesVersionAtUnlock, tc.want)
+					lock.unlockCount, lock.notesVersionAtUnlock, testCase.wantVersion)
 			}
 		})
 	}
@@ -931,20 +940,20 @@ func TestMigrateRunsTheFilesBeforeItUnlocks(t *testing.T) {
 func TestMigrateAddsAnUnlockErrorToItsError(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
-		run      func(site *testSite) Runner
-		wantErrs []error
-		want     string
+	for name, testCase := range map[string]struct {
+		runnerOf    func(site *testSite) Runner
+		wantErrs    []error
+		wantErrText string
 	}{
 		"a run that works": {
-			run:      func(site *testSite) Runner { return site.run },
-			wantErrs: []error{errUnlockFailed},
-			want:     "releasing the plugin migration lock: the plugin migration lock did not release",
+			runnerOf:    func(site *testSite) Runner { return site.run },
+			wantErrs:    []error{errUnlockFailed},
+			wantErrText: "releasing the plugin migration lock: the plugin migration lock did not release",
 		},
 		"a run that fails": {
-			run:      func(site *testSite) Runner { return site.runFile1ThenFail },
+			runnerOf: func(site *testSite) Runner { return site.runFile1ThenFail },
 			wantErrs: []error{errRunFailed, errUnlockFailed},
-			want: "partial migration error (type:sql,version:2)\n" +
+			wantErrText: "partial migration error (type:sql,version:2)\n" +
 				"releasing the plugin migration lock: the plugin migration lock did not release",
 		},
 	} {
@@ -953,20 +962,20 @@ func TestMigrateAddsAnUnlockErrorToItsError(t *testing.T) {
 
 			site := newTestSite(sdk.Postgres, map[string][]string{"notes": bothEngines})
 			site.options.Lock = (&testLock{store: site.store, unlockErr: errUnlockFailed}).take
-			site.options.Run = tc.run(site)
+			site.options.Run = testCase.runnerOf(site)
 			plugin := notesPlugin(map[string]string{
 				"shared/00001_create_items.sql": createItemsSQL, "shared/00002_index_titles.sql": indexTitlesSQL,
 			})
 
 			err := site.migratorOf(t, plugin).Migrate(t.Context())
 
-			for _, wantErr := range tc.wantErrs {
+			for _, wantErr := range testCase.wantErrs {
 				if !errors.Is(err, wantErr) {
 					t.Errorf("Migrate error = %v, want it to hold %v", err, wantErr)
 				}
 			}
-			if err == nil || err.Error() != tc.want {
-				t.Errorf("Migrate error = %v, want %q", err, tc.want)
+			if err == nil || err.Error() != testCase.wantErrText {
+				t.Errorf("Migrate error = %v, want %q", err, testCase.wantErrText)
 			}
 		})
 	}

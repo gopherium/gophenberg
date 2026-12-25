@@ -83,9 +83,9 @@ func recordedVersionOf(text string) (migrationVersion, bool) {
 
 // isRecordedVersionHigher reports whether both texts are versions and recordedText has the higher number.
 func isRecordedVersionHigher(recordedText, newText string) bool {
-	recordedVersion, isRecordedReadable := recordedVersionOf(recordedText)
-	newVersion, isNewReadable := recordedVersionOf(newText)
-	return isRecordedReadable && isNewReadable && recordedVersion.highestNumber > newVersion.highestNumber
+	recordedVersion, isRecordedTextReadable := recordedVersionOf(recordedText)
+	newVersion, isNewTextReadable := recordedVersionOf(newText)
+	return isRecordedTextReadable && isNewTextReadable && recordedVersion.highestNumber > newVersion.highestNumber
 }
 
 // migrationFilesOf returns the migration files at the root of files, in number order.
