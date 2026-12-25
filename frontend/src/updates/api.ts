@@ -50,6 +50,11 @@ const sqliteBackupCountSchema = z.object({
 	newest_manual_at: z.string().nullable(),
 })
 
+const scheduledBackupFailureSchema = z.object({
+	failed_at: z.string(),
+	error: z.string(),
+})
+
 const overviewSchema = resultSchema.extend({
 	running: z.string(),
 	running_postgresql: z.number().optional(),
@@ -60,6 +65,7 @@ const overviewSchema = resultSchema.extend({
 	job: jobSchema.nullable(),
 	backups: backupsSchema,
 	sqlite_backups: sqliteBackupCountSchema.nullable().default(null),
+	scheduled_backup_failure: scheduledBackupFailureSchema.nullable().default(null),
 	next_check: z.string().nullable(),
 })
 
@@ -69,7 +75,7 @@ const errorSchema = z.object({
 	meta: z.record(z.string(), z.unknown()).optional(),
 })
 
-/** What GET /api/updates answers: the checks, the running version, its install, backups, last update, if one runs. */
+/** What GET /api/updates answers: checks, running version, install, backups, a failed one, last update, if one runs. */
 export type UpdatesOverview = z.infer<typeof overviewSchema>
 
 /** The update a check found for this site. */
@@ -86,6 +92,9 @@ export type BackupCount = z.infer<typeof backupsSchema>
 
 /** How many update and scheduled backups a SQLite site keeps of its limit, and how many database:backup took. */
 export type SQLiteBackupCount = z.infer<typeof sqliteBackupCountSchema>
+
+/** When the last scheduled backup of a SQLite site failed, and the error its run gave. */
+export type ScheduledBackupFailure = z.infer<typeof scheduledBackupFailureSchema>
 
 /** What an administrator asks of the start of an update: the version to update to, and whether to retry it. */
 export interface UpdateStart {

@@ -25,6 +25,7 @@ var storeCases = []Case{
 	{"SettleRecordsAndThenClearsAFailure", settleRecordsAndThenClearsAFailure},
 	{"SlotsListEveryStoredJob", slotsListEveryStoredJob},
 	{"SlotsShowWhenAHeldLeaseEnds", slotsShowWhenAHeldLeaseEnds},
+	{"SlotsShowHowTheLastRunEnded", slotsShowHowTheLastRunEnded},
 	{"TakeAndSettleKeepTimesToTheMicrosecond", takeAndSettleKeepTimesToTheMicrosecond},
 }
 
@@ -204,6 +205,34 @@ func slotsShowWhenAHeldLeaseEnds(t *testing.T, s Stores) {
 			t.Errorf("slot = %+v, want it held until %s", slot, lease.Until)
 		}
 	}
+}
+
+// checkLastRun fails the case unless the slot of the tidy job shows a last run that ended at finishedAt with failure.
+func checkLastRun(t *testing.T, s Stores, finishedAt time.Time, failure string) {
+	t.Helper()
+	slot := slotOf(t, s, "tidy")
+	if !slot.LastRunFinishedAt.Equal(finishedAt) || slot.LastRunFailure != failure {
+		t.Errorf("slot = %+v, want its last run finished at %s with the failure %q", slot, finishedAt, failure)
+	}
+}
+
+// slotsShowHowTheLastRunEnded lists a job with the end and the failure of its last run, kept while its next run goes.
+func slotsShowHowTheLastRunEnded(t *testing.T, s Stores) {
+	firstLease := mustTake(t, s, leaseOf("tidy", "first", start))
+	checkLastRun(t, s, time.Time{}, "")
+
+	failedAt := start.Add(123456 * time.Microsecond)
+	mustSettle(t, s, firstLease, cron.Outcome{
+		NextRun: start.Add(time.Hour), Finished: failedAt, Failure: "the disk is full",
+	})
+	checkLastRun(t, s, failedAt, "the disk is full")
+
+	secondLease := mustTake(t, s, leaseOf("tidy", "second", start.Add(time.Hour)))
+	checkLastRun(t, s, failedAt, "the disk is full")
+
+	succeededAt := start.Add(time.Hour + 654321*time.Microsecond)
+	mustSettle(t, s, secondLease, cron.Outcome{NextRun: start.Add(2 * time.Hour), Finished: succeededAt})
+	checkLastRun(t, s, succeededAt, "")
 }
 
 // takeAndSettleKeepTimesToTheMicrosecond keeps a take's start, its lease end and the next run to the microsecond.

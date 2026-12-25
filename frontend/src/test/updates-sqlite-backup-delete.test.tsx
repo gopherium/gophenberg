@@ -16,7 +16,14 @@ import { gate } from './gate'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import { findToast, waitBusy } from './typeFixtures'
-import { backupFileList, serveBackupFiles, serveUpdates, sqliteUpToDate } from './updatesOverview'
+import {
+	backupFileList,
+	serveBackupFiles,
+	serveUpdates,
+	shortOfSpaceFailure,
+	sqliteOverviewWithFailedScheduledBackupAndNoBackup,
+	sqliteUpToDate,
+} from './updatesOverview'
 
 /** The backup the confirm tests delete, the update backup on the last row of backupFileList. */
 const updateKindBackup = backupFileList[2]
@@ -338,6 +345,28 @@ test('says the last backup was deleted, takes the Backups section away and leave
 	expect(document.body).toHaveFocus()
 	expect(consoleErrorSpy).not.toHaveBeenCalled()
 })
+
+test(
+	'says the last backup was deleted, takes the table away and gives the focus to the heading a failure keeps',
+	async () => {
+		serveBackupDelete()
+		serveBackupFiles([updateKindBackup])
+		serveUpdates({ ...sqliteWithUpdateKindBackupAlone, scheduled_backup_failure: shortOfSpaceFailure })
+		renderAt('/update-core', adminUser)
+		await screen.findByRole('region', { name: 'Backups' })
+		const dialog = await openDeleteConfirm(updateKindBackup.name)
+		serveBackupFiles([])
+		serveUpdates(sqliteOverviewWithFailedScheduledBackupAndNoBackup)
+
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete permanently' }))
+
+		expect(await findToast('Backup permanently deleted.')).toBeInTheDocument()
+		await waitForConfirmToLeave()
+		expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+		expect(screen.getByText(shortOfSpaceFailure.error)).toBeVisible()
+		await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: 'Backups' })).toHaveFocus())
+	},
+)
 
 test('keeps the confirm busy with Cancel greyed while the delete runs, then closes it', async () => {
 	const deleteGate = gate()

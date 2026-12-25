@@ -2040,6 +2040,10 @@ msgid "A copy on the server is a convenience, not a backup, so <docs>move each b
 msgstr "Una copia en el servidor es una comodidad, no una copia de seguridad, así que <docs>saca cada copia de seguridad del servidor</docs> y luego bórrala allí."
 
 #, fuzzy
+msgid "Scheduled backup failed on %(date)s at %(time)s. This notice will disappear once the scheduled backup runs without an error."
+msgstr "La copia de seguridad programada falló el %(date)s a las %(time)s. Este aviso desaparecerá cuando la copia de seguridad programada se ejecute sin errores."
+
+#, fuzzy
 msgid "Backups"
 msgstr "Copias de seguridad"
 

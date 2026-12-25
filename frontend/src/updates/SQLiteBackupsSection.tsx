@@ -10,8 +10,9 @@ import { useId, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
 import { fileSize } from '../media/format'
-import type { SQLiteBackupCount } from './api'
+import type { ScheduledBackupFailure, SQLiteBackupCount } from './api'
 import { DeleteBackupButton, DeleteBackupConfirm } from './DeleteBackupButton'
+import { ScheduledBackupFailureLine } from './ScheduledBackupFailureLine'
 import { sqliteBackupPath, useSQLiteBackupFiles } from './sqliteBackupFiles'
 import type { SQLiteBackupFile } from './sqliteBackupFiles'
 import { SQLiteBackupsLine } from './SQLiteBackupsLine'
@@ -29,14 +30,18 @@ function hasSQLiteBackups(sqliteBackups: SQLiteBackupCount | null): sqliteBackup
 }
 
 /**
- * Renders the Backups section of a SQLite site: its heading, the count of its backups and the table of their files.
- * @param props - The SQLite backups the overview counts, null on a PostgreSQL site.
- * @returns The section element, or null on a PostgreSQL site and while the backups folder holds no backup.
+ * Renders the Backups section of a SQLite site: its heading, the count, a failed scheduled backup and the table.
+ * @param props - The SQLite backups the overview counts, null on a PostgreSQL site, and the failure, null for none.
+ * @returns The section element, or null while the backups folder holds no backup and no scheduled backup failed.
  */
-export function SQLiteBackupsSection({ sqliteBackups }: { sqliteBackups: SQLiteBackupCount | null }) {
+export function SQLiteBackupsSection({ sqliteBackups, scheduledBackupFailure }: {
+	sqliteBackups: SQLiteBackupCount | null
+	scheduledBackupFailure: ScheduledBackupFailure | null
+}) {
 	const backupFiles = useSQLiteBackupFiles(sqliteBackups)
 	const sectionTitleId = useId()
-	if (!hasSQLiteBackups(sqliteBackups)) {
+	const hasBackups = hasSQLiteBackups(sqliteBackups)
+	if (!hasBackups && scheduledBackupFailure === null) {
 		return null
 	}
 	return (
@@ -44,9 +49,10 @@ export function SQLiteBackupsSection({ sqliteBackups }: { sqliteBackups: SQLiteB
 			<SectionTitle id={sectionTitleId} tabIndex={-1}>
 				{__('Backups', 'gophenberg')}
 			</SectionTitle>
-			<SQLiteBackupsLine sqliteBackups={sqliteBackups} />
-			{backupFiles === undefined ? null : (
-				<SQLiteBackupList backupFiles={backupFiles} sectionTitleId={sectionTitleId} />
+			{hasBackups && <SQLiteBackupsLine sqliteBackups={sqliteBackups} />}
+			<ScheduledBackupFailureLine scheduledBackupFailure={scheduledBackupFailure} hasBackups={hasBackups} />
+			{backupFiles !== undefined && (
+				<SQLiteBackupList backupFiles={backupFiles} hasBackups={hasBackups} sectionTitleId={sectionTitleId} />
 			)}
 		</Stack>
 	)
@@ -54,11 +60,12 @@ export function SQLiteBackupsSection({ sqliteBackups }: { sqliteBackups: SQLiteB
 
 /**
  * Renders the backup files of a SQLite site in whichever state their list is in, and the confirm deleting one.
- * @param props - The query of the backup files and the id of the section title the focus falls back to.
- * @returns The table element, the error notice or the loading screen, with the confirm beside it while it is open.
+ * @param props - The query of the backup files, whether any is kept, and the id of the title the focus falls back to.
+ * @returns The table, the error notice or the loading screen while a backup is kept, and the confirm while it is open.
  */
-function SQLiteBackupList({ backupFiles, sectionTitleId }: {
+function SQLiteBackupList({ backupFiles, hasBackups, sectionTitleId }: {
 	backupFiles: UseQueryResult<SQLiteBackupFile[]>
+	hasBackups: boolean
 	sectionTitleId: string
 }) {
 	const [backupToDelete, setBackupToDelete] = useState<SQLiteBackupFile | null>(null)
@@ -76,7 +83,9 @@ function SQLiteBackupList({ backupFiles, sectionTitleId }: {
 
 	return (
 		<>
-			<SQLiteBackupTable backupFiles={backupFiles} tableRegion={tableRegion} onDeleteClick={setBackupToDelete} />
+			{hasBackups && (
+				<SQLiteBackupTable backupFiles={backupFiles} tableRegion={tableRegion} onDeleteClick={setBackupToDelete} />
+			)}
 			{backupToDelete !== null && <DeleteBackupConfirm file={backupToDelete} onClose={closeConfirm} />}
 		</>
 	)

@@ -165,18 +165,24 @@ func (r *Runner) settle(ctx context.Context, lease Lease, outcome Outcome) error
 	return err
 }
 
-// NextRun returns when the job called name falls due next in store, the zero time while store holds no slot of it.
-func NextRun(ctx context.Context, store Store, name string) (time.Time, error) {
+// SlotOf returns the stored slot of the job called name in store, the zero slot while store holds none of it.
+func SlotOf(ctx context.Context, store Store, name string) (Slot, error) {
 	slots, err := store.Slots(ctx)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("cron: read the slots: %w", err)
+		return Slot{}, fmt.Errorf("cron: read the slots: %w", err)
 	}
 	for _, slot := range slots {
 		if slot.Name == name {
-			return slot.NextRun, nil
+			return slot, nil
 		}
 	}
-	return time.Time{}, nil
+	return Slot{}, nil
+}
+
+// NextRun returns when the job called name falls due next in store, the zero time while store holds no slot of it.
+func NextRun(ctx context.Context, store Store, name string) (time.Time, error) {
+	slot, err := SlotOf(ctx, store, name)
+	return slot.NextRun, err
 }
 
 // nextRun returns the first time after now on the rhythm that started at from.

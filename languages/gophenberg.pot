@@ -1596,6 +1596,9 @@ msgstr ""
 msgid "Scheduled"
 msgstr ""
 
+msgid "Scheduled backup failed on %(date)s at %(time)s. This notice will disappear once the scheduled backup runs without an error."
+msgstr ""
+
 msgid "Scheduled: %s"
 msgstr ""
 

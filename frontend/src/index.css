@@ -111,6 +111,17 @@
 	white-space: nowrap;
 }
 
+.gophenberg-updates__backup-failure {
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	border-radius: var(--wpds-border-radius-lg);
+	background-color: var(--wpds-color-background-surface-caution-weak);
+	overflow-wrap: anywhere;
+}
+
+.gophenberg-updates__backup-failure--with-no-backup {
+	background-color: var(--wpds-color-background-surface-warning-weak);
+}
+
 .gophenberg-updates__backup-date,
 .gophenberg-updates__backup-size {
 	white-space: nowrap;

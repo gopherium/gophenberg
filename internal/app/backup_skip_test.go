@@ -339,7 +339,7 @@ func TestTheBackupJobNamesItsTimeLimitWhenTheStepAfterTheCopyRunsPastIt(t *testi
 	}
 }
 
-func TestTheBackupJobKeepsTheErrorOfARunItsCallerStopped(t *testing.T) {
+func TestTheBackupJobNamesTheServerStopInARunItCutShort(t *testing.T) {
 	t.Parallel()
 
 	backup, requests, _ := scheduledBackupWith(fingerprintUntilContextEnds)
@@ -347,9 +347,9 @@ func TestTheBackupJobKeepsTheErrorOfARunItsCallerStopped(t *testing.T) {
 
 	err := job.Run(canceledContext(t), newestCopyTime.Add(time.Hour))
 
-	want := errReadCanceled.Error()
+	want := serverStopErrorPrefix + errReadCanceled.Error()
 	if fmt.Sprint(err) != want || !errors.Is(err, context.Canceled) || len(*requests) != 0 {
-		t.Errorf("the backup job error under a canceled context = %v with the copies %+v, want %q with no setting "+
-			"named and no copy", err, *requests, want)
+		t.Errorf("the backup job error under a canceled context = %v with the copies %+v, want %q that still wraps "+
+			"the cancel error, and no copy", err, *requests, want)
 	}
 }
