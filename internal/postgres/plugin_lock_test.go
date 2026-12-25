@@ -47,11 +47,20 @@ func emptyDatabaseAddress(t *testing.T) string {
 // takePluginMigrationLock takes the plugin migration lock of db under ctx and fails t when it cannot.
 func takePluginMigrationLock(t *testing.T, ctx context.Context, db *sql.DB) func() error {
 	t.Helper()
-	unlock, err := postgres.LockPluginMigrations(ctx, db)
+	unlock, err := lockPluginMigrationsWithUnlockCleanup(t, ctx, db)
 	if err != nil {
 		t.Fatalf("LockPluginMigrations() error = %v, want the lock taken", err)
 	}
 	return unlock
+}
+
+// lockPluginMigrationsWithUnlockCleanup calls LockPluginMigrations and adds a taken lock's unlock to t's cleanups.
+func lockPluginMigrationsWithUnlockCleanup(t *testing.T, ctx context.Context, db *sql.DB) (func() error, error) {
+	unlock, err := postgres.LockPluginMigrations(ctx, db)
+	if err == nil {
+		t.Cleanup(func() { _ = unlock() })
+	}
+	return unlock, err
 }
 
 // checkPluginMigrationLockIsFree fails t unless a session of its own takes the plugin migration lock at address.
@@ -105,7 +114,7 @@ func TestLockPluginMigrationsMakesASecondTakeWaitUntilTheFirstUnlocks(t *testing
 	secondTakeError := make(chan error, 1)
 	var secondUnlock func() error
 	go func() {
-		unlock, err := postgres.LockPluginMigrations(t.Context(), db)
+		unlock, err := lockPluginMigrationsWithUnlockCleanup(t, t.Context(), db)
 		secondUnlock = unlock
 		secondTakeError <- err
 	}()
@@ -131,7 +140,7 @@ func TestLockPluginMigrationsMakesASecondTakeWaitUntilTheFirstUnlocks(t *testing
 	}
 }
 
-func TestLockPluginMigrationsEndsAWaitingTakeWithItsContext(t *testing.T) {
+func TestLockPluginMigrationsEndsAWaitWithItsContext(t *testing.T) {
 	t.Parallel()
 
 	address := emptyDatabaseAddress(t)
@@ -141,7 +150,7 @@ func TestLockPluginMigrationsEndsAWaitingTakeWithItsContext(t *testing.T) {
 	defer cancel()
 
 	startTime := time.Now()
-	_, err := postgres.LockPluginMigrations(ctx, db)
+	_, err := lockPluginMigrationsWithUnlockCleanup(t, ctx, db)
 	waitTime := time.Since(startTime)
 
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), lockTakePrefix) {
@@ -267,7 +276,7 @@ func TestLockPluginMigrationsWaitsPastTheLockStatementAndTransactionTimeoutsOfIt
 	defer cancel()
 
 	startTime := time.Now()
-	_, err := postgres.LockPluginMigrations(ctx, shortTimeoutsDB)
+	_, err := lockPluginMigrationsWithUnlockCleanup(t, ctx, shortTimeoutsDB)
 	waitTime := time.Since(startTime)
 
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), lockTakePrefix) {
