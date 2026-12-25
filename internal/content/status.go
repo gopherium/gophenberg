@@ -31,25 +31,18 @@ const (
 	StatusTrash     Status = "trash"
 )
 
+// storedStatuses are the statuses the CMS stores, in the order an error lists them.
+var storedStatuses = []Status{
+	StatusDraft, StatusPending, StatusPrivate, StatusScheduled, StatusPublished, StatusTrash,
+}
+
 // ParseStatus returns the [Status] named by value, or [ErrInvalidStatus].
 func ParseStatus(value string) (Status, error) {
-	switch status := Status(value); status {
-	case StatusDraft, StatusPending, StatusPrivate, StatusScheduled, StatusPublished, StatusTrash:
-		return status, nil
-	default:
-		return "", Refuse(
-			ErrInvalidStatus,
-			"status_unknown",
-			ErrInvalidStatus.Error(),
-			Details{
-				"value": value,
-				"allowed": []Status{
-					StatusDraft, StatusPending, StatusPrivate,
-					StatusScheduled, StatusPublished, StatusTrash,
-				},
-			},
-		)
+	status := Status(value)
+	if err := validateAllowedValue(status, storedStatuses, ErrInvalidStatus, "status_unknown"); err != nil {
+		return "", err
 	}
+	return status, nil
 }
 
 // ParseStatuses returns the statuses a comma separated list names, or [ErrInvalidStatus].

@@ -66,6 +66,14 @@ const (
 	FieldKindLink      FieldKind = "link"
 )
 
+// fieldKinds are the field kinds the CMS holds, in the order an error lists them.
+var fieldKinds = []FieldKind{
+	FieldKindText, FieldKindNumber, FieldKindBoolean, FieldKindDate,
+	FieldKindMedia, FieldKindRelation, FieldKindChoice,
+	FieldKindSection, FieldKindRepeater, FieldKindFlexible, FieldKindLayout,
+	FieldKindBacklinks, FieldKindLink,
+}
+
 // Field describes one typed field a group declares, flattened onto the types its group matches.
 type Field struct {
 	ID        int
@@ -125,21 +133,8 @@ func (f Field) Validate() error {
 	if f.Label == "" {
 		return ErrInvalidFieldLabel
 	}
-	if !validFieldKind(f.Kind) {
-		return Refuse(
-			ErrInvalidFieldKind,
-			"field_kind_unknown",
-			ErrInvalidFieldKind.Error(),
-			Details{
-				"value": string(f.Kind),
-				"allowed": []FieldKind{
-					FieldKindText, FieldKindNumber, FieldKindBoolean, FieldKindDate,
-					FieldKindMedia, FieldKindRelation, FieldKindChoice,
-					FieldKindSection, FieldKindRepeater, FieldKindFlexible, FieldKindLayout,
-					FieldKindBacklinks, FieldKindLink,
-				},
-			},
-		)
+	if err := validateAllowedValue(f.Kind, fieldKinds, ErrInvalidFieldKind, "field_kind_unknown"); err != nil {
+		return err
 	}
 	if err := f.validateRequired(); err != nil {
 		return err
@@ -181,19 +176,6 @@ func (f Field) validateCounts() error {
 		}
 	}
 	return nil
-}
-
-// validFieldKind reports whether the CMS holds values of the kind.
-func validFieldKind(kind FieldKind) bool {
-	switch kind {
-	case FieldKindText, FieldKindNumber, FieldKindBoolean, FieldKindDate,
-		FieldKindMedia, FieldKindRelation, FieldKindChoice,
-		FieldKindSection, FieldKindRepeater, FieldKindFlexible, FieldKindLayout,
-		FieldKindBacklinks, FieldKindLink:
-		return true
-	default:
-		return false
-	}
 }
 
 // Holds reports whether the kind carries sub fields of its own.

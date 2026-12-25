@@ -83,6 +83,9 @@ const (
 	PageKindArchive PageKind = "archive"
 )
 
+// pageKinds are the page kinds the CMS renders, in the order an error lists them.
+var pageKinds = []PageKind{PageKindSingle, PageKindArchive}
+
 // typeWord matches a key or route word: a lowercase letter, then lowercase
 // letters, digits or hyphens.
 var typeWord = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
@@ -192,20 +195,7 @@ func (t Type) ValidateChange(stored Type) error {
 
 // validatePageKind reports whether the CMS renders the type's item page.
 func (t Type) validatePageKind() error {
-	switch t.PageKind {
-	case PageKindSingle, PageKindArchive:
-		return nil
-	default:
-		return Refuse(
-			ErrInvalidPageKind,
-			"page_kind_unknown",
-			ErrInvalidPageKind.Error(),
-			Details{
-				"value":   string(t.PageKind),
-				"allowed": []PageKind{PageKindSingle, PageKindArchive},
-			},
-		)
-	}
+	return validateAllowedValue(t.PageKind, pageKinds, ErrInvalidPageKind, "page_kind_unknown")
 }
 
 // validateRouteWord reports whether the route word may address the type.

@@ -5,6 +5,7 @@ package content
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Details holds the parts of an error a client reads as data rather than as prose.
@@ -31,6 +32,15 @@ func (e *Error) Unwrap() error {
 // Refuse returns the sentinel carrying its condition code, its message and the details a client reads.
 func Refuse(err error, code, message string, held Details) error {
 	return &Error{Err: err, Code: code, Message: message, Held: held}
+}
+
+// validateAllowedValue reports whether value is one of allowedValues, with an error naming both under code if not.
+func validateAllowedValue[T ~string](value T, allowedValues []T, sentinel error, code string) error {
+	if slices.Contains(allowedValues, value) {
+		return nil
+	}
+	return Refuse(sentinel, code, sentinel.Error(),
+		Details{"value": string(value), "allowed": slices.Clone(allowedValues)})
 }
 
 // DerivedRouteWordTaken returns the error naming the type and the derived route word another type holds.
