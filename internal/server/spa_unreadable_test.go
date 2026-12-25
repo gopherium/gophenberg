@@ -12,23 +12,23 @@ import (
 	"github.com/gopherium/gophenberg/internal/server"
 )
 
-// unreadPage is an admin folder whose files cannot be read.
-type unreadPage struct{}
+// unreadableFolder is an admin folder whose files cannot be read.
+type unreadableFolder struct{}
 
 // Open answers every name with a permission error.
-func (unreadPage) Open(string) (fs.File, error) {
+func (unreadableFolder) Open(string) (fs.File, error) {
 	return nil, fs.ErrPermission
 }
 
-// unreadableIndex is an admin folder whose index.html cannot be read.
-type unreadableIndex struct{ fs.FS }
+// folderWithUnreadablePage is an admin folder whose index.html cannot be read.
+type folderWithUnreadablePage struct{ fs.FS }
 
 // Open answers index.html with a permission error and every other name with the folder's own file.
-func (u unreadableIndex) Open(name string) (fs.File, error) {
+func (f folderWithUnreadablePage) Open(name string) (fs.File, error) {
 	if name == "index.html" {
 		return nil, fs.ErrPermission
 	}
-	return u.FS.Open(name)
+	return f.FS.Open(name)
 }
 
 // adminFolder returns an admin folder with its page, an asset and a private note.
@@ -47,8 +47,8 @@ func TestAdminIsUnavailableWhenItsPageCannotBeRead(t *testing.T) {
 	delete(folderWithoutPage, "index.html")
 
 	for name, folder := range map[string]fs.FS{
-		"the folder is unreadable": unreadPage{},
-		"the page is unreadable":   unreadableIndex{adminFolder()},
+		"the folder is unreadable": unreadableFolder{},
+		"the page is unreadable":   folderWithUnreadablePage{adminFolder()},
 		"the page is missing":      folderWithoutPage,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestAssetStillServesWhenThePageCannotBeRead(t *testing.T) {
 
 	handler := server.NewServer(server.Config{
 		Users: newFakeUserStore(),
-		Web:   unreadableIndex{adminFolder()},
+		Web:   folderWithUnreadablePage{adminFolder()},
 	})
 
 	recorder := doRequest(t, handler, http.MethodGet, "/admin/assets/app.js", "")
