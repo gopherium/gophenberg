@@ -120,30 +120,28 @@ func spaHandler(webFS fs.FS, assetCache string, head []byte) http.HandlerFunc {
 	fileServer := http.FileServerFS(webFS)
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(strings.TrimPrefix(path.Clean(r.URL.Path), adminPrefix), "/")
-		standsIn := name == "" || !servesAFile(webFS, name)
-		if standsIn && serveAdminPage(w, r, webFS, head) {
+		if name == "" || !servesAFile(webFS, name) {
+			serveAdminPage(w, r, webFS, head)
 			return
 		}
 		r = r.Clone(r.Context())
 		r.URL.Path = "/" + name
-		if standsIn {
-			r.URL.Path = "/"
-		}
 		w.Header().Set("Cache-Control", adminCacheFor(r.URL.Path, assetCache))
 		fileServer.ServeHTTP(w, r)
 	}
 }
 
-// serveAdminPage writes index.html with head in it and reports whether the page could be read.
-func serveAdminPage(w http.ResponseWriter, r *http.Request, webFS fs.FS, head []byte) bool {
+// serveAdminPage writes index.html with head in it, or a 503 when the page cannot be read.
+func serveAdminPage(w http.ResponseWriter, r *http.Request, webFS fs.FS, head []byte) {
 	page, err := fs.ReadFile(webFS, "index.html")
 	if err != nil {
-		return false
+		w.Header().Set("Cache-Control", uncachedControl)
+		http.Error(w, "the admin page is unavailable", http.StatusServiceUnavailable)
+		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", adminPageCache)
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(withHead(page, head)))
-	return true
 }
 
 // withHead returns page with head written just after the doctype, html and head tags it opens with.

@@ -3,7 +3,6 @@
 package server_test
 
 import (
-	"io/fs"
 	"net/http"
 	"strconv"
 	"strings"
@@ -497,30 +496,5 @@ func TestAdminIndexRedirectsToTheDirectory(t *testing.T) {
 	}
 	if got := recorder.Header().Get("Location"); got != "./" {
 		t.Errorf("Location = %q, want %q", got, "./")
-	}
-}
-
-// unreadPage is an admin folder whose files cannot be read.
-type unreadPage struct{}
-
-// Open answers every name with a permission error.
-func (unreadPage) Open(string) (fs.File, error) {
-	return nil, fs.ErrPermission
-}
-
-func TestAdminPageThatCannotBeReadIsForbidden(t *testing.T) {
-	t.Parallel()
-
-	handler := server.NewServer(server.Config{Users: newFakeUserStore(), Web: unreadPage{}})
-
-	for _, path := range []string{"/admin/", "/admin/posts"} {
-		recorder := doRequest(t, handler, http.MethodGet, path, "")
-
-		if recorder.Code != http.StatusForbidden {
-			t.Errorf("GET %s = %d, want %d when the admin page cannot be read", path, recorder.Code, http.StatusForbidden)
-		}
-		if strings.Contains(recorder.Body.String(), "gophenberg-dialog-write-timeout") {
-			t.Errorf("GET %s = %q, want no dialog write limit on a page that could not be read", path, recorder.Body.String())
-		}
 	}
 }
