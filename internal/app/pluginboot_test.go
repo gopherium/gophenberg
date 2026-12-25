@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"reflect"
 	"strings"
@@ -331,9 +330,9 @@ func (failingHeads) Start(context.Context) error {
 	return errors.New("no route table")
 }
 
-// storeFailingEachRecord is a migration store in memory whose every Record fails.
+// storeFailingEachRecord is a migration store that answers the versions of the store it holds and fails every Record.
 type storeFailingEachRecord struct {
-	*migrationstoretest.Memory
+	pluginkit.MigrationStore
 }
 
 // Record answers errDropped and records nothing.
@@ -352,7 +351,7 @@ func (p rolesAndFilesPlugin) Roles() []sdk.RoleDeclaration {
 	return p.roles
 }
 
-func TestStartPluginsKeepsAPluginWhoseMigrationVersionWasNotRecordedServingWithItsRoles(t *testing.T) {
+func TestStartPluginsKeepsAPluginWhoseMigrationVersionWriteFailsServingWithItsRoles(t *testing.T) {
 	t.Parallel()
 
 	store := pluginstoretest.NewMemory()
@@ -361,10 +360,10 @@ func TestStartPluginsKeepsAPluginWhoseMigrationVersionWasNotRecordedServingWithI
 	siteBoot.logger = testLogger(&logs)
 	siteBoot.siteStores.pluginEngines = bothEnginesOfNotes()
 	siteBoot.siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(
-		storeFailingEachRecord{Memory: migrationstoretest.NewMemory(nil)},
+		storeFailingEachRecord{MigrationStore: migrationstoretest.NewMemory(nil)},
 	)
 	siteBoot.siteStores.lockPluginMigrations = takeNoPluginMigrationLock
-	siteBoot.siteStores.runPluginMigrations = func(context.Context, string, fs.FS) (int64, error) { return 0, nil }
+	siteBoot.siteStores.runPluginMigrations = func(context.Context, pluginmigrations.MigrationRun) error { return nil }
 	siteBoot.siteStores.pluginMigrationTimeout = time.Minute
 	notes := rolesAndFilesPlugin{
 		filesPlugin: filesPlugin{routePlugin: "notes", files: itemsFileInShared()},
@@ -390,9 +389,9 @@ func TestStartPluginsKeepsAPluginWhoseMigrationVersionWasNotRecordedServingWithI
 		t.Errorf("Records() = %+v (%v), want notes active with no error", records, err)
 	}
 	logText := logs.String()
-	if !strings.Contains(logText, `msg="plugin migration version not recorded" plugin=notes`) ||
+	if !strings.Contains(logText, `msg="plugin migration version write failed" plugin=notes`) ||
 		strings.Contains(logText, pausedLine) {
-		t.Errorf("the site logged %q, want the unrecorded version of notes named and no pause", logText)
+		t.Errorf("the site logged %q, want the failed version write of notes named and no pause", logText)
 	}
 }
 

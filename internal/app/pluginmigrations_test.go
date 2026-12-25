@@ -6,13 +6,13 @@ import (
 	"context"
 	"errors"
 	"io"
-	"io/fs"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/gopherium/framework/gonsole/testkit"
+	"github.com/gopherium/framework/pluginkit"
 	"github.com/gopherium/framework/pluginkit/migrationstoretest"
 	authkitpg "github.com/gopherium/gouncer/authkit/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,6 +29,8 @@ const (
 	notesVersionTable = "plugin_notes__goose_db_version"
 	// createItemsSQL is the text of the migration file that creates the items table of the plugin notes.
 	createItemsSQL = "-- +goose Up\nCREATE TABLE plugin_notes__items (title TEXT NOT NULL);\n"
+	// createItemsWithTagSQL is the text of that file once its author changed it so the table has a second column.
+	createItemsWithTagSQL = "-- +goose Up\nCREATE TABLE plugin_notes__items (title TEXT NOT NULL, tag TEXT NOT NULL);\n"
 )
 
 // itemsFileAtRoot returns migration files that hold the file creating the items table at their root, as a runner takes.
@@ -44,6 +46,13 @@ func itemsFileInShared() fstest.MapFS {
 // notesWithItemsFile returns the plugins of a site with one plugin, notes, which ships the file creating its items.
 func notesWithItemsFile() []sdk.Plugin {
 	return []sdk.Plugin{filesPlugin{routePlugin: "notes", files: itemsFileInShared()}}
+}
+
+// notesWithChangedItemsFile returns the plugins of notesWithItemsFile with the text of the file changed.
+func notesWithChangedItemsFile() []sdk.Plugin {
+	return []sdk.Plugin{filesPlugin{routePlugin: "notes", files: fstest.MapFS{
+		"migrations/shared/00001_create_items.sql": &fstest.MapFile{Data: []byte(createItemsWithTagSQL)},
+	}}}
 }
 
 // bothEnginesOfNotes returns the engines each plugin lists when the plugin notes lists both.
@@ -77,6 +86,44 @@ func migrateTwice(t *testing.T, siteStores site, plugins []sdk.Plugin, logs io.W
 		if err := host.Migrate(t.Context()); err != nil {
 			t.Fatalf("Migrate() error = %v, want the files run", err)
 		}
+	}
+}
+
+// startEachOn starts each of plugins on a host over the site's migration options, stopping t when it cannot try them.
+func startEachOn(t *testing.T, siteStores site, plugins []sdk.Plugin) pluginkit.StartOutcome {
+	t.Helper()
+	host, err := hostOf(plugins, siteStores.pluginMigrationOptions(testLogger(io.Discard)))
+	if err != nil {
+		t.Fatalf("hostOf() error = %v, want a host", err)
+	}
+	outcome, err := host.StartEach(t.Context())
+	if err != nil {
+		t.Fatalf("StartEach() error = %v, want each plugin tried", err)
+	}
+	return outcome
+}
+
+// checkChangedFilePausesNotesAfterAFailedRecord starts notes with every Record failing, then with its file changed.
+func checkChangedFilePausesNotesAfterAFailedRecord(t *testing.T, siteStores site) {
+	t.Helper()
+	recordedVersions := siteStores.migrationVersions
+	siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(
+		storeFailingEachRecord{MigrationStore: recordedVersions},
+	)
+	firstOutcome := startEachOn(t, siteStores, notesWithItemsFile())
+	if len(firstOutcome.Started) != 1 || len(firstOutcome.Failed) != 1 ||
+		firstOutcome.Failed[0].Step != pluginkit.StepRecord {
+		t.Fatalf("the first start = %+v, want notes started and its record failed", firstOutcome)
+	}
+	siteStores.migrationVersions = recordedVersions
+
+	nextOutcome := startEachOn(t, siteStores, notesWithChangedItemsFile())
+
+	want := "the files numbered up to 1 changed after the site applied them, add each change as a new file numbered " +
+		"above 1"
+	if len(nextOutcome.Started) != 0 || len(nextOutcome.Failed) != 1 ||
+		nextOutcome.Failed[0].Step != pluginkit.StepMigrate || nextOutcome.Failed[0].Reason != want {
+		t.Errorf("a start with the applied file changed = %+v, want notes failed at migrate with %q", nextOutcome, want)
 	}
 }
 
@@ -181,6 +228,35 @@ func TestTheSQLiteSiteRunsAPluginsFilesOnceInItsFileAndRecordsTheirVersion(t *te
 	checkOneRunAndItsRecord(t, logs.String(), versionsByID, err)
 }
 
+func TestThePostgreSQLSitePausesAPluginWhoseAppliedFileChangedAfterAStartThatFailedToRecordIt(t *testing.T) {
+	t.Parallel()
+
+	siteStores, err := openSite(siteConfig{
+		databaseURL: testdb.New(t, testdb.Migrator()), fieldDepth: 4, pluginEngines: bothEnginesOfNotes(),
+	})
+	if err != nil {
+		t.Fatalf("openSite() error = %v, want nil", err)
+	}
+	defer siteStores.close()
+
+	checkChangedFilePausesNotesAfterAFailedRecord(t, siteStores)
+}
+
+func TestTheSQLiteSitePausesAPluginWhoseAppliedFileChangedAfterAStartThatFailedToRecordIt(t *testing.T) {
+	t.Parallel()
+
+	path := migratedSQLiteFile(t)
+	siteStores, err := openSite(siteConfig{
+		databaseURL: sqlitePrefix + path, handle: openSQLiteFile(t, path), fieldDepth: 4,
+		pluginEngines: bothEnginesOfNotes(),
+	})
+	if err != nil {
+		t.Fatalf("openSite() error = %v, want nil", err)
+	}
+
+	checkChangedFilePausesNotesAfterAFailedRecord(t, siteStores)
+}
+
 func TestTheSQLiteSiteReadsTheMigrationLockSettingsWhenAPluginsFilesRun(t *testing.T) {
 	t.Parallel()
 
@@ -191,7 +267,9 @@ func TestTheSQLiteSiteReadsTheMigrationLockSettingsWhenAPluginsFilesRun(t *testi
 	})
 	settings["GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT"] = "soon"
 
-	_, err := siteStores.runPluginMigrations(t.Context(), notesVersionTable, itemsFileAtRoot())
+	err := siteStores.runPluginMigrations(t.Context(), pluginmigrations.MigrationRun{
+		PluginID: "notes", VersionTable: notesVersionTable, Files: itemsFileAtRoot(),
+	})
 
 	if err == nil || !strings.Contains(err.Error(), "GOPHENBERG_SQLITE_MIGRATE_LOCK_WAIT") {
 		t.Errorf("runPluginMigrations() = %v, want the lock wait set after the site opened named", err)
@@ -302,9 +380,9 @@ func TestAPluginsMigrationFilesStopAtTheTimeoutTheSiteRead(t *testing.T) {
 	}
 	siteStores.migrationVersions = pluginmigrations.NewRecordedVersions(migrationstoretest.NewMemory(nil))
 	siteStores.lockPluginMigrations = takeNoPluginMigrationLock
-	siteStores.runPluginMigrations = func(ctx context.Context, _ string, _ fs.FS) (int64, error) {
+	siteStores.runPluginMigrations = func(ctx context.Context, _ pluginmigrations.MigrationRun) error {
 		<-ctx.Done()
-		return 0, ctx.Err()
+		return ctx.Err()
 	}
 	migrateStart := time.Now()
 

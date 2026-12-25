@@ -30,8 +30,8 @@ const pausedLine = "plugin paused"
 // slowStartLine is the warning serve logs for each plugin whose Start ran past its budget.
 const slowStartLine = "plugin started slower than its budget"
 
-// recordFailureLine is the warning serve logs for each plugin whose files ran but whose new version was not recorded.
-const recordFailureLine = "plugin migration version not recorded"
+// recordFailureLine is the warning serve logs for each plugin whose version the host failed to write after its run.
+const recordFailureLine = "plugin migration version write failed"
 
 const (
 	// stepTypes is the declaration of a plugin's content types, a step only this site runs.

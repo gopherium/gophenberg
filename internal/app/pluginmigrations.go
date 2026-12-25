@@ -5,7 +5,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"io/fs"
 	"log/slog"
 	"time"
 
@@ -49,18 +48,18 @@ func sqlitePluginMigrationLocker(env gonsole.Env, db *sql.DB) pluginmigrations.L
 
 // postgresPluginMigrationRunner returns the runner of plugin migration files on the site's handle db.
 func postgresPluginMigrationRunner(db *sql.DB) pluginmigrations.Runner {
-	return func(ctx context.Context, versionTable string, files fs.FS) (int64, error) {
-		return postgres.MigratePlugin(ctx, db, versionTable, files)
+	return func(ctx context.Context, migrationRun pluginmigrations.MigrationRun) error {
+		return postgres.MigratePlugin(ctx, db, migrationRun)
 	}
 }
 
 // sqlitePluginMigrationRunner returns the runner of plugin migration files on db, reading env's lock settings each run.
 func sqlitePluginMigrationRunner(env gonsole.Env, db *sql.DB) pluginmigrations.Runner {
-	return func(ctx context.Context, versionTable string, files fs.FS) (int64, error) {
+	return func(ctx context.Context, migrationRun pluginmigrations.MigrationRun) error {
 		opts, err := sqlite.MigrateOptionsFrom(env)
 		if err != nil {
-			return 0, err
+			return err
 		}
-		return sqlite.MigratePlugin(ctx, db, versionTable, files, opts)
+		return sqlite.MigratePlugin(ctx, db, migrationRun, opts)
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -223,14 +222,16 @@ func TestAPluginWithoutCommandsOffersNone(t *testing.T) {
 	}
 }
 
-// inMemoryMigrationOptions returns migration options on SQLite over versions, adding the table of each run to runs.
-func inMemoryMigrationOptions(versions *pluginmigrations.RecordedVersions, runs *[]string) pluginmigrations.Options {
+// inMemoryMigrationOptions returns migration options on SQLite over versions, adding each run's table to versionTables.
+func inMemoryMigrationOptions(
+	versions *pluginmigrations.RecordedVersions, versionTables *[]string,
+) pluginmigrations.Options {
 	return pluginmigrations.Options{
 		Versions: versions, Engine: sdk.SQLite, EnginesByPlugin: bothEnginesOfNotes(), Timeout: time.Minute,
 		Logger: testLogger(io.Discard), Lock: takeNoPluginMigrationLock,
-		Run: func(_ context.Context, versionTable string, _ fs.FS) (int64, error) {
-			*runs = append(*runs, versionTable)
-			return 0, nil
+		Run: func(_ context.Context, migrationRun pluginmigrations.MigrationRun) error {
+			*versionTables = append(*versionTables, migrationRun.VersionTable)
+			return nil
 		},
 	}
 }
@@ -239,8 +240,9 @@ func TestHostOfWithRecordedVersionsRunsAPluginsFilesOnceAndRecordsTheirVersion(t
 	t.Parallel()
 
 	store := migrationstoretest.NewMemory(nil)
-	var runs []string
-	host, err := hostOf(notesWithItemsFile(), inMemoryMigrationOptions(pluginmigrations.NewRecordedVersions(store), &runs))
+	var versionTables []string
+	host, err := hostOf(notesWithItemsFile(),
+		inMemoryMigrationOptions(pluginmigrations.NewRecordedVersions(store), &versionTables))
 	if err != nil {
 		t.Fatalf("hostOf() error = %v, want a host", err)
 	}
@@ -251,8 +253,8 @@ func TestHostOfWithRecordedVersionsRunsAPluginsFilesOnceAndRecordsTheirVersion(t
 		}
 	}
 
-	if !slices.Equal(runs, []string{notesVersionTable}) {
-		t.Errorf("the files ran under %q, want one run under %s", runs, notesVersionTable)
+	if !slices.Equal(versionTables, []string{notesVersionTable}) {
+		t.Errorf("the files ran under %q, want one run under %s", versionTables, notesVersionTable)
 	}
 	if versions, err := store.Versions(t.Context()); err != nil || !strings.HasPrefix(versions["notes"], "1:") {
 		t.Errorf("the store holds %v (%v), want the version of the files of notes up to 1", versions, err)
@@ -262,14 +264,15 @@ func TestHostOfWithRecordedVersionsRunsAPluginsFilesOnceAndRecordsTheirVersion(t
 func TestHostOfWithNoRecordedVersionsLooksUpNoMigrationFiles(t *testing.T) {
 	t.Parallel()
 
-	var runs []string
-	host, err := hostOf(notesWithItemsFile(), inMemoryMigrationOptions(nil, &runs))
+	var versionTables []string
+	host, err := hostOf(notesWithItemsFile(), inMemoryMigrationOptions(nil, &versionTables))
 	if err != nil {
 		t.Fatalf("hostOf() error = %v, want a host", err)
 	}
 
-	if err := host.Migrate(t.Context()); err != nil || len(runs) != 0 {
-		t.Errorf("Migrate() = %v with runs under %q, want no file run by a host with no recorded versions", err, runs)
+	if err := host.Migrate(t.Context()); err != nil || len(versionTables) != 0 {
+		t.Errorf("Migrate() = %v with runs under %q, want no file run by a host with no recorded versions", err,
+			versionTables)
 	}
 }
 
