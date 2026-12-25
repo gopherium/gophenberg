@@ -96,12 +96,6 @@
       ]
     },
     {
-      "matching_content_path": "internal/sqlite/migrate.go",
-      "rules": [
-        { "name": "Excess Number of Function Arguments", "weight": 0.0 }
-      ]
-    },
-    {
       "matching_content_path": "sdk/rules/migrations.go",
       "rules": [
         { "name": "String Heavy Function Arguments", "weight": 0.0 }
