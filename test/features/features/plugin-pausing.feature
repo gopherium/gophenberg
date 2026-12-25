@@ -205,7 +205,7 @@ Feature: A site keeps running when one plugin fails at start
     Then the site logged a warning that "notes" started slower than its budget
     And the site logged no slow start for "events"
 
-  Scenario: Commands leave the plugin records alone
+  Scenario: gophenberg migrate writes no record for a plugin with no migration files
     When the operator runs "migrate"
     Then the command succeeds
     And the plugin records hold no record
