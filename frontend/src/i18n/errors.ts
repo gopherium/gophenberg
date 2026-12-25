@@ -46,19 +46,19 @@ function formattedValue(value: unknown): unknown {
  * @param meta - The data the error carries.
  * @returns The data a template is filled from.
  */
-function writtenMeta(meta: Record<string, unknown>): Record<string, unknown> {
+function formattedMeta(meta: Record<string, unknown>): Record<string, unknown> {
 	return Object.fromEntries(Object.entries(meta).map(([name, value]) => [name, formattedValue(value)]))
 }
 
 /**
  * Returns the message the code of a rejected request stands for in the reader's language, or the fallback.
- * @param rejected - What the server answered.
+ * @param answer - What the server answered.
  * @param fallback - The words to show when no template the answer can fill stands for its code.
  * @returns The message to show.
  */
-export function codeText(rejected: Pick<Refused, 'code' | 'meta'>, fallback: string): string {
-	const named = { message: '', code: rejected.code, meta: writtenMeta(rejected.meta ?? {}) }
-	return templateText(named, codeTemplates(), fallback)
+export function codeText(answer: Pick<Refused, 'code' | 'meta'>, fallback: string): string {
+	const codedError = { message: '', code: answer.code, meta: formattedMeta(answer.meta ?? {}) }
+	return templateText(codedError, codeTemplates(), fallback)
 }
 
 /**

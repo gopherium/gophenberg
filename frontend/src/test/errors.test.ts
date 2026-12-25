@@ -31,30 +31,30 @@ test('puts the data an error carries into its message', () => {
 
 test('separates allowed values in a validation message with a comma and a space', () => {
 	const meta = { value: 'gallery', allowed: ['single', 'archive'] }
-	const held = errorText({ error: 'content: invalid page kind', code: 'page_kind_unknown', meta })
+	const message = errorText({ error: 'content: invalid page kind', code: 'page_kind_unknown', meta })
 
-	expect(held).toBe('There is no page kind called gallery. Pick one of these instead: single, archive.')
+	expect(message).toBe('There is no page kind called gallery. Pick one of these instead: single, archive.')
 	expect(meta).toEqual({ value: 'gallery', allowed: ['single', 'archive'] })
 })
 
 test('names the rejected field kind and the allowed kinds', () => {
-	const held = errorText({
+	const message = errorText({
 		error: 'content: invalid field kind',
 		code: 'field_kind_unknown',
 		meta: { value: 'sonnet', allowed: ['text', 'number'] },
 	})
 
-	expect(held).toBe('There is no kind of field called sonnet. Pick one of these instead: text, number.')
+	expect(message).toBe('There is no kind of field called sonnet. Pick one of these instead: text, number.')
 })
 
 test('names the rejected status and the allowed statuses', () => {
-	const held = errorText({
+	const message = errorText({
 		error: 'content: invalid status',
 		code: 'status_unknown',
 		meta: { value: 'archived', allowed: ['draft', 'published'] },
 	})
 
-	expect(held).toBe('There is no status called archived. Pick one of these instead: draft, published.')
+	expect(message).toBe('There is no status called archived. Pick one of these instead: draft, published.')
 })
 
 test('lists the formats a release reads in the language of the interface', async () => {
