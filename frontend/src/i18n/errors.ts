@@ -30,13 +30,16 @@ export function codeTemplates(): Record<string, string> {
 }
 
 /**
- * Returns a value as a message shows it, a number in the format locale and a list in the interface language.
+ * Returns a value as a message shows it, numbers and lists localized and an empty text as two quotes.
  * @param value - The value an error carries.
  * @returns The value to fill a template with.
  */
 function formattedValue(value: unknown): unknown {
 	if (Array.isArray(value)) {
 		return formatList(value.map(String))
+	}
+	if (value === '') {
+		return '""'
 	}
 	return typeof value === 'number' ? everyDecimal(value) : value
 }

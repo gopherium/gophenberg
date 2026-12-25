@@ -57,6 +57,16 @@ test('names the rejected status and the allowed statuses', () => {
 	expect(message).toBe('There is no status called archived. Pick one of these instead: draft, published.')
 })
 
+test('shows an empty rejected value as two quotes', () => {
+	const message = errorText({
+		error: 'content: invalid page kind',
+		code: 'page_kind_unknown',
+		meta: { value: '', allowed: ['single', 'archive'] },
+	})
+
+	expect(message).toBe('There is no page kind called "". Pick one of these instead: single, archive.')
+})
+
 test('lists the formats a release reads in the language of the interface', async () => {
 	setLocaleData(await catalogFor('es-ES'), DOMAIN)
 	rememberLocale('es-ES')
