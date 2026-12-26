@@ -5,11 +5,11 @@ import '@gophenberg/frontend-sdk/dataviews'
 import { ErrorNotice, LoadingScreen, Page, PageBreadcrumb, PageBreadcrumbs, useToaster } from '@gopherium/godmin'
 import { SettingsForm, canShowRejection, formValues, settingChanges } from '@gopherium/godmin/settings-form'
 import type { Setting, SettingChanges, SettingRejection, SettingValues } from '@gopherium/godmin/settings-form'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { notifyManager, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { __, sprintf } from '@wordpress/i18n'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 import { DiscardChangesDialog } from '../DiscardChangesDialog'
 import { errorText } from '../i18n/errors'
@@ -26,12 +26,17 @@ import type { PluginSettings } from './api'
 import { settingsFormLabels, translatedPluginSettings } from './words'
 
 /**
- * Returns the key the settings of a plugin are cached under.
+ * Returns the query that reads the settings of a plugin, kept until its page closes.
  * @param pluginId - The id of the plugin.
- * @returns The query key.
+ * @returns The key, the read and how long its answer is kept.
  */
-function pluginSettingsQueryKey(pluginId: string): string[] {
-	return ['plugin-settings', pluginId]
+function pluginSettingsQuery(pluginId: string) {
+	return queryOptions({
+		queryKey: ['plugin-settings', pluginId],
+		queryFn: ({ signal }) => fetchPluginSettings(pluginId, signal),
+		staleTime: Infinity,
+		gcTime: 0,
+	})
 }
 
 /**
@@ -50,11 +55,8 @@ export function PluginSettingsScreen() {
  */
 function SettingsOfPlugin({ pluginId }: { pluginId: string }) {
 	const settingsQuery = useQuery({
-		queryKey: pluginSettingsQueryKey(pluginId),
-		queryFn: ({ signal }) => fetchPluginSettings(pluginId, signal),
+		...pluginSettingsQuery(pluginId),
 		select: (storedPluginSettings) => storedPluginSettings && translatedPluginSettings(storedPluginSettings),
-		staleTime: Infinity,
-		gcTime: 0,
 	})
 	const pluginSettings = settingsQuery.data
 	if (pluginSettings === undefined) {
@@ -88,7 +90,7 @@ function SettingsOfPlugin({ pluginId }: { pluginId: string }) {
 			</PluginSettingsPage>
 		)
 	}
-	return <PluginSettingsEditor pluginSettings={pluginSettings} />
+	return <PluginSettingsEditor pluginSettings={pluginSettings} areSettingsStale={settingsQuery.isStale} />
 }
 
 /** What the frame of the settings page of a plugin takes. */
@@ -172,12 +174,23 @@ function PausedPluginNotice({ pluginSettings, children }: { pluginSettings: Plug
 	)
 }
 
+/** What the page with the form of a plugin's settings takes. */
+interface PluginSettingsEditorProps {
+	/** The plugin and its settings as the server last answered them. */
+	pluginSettings: PluginSettings
+	/** Whether a save failed since that answer. */
+	areSettingsStale: boolean
+}
+
+/** The edits of a form nobody typed in. */
+const NO_EDITS: SettingValues = {}
+
 /** One save of the settings of a plugin. */
 interface SettingsSave {
 	/** The text of each changed setting, by key. */
 	changes: SettingChanges
-	/** The values the form had when the save started. */
-	submittedValues: SettingValues
+	/** The value typed for each changed setting, by key. */
+	submittedEdits: SettingValues
 }
 
 /**
@@ -190,21 +203,129 @@ function saveFailure(error: Error): PluginSettingsError {
 }
 
 /**
- * Returns the values of a form after a save: the stored ones, and each edit made meanwhile that can still be saved.
- * @param storedSettings - The settings as the server stored them.
- * @param submittedValues - The values the form had when the save started.
- * @param currentValues - The values the form has now.
- * @returns The value of each setting, by key.
+ * Tells whether the answer of a failed save was lost and no read since says what the server stores.
+ * @param error - What the last save failed with, null when it did not fail.
+ * @param areSettingsStale - Whether a save failed since the server last answered the settings.
+ * @returns True while the server may store what the save sent.
  */
-function valuesAfterSave(
+function isAnswerLost(error: Error | null, areSettingsStale: boolean): boolean {
+	return areSettingsStale && error !== null && saveFailure(error).code === undefined
+}
+
+/**
+ * Returns the edits that differ from what the server stores for a setting the reader may change.
+ * @param storedSettings - The settings as the server stores them.
+ * @param edits - The value the reader typed for each setting, by key.
+ * @returns The edits a save would send, by key.
+ */
+function unsavedEdits(storedSettings: Setting[], edits: SettingValues): SettingValues {
+	const changes = settingChanges(storedSettings, { ...formValues(storedSettings), ...edits })
+	return Object.fromEntries(Object.keys(changes).map((key) => [key, edits[key]]))
+}
+
+/**
+ * Returns the edits made since a save started, without those the save sent.
+ * @param edits - The value the reader typed for each setting, by key.
+ * @param submittedEdits - The value typed for each setting the save sent, by key.
+ * @returns The edits on a setting the save did not send or with a value typed later, by key.
+ */
+function editsSinceSave(edits: SettingValues, submittedEdits: SettingValues): SettingValues {
+	const laterEdits = Object.entries(edits).filter(
+		([key, value]) => !Object.hasOwn(submittedEdits, key) || value !== submittedEdits[key],
+	)
+	return Object.fromEntries(laterEdits)
+}
+
+/**
+ * Returns the edits to keep: those a save would send and those on a setting that an unanswered save sent too.
+ * @param storedSettings - The settings as the server last answered them.
+ * @param edits - The value the reader typed for each setting, by key.
+ * @param unansweredEdits - The value typed for each setting a save without an answer sent, by key.
+ * @returns The edits to keep, by key.
+ */
+function editsToKeep(storedSettings: Setting[], edits: SettingValues, unansweredEdits: SettingValues): SettingValues {
+	const keysToKeep = { ...unsavedEdits(storedSettings, edits), ...unansweredEdits }
+	return Object.fromEntries(Object.entries(edits).filter(([key]) => Object.hasOwn(keysToKeep, key)))
+}
+
+/**
+ * Tells whether the server stores every change a save sent.
+ * @param storedSettings - The settings as the server stores them.
+ * @param changes - The text the save sent for each setting, by key.
+ * @returns True when the text sent for each setting, its outer spaces aside, is its saved value.
+ */
+function isEveryChangeStored(storedSettings: Setting[], changes: SettingChanges): boolean {
+	const savedSettings = storedSettings.filter(({ source }) => source === 'saved')
+	const savedTexts = new Map(savedSettings.map(({ key, value }) => [key, value]))
+	return Object.entries(changes).every(([key, text]) => savedTexts.get(key) === text.trim())
+}
+
+/**
+ * Returns the message that says how a failed save ended, once the settings the server stores tell.
+ * @param storedSettings - The settings as the server stores them.
+ * @param failedSave - The text and the value of each setting the save sent.
+ * @param failure - Why the save failed, with no code when its answer was lost.
+ * @returns That a save without an answer worked, why none of the edits can be saved any more, else nothing.
+ */
+function failedSaveResultMessage(
 	storedSettings: Setting[],
-	submittedValues: SettingValues,
-	currentValues: SettingValues,
-): SettingValues {
-	const editsDuringSave = Object.keys(settingChanges(storedSettings, currentValues))
-		.filter((key) => currentValues[key] !== submittedValues[key])
-		.map((key) => [key, currentValues[key]])
-	return { ...formValues(storedSettings), ...Object.fromEntries(editsDuringSave) }
+	{ changes, submittedEdits }: SettingsSave,
+	{ code, message }: PluginSettingsError,
+): string | undefined {
+	if (code === undefined && isEveryChangeStored(storedSettings, changes)) {
+		return __('Settings saved.', 'gophenberg')
+	}
+	const canSaveAgain = Object.keys(unsavedEdits(storedSettings, submittedEdits)).length > 0
+	return canSaveAgain ? undefined : sprintf(__('Could not save the settings. %s', 'gophenberg'), message)
+}
+
+/**
+ * Returns the ref of the element that has the focus, or had it until the page removed it or turned it off.
+ * @returns The ref, empty before the first focus and after a press outside the element.
+ */
+function useFocusedElementRef(): RefObject<Element | null> {
+	const focusedElementRef = useRef<Element>(null)
+	useEffect(() => {
+		/**
+		 * Stores the element that takes the focus.
+		 * @param event - The move of the focus.
+		 */
+		const storeFocusedElement = (event: FocusEvent) => {
+			focusedElementRef.current = event.target as Element
+		}
+		/**
+		 * Forgets the element that has the focus once the reader presses outside it.
+		 * @param event - The press.
+		 */
+		const forgetFocusedElement = (event: PointerEvent) => {
+			if (!focusedElementRef.current?.contains(event.target as Node)) {
+				focusedElementRef.current = null
+			}
+		}
+		document.addEventListener('pointerdown', forgetFocusedElement, true)
+		document.addEventListener('focusin', storeFocusedElement, true)
+		return () => {
+			document.removeEventListener('pointerdown', forgetFocusedElement, true)
+			document.removeEventListener('focusin', storeFocusedElement, true)
+		}
+	}, [])
+	return focusedElementRef
+}
+
+/**
+ * Moves the focus to Save changes when new settings remove or turn off the element that has it.
+ * @param saveButtonRef - The Save changes button.
+ * @param settings - The settings as the server last answered them.
+ */
+function useFocusAfterNewSettings(saveButtonRef: RefObject<HTMLButtonElement | null>, settings: Setting[]) {
+	const focusedElementRef = useFocusedElementRef()
+	useEffect(() => {
+		const focusedElement = focusedElementRef.current
+		const isFocusLost = focusedElement?.isConnected === false || focusedElement?.matches(':disabled')
+		if (isFocusLost) {
+			saveButtonRef.current?.focus()
+		}
+	}, [focusedElementRef, saveButtonRef, settings])
 }
 
 /**
@@ -238,20 +359,37 @@ function useSpokenRejection(settings: Setting[]) {
 
 /**
  * Returns the values and the save of a form over the settings of a plugin.
- * @param pluginSettings - The plugin and its settings as the server last answered them.
+ * @param editorProps - The plugin with its settings as the server last answered them, and whether a later read is due.
+ * @param saveButtonRef - The Save changes button.
  * @returns The values, their edit, whether they changed, the save, whether it runs and how the last one failed.
  */
-function usePluginSettingsForm({ plugin, settings }: PluginSettings) {
+function usePluginSettingsForm(
+	{ pluginSettings: { plugin, settings }, areSettingsStale }: PluginSettingsEditorProps,
+	saveButtonRef: RefObject<HTMLButtonElement | null>,
+) {
 	const queryClient = useQueryClient()
 	const toaster = useToaster()
 	const writeTimeout = useWriteTimeout()
-	const [values, setValues] = useState(() => formValues(settings))
+	const settingsQuery = pluginSettingsQuery(plugin)
+	const [edits, setEdits] = useState<SettingValues>({})
+	const values = useMemo(() => ({ ...formValues(settings), ...unsavedEdits(settings, edits) }), [settings, edits])
 	const { rejection, showRejection, clearRejection } = useSpokenRejection(settings)
 	const [failureMessage, setFailureMessage] = useState<string>()
+	const [lastEndedSave, setLastEndedSave] = useState<SettingsSave>()
 	const unsavedChanges = settingChanges(settings, values)
 	const hasChanges = Object.keys(unsavedChanges).length > 0
-	if (failureMessage !== undefined && !hasChanges) {
-		setFailureMessage(undefined)
+	/**
+	 * Shows why a save failed, under the box of the rejected setting while it holds the rejected text, else in the notice.
+	 * @param failure - The message and the key of the rejected setting, if one was rejected.
+	 * @param changes - The text the save sent for each setting, by key.
+	 */
+	const showFailure = ({ message, settingKey }: PluginSettingsError, changes: SettingChanges) => {
+		const isRejectedTextInForm = settingKey !== undefined && unsavedChanges[settingKey] === changes[settingKey]
+		if (isRejectedTextInForm && canShowRejection(settings, settingKey)) {
+			showRejection({ key: settingKey, message })
+			return
+		}
+		setFailureMessage(message)
 	}
 	const saveMutation = useMutation({
 		mutationFn: ({ changes }: SettingsSave) => savePluginSettings(plugin, changes, timeLimitSignal(writeTimeout)),
@@ -260,29 +398,54 @@ function usePluginSettingsForm({ plugin, settings }: PluginSettings) {
 			clearRejection()
 			setFailureMessage(undefined)
 		},
-		onSuccess: (storedPluginSettings, { submittedValues }) => {
-			toaster.show(__('Settings saved.', 'gophenberg'))
-			queryClient.setQueryData<PluginSettings>(pluginSettingsQueryKey(plugin), (cachedPluginSettings) =>
+		onSuccess: async (storedPluginSettings, { submittedEdits }) => {
+			await queryClient.cancelQueries({ queryKey: settingsQuery.queryKey })
+			queryClient.setQueryData(settingsQuery.queryKey, (cachedPluginSettings) =>
 				cachedPluginSettings === undefined ? undefined : storedPluginSettings,
 			)
-			setValues((currentValues) => valuesAfterSave(storedPluginSettings.settings, submittedValues, currentValues))
+			toaster.show(__('Settings saved.', 'gophenberg'))
+			notifyManager.schedule(() => setEdits((currentEdits) => editsSinceSave(currentEdits, submittedEdits)))
 		},
 		onError: (error, { changes }) => {
-			const { message, settingKey } = saveFailure(error)
-			const isRejectedTextInForm = settingKey !== undefined && unsavedChanges[settingKey] === changes[settingKey]
-			if (isRejectedTextInForm && canShowRejection(settings, settingKey)) {
-				showRejection({ key: settingKey, message })
-				return
+			const failure = saveFailure(error)
+			showFailure(failure, changes)
+			if (failure.code !== undefined) {
+				setEdits((currentEdits) => unsavedEdits(settings, currentEdits))
 			}
-			setFailureMessage(message)
+			void queryClient.invalidateQueries({ queryKey: settingsQuery.queryKey })
 		},
 	})
+	const { isPending: isSaving } = saveMutation
+	const submittedEdits = saveMutation.variables?.submittedEdits ?? NO_EDITS
+	const resultMessage = saveMutation.isError
+		? failedSaveResultMessage(settings, saveMutation.variables, saveFailure(saveMutation.error))
+		: undefined
+	if (failureMessage !== undefined && !hasChanges) {
+		setFailureMessage(undefined)
+	}
+	if (resultMessage !== undefined && lastEndedSave !== saveMutation.variables) {
+		setLastEndedSave(saveMutation.variables)
+		setFailureMessage(undefined)
+		setEdits(editsSinceSave(edits, submittedEdits))
+	}
+	useFocusAfterNewSettings(saveButtonRef, settings)
+	useEffect(() => {
+		if (resultMessage !== undefined) {
+			toaster.show(resultMessage)
+		}
+	}, [resultMessage, toaster])
+	const isSaveUnanswered = isSaving || isAnswerLost(saveMutation.error, areSettingsStale)
+	const unansweredEdits = isSaveUnanswered ? submittedEdits : NO_EDITS
 	return {
 		values,
-		editValues: (edits: Partial<SettingValues>) => setValues((currentValues) => ({ ...currentValues, ...edits })),
+		editValues: (newEdits: Partial<SettingValues>) =>
+			setEdits((currentEdits) => editsToKeep(settings, { ...currentEdits, ...newEdits }, unansweredEdits)),
 		hasChanges,
-		saveChanges: (changes: SettingChanges) => saveMutation.mutate({ changes, submittedValues: values }),
-		isSaving: saveMutation.isPending,
+		saveChanges: (changes: SettingChanges) => {
+			setEdits(editsToKeep(settings, edits, unansweredEdits))
+			saveMutation.mutate({ changes, submittedEdits: unsavedEdits(settings, edits) })
+		},
+		isSaving,
 		rejection,
 		failureMessage,
 	}
@@ -290,14 +453,14 @@ function usePluginSettingsForm({ plugin, settings }: PluginSettings) {
 
 /**
  * Renders the settings page of a plugin with the form of its settings, starting from what the server answers.
- * @param props - The plugin and its settings.
+ * @param props - The plugin with its settings and whether a later read is due.
  * @returns The page element, Save changes in its header and a failed save in a notice above the card.
  */
-function PluginSettingsEditor({ pluginSettings }: { pluginSettings: PluginSettings }) {
+function PluginSettingsEditor({ pluginSettings, areSettingsStale }: PluginSettingsEditorProps) {
 	const formId = useId()
 	const saveButtonRef = useRef<HTMLButtonElement>(null)
 	const labels = useMemo(() => settingsFormLabels(), [])
-	const settingsForm = usePluginSettingsForm(pluginSettings)
+	const settingsForm = usePluginSettingsForm({ pluginSettings, areSettingsStale }, saveButtonRef)
 	const { hasChanges, isSaving } = settingsForm
 	return (
 		<PluginSettingsPage

@@ -348,7 +348,7 @@ test('speaks nothing when Enter in another box moves the focus to the box whose 
 test('speaks why a list was not saved though the focus moved to its box', async () => {
 	const assertiveMessages = listenAt('assertive')
 	serveNotesSettings(notesWithSettings(TAGS_SETTING))
-	rejectNotesSaves('setting_locked', { key: 'tags', env: TAGS_SETTING.env })
+	rejectNotesSaves('setting_invalid', { key: 'tags', reason: 'not_option' })
 	renderAt(PATH)
 
 	const tagsBox = await screen.findByRole('combobox', { name: /^Tags/ })
@@ -356,23 +356,32 @@ test('speaks why a list was not saved though the focus moved to its box', async 
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(tagsBox).toHaveFocus())
-	expect(assertiveMessages()).toContainEqual(
-		expect.stringContaining('Your server sets tags with GOPHENBERG_PLUGIN_NOTES__TAGS, so it cannot be changed here.'),
-	)
+	expect(assertiveMessages()).toContain('Choose one of the options.')
 })
 
-test('says under a box that the server sets it now when a save finds it locked', async () => {
-	rejectNotesSaves('setting_locked', { key: 'title', env: TITLE_SETTING.env })
+test.each([
+	{
+		code: 'setting_locked',
+		meta: { key: 'title', env: TITLE_SETTING.env },
+		words:
+			'Your server sets title with GOPHENBERG_PLUGIN_NOTES__TITLE, so it cannot be changed here. ' +
+			'Ask whoever looks after your site to change it.',
+	},
+	{
+		code: 'plugin_setting_unknown',
+		meta: { plugin: 'notes', key: 'title' },
+		words: 'The notes plugin has no setting called title. Reload the page and try again.',
+	},
+])('says why a save failed with $code at the top, the focus left on Save changes', async ({ code, meta, words }) => {
+	rejectNotesSaves(code, meta)
 	renderAt(PATH)
 
 	const titleBox = await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() =>
-		expect(titleBox).toHaveAccessibleDescription(
-			expect.stringContaining('Your server sets title with GOPHENBERG_PLUGIN_NOTES__TITLE, so it cannot be changed here.'),
-		),
-	)
+	expect(await findSaveFailedNotice(screen.getByRole('main'), words)).toBeInTheDocument()
+	expect(saveChangesButton()).toHaveFocus()
+	expect(titleBox).toHaveAccessibleDescription('Shown above the notes.')
 })
 
 test('stops saying why a value was rejected once the box holds another, and for good once a save works', async () => {

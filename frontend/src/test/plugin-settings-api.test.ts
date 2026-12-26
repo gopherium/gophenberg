@@ -123,29 +123,37 @@ test('writes the plugin id into the address with its slashes and spaces encoded'
 })
 
 test.each([
-	{ code: 'setting_locked', meta: { key: 'title', env: TITLE_SETTING.env }, words: /^Your server sets title with/ },
+	{
+		code: 'setting_locked',
+		meta: { key: 'title', env: TITLE_SETTING.env },
+		words: /^Your server sets title with/,
+		settingKey: undefined,
+	},
 	{
 		code: 'plugin_setting_unknown',
 		meta: { plugin: 'notes', key: 'title' },
 		words: 'The notes plugin has no setting called title. Reload the page and try again.',
+		settingKey: undefined,
 	},
 	{
 		code: 'setting_invalid',
 		meta: { key: 'title', reason: 'not_flag' },
 		words: 'The value of title does not fit this setting. Check what it takes and save again.',
+		settingKey: 'title',
 	},
 	{
 		code: 'setting_invalid',
 		meta: { key: 'title' },
 		words: 'The value of title does not fit this setting. Check what it takes and save again.',
+		settingKey: 'title',
 	},
-])('names the setting a $code answer is about beside its words', async ({ code, meta, words }) => {
+])('names the setting whose value a $code answer rejects, if any', async ({ code, meta, words, settingKey }) => {
 	answerWith(() => HttpResponse.json({ error: 'not saved', code, meta }, { status: 422 }))
 
 	const failure = await failureOf(savePluginSettings('notes', { title: '' }))
 
 	expect(failure).toBeInstanceOf(PluginSettingsError)
-	expect(failure).toMatchObject({ code, settingKey: 'title', message: expect.stringMatching(words) as string })
+	expect(failure).toMatchObject({ code, settingKey, message: expect.stringMatching(words) as string })
 })
 
 test.each([
@@ -186,12 +194,12 @@ test.each(['below_min', 'above_max', 'environment_only', 'constructor'])(
 	},
 )
 
-test('names no setting when an answer about one leaves its key out', async () => {
-	answerWith(() => HttpResponse.json({ error: 'setting locked', code: 'setting_locked' }, { status: 422 }))
+test('names no setting when an answer that rejects a value leaves its key out', async () => {
+	answerWith(() => HttpResponse.json({ error: 'setting invalid', code: 'setting_invalid' }, { status: 422 }))
 
 	const failure = await failureOf(savePluginSettings('notes', { title: '' }))
 
-	expect(failure).toMatchObject({ code: 'setting_locked', settingKey: undefined, message: 'setting locked' })
+	expect(failure).toMatchObject({ code: 'setting_invalid', settingKey: undefined, message: 'setting invalid' })
 })
 
 test('reads null, not a failure to try again, for a plugin the site does not have', async () => {

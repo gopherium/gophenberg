@@ -60,18 +60,11 @@ export interface PluginSettings {
 	settings: Setting[]
 }
 
-/** The codes of the answers about one setting, whose data names its key. */
-const codesAboutOneSetting = new Set<string | undefined>([
-	'setting_invalid',
-	'setting_locked',
-	'plugin_setting_unknown',
-])
-
 /** What the server names when it rejects a request about the settings of a plugin. */
 interface RejectionDetails {
 	/** The code of the answer, if any. */
 	code?: string
-	/** The key of the setting the answer is about, if it is about one. */
+	/** The key of the setting whose value the answer rejects, if it rejects one. */
 	settingKey?: string
 }
 
@@ -79,11 +72,11 @@ interface RejectionDetails {
 export class PluginSettingsError extends Error {
 	/** The code the server answered with, if any. */
 	readonly code: string | undefined
-	/** The key of the setting the message is about, if it is about one. */
+	/** The key of the setting whose value the server rejected, if it rejected one. */
 	readonly settingKey: string | undefined
 
 	/**
-	 * Holds the message, the code and the key of the setting the message is about.
+	 * Holds the message, the code and the key of the setting whose value the server rejected.
 	 * @param message - The words for the reader.
 	 * @param details - The code and the key the server names, none when it did not reject the request.
 	 */
@@ -167,6 +160,6 @@ async function pluginSettingsFrom(response: Response): Promise<PluginSettings> {
 async function errorFrom(response: Response): Promise<PluginSettingsError> {
 	const parseResult = rejectionSchema.safeParse(await response.json().catch(() => null))
 	const rejectedRequest: RejectedSettingsRequest = parseResult.data ?? { error: '', meta: {} }
-	const settingKey = codesAboutOneSetting.has(rejectedRequest.code) ? rejectedRequest.meta.key : undefined
+	const settingKey = rejectedRequest.code === 'setting_invalid' ? rejectedRequest.meta.key : undefined
 	return new PluginSettingsError(rejectionText(rejectedRequest), { code: rejectedRequest.code, settingKey })
 }
