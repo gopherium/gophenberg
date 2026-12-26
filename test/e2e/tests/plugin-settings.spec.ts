@@ -7,7 +7,7 @@ import type { Locator, Page } from '@playwright/test'
 const PHONE = { width: 390, height: 844 }
 
 /** The random text that ends each title this run saves. */
-const RUN = Math.random().toString(36).slice(2, 8)
+const TITLE_SUFFIX = Math.random().toString(36).slice(2, 8)
 
 /** The address the server answers the settings of the feed at. */
 const FEED_SETTINGS_URL = '/api/plugin-admin/feed/settings'
@@ -81,7 +81,7 @@ test.afterEach(async ({ request }) => {
 test('saves a feed title on the page the feed row opens and shows it after a reload and in the feed', async ({
 	page,
 }) => {
-	const newTitle = `Field Notes ${RUN}`
+	const newTitle = `Field Notes ${TITLE_SUFFIX}`
 	await page.goto('/admin/plugins')
 
 	await feedSettingsButton(page).click()
@@ -106,7 +106,7 @@ test.describe('on a phone', () => {
 	test('fits both boxes and Save changes of the feed settings on the screen and saves a feed title', async ({
 		page,
 	}) => {
-		const newTitle = `Pocket Notes ${RUN}`
+		const newTitle = `Pocket Notes ${TITLE_SUFFIX}`
 		await page.goto('/admin/plugins')
 
 		await feedSettingsButton(page).tap()
