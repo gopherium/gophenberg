@@ -14,7 +14,7 @@ export function sameFieldValues(values: FieldValues, otherValues: FieldValues): 
 	if (keys.length !== Object.keys(otherValues).length) {
 		return false
 	}
-	return keys.every((key) => sameValue(values[key], otherValues[key]))
+	return keys.every((key) => Object.hasOwn(otherValues, key) && sameValue(values[key], otherValues[key]))
 }
 
 /**

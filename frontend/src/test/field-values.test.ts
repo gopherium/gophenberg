@@ -41,6 +41,18 @@ test('tells sections and rows apart by any value inside them', () => {
 	})
 })
 
+test('tells sections and rows apart when a cleared value sits under another key', () => {
+	const rows = [{ banner: null }, { gallery: null }]
+	const swappedRows = [{ gallery: null }, { banner: null }]
+
+	expect(sameFieldValues({ hero: { caption: null } }, { hero: { heading: 'Welcome' } })).toBe(false)
+	expect(sameFieldValues({ hero: { heading: 'Welcome' } }, { hero: { caption: null } })).toBe(false)
+	expect(changedFieldValues({ hero: { caption: null } }, { hero: { heading: 'Welcome' } })).toEqual({
+		hero: { caption: null },
+	})
+	expect(changedFieldValues({ rows: swappedRows }, { rows })).toEqual({ rows: swappedRows })
+})
+
 test('tells an empty list from an empty section', () => {
 	expect(sameFieldValues({ slides: [] }, { slides: [] })).toBe(true)
 	expect(sameFieldValues({ slides: [] }, { slides: {} })).toBe(false)
