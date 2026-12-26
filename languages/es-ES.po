@@ -2635,8 +2635,8 @@ msgstr "Ajustes del grupo de campos"
 
 #: plugins/feed/plugin.json
 #, fuzzy
-msgid "How many posts the feed carries"
-msgstr "Cuántas entradas incluye el feed"
+msgid "How many posts the feed carries."
+msgstr "Cuántas entradas incluye el feed."
 
 #, fuzzy
 msgid "Invitation sent."
@@ -2734,8 +2734,8 @@ msgstr "Alguien guardó %(group)s después de que lo abrieras."
 
 #: plugins/feed/plugin.json
 #, fuzzy
-msgid "The channel title feed readers display"
-msgstr "El título del canal que muestran los lectores de feeds"
+msgid "The channel title feed readers display."
+msgstr "El título del canal que muestran los lectores de feeds."
 
 #, fuzzy
 msgid "The content types could not be loaded, so the group has no content type to start on."
@@ -2754,8 +2754,8 @@ msgid "The plugins could not be loaded."
 msgstr "No se han podido cargar los plugins."
 
 #, fuzzy
-msgid "No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has."
-msgstr "Ningún plugin llamado %(plugin)s forma parte de este sitio. Recarga la página para ver los plugins que tiene."
+msgid "No plugin called %(plugin)s is part of this site. Go back to Plugins to see the ones it has."
+msgstr "Ningún plugin llamado %(plugin)s forma parte de este sitio. Vuelve a Plugins para ver los que tiene."
 
 #, fuzzy
 msgid "The %(plugin)s plugin has no setting called %(key)s. Reload the page and try again."
@@ -2772,6 +2772,71 @@ msgstr "El valor de %(key)s no encaja en este ajuste. Comprueba qué acepta y gu
 #, fuzzy
 msgid "Your server sets %(key)s with %(env)s, so it cannot be changed here. Ask whoever looks after your site to change it."
 msgstr "Tu servidor fija %(key)s con %(env)s, así que no se puede cambiar desde aquí. Pide a quien gestiona tu sitio que lo cambie."
+
+#, fuzzy
+msgid "Your server sets this with %s, so it cannot be changed here. Ask whoever looks after your site to change it."
+msgstr "Tu servidor fija esto con %s, así que no se puede cambiar desde aquí. Pide a quien gestiona tu sitio que lo cambie."
+
+#, fuzzy
+msgid "Your server sets this secret with %s. Its value never shows here."
+msgstr "Tu servidor fija este secreto con %s. Su valor nunca se muestra aquí."
+
+#, fuzzy
+msgid "Ask whoever looks after your site to set %s on the server."
+msgstr "Pide a quien gestiona tu sitio que defina %s en el servidor."
+
+#, fuzzy
+msgctxt "secret"
+msgid "Not set"
+msgstr "Sin definir"
+
+#, fuzzy
+msgid "Plugin settings"
+msgstr "Ajustes del plugin"
+
+#, fuzzy
+msgid "Choose how the %s plugin works."
+msgstr "Elige cómo funciona el plugin %s."
+
+#, fuzzy
+msgid "The %s plugin has no settings."
+msgstr "El plugin %s no tiene ajustes."
+
+#, fuzzy
+msgid "The %s plugin is paused."
+msgstr "El plugin %s está en pausa."
+
+#, fuzzy
+msgid "Saved changes reach it when the site restarts."
+msgstr "Los cambios guardados le llegan cuando el sitio se reinicia."
+
+#, fuzzy
+msgid "Ask whoever looks after your site to fix it and restart the site."
+msgstr "Pide a quien gestiona tu sitio que lo arregle y reinicie el sitio."
+
+#, fuzzy
+msgid "Enter %s or more."
+msgstr "Introduce %s o más."
+
+#, fuzzy
+msgid "Enter %s or less."
+msgstr "Introduce %s o menos."
+
+#, fuzzy
+msgid "Enter a length of time above zero."
+msgstr "Introduce una duración mayor que cero."
+
+#, fuzzy
+msgid "Choose one of the options."
+msgstr "Elige una de las opciones."
+
+#, fuzzy
+msgid "Write a number and a unit, such as 30s, 15m or 2h."
+msgstr "Escribe un número y una unidad, como 30s, 15m o 2h."
+
+#, fuzzy
+msgid "Use s, m or h after the number, such as 30s, 15m or 2h."
+msgstr "Usa s, m o h después del número, como 30s, 15m o 2h."
 
 #, fuzzy
 msgid "This field group does not exist, and it may have been deleted. Go back to the list to see what is there."
