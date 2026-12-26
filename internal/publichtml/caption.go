@@ -179,8 +179,8 @@ func (s *captionStyler) isSizedByLayout(block openBlock) bool {
 // hasNamedSize reports whether an image takes its width from one of the sizes the library made.
 func (b openBlock) hasNamedSize() bool {
 	sizeSlug, _ := b.attributes["sizeSlug"].(string)
-	width := b.attributes["width"]
-	return sizeSlug != "" && (width == nil || width == "" || width == "auto")
+	width, _ := b.attributes["width"].(string)
+	return sizeSlug != "" && (width == "" || width == "auto")
 }
 
 // pixelSize returns a block attribute that is a size in pixels, and an empty string for anything else.

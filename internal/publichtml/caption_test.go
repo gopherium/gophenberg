@@ -81,7 +81,7 @@ func TestSanitizeStylesTheCaptionPositionOfAnImage(t *testing.T) {
 		{
 			name:       "overlay on a width stored as a number",
 			attributes: `{"width":300,"sizeSlug":"large","captionPosition":"overlay"}`,
-			style:      "--wp--image-caption-position:overlay;position:relative;",
+			style:      "--wp--image-caption-position:overlay;position:relative;--wp--image-caption-display:grid;",
 		},
 		{
 			name:       "overlay on a width carrying another declaration",
