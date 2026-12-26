@@ -214,11 +214,18 @@ function useSpokenRejection(settings: Setting[]) {
 	const focusedElementAtRejectionRef = useRef<Element>(null)
 	const isAboutList = settings.some(({ key, type }) => type === 'lines' && key === rejection?.key)
 	useEffect(() => {
+		if (rejection === undefined) {
+			return
+		}
 		const isFocusUnmoved = document.activeElement === focusedElementAtRejectionRef.current
-		if (rejection !== undefined && (isAboutList || isFocusUnmoved)) {
+		if (isAboutList || isFocusUnmoved) {
 			speak(rejection.message, 'assertive')
 		}
 	}, [rejection, isAboutList])
+	/**
+	 * Shows a rejection and keeps which element had the focus before it.
+	 * @param serverRejection - The key and the message of the rejected setting.
+	 */
 	const showRejection = (serverRejection: SettingRejection) => {
 		focusedElementAtRejectionRef.current = document.activeElement
 		setRejection(serverRejection)
