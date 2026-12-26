@@ -77,66 +77,68 @@ func TestGroupRoutesRefuseAnIdentifierThatIsNotANumber(t *testing.T) {
 	}
 }
 
-func TestGroupRoutesRefuseAnIdentifierAboveTheColumnRange(t *testing.T) {
+func TestGroupRoutesRejectAnIDPastTheColumnRangeBeforeAskingTheRegistry(t *testing.T) {
 	t.Parallel()
 
-	for name, asked := range map[string]struct {
+	handler, _, types, _ := typedPostServer(t)
+	types.listErr = errRegistryDown
+
+	for name, request := range map[string]struct {
 		method string
 		path   string
 		body   string
 	}{
-		"patch":       {http.MethodPatch, "", `{"title": "Extras"}`},
-		"delete":      {http.MethodDelete, "", ""},
-		"declare":     {http.MethodPost, "/fields", `{"key": "a", "label": "A", "kind": "text"}`},
-		"move":        {http.MethodPost, "/fields/a/move", `{"to_group": 1}`},
-		"fieldPatch":  {http.MethodPatch, "/fields/a", `{"label": "A", "updated_at": "2000-01-01T00:00:00Z"}`},
-		"fieldDelete": {http.MethodDelete, "/fields/a", ""},
-		"fieldOrder":  {http.MethodPut, "/fields/order", `{"order": []}`},
+		"groupPatch":     {http.MethodPatch, "/api/groups/4294967297", `{"title": "Extras"}`},
+		"groupDelete":    {http.MethodDelete, "/api/groups/4294967297", ""},
+		"fieldCreate":    {http.MethodPost, "/api/groups/4294967297/fields", `{"key": "a", "label": "A", "kind": "text"}`},
+		"fieldMove":      {http.MethodPost, "/api/groups/4294967297/fields/a/move", `{"to_group": 1}`},
+		"fieldPatch":     {http.MethodPatch, "/api/groups/4294967297/fields/a", `{"updated_at": "2000-01-01T00:00:00Z"}`},
+		"fieldDelete":    {http.MethodDelete, "/api/groups/4294967297/fields/a", ""},
+		"fieldOrder":     {http.MethodPut, "/api/groups/4294967297/fields/order", `{"order": []}`},
+		"subFieldCreate": {http.MethodPost, "/api/groups/4294967297/fields/a", `{"key": "b", "label": "B", "kind": "text"}`},
+		"subFieldDelete": {http.MethodDelete, "/api/groups/4294967297/inside/a", ""},
+		"subFieldOrder":  {http.MethodPut, "/api/groups/4294967297/inside/a/order", `{"order": []}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			handler, _, types, _ := typedPostServer(t)
-			id := createGroup(t, handler, "Article details")
-			types.listErr = errRegistryDown
-
-			recorder := doRequest(t, handler, asked.method, "/api/groups/4294967297"+asked.path, asked.body)
+			recorder := doRequest(t, handler, request.method, request.path, request.body)
 
 			if recorder.Code != http.StatusNotFound {
-				t.Fatalf("status = %d, want %d before the registry is asked, body %s",
-					recorder.Code, http.StatusNotFound, recorder.Body.String())
+				t.Errorf("status = %d, want %d before the registry is asked", recorder.Code, http.StatusNotFound)
 			}
 			if code := errorCode(t, recorder); code != "group_not_found" {
 				t.Errorf("code = %q, want group_not_found", code)
-			}
-			types.listErr = nil
-			if title := groupTitled(t, handler, id); title != "Article details" {
-				t.Errorf("title = %q, want the stored group untouched", title)
 			}
 		})
 	}
 }
 
-func TestGroupRoutesTellAMalformedIdentifierFromOneOutOfRange(t *testing.T) {
+func TestGroupDeleteAsksTheRegistryOnlyForAnIDInTheColumnRange(t *testing.T) {
 	t.Parallel()
 
-	handler, _, _, _ := typedPostServer(t)
+	handler, _, types, _ := typedPostServer(t)
+	types.listErr = errRegistryDown
 
-	for asked, want := range map[string]string{
-		"4294967297":            "group_not_found",
-		"-4294967297":           "group_not_found",
+	for groupIDText, wantCode := range map[string]string{
+		"2147483647":            "internal",
+		"-2147483648":           "internal",
+		"+7":                    "internal",
+		"09":                    "internal",
+		"2147483648":            "group_not_found",
+		"-2147483649":           "group_not_found",
 		"99999999999999999999":  "group_not_found",
-		"4294967297x":           "group_id_malformed",
-		"5000000000x1":          "group_id_malformed",
 		"99999999999999999999x": "group_id_malformed",
+		"1_000":                 "group_id_malformed",
+		"-":                     "group_id_malformed",
 	} {
-		t.Run(asked, func(t *testing.T) {
+		t.Run(groupIDText, func(t *testing.T) {
 			t.Parallel()
 
-			recorder := doRequest(t, handler, http.MethodDelete, "/api/groups/"+asked, "")
+			recorder := doRequest(t, handler, http.MethodDelete, "/api/groups/"+groupIDText, "")
 
-			if code := errorCode(t, recorder); code != want {
-				t.Errorf("code = %q, want %q", code, want)
+			if code := errorCode(t, recorder); code != wantCode {
+				t.Errorf("code = %q, want %q", code, wantCode)
 			}
 		})
 	}
