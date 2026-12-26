@@ -57,6 +57,13 @@ const NOTES = { name: `notes-e2e-${RUN}.txt`, mimeType: 'text/plain', buffer: Bu
 /** An Image block that holds no picture yet, as the editor stores it. */
 const EMPTY_IMAGE_BLOCK = '<!-- wp:image -->\n<figure class="wp-block-image"><img alt=""/></figure>\n<!-- /wp:image -->'
 
+/** A Gallery block that holds no pictures yet, as the editor stores it. */
+const EMPTY_GALLERY_BLOCK = [
+	'<!-- wp:gallery {"linkTo":"none"} -->',
+	'<figure class="wp-block-gallery has-nested-images columns-default is-cropped"></figure>',
+	'<!-- /wp:gallery -->',
+].join('\n')
+
 /**
  * Returns the canvas the block editor writes into.
  * @param page - The page holding the editor.
@@ -268,24 +275,31 @@ function listingAsking(page: Page, wanted: Record<string, string>) {
 }
 
 /**
- * Stores a draft holding two empty Image blocks, keeping its id for the clean up, and opens it in the editor.
+ * Stores a draft, keeping its id for the clean up, and opens it in the editor.
+ * @param page - The page to drive.
+ * @param content - The block markup the draft holds.
+ */
+async function openDraft(page: Page, content: string) {
+	const response = await page.request.post('/api/content', { data: { type: 'post', title: POST_TITLE, content } })
+	expect(response.status()).toBe(201)
+	const { id } = (await response.json()) as { id: string }
+	createdPosts.push(id)
+	await page.goto(`/admin/content/post/${id}/edit`)
+	await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
+}
+
+/**
+ * Opens a draft holding two empty Image blocks in the editor.
  * @param page - The page to drive.
  * @returns The two blocks in the canvas.
  */
 async function openTwoImageBlocks(page: Page): Promise<Locator> {
-	const answer = await page.request.post('/api/content', {
-		data: { type: 'post', title: POST_TITLE, content: `${EMPTY_IMAGE_BLOCK}\n\n${EMPTY_IMAGE_BLOCK}` },
-	})
-	expect(answer.status()).toBe(201)
-	const { id } = (await answer.json()) as { id: string }
-	createdPosts.push(id)
-	await page.goto(`/admin/content/post/${id}/edit`)
-	await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
+	await openDraft(page, `${EMPTY_IMAGE_BLOCK}\n\n${EMPTY_IMAGE_BLOCK}`)
 	return canvas(page).locator('[data-type="core/image"]')
 }
 
 /**
- * Selects an empty Image block by its corner and opens the picker from it.
+ * Selects an empty media block by its corner and opens the picker from it.
  * @param block - The block.
  */
 async function openPickerFrom(block: Locator) {
@@ -371,6 +385,25 @@ test('frames the media library search box when an image block opens the library'
 
 	await expect(frame).toHaveCSS('position', 'absolute')
 	expect((await frame.boundingBox())?.height).toBeGreaterThan(0)
+})
+
+test('places the pictures picked for a Gallery block and raises no error', async ({ page }) => {
+	const titles = [`${PICTURE}-gallery-first`, `${PICTURE}-gallery-second`]
+	for (const title of titles) {
+		await stored(page, title)
+	}
+	await openDraft(page, EMPTY_GALLERY_BLOCK)
+	const gallery = canvas(page).locator('[data-type="core/gallery"]')
+
+	await openPickerFrom(gallery)
+	const library = page.getByRole('dialog', { name: 'Select Media' })
+	for (const title of titles) {
+		await library.getByRole('option', { name: title }).click()
+	}
+	await library.getByRole('button', { name: 'Select' }).click()
+
+	await expect(gallery.locator('img[src^="/media/"]')).toHaveCount(titles.length)
+	await expect(page.locator('.godmin-toast')).toHaveCount(0)
 })
 
 test('places an uploaded picture in a post and publishes it', async ({ page }) => {
