@@ -4,6 +4,7 @@ package content_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/gopherium/gophenberg/internal/content"
@@ -108,6 +109,38 @@ func TestNewFieldRefusesAnUnknownKind(t *testing.T) {
 
 	if !errors.Is(err, content.ErrInvalidFieldKind) {
 		t.Fatalf("NewField() error = %v, want %v", err, content.ErrInvalidFieldKind)
+	}
+}
+
+func TestNewFieldWithAnUnknownKindListsTheKindsAGroupTakes(t *testing.T) {
+	t.Parallel()
+
+	_, err := content.NewField(content.Field{Key: "taste", Label: "Taste", Kind: "flavor"})
+
+	details, _ := content.DetailsOf(err)
+	want := "[text number boolean date media relation choice section repeater flexible backlinks link]"
+	if got := fmt.Sprint(details["allowed"]); got != want {
+		t.Errorf("allowed = %s, want %s", got, want)
+	}
+}
+
+func TestNewSubFieldWithAnUnknownKindListsTheKindsItsContainerTakes(t *testing.T) {
+	t.Parallel()
+
+	for _, parent := range []content.FieldKind{
+		content.FieldKindSection, content.FieldKindRepeater, content.FieldKindLayout,
+	} {
+		t.Run(string(parent), func(t *testing.T) {
+			t.Parallel()
+
+			_, err := content.NewSubField(content.Field{Key: "taste", Label: "Taste", Kind: "flavor"}, parent)
+
+			details, _ := content.DetailsOf(err)
+			want := "[text number boolean date media relation choice section repeater flexible link]"
+			if got := fmt.Sprint(details["allowed"]); got != want {
+				t.Errorf("allowed = %s, want %s", got, want)
+			}
+		})
 	}
 }
 

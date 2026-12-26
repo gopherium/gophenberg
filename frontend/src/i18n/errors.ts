@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { errorText as templateText } from '@gopherium/gottext'
+import { formatList, errorText as templateText } from '@gopherium/gottext'
 import { __ } from '@wordpress/i18n'
 
 import { authTemplates, errorTemplates, serverTemplates, typeTemplates, updateTemplates } from './errorTemplates'
@@ -30,25 +30,38 @@ export function codeTemplates(): Record<string, string> {
 }
 
 /**
- * Returns the data an error carries, every number written in the format locale.
+ * Returns a value as a message shows it, numbers and lists localized and an empty text as two quotes.
+ * @param value - The value an error carries.
+ * @returns The value to fill a template with.
+ */
+function formattedValue(value: unknown): unknown {
+	if (Array.isArray(value)) {
+		return formatList(value.map(String))
+	}
+	if (value === '') {
+		return '""'
+	}
+	return typeof value === 'number' ? everyDecimal(value) : value
+}
+
+/**
+ * Returns the data an error carries, every value as a message shows it.
  * @param meta - The data the error carries.
  * @returns The data a template is filled from.
  */
-function writtenMeta(meta: Record<string, unknown>): Record<string, unknown> {
-	return Object.fromEntries(
-		Object.entries(meta).map(([name, value]) => [name, typeof value === 'number' ? everyDecimal(value) : value]),
-	)
+function formattedMeta(meta: Record<string, unknown>): Record<string, unknown> {
+	return Object.fromEntries(Object.entries(meta).map(([name, value]) => [name, formattedValue(value)]))
 }
 
 /**
  * Returns the message the code of a rejected request stands for in the reader's language, or the fallback.
- * @param rejected - What the server answered.
+ * @param answer - What the server answered.
  * @param fallback - The words to show when no template the answer can fill stands for its code.
  * @returns The message to show.
  */
-export function codeText(rejected: Pick<Refused, 'code' | 'meta'>, fallback: string): string {
-	const named = { message: '', code: rejected.code, meta: writtenMeta(rejected.meta ?? {}) }
-	return templateText(named, codeTemplates(), fallback)
+export function codeText(answer: Pick<Refused, 'code' | 'meta'>, fallback: string): string {
+	const codedError = { message: '', code: answer.code, meta: formattedMeta(answer.meta ?? {}) }
+	return templateText(codedError, codeTemplates(), fallback)
 }
 
 /**

@@ -3,6 +3,7 @@
 package content_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -109,5 +110,80 @@ func TestAddressOutsideRouteWordNamesTheTypeTheWordTheCountAndTheFirstAddress(t 
 		`car under "vehicles", 4 outside, first "cars-sport/coupe"`
 	if got := err.Error(); got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+func TestUnknownKindOrStatusNamesTheAllowedValues(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		code     string
+		validate func() error
+		sentinel error
+		wantJSON string
+	}{
+		{
+			code: "field_kind_unknown",
+			validate: func() error {
+				return content.Field{Key: "title", Label: "Title", Kind: "sonnet"}.Validate()
+			},
+			sentinel: content.ErrInvalidFieldKind,
+			wantJSON: `{"allowed":["text","number","boolean","date","media","relation","choice",` +
+				`"section","repeater","flexible","layout","backlinks","link"],"value":"sonnet"}`,
+		},
+		{
+			code: "page_kind_unknown",
+			validate: func() error {
+				return content.Type{
+					Key:           "article",
+					SingularLabel: "Article",
+					PluralLabel:   "Articles",
+					PageKind:      "gallery",
+				}.Validate()
+			},
+			sentinel: content.ErrInvalidPageKind,
+			wantJSON: `{"allowed":["single","archive"],"value":"gallery"}`,
+		},
+		{
+			code: "status_unknown",
+			validate: func() error {
+				_, err := content.ParseStatus("archived")
+				return err
+			},
+			sentinel: content.ErrInvalidStatus,
+			wantJSON: `{"allowed":["draft","pending","private","scheduled","published","trash"],"value":"archived"}`,
+		},
+	}
+
+	for _, test := range cases {
+		t.Run(test.code, func(t *testing.T) {
+			t.Parallel()
+
+			err := test.validate()
+			if !errors.Is(err, test.sentinel) {
+				t.Fatalf("errors.Is(%v, %v) = false, want true", err, test.sentinel)
+			}
+			if err.Error() != test.sentinel.Error() {
+				t.Errorf("Error() = %q, want %q", err.Error(), test.sentinel.Error())
+			}
+
+			code, ok := content.CodeOf(err)
+			if !ok || code != test.code {
+				t.Errorf("CodeOf() = %q, %v, want %q, true", code, ok, test.code)
+			}
+
+			details, ok := content.DetailsOf(err)
+			if !ok {
+				t.Fatalf("DetailsOf() ok = false, want true")
+			}
+
+			got, marshalErr := json.Marshal(details)
+			if marshalErr != nil {
+				t.Fatalf("json.Marshal(details) error = %v", marshalErr)
+			}
+			if string(got) != test.wantJSON {
+				t.Errorf("details JSON = %s, want %s", got, test.wantJSON)
+			}
+		})
 	}
 }

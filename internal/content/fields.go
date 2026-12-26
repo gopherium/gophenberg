@@ -5,6 +5,7 @@ package content
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -66,6 +67,14 @@ const (
 	FieldKindLink      FieldKind = "link"
 )
 
+// fieldKinds are the field kinds the CMS holds, in the order an error lists them.
+var fieldKinds = []FieldKind{
+	FieldKindText, FieldKindNumber, FieldKindBoolean, FieldKindDate,
+	FieldKindMedia, FieldKindRelation, FieldKindChoice,
+	FieldKindSection, FieldKindRepeater, FieldKindFlexible, FieldKindLayout,
+	FieldKindBacklinks, FieldKindLink,
+}
+
 // Field describes one typed field a group declares, flattened onto the types its group matches.
 type Field struct {
 	ID        int
@@ -87,10 +96,21 @@ type Field struct {
 
 // NewField returns a field definition ready to store at the top of a group, or the reason it is not one.
 func NewField(f Field) (Field, error) {
-	if err := f.standsAlone(); err != nil {
+	if err := f.validateKind(Field.standsAlone); err != nil {
 		return Field{}, err
 	}
 	return built(f)
+}
+
+// validateKind reports whether the field's kind fits its place, with an error naming the kinds that do if not.
+func (f Field) validateKind(validatePlace func(Field) error) error {
+	if err := validatePlace(f); err != nil {
+		return err
+	}
+	allowedKinds := slices.DeleteFunc(slices.Clone(fieldKinds), func(kind FieldKind) bool {
+		return validatePlace(Field{Kind: kind}) != nil
+	})
+	return validateAllowedValue(f.Kind, allowedKinds, ErrInvalidFieldKind, "field_kind_unknown")
 }
 
 // standsAlone reports the reason the field may not stand at the top of a group, or nothing when it may.
@@ -125,8 +145,8 @@ func (f Field) Validate() error {
 	if f.Label == "" {
 		return ErrInvalidFieldLabel
 	}
-	if !validFieldKind(f.Kind) {
-		return ErrInvalidFieldKind
+	if err := validateAllowedValue(f.Kind, fieldKinds, ErrInvalidFieldKind, "field_kind_unknown"); err != nil {
+		return err
 	}
 	if err := f.validateRequired(); err != nil {
 		return err
@@ -170,19 +190,6 @@ func (f Field) validateCounts() error {
 	return nil
 }
 
-// validFieldKind reports whether the CMS holds values of the kind.
-func validFieldKind(kind FieldKind) bool {
-	switch kind {
-	case FieldKindText, FieldKindNumber, FieldKindBoolean, FieldKindDate,
-		FieldKindMedia, FieldKindRelation, FieldKindChoice,
-		FieldKindSection, FieldKindRepeater, FieldKindFlexible, FieldKindLayout,
-		FieldKindBacklinks, FieldKindLink:
-		return true
-	default:
-		return false
-	}
-}
-
 // Holds reports whether the kind carries sub fields of its own.
 func (k FieldKind) Holds() bool {
 	return k.holdsOne() || k == FieldKindRepeater || k == FieldKindFlexible
@@ -195,7 +202,8 @@ func (k FieldKind) holdsOne() bool {
 
 // NewSubField returns a field definition ready to store inside the parent kind, or the reason it is not one.
 func NewSubField(f Field, parent FieldKind) (Field, error) {
-	if err := f.standsInside(parent); err != nil {
+	validatePlace := func(field Field) error { return field.standsInside(parent) }
+	if err := f.validateKind(validatePlace); err != nil {
 		return Field{}, err
 	}
 	return built(f)
