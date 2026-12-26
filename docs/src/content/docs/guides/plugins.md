@@ -87,17 +87,24 @@ as [write a plugin](/extending/write-a-plugin/) shows.
 
 A plugin with settings has a page for them, such as
 `/admin/plugins/feed/settings` for Feed. The page carries the
-plugin's name, with a link back to **Plugins** before it, and one card
-with every setting. Feed has two, **Feed title** and **Posts in the
-feed**.
+plugin's name and one card with every setting. Before the name comes a
+link back to **Plugins**, if you may open that screen. Feed has two
+settings, **Feed title** and **Posts in the feed**.
 
 Change what you need and press **Save changes**. The page saves only
 the settings you changed. The number boxes, a rejected value, a failed
 save and leaving the page work as on the Settings screen, see
-[saving the settings](/guides/settings/#saving-the-settings). One
-thing differs. An emptied number box does not stay empty here. It
-turns into 0, or into the nearest number the setting takes, so an
-emptied **Posts in the feed** turns into 1.
+[saving the settings](/guides/settings/#saving-the-settings). Two
+things differ.
+
+- An emptied number box does not stay empty here. It turns into 0, or
+  into the nearest number the setting takes, so an emptied **Posts in
+  the feed** turns into 1.
+- After a failed save, the page reads the settings again and keeps
+  every change it can still save. If the site did store your change
+  and only the answer got lost, *Settings saved.* shows. If the server
+  now sets one of the settings, its box turns off and shows the
+  server's value, and you can still save the others.
 
 In a list, end each item with a comma or the Enter key. Text typed
 without one is not saved.
