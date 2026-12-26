@@ -412,6 +412,17 @@ test.describe('on a phone', () => {
 		expect(panel.x).toBeGreaterThanOrEqual(0)
 		expect(panel.x + panel.width).toBeLessThanOrEqual(PHONE.width)
 	})
+
+	test('scrolls the block inserter down to its last block', async ({ page }) => {
+		await openDraft(page)
+		await page.getByRole('button', { name: 'Add block' }).tap()
+		const lastBlock = page.locator('.block-editor-inserter__popover').getByRole('option').last()
+		await expect(lastBlock).not.toBeInViewport()
+
+		await lastBlock.scrollIntoViewIfNeeded()
+
+		await expect(lastBlock).toBeInViewport()
+	})
 })
 
 test.describe('across widths', () => {

@@ -257,6 +257,10 @@
 	}
 }
 
+.block-editor-inserter__popover.is-expanded .components-popover__content {
+	overflow-y: auto;
+}
+
 .gophenberg-editor__sidebar-header {
 	position: sticky;
 	top: 0;
