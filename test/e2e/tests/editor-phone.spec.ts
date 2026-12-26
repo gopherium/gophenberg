@@ -78,6 +78,22 @@ async function edges(locator: Locator) {
 }
 
 /**
+ * Swipes a finger up the middle of the phone, from near its bottom edge to near its top edge.
+ * @param page - The page to swipe.
+ */
+async function swipeUp(page: Page) {
+	const devToolsSession = await page.context().newCDPSession(page)
+	const x = PHONE.width / 2
+	const startY = PHONE.height - 100
+	await devToolsSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: startY }] })
+	for (let y = startY; y >= 100; y -= 30) {
+		await devToolsSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+	}
+	await devToolsSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+	await devToolsSession.detach()
+}
+
+/**
  * Clicks a control, then reads each frame for 400ms where a panel's left edge sits and how wide the page grows.
  * @param control - The control to click.
  * @param panel - The selector of the panel the click moves.
@@ -417,15 +433,16 @@ test.describe('the block inserter on a phone', () => {
 		expect(panel.x + panel.width).toBeLessThanOrEqual(PHONE.width)
 	})
 
-	test('scrolls the block inserter down to its last block', async ({ page }) => {
+	test('scrolls the block inserter down to its last block with a finger', async ({ page }) => {
 		await openDraft(page)
 		await page.getByRole('button', { name: 'Add block' }).tap()
 		const lastBlock = page.locator('.block-editor-inserter__popover').getByRole('option').last()
 		await expect(lastBlock).not.toBeInViewport()
 
-		await lastBlock.scrollIntoViewIfNeeded()
-
-		await expect(lastBlock).toBeInViewport()
+		await expect(async () => {
+			await swipeUp(page)
+			await expect(lastBlock).toBeInViewport({ timeout: 500 })
+		}).toPass({ timeout: 10_000 })
 	})
 })
 
