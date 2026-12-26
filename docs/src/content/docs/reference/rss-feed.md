@@ -32,22 +32,25 @@ is set correctly for your proxy.
 
 ## Settings
 
-| Variable | Default | Effect |
-| --- | --- | --- |
-| `GOPHENBERG_PLUGIN_FEED__TITLE` | `Gophenberg` | The channel title feed readers display |
-| `GOPHENBERG_PLUGIN_FEED__ITEMS` | `20` | How many posts the feed carries |
+| Setting | Variable | Default | Effect |
+| --- | --- | --- | --- |
+| **Feed title** | `GOPHENBERG_PLUGIN_FEED__TITLE` | `Gophenberg` | The channel title feed readers display |
+| **Posts in the feed** | `GOPHENBERG_PLUGIN_FEED__ITEMS` | `20` | How many posts the feed carries |
 
-Both are the feed's
-[plugin settings](/self-hosting/configuration/#plugin-settings), so an
-empty variable keeps the default. Before, they were
-`GOPHENBERG_FEED_TITLE` and `GOPHENBERG_FEED_ITEMS`. Those names no
-longer apply, so a site that still sets them gets the default title
-and 20 posts until you rename them.
+An administrator changes both in the admin, on
+[the settings page of the feed](/guides/plugins/#the-settings-of-a-plugin).
+Whoever runs the server can set them with the variables instead, which
+win and turn the box off in the admin, see
+[plugin settings](/self-hosting/configuration/#plugin-settings).
+
+The site does not read `GOPHENBERG_FEED_TITLE` or
+`GOPHENBERG_FEED_ITEMS`. If your `.env` holds one of them, rename it to
+the variable in the table.
 
 Unless it is empty, `GOPHENBERG_PLUGIN_FEED__ITEMS` must be a
 positive whole number. With any other value, the server pauses the
 feed when it starts and serves the rest of the site. The feed's
-address answers 404 until you fix the value and restart the server,
+address answers 404 until you fix the variable and restart the server,
 see
 [a plugin that fails at start](/self-hosting/configuration/#a-plugin-that-fails-at-start).
 Until then the admin's [Plugins screen](/guides/plugins/) shows the

@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, Stack, Text, ValidatedInputControl, speak } from '@gophenberg/frontend-sdk'
+import { speak } from '@gophenberg/frontend-sdk'
+import { DataForm } from '@gophenberg/frontend-sdk/dataviews'
+import type { Field, FieldValidity, Form, FormValidity } from '@gophenberg/frontend-sdk/dataviews'
 import { __, _x, sprintf } from '@wordpress/i18n'
 import { ErrorNotice, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
-import { UnsavedChangesDialog } from '@gopherium/godmin/router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Card } from '@wordpress/ui'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
+import { DiscardChangesDialog } from '../DiscardChangesDialog'
 import { errorText } from '../i18n/errors'
+import { SaveChangesButton } from '../SaveChangesButton'
 import { SaveFailedNotice } from '../SaveFailedNotice'
+import { timeLimitSignal } from '../timeLimitSignal'
 import { SettingError, chooseSiteSettings, fetchSiteSettings } from './api'
 import type { SettingField, SettingsAsked, SiteSettings } from './api'
+import { SettingsCard } from './SettingsCard'
 import { useWriteTimeout } from './useListSettings'
 
 /** The query naming the settings the site chose for itself. */
@@ -30,51 +34,52 @@ const minQuality = 1
 /** The highest quality a picture copy may be saved at. */
 const maxQuality = 100
 
-/** What a box holds when it names a whole number. */
-const wholeNumberPattern = /^-?\d+$/
+/** The settings the page edits, in page order. */
+const settingFieldNames: SettingField[] = ['content_per_page', 'jpeg_quality']
+
+/** The DataForm form of the Reading card. */
+const readingForm: Form = { layout: { type: 'regular' }, fields: ['content_per_page'] }
+
+/** The DataForm form of the Media card. */
+const mediaForm: Form = { layout: { type: 'regular' }, fields: ['jpeg_quality'] }
+
+/** The number each box holds, none for a box that holds no number. */
+type TypedSettings = Record<SettingField, number | undefined>
 
 /** The server's message about one setting, shown while its box holds the value it is about. */
 interface FieldMessage {
+	/** The setting the message is about. */
 	field: SettingField
+	/** The server's words. */
 	message: string
+	/** The number the server rejected. */
 	value: number | undefined
 }
 
-/** What a box for a whole number takes beside the props of the WPDS field. */
-type NumberBoxProps = Omit<
-	ComponentProps<typeof ValidatedInputControl>,
-	'value' | 'required' | 'customValidity'
-> & {
-	/** The text the box holds. */
-	value: string
-	/** The server's message about the value the box holds, if any. */
-	rejectionMessage?: string
-}
-
 /**
- * Returns the whole number the typed text names, or nothing when it names none.
- * @param text - The text an administrator typed.
- * @returns The number, or undefined.
+ * Returns the DataForm fields of the settings the page edits.
+ * @returns The fields, each a number box that can stay empty.
  */
-function wholeNumberOf(text: string): number | undefined {
-	return wholeNumberPattern.test(text) ? Number(text) : undefined
-}
-
-/**
- * Renders a box for a whole number, its message under it once the reader leaves it or sends the form.
- * @param props - The text, the server's message about it and the field's own props.
- * @returns The box.
- */
-function NumberBox({ rejectionMessage, ...fieldProps }: NumberBoxProps) {
-	const notWholeMessage =
-		wholeNumberOf(fieldProps.value) === undefined ? __('Type a whole number.', 'gophenberg') : undefined
-	const message = rejectionMessage ?? notWholeMessage
-	return (
-		<ValidatedInputControl
-			{...fieldProps}
-			customValidity={message === undefined ? undefined : { type: 'invalid', message }}
-		/>
-	)
+function settingFields(): Field<TypedSettings>[] {
+	return [
+		{
+			id: 'content_per_page',
+			type: 'integer',
+			label: __('Posts per page', 'gophenberg'),
+			description: __('A theme naming its own page size uses that instead.', 'gophenberg'),
+			isValid: { min: minPerPage, max: maxPerPage },
+		},
+		{
+			id: 'jpeg_quality',
+			type: 'integer',
+			label: __('Picture quality', 'gophenberg'),
+			description: __(
+				'A higher quality stores larger files, and it applies to pictures uploaded from now on.',
+				'gophenberg',
+			),
+			isValid: { min: minQuality, max: maxQuality },
+		},
+	]
 }
 
 /**
@@ -117,23 +122,34 @@ function fieldStillHoldingSentValue(
 }
 
 /**
- * Returns a signal that fires once a time limit passes, none for no limit.
- * @param limit - The time limit in milliseconds, Infinity for none.
- * @returns The signal, or undefined.
+ * Returns the message under a box, the server's own while the box holds the number it rejected.
+ * @param fieldRejection - The server's last rejection of one box, if any.
+ * @param field - The setting of the box.
+ * @param typedNumber - The number the box holds, if any.
+ * @returns The message, or undefined.
  */
-function timeLimitSignal(limit: number): AbortSignal | undefined {
-	return Number.isFinite(limit) ? AbortSignal.timeout(limit) : undefined
+function boxMessage(fieldRejection: FieldMessage | undefined, field: SettingField, typedNumber: number | undefined) {
+	if (typedNumber === undefined) {
+		return __('Type a whole number.', 'gophenberg')
+	}
+	return fieldRejection?.field === field && fieldRejection.value === typedNumber ? fieldRejection.message : undefined
 }
 
 /**
- * Returns the server's message about a box while the box holds the value it is about.
+ * Returns the message under each box that fails, as DataForm takes them.
+ * @param typedSettings - The number each box holds.
  * @param fieldRejection - The server's last rejection of one box, if any.
- * @param field - The box asking.
- * @param typedNumber - The number the box names.
- * @returns The message, or undefined.
+ * @returns The validity of each box that fails, by setting.
  */
-function messageFor(fieldRejection: FieldMessage | undefined, field: SettingField, typedNumber: number | undefined) {
-	return fieldRejection?.field === field && fieldRejection.value === typedNumber ? fieldRejection.message : undefined
+function settingsValidity(typedSettings: TypedSettings, fieldRejection: FieldMessage | undefined): FormValidity {
+	const validity: Record<string, FieldValidity> = {}
+	for (const field of settingFieldNames) {
+		const message = boxMessage(fieldRejection, field, typedSettings[field])
+		if (message !== undefined) {
+			validity[field] = { custom: { type: 'invalid', message } }
+		}
+	}
+	return validity
 }
 
 /**
@@ -148,8 +164,10 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 	const writeTimeout = useWriteTimeout()
 	const [fieldRejection, setFieldRejection] = useState<FieldMessage>()
 	const [saveFailureMessage, setSaveFailureMessage] = useState<string>()
-	const [perPage, setPerPage] = useState(String(storedSettings.content_per_page))
-	const [quality, setQuality] = useState(String(storedSettings.jpeg_quality))
+	const [typedSettings, setTypedSettings] = useState<TypedSettings>({
+		content_per_page: storedSettings.content_per_page,
+		jpeg_quality: storedSettings.jpeg_quality,
+	})
 	const formRef = useRef<HTMLFormElement>(null)
 	const saveButtonRef = useRef<HTMLButtonElement>(null)
 	useEffect(() => {
@@ -157,15 +175,13 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 			reportBoxes(formRef.current)
 		}
 	}, [fieldRejection])
-	const typedSettings = { content_per_page: wholeNumberOf(perPage), jpeg_quality: wholeNumberOf(quality) }
-	const hasChanges =
-		typedSettings.content_per_page !== storedSettings.content_per_page ||
-		typedSettings.jpeg_quality !== storedSettings.jpeg_quality
+	const hasChanges = settingFieldNames.some((field) => typedSettings[field] !== storedSettings[field])
 	if (saveFailureMessage !== undefined && !hasChanges) {
 		setSaveFailureMessage(undefined)
 	}
 	const settingsMutation = useMutation({
-		mutationFn: (typedSettings: SettingsAsked) => chooseSiteSettings(typedSettings, timeLimitSignal(writeTimeout)),
+		mutationFn: (sentSettings: SettingsAsked) => chooseSiteSettings(sentSettings, timeLimitSignal(writeTimeout)),
+		networkMode: 'always',
 		onMutate: () => setSaveFailureMessage(undefined),
 		onSuccess: async (savedSettings) => {
 			setFieldRejection(undefined)
@@ -187,29 +203,29 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 			setFieldRejection({ field, message, value: sentSettings[field] })
 		},
 	})
-	const rejectionMessageOf = (field: SettingField) => messageFor(fieldRejection, field, typedSettings[field])
-	const canSave = hasChanges && !settingsMutation.isPending
 	const submitSettings = () => {
-		if (typedSettings.content_per_page === undefined || typedSettings.jpeg_quality === undefined) {
+		if (Object.values(typedSettings).includes(undefined)) {
 			reportBoxes(formRef.current)
 			return
 		}
 		settingsMutation.mutate(typedSettings)
 	}
+	const dataFormProps = {
+		data: typedSettings,
+		fields: settingFields(),
+		validity: settingsValidity(typedSettings, fieldRejection),
+		onChange: (edits: Partial<TypedSettings>) =>
+			setTypedSettings((currentSettings) => ({ ...currentSettings, ...edits })),
+	}
 	return (
 		<SettingsPage
 			actions={
-				<Button
-					ref={saveButtonRef}
-					type="submit"
-					form={formId}
-					size="compact"
-					disabled={!canSave}
-					loading={settingsMutation.isPending}
-					loadingAnnouncement={__('Saving changes', 'gophenberg')}
-				>
-					{__('Save changes', 'gophenberg')}
-				</Button>
+				<SaveChangesButton
+					buttonRef={saveButtonRef}
+					formId={formId}
+					hasChanges={hasChanges}
+					isSaving={settingsMutation.isPending}
+				/>
 			}
 		>
 			<form
@@ -224,73 +240,22 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 			>
 				<SaveFailedNotice failureMessage={saveFailureMessage} saveButtonRef={saveButtonRef} />
 				<SettingsCard title={__('Reading', 'gophenberg')}>
-					<NumberBox
-						label={__('Posts per page', 'gophenberg')}
-						type="number"
-						min={minPerPage}
-						max={maxPerPage}
-						step={1}
-						autoComplete="off"
-						value={perPage}
-						onValueChange={setPerPage}
-						rejectionMessage={rejectionMessageOf('content_per_page')}
-					/>
-					<Text variant="body-sm">
-						{__('A theme naming its own page size uses that instead.', 'gophenberg')}
-					</Text>
+					<DataForm {...dataFormProps} form={readingForm} />
 				</SettingsCard>
 				<SettingsCard title={_x('Media', 'admin section', 'gophenberg')}>
-					<NumberBox
-						label={__('Picture quality', 'gophenberg')}
-						type="number"
-						min={minQuality}
-						max={maxQuality}
-						step={1}
-						autoComplete="off"
-						value={quality}
-						onValueChange={setQuality}
-						rejectionMessage={rejectionMessageOf('jpeg_quality')}
-					/>
-					<Text variant="body-sm">
-						{__('A higher quality stores larger files, and it applies to pictures uploaded from now on.', 'gophenberg')}
-					</Text>
+					<DataForm {...dataFormProps} form={mediaForm} />
 				</SettingsCard>
 			</form>
-			<UnsavedChangesDialog
-				isDirty={hasChanges}
-				isSaving={settingsMutation.isPending}
-				title={__('Discard unsaved changes?', 'gophenberg')}
-				description={__('If you leave, your changes will be lost.', 'gophenberg')}
-				discardLabel={__('Discard changes', 'gophenberg')}
-				keepLabel={__('Keep editing', 'gophenberg')}
-			/>
+			<DiscardChangesDialog isDirty={hasChanges} isSaving={settingsMutation.isPending} />
 		</SettingsPage>
-	)
-}
-
-/**
- * Renders a card of the Settings page, its title at the third level over the boxes it holds.
- * @param props - The title and the boxes.
- * @returns The card.
- */
-function SettingsCard(props: { title: string; children: ReactNode }) {
-	return (
-		<Card.Root>
-			<Card.Header>
-				<Card.Title render={<h3 />}>{props.title}</Card.Title>
-			</Card.Header>
-			<Card.Content>
-				<Stack direction="column" gap="md">
-					{props.children}
-				</Stack>
-			</Card.Content>
-		</Card.Root>
 	)
 }
 
 /** What the frame of the Settings page holds beside its content. */
 interface SettingsPageProps {
+	/** The header actions, absent while the page edits nothing. */
 	actions?: ReactNode
+	/** The content under the header. */
 	children: ReactNode
 }
 

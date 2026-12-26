@@ -2,11 +2,13 @@
 
 import { ACTIVATE_PLUGINS, CHANGE_OTHERS_WORK, MANAGE_THEMES, UPDATE_CORE } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { defaultUser } from '@gopherium/react-auth/testing'
-import { screen, waitFor } from '@testing-library/react'
+import { defaultUser, seedSession } from '@gopherium/react-auth/testing'
+import { act, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
 import { adminCapabilities, renderAt } from './render'
+import { siteSettings } from './siteSettings'
 import { warmPostsScreen } from './warm'
 
 warmPostsScreen()
@@ -121,6 +123,17 @@ test('answers a deep link into the new user form the same way', async () => {
 	renderAt('/users/new', holding('editor', [CHANGE_OTHERS_WORK]))
 
 	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+})
+
+test('sends a reader who loses the capability of a screen to the default list with a change not saved', async () => {
+	server.use(http.get('/api/settings', () => HttpResponse.json(siteSettings)))
+	const client = renderAt('/settings', holding('admin', adminCapabilities))
+	await userEvent.type(await screen.findByLabelText('Posts per page'), '5')
+
+	act(() => seedSession(client, holding('admin', [])))
+
+	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
 test('leaves an administrator on the gated screen it asked for', async () => {

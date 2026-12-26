@@ -355,7 +355,7 @@ export function errorTemplates(): Record<string, string> {
 			DOMAIN,
 		),
 		plugin_unknown: __(
-			'No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has.',
+			'No plugin called %(plugin)s is part of this site. Go back to Plugins to see the ones it has.',
 			DOMAIN,
 		),
 		relation_target_key_malformed: __(

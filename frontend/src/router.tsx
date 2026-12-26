@@ -159,6 +159,16 @@ const pluginsRoute = createRoute({
 	component: lazyRouteComponent(() => import('./pluginsscreen/PluginsScreen'), 'PluginsScreen'),
 })
 
+const pluginSettingsRoute = createRoute({
+	getParentRoute: () => adminRoute,
+	path: '/plugins/$pluginId/settings',
+	staticData: { capability: MANAGE_SETTINGS },
+	component: lazyRouteComponent(
+		() => import('./pluginsettingsscreen/PluginSettingsScreen'),
+		'PluginSettingsScreen',
+	),
+})
+
 const settingsRoute = createRoute({
 	getParentRoute: () => adminRoute,
 	path: '/settings',
@@ -193,6 +203,7 @@ const routeTree = rootRoute.addChildren([
 			newUserRoute,
 			themesRoute,
 			pluginsRoute,
+			pluginSettingsRoute,
 			settingsRoute,
 			updatesRoute,
 		]),

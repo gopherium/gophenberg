@@ -13,6 +13,7 @@ const pluginSchema = z.object({
 	status: z.enum(['active', 'inactive', 'paused']),
 	paused_step: z.string(),
 	paused_reason: z.string(),
+	has_settings: z.boolean(),
 })
 
 /** The answer listing every installed plugin. */

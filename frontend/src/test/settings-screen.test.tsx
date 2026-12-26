@@ -3,13 +3,14 @@
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { buttonClasses } from '@gopherium/godmin/testing'
 import { defaultUser } from '@gopherium/react-auth/testing'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { findSaveFailedNotice, listenAt } from './announcements'
 import { gate } from './gate'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
+import { followMediaLink, goOffline, pressEnter, saveChangesButton } from './settingsPage'
 import { siteSettings, writeLimitIntoPage } from './siteSettings'
 import { declarations } from './stylesheet'
 import { findToast } from './typeFixtures'
@@ -25,59 +26,62 @@ const SIZE_BOX = 'Posts per page'
 /** The label of the box for the picture quality. */
 const QUALITY_BOX = 'Picture quality'
 
+/** The help under the box for the page size. */
+const SIZE_HELP = 'A theme naming its own page size uses that instead.'
+
+/** The help under the box for the picture quality. */
+const QUALITY_HELP = 'A higher quality stores larger files, and it applies to pictures uploaded from now on.'
+
+/** The boxes of the page, each with the help under it. */
+const NUMBER_BOXES = [
+	{ box: SIZE_BOX, help: SIZE_HELP },
+	{ box: QUALITY_BOX, help: QUALITY_HELP },
+]
+
 /** The words under a box that holds no whole number. */
 const NOT_WHOLE = 'Type a whole number.'
 
-/** The words the server's answer about a page size of 500 reads as. */
-const TOO_MANY =
-	'A listing carries between 1 and 100 items, so 500 is not a size Gophenberg takes. Pick a number inside that range.'
+/** The words the server's rejection of a page size of 50 reads as. */
+const PAGE_SIZE_REJECTION =
+	'A listing carries between 1 and 40 items, so 50 is not a size Gophenberg takes. Pick a number inside that range.'
 
 /**
  * Returns the answer to a save that worked.
  * @returns The answer.
  */
-function saved() {
+function savedSettingsAnswer() {
 	return HttpResponse.json({ locale_default: '', content_per_page: 20, jpeg_quality: 82 })
 }
 
 /**
- * Returns the server's answer about a page size of 500.
- * @returns The answer.
+ * Answers every save as a server that takes at most 40 posts per page does to a page size of 50.
+ * @param answerGate - The promise the answer waits on.
  */
-function sizeRefused() {
-	return HttpResponse.json(
-		{ error: 'per page invalid', code: 'per_page_invalid', meta: { value: '500', max: 100 } },
-		{ status: 422 },
-	)
-}
-
-/**
- * Answers every save with the server's words about a page size of 500.
- * @param held - The promise the answer waits on.
- */
-function refuseSize(held: Promise<void> = Promise.resolve()) {
+function rejectPageSize(answerGate: Promise<void> = Promise.resolve()) {
 	server.use(
 		http.patch('/api/settings', async () => {
-			await held
-			return sizeRefused()
+			await answerGate
+			return HttpResponse.json(
+				{ error: 'per page invalid', code: 'per_page_invalid', meta: { value: '50', max: 40 } },
+				{ status: 422 },
+			)
 		}),
 	)
 }
 
 /**
- * Keeps what each save sends and answers it.
- * @param answer - The answer each save gets.
+ * Keeps what each save sends and answers that it worked.
  * @returns What the saves have sent so far.
  */
-function recordSaves(answer: () => Response = saved): unknown[] {
-	const sent: unknown[] = []
+function recordSaves(): unknown[] {
+	const saveBodies: unknown[] = []
 	server.use(
 		http.patch('/api/settings', async ({ request }) => {
-			sent.push(await request.json())
-			return answer()
+			saveBodies.push(await request.json())
+			return savedSettingsAnswer()
 		}),
 	)
-	return sent
+	return saveBodies
 }
 
 /**
@@ -102,14 +106,6 @@ function storeSaves(answerGate: Promise<void>): unknown[] {
 }
 
 /**
- * Returns the Save changes button of the page header.
- * @returns The button.
- */
-function saveChangesButton() {
-	return screen.getByRole('button', { name: 'Save changes' })
-}
-
-/**
  * Sends the form from the Save changes button.
  * @returns The press.
  */
@@ -117,30 +113,18 @@ function pressSave() {
 	return userEvent.click(saveChangesButton())
 }
 
-/**
- * Presses Enter in the box holding the focus and sends the form through its first submit button, as a browser does.
- */
-async function pressEnter() {
-	const box = document.activeElement as HTMLInputElement
-	await userEvent.keyboard('{Enter}')
-	const firstSubmitButton = Array.from((box.form as HTMLFormElement).elements).find(
-		(element) => element instanceof HTMLButtonElement && element.type === 'submit',
-	)
-	fireEvent.click(firstSubmitButton as HTMLButtonElement)
-}
-
 /** The press that sends the form, by the control a reader presses. */
 const SEND_PRESSES = { 'Save changes': pressSave, Enter: pressEnter }
 
 /**
- * Types 500, a size the server refuses, into the page size box.
+ * Types 50, a size the box takes and the server rejects, into the page size box.
  * @returns The box.
  */
-async function typeTooMany() {
-	const field = await screen.findByLabelText(SIZE_BOX)
-	await userEvent.clear(field)
-	await userEvent.type(field, '500')
-	return field
+async function typeRejectedPageSize() {
+	const sizeBox = await screen.findByLabelText(SIZE_BOX)
+	await userEvent.clear(sizeBox)
+	await userEvent.type(sizeBox, '50')
+	return sizeBox
 }
 
 beforeAll(async () => {
@@ -196,7 +180,7 @@ test('puts the page size in a Reading card and the picture quality in a Media ca
 	expect(reading.parentElement?.parentElement).not.toContainElement(media)
 })
 
-test('caps the settings column at the WPDS surface-width-xl, the cards stacked in it', async () => {
+test('stacks the cards in a column capped at the WPDS surface-width-xl that breaks a long name', async () => {
 	renderAt(PATH, adminUser)
 
 	const form = (await screen.findByLabelText(SIZE_BOX)).closest('form') as HTMLFormElement
@@ -209,6 +193,7 @@ test('caps the settings column at the WPDS surface-width-xl, the cards stacked i
 		'inline-size': '100%',
 		'max-inline-size': expect.stringMatching(/^var\(--wpds-dimension-surface-width-xl[,)]/),
 		'margin-inline': 'auto',
+		'overflow-wrap': 'anywhere',
 	})
 })
 
@@ -256,7 +241,7 @@ test('sends nothing from Enter while every box holds what the site stores', asyn
 	await pressEnter()
 
 	await waitFor(() => expect(saveBodies).toHaveLength(1))
-	expect(saveBodies[0]).toMatchObject({ content_per_page: 205 })
+	expect(saveBodies[0]).toMatchObject({ content_per_page: 100 })
 })
 
 test('sends nothing more from Enter while the settings save', async () => {
@@ -272,7 +257,7 @@ test('sends nothing more from Enter while the settings save', async () => {
 	answer.release()
 
 	await waitFor(() => expect(client.isMutating()).toBe(0))
-	expect(saveBodies).toEqual([{ content_per_page: 205, jpeg_quality: 82 }])
+	expect(saveBodies).toEqual([{ content_per_page: 100, jpeg_quality: 82 }])
 })
 
 test('says Saving changes to a screen reader while the settings save', async () => {
@@ -337,75 +322,120 @@ test.each([
 	},
 )
 
-test.each([SIZE_BOX, QUALITY_BOX])('stores nothing while %s holds nothing', async (box) => {
-	const sent = recordSaves()
+test.each(NUMBER_BOXES)('reads the help of $box with the box', async ({ box, help }) => {
 	renderAt(PATH, adminUser)
 
-	const field = await screen.findByLabelText(box)
-	await userEvent.clear(field)
-	await pressEnter()
-
-	await waitFor(() => expect(field).toHaveAccessibleDescription(NOT_WHOLE))
-	expect(sent).toHaveLength(0)
+	expect(await screen.findByLabelText(box)).toHaveAccessibleDescription(help)
 })
 
-test(`stores nothing while ${SIZE_BOX} holds part of a number`, async () => {
-	const sent = recordSaves()
+test.each([
+	{ typedText: '500', shownNumber: 100, sendControl: 'Save changes' },
+	{ typedText: '500', shownNumber: 100, sendControl: 'Enter' },
+	{ typedText: '0', shownNumber: 1, sendControl: 'Save changes' },
+	{ typedText: '0', shownNumber: 1, sendControl: 'Enter' },
+	{ typedText: '2.5', shownNumber: 3, sendControl: 'Save changes' },
+	{ typedText: '2.5', shownNumber: 3, sendControl: 'Enter' },
+] as const)(
+	'turns a page size of $typedText into $shownNumber when $sendControl is pressed, and sends the number the box shows',
+	async ({ typedText, shownNumber, sendControl }) => {
+		const saveBodies = recordSaves()
+		renderAt(PATH, adminUser)
+
+		const sizeBox = await screen.findByLabelText(SIZE_BOX)
+		await userEvent.clear(sizeBox)
+		await userEvent.type(sizeBox, typedText)
+		await SEND_PRESSES[sendControl]()
+
+		await waitFor(() => expect(saveBodies).toEqual([{ content_per_page: shownNumber, jpeg_quality: 82 }]))
+		expect(sizeBox).toHaveValue(shownNumber)
+	},
+)
+
+test.each(NUMBER_BOXES)('turns 500 in $box into 100 once left, with no words but its help', async ({ box, help }) => {
 	renderAt(PATH, adminUser)
 
-	const field = await screen.findByLabelText(SIZE_BOX)
-	await userEvent.clear(field)
-	await userEvent.type(field, '2.5')
+	const numberBox = await screen.findByLabelText(box)
+	await userEvent.clear(numberBox)
+	await userEvent.type(numberBox, '500')
+	expect(numberBox).toHaveValue(500)
+	await userEvent.tab()
+
+	expect(numberBox).toHaveValue(100)
+	expect(numberBox).toHaveAccessibleDescription(help)
+})
+
+test.each(NUMBER_BOXES)('stores nothing while $box holds nothing', async ({ box, help }) => {
+	const saveBodies = recordSaves()
+	renderAt(PATH, adminUser)
+
+	const numberBox = await screen.findByLabelText(box)
+	await userEvent.clear(numberBox)
 	await pressEnter()
 
-	await waitFor(() => expect(field).toHaveAccessibleDescription(NOT_WHOLE))
-	expect(sent).toHaveLength(0)
+	await waitFor(() => expect(numberBox).toHaveAccessibleDescription(`${help} ${NOT_WHOLE}`))
+	expect(saveBodies).toHaveLength(0)
+})
+
+test('keeps an emptied box empty once left, and Save changes sends nothing and moves the focus to it', async () => {
+	const saveBodies = recordSaves()
+	renderAt(PATH, adminUser)
+
+	const sizeBox = await screen.findByLabelText(SIZE_BOX)
+	await userEvent.clear(sizeBox)
+	await userEvent.tab()
+	expect(sizeBox).not.toHaveFocus()
+	expect(sizeBox).toHaveValue(null)
+	await pressSave()
+
+	await waitFor(() => expect(sizeBox).toHaveFocus())
+	expect(sizeBox).toHaveValue(null)
+	expect(saveBodies).toHaveLength(0)
 })
 
 test('shows the words under each box that holds no whole number', async () => {
 	renderAt(PATH, adminUser)
 
-	const size = await screen.findByLabelText(SIZE_BOX)
-	const quality = screen.getByLabelText(QUALITY_BOX)
-	await userEvent.clear(size)
-	await userEvent.clear(quality)
+	const sizeBox = await screen.findByLabelText(SIZE_BOX)
+	const qualityBox = screen.getByLabelText(QUALITY_BOX)
+	await userEvent.clear(sizeBox)
+	await userEvent.clear(qualityBox)
 	await pressSave()
 
-	await waitFor(() => expect(size).toHaveAccessibleDescription(NOT_WHOLE))
-	expect(quality).toHaveAccessibleDescription(NOT_WHOLE)
+	await waitFor(() => expect(sizeBox).toHaveAccessibleDescription(`${SIZE_HELP} ${NOT_WHOLE}`))
+	expect(qualityBox).toHaveAccessibleDescription(`${QUALITY_HELP} ${NOT_WHOLE}`)
 })
 
 test('leaves the box that holds a whole number without words', async () => {
 	renderAt(PATH, adminUser)
 
-	const quality = await screen.findByLabelText(QUALITY_BOX)
-	await userEvent.clear(quality)
+	const qualityBox = await screen.findByLabelText(QUALITY_BOX)
+	await userEvent.clear(qualityBox)
 	await pressSave()
 
-	await waitFor(() => expect(quality).toHaveAccessibleDescription(NOT_WHOLE))
-	expect(screen.getByLabelText(SIZE_BOX)).toHaveAccessibleDescription('')
+	await waitFor(() => expect(qualityBox).toHaveAccessibleDescription(`${QUALITY_HELP} ${NOT_WHOLE}`))
+	expect(screen.getByLabelText(SIZE_BOX)).toHaveAccessibleDescription(SIZE_HELP)
 })
 
 test.each([
-	{ failure: 'no whole number', typedText: '2.5', words: NOT_WHOLE, sendControl: 'Enter', spokenMessages: [NOT_WHOLE] },
-	{ failure: 'a refused value', typedText: '500', words: TOO_MANY, sendControl: 'Enter', spokenMessages: [TOO_MANY] },
-	{ failure: 'no whole number', typedText: '2.5', words: NOT_WHOLE, sendControl: 'Save changes', spokenMessages: [] },
-	{ failure: 'a refused value', typedText: '500', words: TOO_MANY, sendControl: 'Save changes', spokenMessages: [] },
+	{ failure: 'no whole number', keys: '5{Backspace}', words: NOT_WHOLE, sendControl: 'Enter', isSpoken: true },
+	{ failure: 'a rejected value', keys: '50', words: PAGE_SIZE_REJECTION, sendControl: 'Enter', isSpoken: true },
+	{ failure: 'no whole number', keys: '5{Backspace}', words: NOT_WHOLE, sendControl: 'Save changes', isSpoken: false },
+	{ failure: 'a rejected value', keys: '50', words: PAGE_SIZE_REJECTION, sendControl: 'Save changes', isSpoken: false },
 ] as const)(
 	'says why a box holds $failure after $sendControl, and speaks it only when the focus stayed in the box',
-	async ({ typedText, words, sendControl, spokenMessages }) => {
+	async ({ keys, words, sendControl, isSpoken }) => {
 		const assertiveMessages = listenAt('assertive')
-		refuseSize()
+		rejectPageSize()
 		renderAt(PATH, adminUser)
 
-		const field = await screen.findByLabelText(SIZE_BOX)
-		await userEvent.clear(field)
-		await userEvent.type(field, typedText)
+		const sizeBox = await screen.findByLabelText(SIZE_BOX)
+		await userEvent.clear(sizeBox)
+		await userEvent.type(sizeBox, keys)
 		await SEND_PRESSES[sendControl]()
 
-		await waitFor(() => expect(field).toHaveAccessibleDescription(words))
-		expect(field).toHaveFocus()
-		expect(assertiveMessages()).toEqual(spokenMessages)
+		await waitFor(() => expect(sizeBox).toHaveAccessibleDescription(`${SIZE_HELP} ${words}`))
+		expect(sizeBox).toHaveFocus()
+		expect(assertiveMessages()).toEqual(isSpoken ? [words] : [])
 	},
 )
 
@@ -427,80 +457,72 @@ test.each([
 	expect(assertive()).toEqual([])
 })
 
-test('sends a number outside the range on, so the server names the range', async () => {
-	const sent = recordSaves(sizeRefused)
-	renderAt(PATH, adminUser)
-
-	await typeTooMany()
-	await pressSave()
-
-	await waitFor(() => expect(sent[0]).toMatchObject({ content_per_page: 500 }))
-})
-
 test('offers each box the bounds the server keeps', async () => {
 	renderAt(PATH, adminUser)
 
-	const size = await screen.findByLabelText(SIZE_BOX)
-	expect(size).toHaveAttribute('min', '1')
-	expect(size).toHaveAttribute('max', '100')
-	expect(size).toHaveAttribute('step', '1')
-	expect(await screen.findByLabelText(QUALITY_BOX)).toHaveAttribute('max', '100')
+	await screen.findByLabelText(SIZE_BOX)
+	for (const numberBox of [screen.getByLabelText(SIZE_BOX), screen.getByLabelText(QUALITY_BOX)]) {
+		expect(numberBox).toHaveAttribute('min', '1')
+		expect(numberBox).toHaveAttribute('max', '100')
+		expect(numberBox).toHaveAttribute('step', '1')
+	}
 })
 
 test.each([
-	{ box: SIZE_BOX, other: QUALITY_BOX, code: 'per_page_invalid' },
-	{ box: QUALITY_BOX, other: SIZE_BOX, code: 'jpeg_quality_invalid' },
-])('says under $box why a refused value was not stored, and nothing under $other', async ({ box, other, code }) => {
+	{ box: SIZE_BOX, other: QUALITY_BOX, otherHelp: QUALITY_HELP, code: 'per_page_invalid' },
+	{ box: QUALITY_BOX, other: SIZE_BOX, otherHelp: SIZE_HELP, code: 'jpeg_quality_invalid' },
+])('says under $box why a rejected value was not stored, and nothing under $other', async (example) => {
+	const rejectionMeta = { value: '50', max: 40 }
 	server.use(
 		http.patch('/api/settings', () =>
-			HttpResponse.json({ error: 'out of range', code, meta: { value: '50', max: 100 } }, { status: 422 }),
+			HttpResponse.json({ error: 'out of range', code: example.code, meta: rejectionMeta }, { status: 422 }),
 		),
 	)
 	renderAt(PATH, adminUser)
 
-	const field = await screen.findByLabelText(box)
-	const beside = screen.getByLabelText(other)
-	for (const holding of [beside, field]) {
-		await userEvent.clear(holding)
-		await userEvent.type(holding, '50')
+	const rejectedBox = await screen.findByLabelText(example.box)
+	const otherBox = screen.getByLabelText(example.other)
+	for (const numberBox of [otherBox, rejectedBox]) {
+		await userEvent.clear(numberBox)
+		await userEvent.type(numberBox, '50')
 	}
 	await pressSave()
 
-	await waitFor(() => expect(field).toHaveAccessibleDescription(expect.stringContaining('100')))
-	expect(beside).toHaveAccessibleDescription('')
+	await waitFor(() => expect(rejectedBox).toHaveAccessibleDescription(expect.stringContaining('40')))
+	expect(otherBox).toHaveAccessibleDescription(example.otherHelp)
 })
 
 test('stops saying why once the box holds another value', async () => {
-	refuseSize()
+	rejectPageSize()
 	renderAt(PATH, adminUser)
 
-	const field = await typeTooMany()
+	const sizeBox = await typeRejectedPageSize()
 	await pressSave()
-	await waitFor(() => expect(field).toHaveAccessibleDescription(TOO_MANY))
+	await waitFor(() => expect(sizeBox).toHaveAccessibleDescription(`${SIZE_HELP} ${PAGE_SIZE_REJECTION}`))
 
-	await userEvent.type(field, '{Backspace}')
+	await userEvent.type(sizeBox, '{Backspace}')
 
-	expect(field).toHaveValue(50)
-	await waitFor(() => expect(field).toHaveAccessibleDescription(''))
+	expect(sizeBox).toHaveValue(5)
+	await waitFor(() => expect(sizeBox).toHaveAccessibleDescription(SIZE_HELP))
 })
 
-test('forgets why a value was refused once a save works', async () => {
-	refuseSize()
+test('forgets why a value was rejected once a save works', async () => {
+	rejectPageSize()
 	renderAt(PATH, adminUser)
 
-	const field = await typeTooMany()
+	const sizeBox = await typeRejectedPageSize()
 	await pressSave()
-	await waitFor(() => expect(field).toHaveAccessibleDescription(TOO_MANY))
+	await waitFor(() => expect(sizeBox).toHaveAccessibleDescription(`${SIZE_HELP} ${PAGE_SIZE_REJECTION}`))
 
 	const saveBodies = recordSaves()
-	await userEvent.type(field, '{Backspace}')
+	await userEvent.type(sizeBox, '{Backspace}')
 	await pressSave()
-	await waitFor(() => expect(saveBodies[0]).toMatchObject({ content_per_page: 50 }))
+	await waitFor(() => expect(saveBodies[0]).toMatchObject({ content_per_page: 5 }))
 	await waitFor(() => expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true'))
-	await userEvent.type(field, '0')
+	await userEvent.type(sizeBox, '0')
 
-	expect(field).toHaveValue(500)
-	expect(field).not.toHaveAccessibleDescription(TOO_MANY)
+	expect(sizeBox).toHaveValue(50)
+	expect(sizeBox).toHaveAccessibleDescription(SIZE_HELP)
 })
 
 test('confirms a save that worked in a toast reading Settings saved.', async () => {
@@ -517,26 +539,26 @@ test('confirms a save that worked in a toast reading Settings saved.', async () 
 
 test('says in the notice at the top why a value was not stored when the box changed before the answer', async () => {
 	const answer = gate()
-	refuseSize(answer.held)
+	rejectPageSize(answer.held)
 	renderAt(PATH, adminUser)
 
-	const field = await typeTooMany()
+	const sizeBox = await typeRejectedPageSize()
 	await pressSave()
-	await userEvent.type(field, '{Backspace}')
+	await userEvent.type(sizeBox, '{Backspace}')
 	answer.release()
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), TOO_MANY)).toBeInTheDocument()
-	expect(field).toHaveAccessibleDescription('')
-	expect(field).toHaveValue(50)
-	expect(screen.queryByText(`Could not save the settings. ${TOO_MANY}`)).toBeNull()
+	expect(await findSaveFailedNotice(screen.getByRole('main'), PAGE_SIZE_REJECTION)).toBeInTheDocument()
+	expect(sizeBox).toHaveAccessibleDescription(SIZE_HELP)
+	expect(sizeBox).toHaveValue(5)
+	expect(screen.queryByText(`Could not save the settings. ${PAGE_SIZE_REJECTION}`)).toBeNull()
 })
 
 test('says in a toast why a value was not stored when a read of the settings failed before the answer', async () => {
 	const answer = gate()
-	refuseSize(answer.held)
+	rejectPageSize(answer.held)
 	const client = renderAt(PATH, adminUser)
 
-	await typeTooMany()
+	await typeRejectedPageSize()
 	await pressSave()
 	server.use(http.get('/api/settings', () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
 	await act(async () => {
@@ -545,14 +567,8 @@ test('says in a toast why a value was not stored when a read of the settings fai
 	await screen.findByText('The settings could not be read, so nothing can be changed here yet.')
 	answer.release()
 
-	expect(await findToast(`Could not save the settings. ${TOO_MANY}`)).toBeInTheDocument()
+	expect(await findToast(`Could not save the settings. ${PAGE_SIZE_REJECTION}`)).toBeInTheDocument()
 })
-
-/** Follows the Media link of the sidebar, a move away from the Settings screen. */
-async function followMediaLink() {
-	const sidebar = screen.getByRole('region', { name: 'Navigation' })
-	await userEvent.click(within(sidebar).getByRole('link', { name: 'Media' }))
-}
 
 test('asks before a link leaves with a box changed, stays on Keep editing and leaves on Discard changes', async () => {
 	const { router } = renderWithRouterAt(PATH, adminUser)
@@ -662,9 +678,9 @@ test('keeps a box typed back during a save as unsaved, though a settings read an
 
 test('waits for a running save before a link leaves, then asks once it failed', async () => {
 	const answer = gate()
-	refuseSize(answer.held)
+	rejectPageSize(answer.held)
 	const { router } = renderWithRouterAt(PATH, adminUser)
-	await typeTooMany()
+	await typeRejectedPageSize()
 	await pressSave()
 
 	await followMediaLink()
@@ -702,15 +718,15 @@ test('shows a failed save in a notice with Try again above the cards, the boxes 
 	failOnFullDisk()
 	renderAt(PATH, adminUser)
 
-	const field = await saveFivePerPage()
+	const sizeBox = await saveFivePerPage()
 
 	const notice = await findSaveFailedNotice(screen.getByRole('main'), 'The disk is full.')
 	expect(within(notice).getByText('Your changes couldn’t be saved.')).toBeInTheDocument()
 	expect(within(notice).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 	const readingTitle = screen.getByRole('heading', { level: 3, name: 'Reading' })
 	expect(notice.compareDocumentPosition(readingTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-	expect(field).toHaveAccessibleDescription('')
-	expect(field).toHaveValue(5)
+	expect(sizeBox).toHaveAccessibleDescription(SIZE_HELP)
+	expect(sizeBox).toHaveValue(5)
 	expect(screen.queryByText(/^Could not save the settings\./)).toBeNull()
 })
 
@@ -722,7 +738,7 @@ test('sends the settings again from Try again, the focus on Save changes once th
 			if (saveBodies.length === 1) {
 				return HttpResponse.json({ error: 'The disk is full.', code: 'disk_full' }, { status: 500 })
 			}
-			return saved()
+			return savedSettingsAnswer()
 		}),
 	)
 	renderAt(PATH, adminUser)
@@ -765,6 +781,18 @@ test.each([
 	await pressSave()
 
 	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+})
+
+test('says in the notice at the top that a save failed while the browser is offline', async () => {
+	server.use(http.patch('/api/settings', () => HttpResponse.error()))
+	renderAt(PATH, adminUser)
+
+	await userEvent.type(await screen.findByLabelText(SIZE_BOX), '5')
+	goOffline()
+	await pressSave()
+
+	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 test("stops a settings save past the site's time limit, says so in the notice and turns Save changes on", async () => {
