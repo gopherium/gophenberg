@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -619,12 +620,19 @@ func (s *server) storedGroup(r *http.Request) (content.Group, error) {
 	return content.Group{}, content.ErrGroupNotFound
 }
 
+// wholeNumberPattern matches a base 10 whole number of any size.
+var wholeNumberPattern = regexp.MustCompile(`^[+-]?[0-9]+$`)
+
 // groupIDOf returns the group identifier the path names, or the reason it names none.
 func groupIDOf(r *http.Request) (int, error) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	if err != nil {
+	groupIDText := chi.URLParam(r, "id")
+	if !wholeNumberPattern.MatchString(groupIDText) {
 		return 0, content.Refuse(content.ErrGroupNotFound, "group_id_malformed",
 			"content: the group identifier is not a number", nil)
 	}
-	return id, nil
+	groupID, err := strconv.ParseInt(groupIDText, 10, 32)
+	if err != nil {
+		return 0, content.ErrGroupNotFound
+	}
+	return int(groupID), nil
 }

@@ -77,6 +77,73 @@ func TestGroupRoutesRefuseAnIdentifierThatIsNotANumber(t *testing.T) {
 	}
 }
 
+func TestGroupRoutesRejectAnIDPastTheColumnRangeBeforeAskingTheRegistry(t *testing.T) {
+	t.Parallel()
+
+	handler, _, types, _ := typedPostServer(t)
+	types.listErr = errRegistryDown
+
+	for name, request := range map[string]struct {
+		method string
+		path   string
+		body   string
+	}{
+		"groupPatch":     {http.MethodPatch, "/api/groups/4294967297", `{"title": "Extras"}`},
+		"groupDelete":    {http.MethodDelete, "/api/groups/4294967297", ""},
+		"fieldCreate":    {http.MethodPost, "/api/groups/4294967297/fields", `{"key": "a", "label": "A", "kind": "text"}`},
+		"fieldMove":      {http.MethodPost, "/api/groups/4294967297/fields/a/move", `{"to_group": 1}`},
+		"fieldPatch":     {http.MethodPatch, "/api/groups/4294967297/fields/a", `{"updated_at": "2000-01-01T00:00:00Z"}`},
+		"fieldDelete":    {http.MethodDelete, "/api/groups/4294967297/fields/a", ""},
+		"fieldOrder":     {http.MethodPut, "/api/groups/4294967297/fields/order", `{"order": []}`},
+		"subFieldCreate": {http.MethodPost, "/api/groups/4294967297/fields/a", `{"key": "b", "label": "B", "kind": "text"}`},
+		"subFieldDelete": {http.MethodDelete, "/api/groups/4294967297/inside/a", ""},
+		"subFieldOrder":  {http.MethodPut, "/api/groups/4294967297/inside/a/order", `{"order": []}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := doRequest(t, handler, request.method, request.path, request.body)
+
+			if recorder.Code != http.StatusNotFound {
+				t.Errorf("status = %d, want %d before the registry is asked", recorder.Code, http.StatusNotFound)
+			}
+			if code := errorCode(t, recorder); code != "group_not_found" {
+				t.Errorf("code = %q, want group_not_found", code)
+			}
+		})
+	}
+}
+
+func TestGroupDeleteAsksTheRegistryOnlyForAnIDInTheColumnRange(t *testing.T) {
+	t.Parallel()
+
+	handler, _, types, _ := typedPostServer(t)
+	types.listErr = errRegistryDown
+
+	for groupIDText, wantCode := range map[string]string{
+		"2147483647":            "internal",
+		"-2147483648":           "internal",
+		"+7":                    "internal",
+		"09":                    "internal",
+		"2147483648":            "group_not_found",
+		"-2147483649":           "group_not_found",
+		"99999999999999999999":  "group_not_found",
+		"99999999999999999999x": "group_id_malformed",
+		"1_000":                 "group_id_malformed",
+		"-":                     "group_id_malformed",
+	} {
+		t.Run(groupIDText, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := doRequest(t, handler, http.MethodDelete, "/api/groups/"+groupIDText, "")
+
+			if code := errorCode(t, recorder); code != wantCode {
+				t.Errorf("code = %q, want %q", code, wantCode)
+			}
+		})
+	}
+}
+
 func TestGroupPatchReportsAGroupThatIsGone(t *testing.T) {
 	t.Parallel()
 
