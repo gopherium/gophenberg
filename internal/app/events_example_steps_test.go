@@ -11,8 +11,6 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
-	"github.com/gopherium/framework/gonsole"
-	"github.com/gopherium/framework/gonsole/testkit"
 	"github.com/gopherium/framework/pluginkit/wire"
 
 	"github.com/gopherium/gophenberg/examples/events"
@@ -108,26 +106,11 @@ func (e *eventsScenario) holdsReservedSeats(slug string, seats int) error {
 func TestEventsExample(t *testing.T) {
 	t.Parallel()
 
-	runOperatorFeature(t, eventsExampleFeature, postgresOperators())
-}
+	for name, engine := range map[string]operatorEngine{"postgres": postgresOperators(), "sqlite": sqliteOperators()} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-func TestMigrateRunsTheFileOfTheEventsExampleOnSQLite(t *testing.T) {
-	t.Parallel()
-
-	manifestJSON, err := os.ReadFile(eventsManifestPath)
-	if err != nil {
-		t.Fatalf("reading the manifest of the events example: %v", err)
-	}
-	path := emptySQLiteFile(t)
-	index := []byte("[" + string(manifestJSON) + "]")
-	program := ProgramWithIndex(migratingSQLite(path), listedAs("events", events.Register), index)
-
-	got := testkit.Run(t, program, "", "migrate")
-
-	if got.Code != gonsole.ExitDone {
-		t.Fatalf("migrate = %d with stderr %q, want 0", got.Code, got.Stderr)
-	}
-	if !hasTable(t, openSQLiteFile(t, path), "plugin_events__reservations") {
-		t.Error("the file holds no plugin_events__reservations, want the table the events example creates")
+			runOperatorFeature(t, eventsExampleFeature, engine)
+		})
 	}
 }
