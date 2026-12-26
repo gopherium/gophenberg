@@ -201,6 +201,40 @@ test('keeps a status picked while a publish runs', async () => {
 	expect(result.current.dirty).toBe(true)
 })
 
+test.each([['save', 'pending'], ['publish', 'published']] as const)(
+	'keeps every panel value changed back to its stored one while a %s runs',
+	async (action, answeredStatus) => {
+		const { result } = renderBuffer({ fields: { color: 'red' } })
+		const { slug, parentId, excerpt, status, fields } = result.current
+		const sentParentId = '019fb000-0000-7000-8000-0000000000aa'
+		act(() => {
+			result.current.setSlug('sent-slug')
+			result.current.setParentId(sentParentId)
+			result.current.setExcerpt('Words sent with the save.')
+			result.current.setStatus('pending')
+			result.current.setFields({ color: 'blue' })
+		})
+		const answeredValues = {
+			slug: 'sent-slug',
+			parent_id: sentParentId,
+			excerpt: 'Words sent with the save.',
+			status: answeredStatus,
+			fields: { color: 'blue' },
+		}
+
+		await runWrite(result, action, answeredValues, (buffer) => {
+			buffer.setSlug(slug)
+			buffer.setParentId(parentId)
+			buffer.setExcerpt(excerpt)
+			buffer.setStatus(status)
+			buffer.setFields(fields)
+		})
+
+		expect(result.current).toMatchObject({ slug, parentId, excerpt, status, fields, savedStatus: answeredStatus })
+		expect(result.current.dirty).toBe(true)
+	},
+)
+
 test('sends the published status when a post is saved after its publish', async () => {
 	const { result } = renderBuffer()
 	await runWrite(result, 'publish', { status: 'published' })
