@@ -4,6 +4,7 @@ import type {
 	InserterMediaCategory,
 	InserterMediaItem,
 	InserterMediaRequest,
+	InserterMediaResponse,
 } from '@gophenberg/frontend-sdk/editor'
 import { __ } from '@wordpress/i18n'
 
@@ -31,25 +32,29 @@ export function toInserterItem(item: MediaItem): InserterMediaItem {
 }
 
 /**
- * Returns the handler listing one kind of stored media for the inserter.
- * @param kind - The content type family the category offers.
+ * Returns the handler listing stored media of some content types for the inserter.
+ * @param mimePrefixes - The content type prefixes the category offers.
  * @returns The fetch the inserter calls.
  */
-function storedMediaOf(kind: string) {
-	return async (query: InserterMediaRequest): Promise<InserterMediaItem[]> => {
-		const page = await listMedia({
-			mimes: [`${kind}/`],
+function storedMediaFetcher(mimePrefixes: string[]) {
+	return async (query: InserterMediaRequest): Promise<InserterMediaResponse> => {
+		const mediaPage = await listMedia({
+			mimes: mimePrefixes,
 			search: query.search,
 			page: query.page,
 			perPage: query.per_page,
 		})
-		return page.items.map(toInserterItem)
+		return {
+			mediaItems: mediaPage.items.map(toInserterItem),
+			totalItems: mediaPage.total,
+			totalPages: Math.ceil(mediaPage.total / mediaPage.perPage),
+		}
 	}
 }
 
 export const MEDIA_CATEGORIES: InserterMediaCategory[] = [
 	{
-		name: 'gophenberg-images',
+		name: 'images',
 		labels: {
 			get name() {
 				return __('Images', 'gophenberg')
@@ -59,10 +64,10 @@ export const MEDIA_CATEGORIES: InserterMediaCategory[] = [
 			},
 		},
 		mediaType: 'image',
-		fetch: storedMediaOf('image'),
+		fetch: storedMediaFetcher(['image/']),
 	},
 	{
-		name: 'gophenberg-videos',
+		name: 'videos',
 		labels: {
 			get name() {
 				return __('Videos', 'gophenberg')
@@ -72,10 +77,10 @@ export const MEDIA_CATEGORIES: InserterMediaCategory[] = [
 			},
 		},
 		mediaType: 'video',
-		fetch: storedMediaOf('video'),
+		fetch: storedMediaFetcher(['video/']),
 	},
 	{
-		name: 'gophenberg-audio',
+		name: 'audio',
 		labels: {
 			get name() {
 				return __('Audio', 'gophenberg')
@@ -85,6 +90,19 @@ export const MEDIA_CATEGORIES: InserterMediaCategory[] = [
 			},
 		},
 		mediaType: 'audio',
-		fetch: storedMediaOf('audio'),
+		fetch: storedMediaFetcher(['audio/']),
+	},
+	{
+		name: 'files',
+		labels: {
+			get name() {
+				return __('Files', 'gophenberg')
+			},
+			get search_items() {
+				return __('Search files', 'gophenberg')
+			},
+		},
+		mediaType: 'file',
+		fetch: storedMediaFetcher(['application/', 'text/']),
 	},
 ]

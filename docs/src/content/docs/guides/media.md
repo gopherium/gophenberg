@@ -195,8 +195,9 @@ ticks only the first. The bottom of the dialog follows the upload.
 If a file is refused, a small panel opens and names it with the
 reason, and the note stays until you close it.
 
-The inserter also has a Media tab listing your images, video and
-audio, which places an item with a single click.
+The inserter also has a **Media** tab with your images, videos, audio
+and files. Click one to place it in the post, or press **Open Media
+Library** below them to pick it in the dialog.
 
 A picture placed in a post keeps pointing at the library. Deleting
 it from the library does not repair the post, so check where a

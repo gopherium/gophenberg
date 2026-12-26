@@ -27,5 +27,6 @@ export type {
 	InserterMediaCategory,
 	InserterMediaItem,
 	InserterMediaRequest,
+	InserterMediaResponse,
 	MediaLibraryProps,
 } from './media'

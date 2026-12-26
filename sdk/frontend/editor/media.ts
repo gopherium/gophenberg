@@ -38,11 +38,17 @@ export interface InserterMediaRequest {
 	search?: string
 }
 
+export interface InserterMediaResponse {
+	mediaItems: InserterMediaItem[]
+	totalItems: number
+	totalPages: number
+}
+
 export interface InserterMediaCategory {
 	name: string
 	labels: { name: string, search_items?: string }
-	mediaType: 'image' | 'video' | 'audio'
-	fetch: (query: InserterMediaRequest) => Promise<InserterMediaItem[]>
+	mediaType: 'image' | 'video' | 'audio' | 'file'
+	fetch: (query: InserterMediaRequest) => Promise<InserterMediaItem[] | InserterMediaResponse>
 }
 
 /**
@@ -54,7 +60,7 @@ export function registerMediaLibrary(component: ComponentType<MediaLibraryProps>
 }
 
 /**
- * Offers the given categories in the inserter's media tab.
+ * Offers the given categories in the media tab of every editor whose provider sets useSubRegistry to false.
  * @param categories - The categories to offer.
  */
 export function registerMediaCategories(categories: InserterMediaCategory[]): void {

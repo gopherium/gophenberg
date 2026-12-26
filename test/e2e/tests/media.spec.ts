@@ -139,6 +139,17 @@ async function openPicker(page: Page, size?: { width: number, height: number }):
 }
 
 /**
+ * Opens the media tab of the block inserter.
+ * @param page - The page holding the editor.
+ * @returns The panel of the tab.
+ */
+async function openMediaTab(page: Page): Promise<Locator> {
+	await page.getByRole('button', { name: 'Add block' }).click()
+	await page.getByRole('tab', { name: 'Media' }).click()
+	return page.getByRole('tabpanel', { name: 'Media' })
+}
+
+/**
  * Picks a file through the Upload media button of the picker.
  * @param library - The picker dialog.
  * @param file - The file to pick, or the files of one pick.
@@ -375,6 +386,32 @@ test('places a picture already in the library through the media library picker',
 	await library.getByRole('button', { name: 'Select' }).click()
 
 	await expect(canvas(page).locator('img[src^="/media/"]')).toBeVisible()
+})
+
+test('places a picture with one click from the media tab of the inserter', async ({ page }) => {
+	const title = `${PICTURE}-tab`
+	await stored(page, title)
+	await newPost(page)
+
+	const mediaTab = await openMediaTab(page)
+	await mediaTab.getByRole('searchbox', { name: 'Search images' }).fill(title)
+	await mediaTab.getByRole('button', { name: title }).click()
+
+	await expect(canvas(page).locator('[data-type="core/image"] img[src^="/media/"]')).toBeVisible()
+})
+
+test('places a picture picked in the library the media tab opens', async ({ page }) => {
+	const title = `${PICTURE}-tab-library`
+	await stored(page, title)
+	await newPost(page)
+
+	const mediaTab = await openMediaTab(page)
+	await mediaTab.getByRole('button', { name: 'Open Media Library' }).click()
+	const library = page.getByRole('dialog', { name: 'Select Media' })
+	await library.getByRole('option', { name: title }).click()
+	await library.getByRole('button', { name: 'Select' }).click()
+
+	await expect(canvas(page).locator('[data-type="core/image"] img[src^="/media/"]')).toBeVisible()
 })
 
 test('frames the media library search box when an image block opens the library', async ({ page }) => {

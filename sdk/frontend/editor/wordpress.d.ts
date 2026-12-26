@@ -37,6 +37,7 @@ declare module '@wordpress/block-editor' {
 		onInput?: (blocks: import('@wordpress/blocks').Block[]) => void
 		onChange?: (blocks: import('@wordpress/blocks').Block[]) => void
 		settings?: BlockEditorSettings
+		useSubRegistry?: boolean
 		children?: ReactNode
 	}>
 	export const BlockCanvas: ComponentType<{
