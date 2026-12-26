@@ -409,7 +409,7 @@ function useSpokenRejection(settings: Setting[]) {
  * Returns the values and the save of a form over the settings of a plugin.
  * @param editorProps - The plugin with its settings as the server last answered them, and when it did.
  * @param saveButtonRef - The Save changes button.
- * @returns The values, their edit, whether they changed, the save, whether it runs and how the last one failed.
+ * @returns The values, their edit, whether they changed or may be lost, the save, whether it runs and how it failed.
  */
 function usePluginSettingsForm(
 	{ pluginSettings: { plugin, settings }, settingsUpdatedAt }: PluginSettingsEditorProps,
@@ -488,6 +488,7 @@ function usePluginSettingsForm(
 		editValues: (newEdits: Partial<SettingValues>) =>
 			setEdits((currentEdits) => editsToKeep(settings, { ...currentEdits, ...newEdits }, unansweredSettingKeys)),
 		hasChanges,
+		hasUnsavedEdits: Object.keys(editsToKeep(settings, edits, unansweredSettingKeys)).length > 0,
 		saveChanges: (changes: SettingChanges) => {
 			setEdits(editsToKeep(settings, edits, unansweredSettingKeys))
 			saveMutation.mutate({
@@ -546,7 +547,7 @@ function PluginSettingsEditor({ pluginSettings, settingsUpdatedAt }: PluginSetti
 					/>
 				</SettingsCard>
 			</div>
-			<DiscardChangesDialog isDirty={hasChanges} isSaving={isSaving} />
+			<DiscardChangesDialog isDirty={settingsForm.hasUnsavedEdits} isSaving={isSaving} />
 		</PluginSettingsPage>
 	)
 }

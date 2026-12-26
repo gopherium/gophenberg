@@ -24,7 +24,7 @@ import {
 } from './pluginSettingsFixtures'
 import { GENERAL_FAILURE_WORDS, rejectNotesSaves, storeNotesSaves, typeTitle } from './pluginSettingsPage'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
-import { goOffline, pressEnter, saveChangesButton } from './settingsPage'
+import { followMediaLink, goOffline, pressEnter, saveChangesButton } from './settingsPage'
 import { findToast } from './typeFixtures'
 
 /** The address of the settings page of the plugin called Notes. */
@@ -425,6 +425,42 @@ test('keeps a title typed back during a save whose answer was lost as unsaved', 
 	const saveBodies = storeNotesSaves(NOTES_WITH_NEW_TITLE)
 	await pressSaveChanges()
 	await waitFor(() => expect(saveBodies).toEqual([{ title: 'Field Notes' }]))
+})
+
+test('asks before a link leaves with a title typed back during a save whose answer was lost', async () => {
+	const answerGate = gate()
+	loseSaveAnswers(answerGate.held)
+	const { router } = renderWithRouterAt(PATH)
+	const titleBox = await typeTitle('Site Notes')
+	const readGate = delayReads(NOTES_WITH_NEW_TITLE)
+	await pressSaveChanges()
+	await typeTitle('Field Notes')
+	await followMediaLink()
+	answerGate.release()
+
+	const discardDialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
+	await userEvent.click(within(discardDialog).getByRole('button', { name: 'Keep editing' }))
+	readGate.release()
+	await waitUntilSaveIsOn()
+	expect(router.state.location.pathname).toBe(PATH)
+	expect(titleBox).toHaveValue('Field Notes')
+})
+
+test('leaves without an answer to the question once a read shows that the server holds the typed title', async () => {
+	const answerGate = gate()
+	loseSaveAnswers(answerGate.held)
+	const { router } = renderWithRouterAt(PATH)
+	await typeTitle('Site Notes')
+	const readGate = delayReads(NOTES_SETTINGS)
+	await pressSaveChanges()
+	await typeTitle('Field Notes')
+	await followMediaLink()
+	answerGate.release()
+	await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
+
+	readGate.release()
+
+	await waitFor(() => expect(router.state.location.pathname).toBe('/media'))
 })
 
 test('keeps a title typed back before the read tells that a save without an answer stored the new one', async () => {
