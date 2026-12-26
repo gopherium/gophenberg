@@ -340,10 +340,10 @@ async function sortBy(control: Locator, label: string) {
 
 test('uploads two pictures chosen at once, counts them in a toast and serves them publicly', async ({ page }) => {
 	await page.goto('/admin/media')
-	await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible()
+	await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible()
 
 	const chooser = page.waitForEvent('filechooser')
-	await page.getByRole('main').getByRole('button', { name: 'Add Media File' }).click()
+	await page.getByRole('main').getByRole('button', { name: 'Add Media File' }).first().click()
 	await (await chooser).setFiles([photo(`${PICTURE}.jpg`), photo(`${PICTURE}-second.jpg`)])
 
 	await expect(page.locator('#root').getByText('Uploaded 2 files.')).toBeVisible()
@@ -359,7 +359,7 @@ test('uploads two pictures chosen at once, counts them in a toast and serves the
 test('uploads a picture dropped on the library, over a zone reading Drop files to upload', async ({ page }) => {
 	const name = `${PICTURE}-dropped.jpg`
 	await page.goto('/admin/media')
-	await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible()
+	await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible()
 	const transfer = await dragCarrying(page, photo(name))
 
 	await page.dispatchEvent('main', 'dragenter', { dataTransfer: transfer })
