@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { onlineManager } from '@tanstack/react-query'
 import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { onTestFinished } from 'vitest'
+
+/** Takes the browser offline, back online at the latest when the test ends. */
+export function goOffline() {
+	onlineManager.setOnline(false)
+	onTestFinished(() => onlineManager.setOnline(true))
+}
 
 /**
  * Returns the Save changes button of the page header.

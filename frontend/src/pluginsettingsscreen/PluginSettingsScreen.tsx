@@ -255,6 +255,7 @@ function usePluginSettingsForm({ plugin, settings }: PluginSettings) {
 	}
 	const saveMutation = useMutation({
 		mutationFn: ({ changes }: SettingsSave) => savePluginSettings(plugin, changes, timeLimitSignal(writeTimeout)),
+		networkMode: 'always',
 		onMutate: () => {
 			clearRejection()
 			setFailureMessage(undefined)

@@ -181,6 +181,7 @@ function SiteSettingsEditor({ storedSettings }: { storedSettings: SiteSettings }
 	}
 	const settingsMutation = useMutation({
 		mutationFn: (sentSettings: SettingsAsked) => chooseSiteSettings(sentSettings, timeLimitSignal(writeTimeout)),
+		networkMode: 'always',
 		onMutate: () => setSaveFailureMessage(undefined),
 		onSuccess: async (savedSettings) => {
 			setFieldRejection(undefined)

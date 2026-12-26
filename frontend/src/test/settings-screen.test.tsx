@@ -10,7 +10,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { findSaveFailedNotice, listenAt } from './announcements'
 import { gate } from './gate'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
-import { followMediaLink, pressEnter, saveChangesButton } from './settingsPage'
+import { followMediaLink, goOffline, pressEnter, saveChangesButton } from './settingsPage'
 import { siteSettings, writeLimitIntoPage } from './siteSettings'
 import { declarations } from './stylesheet'
 import { findToast } from './typeFixtures'
@@ -781,6 +781,18 @@ test.each([
 	await pressSave()
 
 	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+})
+
+test('says in the notice at the top that a save failed while the browser is offline', async () => {
+	server.use(http.patch('/api/settings', () => HttpResponse.error()))
+	renderAt(PATH, adminUser)
+
+	await userEvent.type(await screen.findByLabelText(SIZE_BOX), '5')
+	goOffline()
+	await pressSave()
+
+	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 test("stops a settings save past the site's time limit, says so in the notice and turns Save changes on", async () => {
