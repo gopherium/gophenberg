@@ -70,7 +70,7 @@ type site struct {
 	release     func()
 	registered  []sdk.Plugin
 	failed      error
-	lane        *pluginLane
+	pluginShare *pluginShare
 	roles       *goncierge.Registry
 	defaultRole string
 	avatars     avatar.Options
@@ -78,7 +78,7 @@ type site struct {
 	major       func(context.Context) (int, error)
 
 	pluginRecords pluginkit.PluginStore
-	laneSettings  laneSettings
+	shareSettings shareSettings
 	accounts      *accountbridge.Reader
 	deps          sdk.Deps
 

@@ -13,12 +13,11 @@ import (
 	"github.com/gopherium/gophenberg/sdk"
 )
 
-const (
-	// unopenedReason is the reason the site's share gives for a statement run while the plugins register.
-	unopenedReason = "the plugin database share opens once every plugin registered"
-	// sqliteReason is the reason the site's share gives for every statement on a SQLite database.
-	sqliteReason = "the plugin database share is closed while GOPHENBERG_DATABASE_URL names a SQLite database"
-)
+// unopenedReason is the reason the site's share gives for a statement run while the plugins register.
+const unopenedReason = "the plugin database share opens once every plugin registered"
+
+// everyEngine lists the engines each answer of the share is checked on.
+var everyEngine = []sdk.Engine{sdk.Postgres, sdk.SQLite}
 
 // shareUses holds the four ways a plugin uses the share, each answering the error the use ended in.
 var shareUses = map[string]func(ctx context.Context, share *DB) error{
@@ -87,52 +86,67 @@ func TestQueryRowAnswersARowThatScansAsNoRows(t *testing.T) {
 func TestATransactionAnswersAsTheShareDoes(t *testing.T) {
 	t.Parallel()
 
-	tx, err := NewDB(sdk.Postgres).Begin(t.Context())
-	if err != nil {
-		t.Fatalf("Begin() error = %v, want nil", err)
-	}
+	for _, engine := range everyEngine {
+		t.Run(string(engine), func(t *testing.T) {
+			t.Parallel()
 
-	result, execErr := tx.Exec(t.Context(), "UPDATE events SET seats = $1", 40)
-	rows, queryErr := tx.Query(t.Context(), "SELECT title FROM events")
-	scanErr := tx.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(new(int))
+			tx, err := NewDB(engine).Begin(t.Context())
+			if err != nil {
+				t.Fatalf("Begin() error = %v, want nil", err)
+			}
 
-	if err := errors.Join(execErr, queryErr); err != nil {
-		t.Fatalf("Exec() and Query() in a transaction = %v, want nil from both", err)
-	}
-	if affected, err := result.RowsAffected(); affected != 0 || err != nil {
-		t.Errorf("RowsAffected() in a transaction = %d, %v, want 0 and no error", affected, err)
-	}
-	if rows.Next() || !errors.Is(scanErr, sql.ErrNoRows) {
-		t.Errorf("Next() = true or QueryRow().Scan() = %v, want no rows and %v", scanErr, sql.ErrNoRows)
-	}
-	if err := errors.Join(tx.Commit(), tx.Rollback()); err != nil {
-		t.Errorf("Commit() and Rollback() = %v, want nil from both", err)
+			result, execErr := tx.Exec(t.Context(), "UPDATE events SET seats = $1", 40)
+			rows, queryErr := tx.Query(t.Context(), "SELECT title FROM events")
+			scanErr := tx.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(new(int))
+
+			if err := errors.Join(execErr, queryErr); err != nil {
+				t.Fatalf("Exec() and Query() in a transaction = %v, want nil from both", err)
+			}
+			if affected, err := result.RowsAffected(); affected != 0 || err != nil {
+				t.Errorf("RowsAffected() in a transaction = %d, %v, want 0 and no error", affected, err)
+			}
+			if rows.Next() || !errors.Is(scanErr, sql.ErrNoRows) {
+				t.Errorf("Next() = true or QueryRow().Scan() = %v, want no rows and %v", scanErr, sql.ErrNoRows)
+			}
+			if err := errors.Join(tx.Commit(), tx.Rollback()); err != nil {
+				t.Errorf("Commit() and Rollback() = %v, want nil from both", err)
+			}
+		})
 	}
 }
 
 func TestTheShareRecordsEachStatementInOrder(t *testing.T) {
 	t.Parallel()
 
-	share := NewDB(sdk.Postgres)
-	if statements := share.Statements(); len(statements) != 0 {
-		t.Fatalf("Statements() = %q before any statement, want none", statements)
-	}
+	for _, engine := range everyEngine {
+		t.Run(string(engine), func(t *testing.T) {
+			t.Parallel()
 
-	_, _ = share.Exec(t.Context(), "DELETE FROM events")
-	_, _ = share.Query(t.Context(), "SELECT title FROM events")
-	_ = share.QueryRow(t.Context(), "SELECT count(*) FROM events")
-	tx, _ := share.Begin(t.Context())
-	_, _ = tx.Exec(t.Context(), "UPDATE events SET seats = 40")
-	_, _ = tx.Query(t.Context(), "SELECT seats FROM events")
-	_ = tx.QueryRow(t.Context(), "SELECT max(seats) FROM events")
-	_ = tx.Commit()
+			share := NewDB(engine)
+			if statements := share.Statements(); len(statements) != 0 {
+				t.Fatalf("Statements() = %q before any statement, want none", statements)
+			}
 
-	want := []string{
-		"DELETE FROM events", "SELECT title FROM events", "SELECT count(*) FROM events",
-		"UPDATE events SET seats = 40", "SELECT seats FROM events", "SELECT max(seats) FROM events",
-	}
-	if got := share.Statements(); !slices.Equal(got, want) {
-		t.Errorf("Statements() = %q, want %q", got, want)
+			_, _ = share.Exec(t.Context(), "DELETE FROM events")
+			_, _ = share.Query(t.Context(), "SELECT title FROM events")
+			_ = share.QueryRow(t.Context(), "SELECT count(*) FROM events")
+			tx, err := share.Begin(t.Context())
+			if err != nil {
+				t.Fatalf("Begin() error = %v, want nil", err)
+			}
+			_, _ = tx.Exec(t.Context(), "UPDATE events SET seats = 40")
+			_, _ = tx.Query(t.Context(), "SELECT seats FROM events")
+			_ = tx.QueryRow(t.Context(), "SELECT max(seats) FROM events")
+			_ = tx.Commit()
+
+			want := []string{
+				"DELETE FROM events", "SELECT title FROM events", "SELECT count(*) FROM events",
+				"UPDATE events SET seats = 40", "SELECT seats FROM events", "SELECT max(seats) FROM events",
+			}
+			if got := share.Statements(); !slices.Equal(got, want) {
+				t.Errorf("Statements() = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -155,109 +169,86 @@ func TestStatementsAnswersANewSliceOnEveryCall(t *testing.T) {
 func TestTheShareNamesTheEngineItWasBuiltOn(t *testing.T) {
 	t.Parallel()
 
-	for _, engine := range []sdk.Engine{sdk.Postgres, sdk.SQLite} {
+	for _, engine := range everyEngine {
 		if got := NewDB(engine).Engine(); got != engine {
 			t.Errorf("NewDB(%s).Engine() = %s, want %s", engine, got, engine)
 		}
 	}
 }
 
-func TestTheShareOnSQLiteRejectsEveryUseWithTheSitesReason(t *testing.T) {
-	t.Parallel()
-
-	for name, use := range shareUses {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			share := NewDB(sdk.SQLite)
-
-			err := use(t.Context(), share)
-
-			if !errors.Is(err, errShareOnSQLite) || errorText(err) != sqliteReason {
-				t.Errorf("%s on SQLite = %v, want the site's reason %q", name, err, sqliteReason)
-			}
-			if share.wasUsedWhileClosed() {
-				t.Errorf("wasUsedWhileClosed() = true after %s on an open share, want false", name)
-			}
-		})
-	}
-}
-
 func TestARejectedQueryAnswersNoRowsAndARowHoldingTheReason(t *testing.T) {
 	t.Parallel()
 
-	share := NewDB(sdk.SQLite)
+	for _, engine := range everyEngine {
+		t.Run(string(engine), func(t *testing.T) {
+			t.Parallel()
 
-	result, execErr := share.Exec(t.Context(), "DELETE FROM events")
-	rows, queryErr := share.Query(t.Context(), "SELECT title FROM events")
-	row := share.QueryRow(t.Context(), "SELECT count(*) FROM events")
-	tx, beginErr := share.Begin(t.Context())
+			share := NewDB(engine)
+			share.close()
 
-	if result != nil || rows != nil || tx != nil {
-		t.Errorf("Exec, Query and Begin on SQLite = %v, %v, %v, want nil from each", result, rows, tx)
-	}
-	if err := errors.Join(execErr, queryErr, beginErr); !errors.Is(err, errShareOnSQLite) {
-		t.Errorf("Exec, Query and Begin on SQLite errors = %v, want %v", err, errShareOnSQLite)
-	}
-	if !errors.Is(row.Err(), errShareOnSQLite) || !errors.Is(row.Scan(new(int)), errShareOnSQLite) {
-		t.Errorf("QueryRow on SQLite: Err() = %v, want %v from Err and from Scan", row.Err(), errShareOnSQLite)
-	}
-}
+			result, execErr := share.Exec(t.Context(), "DELETE FROM events")
+			rows, queryErr := share.Query(t.Context(), "SELECT title FROM events")
+			row := share.QueryRow(t.Context(), "SELECT count(*) FROM events")
+			tx, beginErr := share.Begin(t.Context())
 
-func TestTheShareOnSQLiteStillRecordsEachStatement(t *testing.T) {
-	t.Parallel()
-
-	share := NewDB(sdk.SQLite)
-
-	_, _ = share.Exec(t.Context(), "DELETE FROM events")
-	_, _ = share.Query(t.Context(), "SELECT title FROM events")
-
-	want := []string{"DELETE FROM events", "SELECT title FROM events"}
-	if got := share.Statements(); !slices.Equal(got, want) {
-		t.Errorf("Statements() on SQLite = %q, want the rejected statements too, %q", got, want)
+			if result != nil || rows != nil || tx != nil {
+				t.Errorf("Exec, Query and Begin on a closed share = %v, %v, %v, want nil from each", result, rows, tx)
+			}
+			if err := errors.Join(execErr, queryErr, beginErr); !errors.Is(err, errShareUnopened) {
+				t.Errorf("Exec, Query and Begin on a closed share errors = %v, want %v", err, errShareUnopened)
+			}
+			if !errors.Is(row.Err(), errShareUnopened) || !errors.Is(row.Scan(new(int)), errShareUnopened) {
+				t.Errorf("QueryRow on a closed share: Err() = %v, want %v from Err and from Scan",
+					row.Err(), errShareUnopened)
+			}
+		})
 	}
 }
 
 func TestTheShareIsOpenInAnAuthorsOwnTest(t *testing.T) {
 	t.Parallel()
 
-	for name, use := range shareUses {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	for _, engine := range everyEngine {
+		for name, use := range shareUses {
+			t.Run(name+" on "+string(engine), func(t *testing.T) {
+				t.Parallel()
 
-			share := NewDB(sdk.Postgres)
+				share := NewDB(engine)
 
-			err := use(t.Context(), share)
+				err := use(t.Context(), share)
 
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				t.Errorf("%s on a new share = %v, want an open share", name, err)
-			}
-			if share.wasUsedWhileClosed() {
-				t.Errorf("wasUsedWhileClosed() = true after %s on a new share, want false", name)
-			}
-		})
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					t.Errorf("%s on a new share = %v, want an open share", name, err)
+				}
+				if share.wasUsedWhileClosed() {
+					t.Errorf("wasUsedWhileClosed() = true after %s on a new share, want false", name)
+				}
+			})
+		}
 	}
 }
 
 func TestAClosedShareRejectsEveryUseWithTheSitesReasonAndTellsTheKit(t *testing.T) {
 	t.Parallel()
 
-	for name, use := range shareUses {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	for _, engine := range everyEngine {
+		for name, use := range shareUses {
+			t.Run(name+" on "+string(engine), func(t *testing.T) {
+				t.Parallel()
 
-			share := NewDB(sdk.Postgres)
-			share.close()
+				share := NewDB(engine)
+				share.close()
 
-			err := use(t.Context(), share)
+				err := use(t.Context(), share)
 
-			if !errors.Is(err, errShareUnopened) || errorText(err) != unopenedReason {
-				t.Errorf("%s on a closed share = %v, want the site's reason %q", name, err, unopenedReason)
-			}
-			if !share.wasUsedWhileClosed() {
-				t.Errorf("wasUsedWhileClosed() = false after %s on a closed share, want true", name)
-			}
-		})
+				if !errors.Is(err, errShareUnopened) || errorText(err) != unopenedReason {
+					t.Errorf("%s on a closed share = %v, want the site's reason %q", name, err, unopenedReason)
+				}
+				if !share.wasUsedWhileClosed() {
+					t.Errorf("wasUsedWhileClosed() = false after %s on a closed share, want true", name)
+				}
+			})
+		}
 	}
 }
 
@@ -270,20 +261,6 @@ func TestAClosedShareNoOneUsedWasNotUsedWhileClosed(t *testing.T) {
 	if engine := share.Engine(); engine != sdk.Postgres || share.wasUsedWhileClosed() {
 		t.Errorf("Engine() = %s, used while closed = %t, want postgres and no use counted for reading the engine",
 			engine, share.wasUsedWhileClosed())
-	}
-}
-
-func TestAClosedShareOnSQLiteGivesTheSQLiteReasonAndTellsTheKit(t *testing.T) {
-	t.Parallel()
-
-	share := NewDB(sdk.SQLite)
-	share.close()
-
-	_, err := share.Exec(t.Context(), "DELETE FROM events")
-
-	if !errors.Is(err, errShareOnSQLite) || !share.wasUsedWhileClosed() {
-		t.Errorf("Exec() on a closed SQLite share = %v, used while closed = %t, want %v and true",
-			err, share.wasUsedWhileClosed(), errShareOnSQLite)
 	}
 }
 

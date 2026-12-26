@@ -3,6 +3,7 @@
 package app
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gopherium/framework/dbkit"
 	"github.com/gopherium/framework/goncierge"
 	"github.com/gopherium/framework/gonsole/testkit"
 	"github.com/gopherium/framework/pluginkit/settings"
@@ -322,25 +324,43 @@ func TestCheckedSwapsTheRegisterOfARejectedPluginAlone(t *testing.T) {
 func TestPluginsAreLentNoDatabaseAddressOnSQLite(t *testing.T) {
 	t.Parallel()
 
-	deps := pluginDeps(siteConfig{databaseURL: sqliteAddress}, site{lane: &pluginLane{sqlite: true}}, nil)
+	deps := pluginDeps(siteConfig{databaseURL: sqliteAddress}, site{pluginShare: &pluginShare{isSQLite: true}}, nil)
 
 	if deps.DatabaseURL != "" {
 		t.Errorf("DatabaseURL = %q, want no address lent on a SQLite database", deps.DatabaseURL)
 	}
 }
 
-func TestReadyOpensNoPluginShareOnSQLite(t *testing.T) {
+// sqliteSiteOver returns a site on a SQLite file through db, with a plugin share not opened yet.
+func sqliteSiteOver(db *sql.DB) site {
+	return site{
+		sqliteDB: db, pluginShare: &pluginShare{isSQLite: true}, roles: goncierge.New(), defaultRole: role.Member,
+		shareSettings: shareSettings{conns: 4, reserve: 2, queryTimeout: time.Second, txTimeout: time.Second},
+	}
+}
+
+func TestReadyOpensThePluginShareOverTheSQLiteHandle(t *testing.T) {
 	t.Parallel()
 
-	built := site{
-		lane: &pluginLane{sqlite: true}, roles: goncierge.New(), defaultRole: role.Member,
-		laneSettings: laneSettings{conns: 4, reserve: 2, queryTimeout: time.Second, txTimeout: time.Second},
+	siteStores := sqliteSiteOver(openSQLiteFile(t, emptySQLiteFile(t)))
+
+	err := siteStores.ready()
+
+	if share := siteStores.pluginShare.share.Load(); err != nil || share == nil || share.Engine() != dbkit.SQLite {
+		t.Errorf("ready() = %v with share %v, want nil and a share opened on SQLite", err, share)
 	}
+}
 
-	err := built.ready()
+func TestReadyLeavesThePluginShareUnopenedWithNoDatabaseHandle(t *testing.T) {
+	t.Parallel()
 
-	if err != nil || built.lane.share.Load() != nil {
-		t.Errorf("ready() = %v with share %v, want nil and the share left closed", err, built.lane.share.Load())
+	siteStores := sqliteSiteOver(nil)
+
+	err := siteStores.ready()
+
+	if err != nil || siteStores.pluginShare.share.Load() != nil {
+		t.Errorf("ready() = %v with share %v, want nil and the share left unopened while describing", err,
+			siteStores.pluginShare.share.Load())
 	}
 }
 

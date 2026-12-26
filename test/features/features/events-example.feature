@@ -5,9 +5,7 @@ Feature: The events example keeps reservations in a table of its own
   many seats the event holds. One reservation takes from 1 seat up to
   the plugin's max_seats setting, 4 unless the operator sets another.
   The site runs the migration file once, so the reservations stay across
-  a restart and a later start runs nothing for the plugin. The feature
-  runs on PostgreSQL only until the plugin database share opens on
-  SQLite.
+  a restart and a later start runs nothing for the plugin.
 
   Background:
     Given the settings point at an empty database

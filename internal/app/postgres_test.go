@@ -206,8 +206,8 @@ func TestADescribingCallRegistersThePluginsOverAnAddressDbkitRejects(t *testing.
 			t.Cleanup(func() { _ = loadedPlugins.Release(context.WithoutCancel(t.Context())) })
 			_, execErr := keeperPlugin.deps.DB.Exec(t.Context(), "SELECT 1")
 
-			if !errors.Is(execErr, errLaneUnopened) {
-				t.Errorf("Exec() while describing = %v, want %v with no pool opened", execErr, errLaneUnopened)
+			if !errors.Is(execErr, errShareUnopened) {
+				t.Errorf("Exec() while describing = %v, want %v with no pool opened", execErr, errShareUnopened)
 			}
 		})
 	}

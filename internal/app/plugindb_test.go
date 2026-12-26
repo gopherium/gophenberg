@@ -14,59 +14,60 @@ import (
 
 	"github.com/gopherium/framework/dbkit"
 	dbkitpg "github.com/gopherium/framework/dbkit/postgres"
+	"github.com/gopherium/framework/gonsole"
 	"github.com/gopherium/framework/gonsole/testkit"
 
 	"github.com/gopherium/gophenberg/sdk"
 )
 
-// lender is a plugin that keeps the dependencies it was lent and what its database answered while it registered.
-type lender struct {
+// depsKeeper is a plugin that keeps the dependencies it was given and what its database answered while it registered.
+type depsKeeper struct {
 	id          string
 	deps        sdk.Deps
 	registering error
 }
 
 // ID returns the plugin's identifier.
-func (l *lender) ID() string {
-	return l.id
+func (k *depsKeeper) ID() string {
+	return k.id
 }
 
 // Start readies nothing.
-func (*lender) Start(context.Context) error {
+func (*depsKeeper) Start(context.Context) error {
 	return nil
 }
 
 // Stop stops nothing.
-func (*lender) Stop(context.Context) error {
+func (*depsKeeper) Stop(context.Context) error {
 	return nil
 }
 
-// lending registers one lender per id, each keeping its dependencies and trying its database while it registers.
-func lending(lenders ...*lender) registrations {
-	listed := make(registrations, 0, len(lenders))
-	for _, l := range lenders {
-		listed = append(listed, listedAs(l.id, func(deps sdk.Deps) (sdk.Plugin, error) {
-			l.deps = deps
-			_, l.registering = deps.DB.Exec(context.Background(), "SELECT 1")
-			return l, nil
+// registrationsOf returns one registration per keeper, which keeps its dependencies and tries its database.
+func registrationsOf(keepers ...*depsKeeper) registrations {
+	list := make(registrations, 0, len(keepers))
+	for _, k := range keepers {
+		list = append(list, listedAs(k.id, func(deps sdk.Deps) (sdk.Plugin, error) {
+			k.deps = deps
+			_, k.registering = deps.DB.Exec(context.Background(), "SELECT 1")
+			return k, nil
 		})...)
 	}
-	return listed
+	return list
 }
 
-// capped returns the reader of settings with the database connection cap set to connections.
-func capped(settings map[string]string, connections int) func(string) string {
-	held := map[string]string{"GOPHENBERG_DATABASE_MAX_CONNS": strconv.Itoa(connections)}
-	maps.Copy(held, settings)
-	return testkit.Getenv(held)
+// getenvWithMaxConns returns the reader of settings with the database connection cap set to maxConns.
+func getenvWithMaxConns(settings map[string]string, maxConns int) func(string) string {
+	settingsWithMaxConns := map[string]string{"GOPHENBERG_DATABASE_MAX_CONNS": strconv.Itoa(maxConns)}
+	maps.Copy(settingsWithMaxConns, settings)
+	return testkit.Getenv(settingsWithMaxConns)
 }
 
-// siteWithLenders returns a site opened over an empty database with a pool of 16, lending the plugins their share.
-func siteWithLenders(t *testing.T, settings map[string]string, lenders ...*lender) site {
+// siteWithDepsKeepers returns a site opened over an empty database with a pool of 16, lending the plugins their share.
+func siteWithDepsKeepers(t *testing.T, settings map[string]string, keepers ...*depsKeeper) site {
 	t.Helper()
 	siteStores, err := openSiteWithPlugins(siteConfig{
-		databaseURL: emptyDatabaseURL(t), fieldDepth: 4, getenv: capped(settings, 16),
-	}, lending(lenders...))
+		databaseURL: emptyDatabaseURL(t), fieldDepth: 4, getenv: getenvWithMaxConns(settings, 16),
+	}, registrationsOf(keepers...))
 	if err != nil {
 		t.Fatalf("openSiteWithPlugins() error = %v, want the plugins lent their share", err)
 	}
@@ -74,8 +75,8 @@ func siteWithLenders(t *testing.T, settings map[string]string, lenders ...*lende
 	return siteStores
 }
 
-// heldRows opens count result sets on the share, each holding a slot until the test ends.
-func heldRows(t *testing.T, db sdk.DB, count int) {
+// occupySlots opens count result sets on the share, each holding a slot until the test ends.
+func occupySlots(t *testing.T, db sdk.DB, count int) {
 	t.Helper()
 	for range count {
 		rows, err := db.Query(t.Context(), "SELECT 1")
@@ -86,16 +87,16 @@ func heldRows(t *testing.T, db sdk.DB, count int) {
 	}
 }
 
-// probing returns a context with a 100 millisecond deadline.
-func probing(t *testing.T) context.Context {
+// contextWithin100ms returns a context with a 100 millisecond deadline.
+func contextWithin100ms(t *testing.T) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	t.Cleanup(cancel)
 	return ctx
 }
 
-// serving returns a context with a five second deadline.
-func serving(t *testing.T) context.Context {
+// contextWithin5s returns a context with a five second deadline.
+func contextWithin5s(t *testing.T) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(cancel)
@@ -105,8 +106,8 @@ func serving(t *testing.T) context.Context {
 func TestAPluginReachesTheSiteDatabaseThroughItsShare(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteWithLenders(t, nil, notes)
+	notes := &depsKeeper{id: "notes"}
+	siteWithDepsKeepers(t, nil, notes)
 	pluginDB := notes.deps.DB
 
 	_, createErr := pluginDB.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)")
@@ -126,9 +127,9 @@ func TestAPluginReachesTheSiteDatabaseThroughItsShare(t *testing.T) {
 func TestAPluginShareRejectsUseWhileThePluginsRegister(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
+	notes := &depsKeeper{id: "notes"}
 
-	siteWithLenders(t, nil, notes)
+	siteWithDepsKeepers(t, nil, notes)
 
 	if notes.registering == nil || !strings.Contains(notes.registering.Error(), "registered") {
 		t.Errorf("Exec() during Register = %v, want an error saying the share opens once every plugin registered",
@@ -139,52 +140,38 @@ func TestAPluginShareRejectsUseWhileThePluginsRegister(t *testing.T) {
 func TestAnUnopenedShareRefusesEveryStatement(t *testing.T) {
 	t.Parallel()
 
-	share := &pluginLane{}
-	var scanned int
+	share := &pluginShare{}
+	var scanTarget int
 
 	_, execErr := share.Exec(t.Context(), "SELECT 1")
 	rows, queryErr := share.Query(t.Context(), "SELECT 1")
 	row := share.QueryRow(t.Context(), "SELECT 1")
 	tx, beginErr := share.Begin(t.Context())
 
-	if execErr == nil || queryErr == nil || rows != nil || row.Err() == nil || row.Scan(&scanned) == nil ||
+	if execErr == nil || queryErr == nil || rows != nil || row.Err() == nil || row.Scan(&scanTarget) == nil ||
 		beginErr == nil || tx != nil {
 		t.Errorf("an unopened share answered exec %v, query %v %v, row %v, begin %v %v, want every one refused",
 			execErr, rows, queryErr, row.Err(), tx, beginErr)
 	}
 }
 
-func TestASQLiteShareNamesSQLiteAsItsEngine(t *testing.T) {
+func TestAPostgreSQLShareNamesPostgresAsItsEngine(t *testing.T) {
 	t.Parallel()
 
-	share := &pluginLane{sqlite: true}
+	share := &pluginShare{}
 
-	if share.Engine() != sdk.SQLite {
-		t.Errorf("Engine() = %q, want sqlite", share.Engine())
+	if share.Engine() != sdk.Postgres {
+		t.Errorf("Engine() = %q, want postgres", share.Engine())
 	}
 }
 
-func TestASQLiteShareAnswersEveryStatementWithItsNamedError(t *testing.T) {
+func TestASQLiteShareNamesSQLiteAsItsEngine(t *testing.T) {
 	t.Parallel()
 
-	share := &pluginLane{sqlite: true}
-	var scanned int
+	share := &pluginShare{isSQLite: true}
 
-	_, execErr := share.Exec(t.Context(), "SELECT 1")
-	rows, queryErr := share.Query(t.Context(), "SELECT 1")
-	row := share.QueryRow(t.Context(), "SELECT 1")
-	tx, beginErr := share.Begin(t.Context())
-
-	if rows != nil || tx != nil {
-		t.Errorf("a SQLite share answered rows %v and tx %v, want neither", rows, tx)
-	}
-	for name, err := range map[string]error{
-		"Exec": execErr, "Query": queryErr, "QueryRow Err": row.Err(), "QueryRow Scan": row.Scan(&scanned),
-		"Begin": beginErr,
-	} {
-		if !errors.Is(err, errLaneOnSQLite) {
-			t.Errorf("%s on a SQLite share = %v, want %v", name, err, errLaneOnSQLite)
-		}
+	if share.Engine() != sdk.SQLite {
+		t.Errorf("Engine() = %q, want sqlite", share.Engine())
 	}
 }
 
@@ -196,9 +183,9 @@ func TestOpeningAShareTheOptionsRefuseReturnsTheShareError(t *testing.T) {
 		t.Fatalf("dbkitpg.Open() error = %v, want a handle", err)
 	}
 	t.Cleanup(func() { _ = handle.Close() })
-	share := &pluginLane{}
+	share := &pluginShare{}
 
-	err = share.open(handle, 1, laneSettings{})
+	err = share.open(handle.DB, 4, 1, shareSettings{})
 
 	if err == nil || !strings.Contains(err.Error(), "Slots") {
 		t.Errorf("open() with no slots = %v, want the share's own error naming Slots", err)
@@ -208,21 +195,21 @@ func TestOpeningAShareTheOptionsRefuseReturnsTheShareError(t *testing.T) {
 func TestThePluginShareLeavesTheReserveToTheCore(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
+	notes := &depsKeeper{id: "notes"}
 	siteStores, err := openSiteWithPlugins(siteConfig{
 		databaseURL: emptyDatabaseURL(t), fieldDepth: 4,
-		getenv: capped(map[string]string{"GOPHENBERG_PLUGIN_QUERY_TIMEOUT": "1m"}, 4),
-	}, lending(notes))
+		getenv: getenvWithMaxConns(map[string]string{"GOPHENBERG_PLUGIN_QUERY_TIMEOUT": "1m"}, 4),
+	}, registrationsOf(notes))
 	if err != nil {
 		t.Fatalf("openSiteWithPlugins() error = %v, want the plugins lent their share", err)
 	}
 	t.Cleanup(siteStores.close)
 	pluginDB := notes.deps.DB
 
-	heldRows(t, pluginDB, 2)
-	_, pluginErr := pluginDB.Exec(probing(t), "SELECT 1")
+	occupySlots(t, pluginDB, 2)
+	_, pluginErr := pluginDB.Exec(contextWithin100ms(t), "SELECT 1")
 	var one int
-	coreErr := siteStores.pgHandle.Pool.QueryRow(serving(t), "SELECT 1").Scan(&one)
+	coreErr := siteStores.pgHandle.Pool.QueryRow(contextWithin5s(t), "SELECT 1").Scan(&one)
 
 	if !errors.Is(pluginErr, dbkit.ErrShareFull) || coreErr != nil {
 		t.Errorf("a third plugin statement = %v and a core query = %v, want the share full at two and the core served",
@@ -235,8 +222,8 @@ func TestOpenSiteWithPluginsRejectsAReserveThatLeavesPluginsNoConnection(t *test
 
 	_, err := openSiteWithPlugins(siteConfig{
 		databaseURL: unreachableDatabaseURL, fieldDepth: 4,
-		getenv: capped(map[string]string{"GOPHENBERG_PLUGIN_DB_RESERVE": "3"}, 2),
-	}, lending(&lender{id: "notes"}))
+		getenv: getenvWithMaxConns(map[string]string{"GOPHENBERG_PLUGIN_DB_RESERVE": "3"}, 2),
+	}, registrationsOf(&depsKeeper{id: "notes"}))
 
 	want := "GOPHENBERG_PLUGIN_DB_RESERVE=3 leaves plugins no connection in a pool of 2, " +
 		"raise GOPHENBERG_DATABASE_MAX_CONNS or lower the reserve"
@@ -248,8 +235,8 @@ func TestOpenSiteWithPluginsRejectsAReserveThatLeavesPluginsNoConnection(t *test
 func TestAPluginQueryThatFailsAnswersNoRows(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteWithLenders(t, nil, notes)
+	notes := &depsKeeper{id: "notes"}
+	siteWithDepsKeepers(t, nil, notes)
 
 	rows, err := notes.deps.DB.Query(t.Context(), "SELEC 1")
 
@@ -261,12 +248,12 @@ func TestAPluginQueryThatFailsAnswersNoRows(t *testing.T) {
 func TestThePluginShareHoldsFourSlotsForAPluginByDefault(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteWithLenders(t, nil, notes)
+	notes := &depsKeeper{id: "notes"}
+	siteWithDepsKeepers(t, nil, notes)
 	pluginDB := notes.deps.DB
 
-	heldRows(t, pluginDB, 4)
-	_, err := pluginDB.Exec(probing(t), "SELECT 1")
+	occupySlots(t, pluginDB, 4)
+	_, err := pluginDB.Exec(contextWithin100ms(t), "SELECT 1")
 
 	if !errors.Is(err, dbkit.ErrShareFull) {
 		t.Errorf("a fifth statement = %v, want the share full after the four slots one plugin adds by default", err)
@@ -276,12 +263,12 @@ func TestThePluginShareHoldsFourSlotsForAPluginByDefault(t *testing.T) {
 func TestThePluginShareHoldsTheSettingsSlotsForEachRegisteredPlugin(t *testing.T) {
 	t.Parallel()
 
-	notes, calendar := &lender{id: "notes"}, &lender{id: "calendar"}
-	siteWithLenders(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes, calendar)
+	notes, calendar := &depsKeeper{id: "notes"}, &depsKeeper{id: "calendar"}
+	siteWithDepsKeepers(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes, calendar)
 	pluginDB := notes.deps.DB
 
-	heldRows(t, pluginDB, 2)
-	_, err := pluginDB.Exec(probing(t), "SELECT 1")
+	occupySlots(t, pluginDB, 2)
+	_, err := pluginDB.Exec(contextWithin100ms(t), "SELECT 1")
 
 	if !errors.Is(err, dbkit.ErrShareFull) {
 		t.Errorf("a third statement = %v, want the share full after one slot for each of two plugins", err)
@@ -291,12 +278,12 @@ func TestThePluginShareHoldsTheSettingsSlotsForEachRegisteredPlugin(t *testing.T
 func TestAPluginTransactionWaitsForAFreeSlot(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteWithLenders(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes)
+	notes := &depsKeeper{id: "notes"}
+	siteWithDepsKeepers(t, map[string]string{"GOPHENBERG_PLUGIN_DB_CONNS": "1"}, notes)
 	pluginDB := notes.deps.DB
 
-	heldRows(t, pluginDB, 1)
-	tx, err := pluginDB.Begin(probing(t))
+	occupySlots(t, pluginDB, 1)
+	tx, err := pluginDB.Begin(contextWithin100ms(t))
 
 	if !errors.Is(err, dbkit.ErrShareFull) || tx != nil {
 		t.Errorf("Begin() on a full share = %v, %v, want a nil Tx and the share full", tx, err)
@@ -306,8 +293,8 @@ func TestAPluginTransactionWaitsForAFreeSlot(t *testing.T) {
 func TestAPluginTransactionCommitsAndRollsBack(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteWithLenders(t, nil, notes)
+	notes := &depsKeeper{id: "notes"}
+	siteWithDepsKeepers(t, nil, notes)
 	pluginDB := notes.deps.DB
 	if _, err := pluginDB.Exec(t.Context(), "CREATE TABLE plugin_notes__notes (body text)"); err != nil {
 		t.Fatalf("creating the table: %v", err)
@@ -353,8 +340,8 @@ func writeIn(t *testing.T, db sdk.DB, body string, end func(sdk.Tx) error) error
 func TestAPluginTransactionQueryThatFailsAnswersNoRows(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteWithLenders(t, nil, notes)
+	notes := &depsKeeper{id: "notes"}
+	siteWithDepsKeepers(t, nil, notes)
 	tx, err := notes.deps.DB.Begin(t.Context())
 	if err != nil {
 		t.Fatalf("Begin() error = %v, want a transaction", err)
@@ -371,8 +358,8 @@ func TestAPluginTransactionQueryThatFailsAnswersNoRows(t *testing.T) {
 func TestAPluginTransactionEndsAtTheTransactionTimeout(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteWithLenders(t, map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "1s"}, notes)
+	notes := &depsKeeper{id: "notes"}
+	siteWithDepsKeepers(t, map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "1s"}, notes)
 	if _, err := notes.deps.DB.Exec(t.Context(), "SELECT 1"); err != nil {
 		t.Fatalf("opening a first connection: %v", err)
 	}
@@ -412,11 +399,161 @@ func TestOpenSiteWithPluginsRejectsAMalformedPluginDatabaseSetting(t *testing.T)
 	}
 }
 
+// sqliteShareSettingsFrom returns the share settings of a site on a SQLite file under settings.
+func sqliteShareSettingsFrom(settings map[string]string) (shareSettings, error) {
+	fileSettings := map[string]string{"GOPHENBERG_DATABASE_URL": sqliteAddress}
+	maps.Copy(fileSettings, settings)
+	return shareSettingsFrom(testkit.Getenv(fileSettings))
+}
+
+func TestShareSettingsFromTimesASQLiteTransactionBelowTheBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		env  map[string]string
+		want time.Duration
+	}{
+		"unset, half the default busy timeout": {nil, 2500 * time.Millisecond},
+		"unset, half a busy timeout of 1500ms": {
+			map[string]string{"GOPHENBERG_SQLITE_BUSY_TIMEOUT": "1500ms"}, 750 * time.Millisecond,
+		},
+		"just below the busy timeout": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "4999ms"}, 4999 * time.Millisecond,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			settings, err := sqliteShareSettingsFrom(testCase.env)
+
+			if err != nil || settings.txTimeout != testCase.want {
+				t.Errorf("shareSettingsFrom() on SQLite = %v with %v, want %v", settings.txTimeout, err, testCase.want)
+			}
+		})
+	}
+}
+
+func TestShareSettingsFromRejectsASQLiteTransactionTimeoutAtOrAboveTheBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"equal to the default busy timeout": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "5s"},
+			`GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite ` +
+				`database, got "5s"`,
+		},
+		"above the default busy timeout": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "6s"},
+			`GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite ` +
+				`database, got "6s"`,
+		},
+		"equal to a busy timeout of 2s": {
+			map[string]string{"GOPHENBERG_PLUGIN_TX_TIMEOUT": "2000ms", "GOPHENBERG_SQLITE_BUSY_TIMEOUT": "2s"},
+			`GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 2s of GOPHENBERG_SQLITE_BUSY_TIMEOUT on a SQLite ` +
+				`database, got "2000ms"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := sqliteShareSettingsFrom(testCase.env)
+
+			if fmt.Sprint(err) != testCase.want {
+				t.Errorf("shareSettingsFrom() on SQLite = %v, want %q", err, testCase.want)
+			}
+		})
+	}
+}
+
+func TestShareSettingsFromNamesEachMalformedTimeoutOnSQLite(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]string{
+		"GOPHENBERG_SQLITE_BUSY_TIMEOUT": "0s",
+		"GOPHENBERG_PLUGIN_TX_TIMEOUT":   "soon",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := sqliteShareSettingsFrom(map[string]string{name: value})
+
+			if err == nil || !strings.HasPrefix(err.Error(), name+": ") {
+				t.Errorf("shareSettingsFrom() on SQLite with %s=%q = %v, want an error naming the setting", name, value,
+					err)
+			}
+		})
+	}
+}
+
+func TestShareSettingsFromLeavesThePostgreSQLTransactionTimeoutUnbound(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		env  map[string]string
+		want time.Duration
+	}{
+		"unset": {map[string]string{"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL}, 30 * time.Second},
+		"above a SQLite busy timeout": {
+			map[string]string{
+				"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL, "GOPHENBERG_PLUGIN_TX_TIMEOUT": "1m",
+				"GOPHENBERG_SQLITE_BUSY_TIMEOUT": "1s",
+			},
+			time.Minute,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			settings, err := shareSettingsFrom(testkit.Getenv(testCase.env))
+
+			if err != nil || settings.txTimeout != testCase.want {
+				t.Errorf("shareSettingsFrom() on PostgreSQL = %v with %v, want %v", settings.txTimeout, err,
+					testCase.want)
+			}
+		})
+	}
+}
+
+func TestOpenSiteWithPluginsTimesAPluginTransactionOnSQLiteAtHalfTheBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	siteStores, err := openSQLiteSiteWithPlugins(t, emptySQLiteAddress(t), nil, 16, noPlugins)
+	if err != nil {
+		t.Fatalf("openSQLiteSiteWithPlugins() error = %v, want nil", err)
+	}
+	defer siteStores.close()
+
+	if siteStores.shareSettings.txTimeout != 2500*time.Millisecond {
+		t.Errorf("the plugin transaction timeout = %v, want 2.5s, half the default busy timeout",
+			siteStores.shareSettings.txTimeout)
+	}
+}
+
+func TestCheckRejectsAPluginTransactionTimeoutAtTheSQLiteBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	env := testkit.Getenv(map[string]string{
+		"GOPHENBERG_DATABASE_URL": emptySQLiteAddress(t), "GOPHENBERG_PLUGIN_TX_TIMEOUT": "5s",
+	})
+
+	got := testkit.Run(t, Program(env, keeping(&keeper{})), "", "check")
+
+	want := `gophenberg: GOPHENBERG_PLUGIN_TX_TIMEOUT: must stand below the 5s of GOPHENBERG_SQLITE_BUSY_TIMEOUT ` +
+		`on a SQLite database, got "5s"` + "\n"
+	if got.Code != gonsole.ExitFailed || got.Stderr != want {
+		t.Errorf("check = %d with stderr %q, want %d and %q", got.Code, got.Stderr, gonsole.ExitFailed, want)
+	}
+}
+
 func TestClosingTheSiteClosesThePluginShare(t *testing.T) {
 	t.Parallel()
 
-	notes := &lender{id: "notes"}
-	siteStores, err := openSiteWithPlugins(siteConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4}, lending(notes))
+	notes := &depsKeeper{id: "notes"}
+	siteStores, err := openSiteWithPlugins(siteConfig{databaseURL: emptyDatabaseURL(t), fieldDepth: 4},
+		registrationsOf(notes))
 	if err != nil {
 		t.Fatalf("openSiteWithPlugins() error = %v, want nil", err)
 	}

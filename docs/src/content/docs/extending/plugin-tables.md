@@ -233,9 +233,12 @@ The site runs the files on a SQLite database too, through a
 connection it goes on using. A `PRAGMA` statement changes a setting of
 SQLite. Most would stay set on that connection, and
 `PRAGMA foreign_keys` does nothing inside a file's transaction, so
-leave `PRAGMA` out of your files. `deps.DB` stays closed on SQLite for
-now, so a plugin cannot read or write its tables there yet, see
-[the database](/extending/the-plugin-sdk/#the-database).
+leave `PRAGMA` out of your files.
+
+A plugin reads and writes its tables through `deps.DB` there too, with
+the same `$1`, `$2` parameters as on PostgreSQL. A SQLite database
+takes one write at a time, so keep each write and each transaction
+short, see [the database](/extending/the-plugin-sdk/#the-database).
 
 ## Try the example
 
