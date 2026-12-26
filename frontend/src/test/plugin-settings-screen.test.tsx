@@ -67,6 +67,40 @@ const PAUSED_NOTES = {
 /** The press that sends the form, by the control a reader presses. */
 const SEND_PRESSES = { 'Save changes': () => userEvent.click(saveChangesButton()), Enter: pressEnter }
 
+/** Serves the settings of the plugin called Feed, with the title Site Feed. */
+function serveFeedSettings() {
+	const feedSettings = {
+		...notesWithSettings({ ...TITLE_SETTING, value: 'Site Feed' }),
+		plugin: 'feed',
+		name: 'Feed',
+	}
+	server.use(http.get('/api/plugin-admin/feed/settings', () => HttpResponse.json(feedSettings)))
+}
+
+/**
+ * Saves the title Site Notes and leaves the page before that save ends.
+ * @param answerGate - The promise the save waits on before it stores.
+ * @returns The query client and the function that opens the settings page of a plugin.
+ */
+async function leavePageDuringSave(answerGate: Promise<void>) {
+	storeNotesSaves(NOTES_SETTINGS, answerGate)
+	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
+	const { client, router } = renderWithRouterAt(PATH)
+	await typeTitle('Site Notes')
+	await userEvent.click(saveChangesButton())
+	act(() => seedSession(client, USER_WITHOUT_MANAGE_SETTINGS))
+	await waitFor(() => expect(router.state.location.pathname).toBe('/content/post'))
+	/**
+	 * Opens the settings page of a plugin as an administrator.
+	 * @param pluginId - The id of the plugin.
+	 */
+	const openSettingsPage = async (pluginId: string) => {
+		act(() => seedSession(client, adminUser))
+		await act(() => router.navigate({ to: '/plugins/$pluginId/settings', params: { pluginId } }))
+	}
+	return { client, openSettingsPage }
+}
+
 beforeAll(async () => {
 	await import('../pluginsettingsscreen/PluginSettingsScreen')
 }, 120000)
@@ -636,33 +670,51 @@ test('reads the settings again on a later visit', async () => {
 
 test('reads the settings again on a later visit though the page was gone before its save ended', async () => {
 	const answer = gate()
-	storeNotesSaves(NOTES_SETTINGS, answer.held)
-	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
-	const { client, router } = renderWithRouterAt(PATH)
-	await typeTitle('Site Notes')
-	await userEvent.click(saveChangesButton())
-	act(() => seedSession(client, USER_WITHOUT_MANAGE_SETTINGS))
-	await waitFor(() => expect(router.state.location.pathname).toBe('/content/post'))
+	const { client, openSettingsPage } = await leavePageDuringSave(answer.held)
 	answer.release()
 	await waitFor(() => expect(client.isMutating()).toBe(0))
 	serveNotesSettings(notesWithSettings({ ...TITLE_SETTING, value: 'Later Notes' }))
 
-	act(() => seedSession(client, adminUser))
-	await act(() => router.navigate({ to: '/plugins/$pluginId/settings', params: { pluginId: 'notes' } }))
+	await openSettingsPage('notes')
 
 	expect(await findTitleBox()).toHaveValue('Later Notes')
 })
 
-test('shows the settings of the other plugin when the address moves to its page', async () => {
+test('shows what a save stored on a page opened again before that save ended', async () => {
+	const answer = gate()
+	const { client, openSettingsPage } = await leavePageDuringSave(answer.held)
+	const readGate = gate()
 	server.use(
-		http.get('/api/plugin-admin/feed/settings', () =>
-			HttpResponse.json({
-				...notesWithSettings({ ...TITLE_SETTING, value: 'Site Feed' }),
-				plugin: 'feed',
-				name: 'Feed',
-			}),
-		),
+		http.get(NOTES_SETTINGS_URL, async () => {
+			await readGate.held
+			return HttpResponse.json(notesWithSettings({ ...TITLE_SETTING, value: 'Site Notes' }))
+		}),
 	)
+
+	await openSettingsPage('notes')
+	expect(await screen.findByText('Loading the settings.')).toBeInTheDocument()
+	answer.release()
+	await waitFor(() => expect(client.isMutating()).toBe(0))
+	readGate.release()
+
+	expect(await findTitleBox()).toHaveValue('Site Notes')
+})
+
+test('shows the settings of another plugin before the save of the first one ends', async () => {
+	const answer = gate()
+	const { client, openSettingsPage } = await leavePageDuringSave(answer.held)
+	serveFeedSettings()
+
+	await openSettingsPage('feed')
+
+	expect(await findTitleBox()).toHaveValue('Site Feed')
+	expect(client.isMutating()).toBe(1)
+	answer.release()
+	await waitFor(() => expect(client.isMutating()).toBe(0))
+})
+
+test('shows the settings of the other plugin when the address moves to its page', async () => {
+	serveFeedSettings()
 	const { router } = renderWithRouterAt(PATH)
 	expect(await findTitleBox()).toHaveValue('Field Notes')
 

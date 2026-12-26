@@ -5,7 +5,14 @@ import '@gophenberg/frontend-sdk/dataviews'
 import { ErrorNotice, LoadingScreen, Page, PageBreadcrumb, PageBreadcrumbs, useToaster } from '@gopherium/godmin'
 import { SettingsForm, canShowRejection, formValues, settingChanges } from '@gopherium/godmin/settings-form'
 import type { Setting, SettingChanges, SettingRejection, SettingValues } from '@gopherium/godmin/settings-form'
-import { notifyManager, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+	notifyManager,
+	queryOptions,
+	useIsMutating,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { __, sprintf } from '@wordpress/i18n'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -49,13 +56,16 @@ export function PluginSettingsScreen() {
 }
 
 /**
- * Renders the settings page of the plugin an address names in whichever state the read of its settings is in.
+ * Renders the settings page of the plugin an address names, with no read of its settings while a save runs.
  * @param props - The id the address names.
- * @returns The page element.
+ * @returns The page element, for whichever state the read of the settings is in.
  */
 function SettingsOfPlugin({ pluginId }: { pluginId: string }) {
+	const settingsQueryOptions = pluginSettingsQuery(pluginId)
+	const isSaving = useIsMutating({ mutationKey: settingsQueryOptions.queryKey }) > 0
 	const settingsQuery = useQuery({
-		...pluginSettingsQuery(pluginId),
+		...settingsQueryOptions,
+		enabled: !isSaving,
 		select: (storedPluginSettings) => storedPluginSettings && translatedPluginSettings(storedPluginSettings),
 	})
 	const pluginSettings = settingsQuery.data
@@ -370,7 +380,7 @@ function usePluginSettingsForm(
 	const queryClient = useQueryClient()
 	const toaster = useToaster()
 	const writeTimeout = useWriteTimeout()
-	const settingsQuery = pluginSettingsQuery(plugin)
+	const { queryKey } = pluginSettingsQuery(plugin)
 	const [edits, setEdits] = useState<SettingValues>({})
 	const values = useMemo(() => ({ ...formValues(settings), ...unsavedEdits(settings, edits) }), [settings, edits])
 	const { rejection, showRejection, clearRejection } = useSpokenRejection(settings)
@@ -392,15 +402,16 @@ function usePluginSettingsForm(
 		setFailureMessage(message)
 	}
 	const saveMutation = useMutation({
+		mutationKey: queryKey,
 		mutationFn: ({ changes }: SettingsSave) => savePluginSettings(plugin, changes, timeLimitSignal(writeTimeout)),
 		networkMode: 'always',
 		onMutate: () => {
 			clearRejection()
 			setFailureMessage(undefined)
+			return queryClient.cancelQueries({ queryKey })
 		},
-		onSuccess: async (storedPluginSettings, { submittedEdits }) => {
-			await queryClient.cancelQueries({ queryKey: settingsQuery.queryKey })
-			queryClient.setQueryData(settingsQuery.queryKey, (cachedPluginSettings) =>
+		onSuccess: (storedPluginSettings, { submittedEdits }) => {
+			queryClient.setQueryData(queryKey, (cachedPluginSettings) =>
 				cachedPluginSettings === undefined ? undefined : storedPluginSettings,
 			)
 			toaster.show(__('Settings saved.', 'gophenberg'))
@@ -412,7 +423,7 @@ function usePluginSettingsForm(
 			if (failure.code !== undefined) {
 				setEdits((currentEdits) => unsavedEdits(settings, currentEdits))
 			}
-			void queryClient.invalidateQueries({ queryKey: settingsQuery.queryKey })
+			void queryClient.invalidateQueries({ queryKey })
 		},
 	})
 	const { isPending: isSaving } = saveMutation
