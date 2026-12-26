@@ -13,19 +13,22 @@ setLocaleData(
 		'Search videos': ['Buscar videos'],
 		Audio: ['Audio'],
 		'Search audio': ['Buscar audio'],
+		Files: ['Archivos'],
+		'Search files': ['Buscar archivos'],
 	},
 	'gophenberg',
 )
 
 test('names every inserter category in the language the reader loaded', () => {
-	const named = MEDIA_CATEGORIES.map((category) => [
+	const categoryLabels = MEDIA_CATEGORIES.map((category) => [
 		category.labels.name,
 		category.labels.search_items,
 	])
 
-	expect(named).toEqual([
+	expect(categoryLabels).toEqual([
 		['Imagenes', 'Buscar imagenes'],
 		['Videos', 'Buscar videos'],
 		['Audio', 'Buscar audio'],
+		['Archivos', 'Buscar archivos'],
 	])
 })

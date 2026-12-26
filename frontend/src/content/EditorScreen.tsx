@@ -117,6 +117,7 @@ function Editor({ postId, storedPost }: { postId: string, storedPost: PostDetail
 						onInput={buffer.onInput}
 						onChange={buffer.onChange}
 						settings={settings}
+						useSubRegistry={false}
 					>
 						<div className={editorClass(breakpoints.isNarrow)}>
 							<EditorHeader

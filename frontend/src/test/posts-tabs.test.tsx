@@ -158,7 +158,7 @@ test('reads a status no tab names as All and asks the server for every status bu
 
 test('clears the ticks once a pasted address shows another status', async () => {
 	const { router } = renderWithRouterAt('/content/post')
-	await userEvent.click(await screen.findByRole('checkbox', { name: 'Notes on the Next Release' }))
+	await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Notes on the Next Release' }))
 	expect(screen.getByText('1 item selected')).toBeInTheDocument()
 
 	await act(async () => {
@@ -170,14 +170,14 @@ test('clears the ticks once a pasted address shows another status', async () => 
 	})
 
 	await screen.findByText('Notes on the Next Release')
-	expect(screen.getByRole('checkbox', { name: 'Notes on the Next Release' })).not.toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Notes on the Next Release' })).not.toBeChecked()
 })
 
 test('clears the ticks once Back returns to another status', async () => {
 	const { router } = renderWithRouterAt('/content/post?status=trash')
 	await screen.findByText('Old Notes')
 	await userEvent.click(tab('All'))
-	await userEvent.click(await screen.findByRole('checkbox', { name: 'Notes on the Next Release' }))
+	await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Notes on the Next Release' }))
 
 	await act(async () => {
 		router.history.back()
@@ -188,7 +188,7 @@ test('clears the ticks once Back returns to another status', async () => {
 	})
 
 	await screen.findByText('Notes on the Next Release')
-	expect(screen.getByRole('checkbox', { name: 'Notes on the Next Release' })).not.toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Notes on the Next Release' })).not.toBeChecked()
 })
 
 /**

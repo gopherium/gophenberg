@@ -60,8 +60,8 @@ beforeEach(() => {
  */
 async function selectBoth() {
 	await screen.findByText('Welcome to Gophenberg')
-	await userEvent.click(screen.getByRole('checkbox', { name: 'Welcome to Gophenberg' }))
-	await userEvent.click(screen.getByRole('checkbox', { name: 'Second Thoughts' }))
+	await userEvent.click(screen.getByRole('checkbox', { name: 'Select Welcome to Gophenberg' }))
+	await userEvent.click(screen.getByRole('checkbox', { name: 'Select Second Thoughts' }))
 }
 
 /**
@@ -117,11 +117,11 @@ test('counts the posts a bulk trash moved in a toast whose Undo restores both', 
 test('leaves no post ticked once a bulk trash lands, so a bulk Undo brings the rows back unticked', async () => {
 	server.use(
 		http.post('/api/content/:id/restore', ({ params }) => {
-			const picked = [FIRST, SECOND].find((post) => post.id === String(params.id)) ?? FIRST
-			const back = { ...picked, status: 'draft' }
-			restored.push(back.id)
-			listed = [...listed, back]
-			return HttpResponse.json(back)
+			const trashedPost = [FIRST, SECOND].find((post) => post.id === String(params.id)) ?? FIRST
+			const restoredPost = { ...trashedPost, status: 'draft' }
+			restored.push(restoredPost.id)
+			listed = [...listed, restoredPost]
+			return HttpResponse.json(restoredPost)
 		}),
 	)
 	renderAt('/content/post')
@@ -132,10 +132,10 @@ test('leaves no post ticked once a bulk trash lands, so a bulk Undo brings the r
 	await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
 
 	await screen.findByText('2 posts have been restored.', { selector: '.godmin-toast' })
-	const first = await screen.findByRole('checkbox', { name: 'Welcome to Gophenberg' })
-	const second = await screen.findByRole('checkbox', { name: 'Second Thoughts' })
-	expect(first).not.toBeChecked()
-	expect(second).not.toBeChecked()
+	const welcomeCheckbox = await screen.findByRole('checkbox', { name: 'Select Welcome to Gophenberg' })
+	const secondThoughtsCheckbox = await screen.findByRole('checkbox', { name: 'Select Second Thoughts' })
+	expect(welcomeCheckbox).not.toBeChecked()
+	expect(secondThoughtsCheckbox).not.toBeChecked()
 	expect(screen.queryByRole('button', { name: 'Trash' })).not.toBeInTheDocument()
 })
 
@@ -154,7 +154,7 @@ test('counts only what a partly refused bulk trash could not move, in one toast'
 	)
 	renderAt('/content/post')
 	await selectBoth()
-	await userEvent.click(screen.getByRole('checkbox', { name: 'Third Draft' }))
+	await userEvent.click(screen.getByRole('checkbox', { name: 'Select Third Draft' }))
 
 	await trashTheTicked()
 
@@ -164,21 +164,23 @@ test('counts only what a partly refused bulk trash could not move, in one toast'
 	expect(screen.queryByText('1 item moved to the trash.')).not.toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
 	expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-	expect(screen.getByRole('checkbox', { name: 'Second Thoughts' })).toBeChecked()
-	expect(screen.getByRole('checkbox', { name: 'Third Draft' })).toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Second Thoughts' })).toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Third Draft' })).toBeChecked()
 })
 
 test('keeps the tick on a row a run did not reach', async () => {
 	renderAt('/content/post')
 	await screen.findByText('Welcome to Gophenberg')
-	await userEvent.click(screen.getByRole('checkbox', { name: 'Second Thoughts' }))
-	const first = screen.getAllByRole('row').find((row) => within(row).queryByText('Welcome to Gophenberg') !== null)
+	await userEvent.click(screen.getByRole('checkbox', { name: 'Select Second Thoughts' }))
+	const welcomeRow = screen
+		.getAllByRole('row')
+		.find((row) => within(row).queryByText('Welcome to Gophenberg') !== null)
 
-	await userEvent.click(within(first as HTMLElement).getByRole('button', { name: 'Actions' }))
+	await userEvent.click(within(welcomeRow as HTMLElement).getByRole('button', { name: 'Actions' }))
 	await userEvent.click(await screen.findByRole('menuitem', { name: 'Trash' }))
 
 	await findActionToast('"Welcome to Gophenberg" moved to the trash.')
-	expect(screen.getByRole('checkbox', { name: 'Second Thoughts' })).toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Second Thoughts' })).toBeChecked()
 })
 
 /**
@@ -212,8 +214,8 @@ test('unticks both rows when two row trashes answer before the list draws again'
 
 	await findActionToast('"Welcome to Gophenberg" moved to the trash.')
 	await findActionToast('"Second Thoughts" moved to the trash.')
-	expect(screen.getByRole('checkbox', { name: 'Welcome to Gophenberg' })).not.toBeChecked()
-	expect(screen.getByRole('checkbox', { name: 'Second Thoughts' })).not.toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Welcome to Gophenberg' })).not.toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Second Thoughts' })).not.toBeChecked()
 })
 
 test('forgets the cached copy of a post a partly refused batch still moved', async () => {

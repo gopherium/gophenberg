@@ -302,6 +302,10 @@ msgid "If you leave, your changes will be lost."
 msgstr "Si vous quittez la page, vos modifications seront perdues."
 
 #, fuzzy
+msgid "Files"
+msgstr "Fichiers"
+
+#, fuzzy
 msgid "Images"
 msgstr "Images"
 
@@ -567,6 +571,10 @@ msgstr "Planifié"
 #, fuzzy
 msgid "Search audio"
 msgstr "Rechercher un audio"
+
+#, fuzzy
+msgid "Search files"
+msgstr "Rechercher des fichiers"
 
 #, fuzzy
 msgid "Search images"

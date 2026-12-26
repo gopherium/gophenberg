@@ -99,6 +99,7 @@ test('shapes the stored attachment the way blocks read it', async () => {
 		caption: 'Before the market opens',
 		title: 'Harbor at dawn',
 		link: '/media/2026/08/harbor.jpg',
+		type: 'image',
 		mime_type: 'image/jpeg',
 		media_type: 'image',
 		media_details: {
@@ -291,8 +292,8 @@ test('places the scaled display copy of an oversized picture', () => {
 	expect(shaped.link).toBe('/media/2026/08/cliff-scaled.jpg')
 })
 
-test('shapes a plain file without measurements', () => {
-	const shaped = toAttachment({
+test('shapes a document without measurements', () => {
+	const attachment = toAttachment({
 		id: 8,
 		type: 'file',
 		file: '2026/08/manual.pdf',
@@ -312,8 +313,9 @@ test('shapes a plain file without measurements', () => {
 		updatedAt: '',
 	})
 
-	expect(shaped.media_type).toBe('file')
-	expect(shaped.media_details).toEqual({ width: 0, height: 0, sizes: {} })
+	expect(attachment.type).toBe('application')
+	expect(attachment.media_type).toBe('file')
+	expect(attachment.media_details).toEqual({ width: 0, height: 0, sizes: {} })
 })
 
 test('hands the editor the media seam settings', () => {

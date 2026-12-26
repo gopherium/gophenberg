@@ -13,6 +13,7 @@ import { placementOf } from '../content/GroupsScreen'
 import { groupErrorMessage } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
 import { classesOf } from './classes'
+import { enclosingBadge } from './enclosingBadge'
 import { gate } from './gate'
 import { NO_FIELDS } from './groupFieldsFixtures'
 import { renderAt, renderWithRouterAt } from './render'
@@ -173,8 +174,7 @@ test('marks a group that is inactive', async () => {
 	const table = await screen.findByRole('region', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
-	expect(within(row).getByText('Inactive')).toBeInTheDocument()
-	expect([...within(row).getByText('Inactive').classList]).toEqual(badgeClasses('none'))
+	expect([...enclosingBadge(within(row).getByText('Inactive')).classList]).toEqual(badgeClasses('none'))
 })
 
 test('names the plugin that declared a group and keeps its shape out of reach', async () => {

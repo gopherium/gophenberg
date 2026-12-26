@@ -62,6 +62,7 @@ export interface EditorAttachment {
 	caption?: string
 	title?: string
 	link?: string
+	type?: string
 	mime_type?: string
 	media_type?: string
 	media_details?: {
@@ -102,6 +103,7 @@ export function toAttachment(item: MediaItem): EditorAttachment {
 		caption: item.caption,
 		title: item.title,
 		link: mediaSrc(displayFile(item)),
+		type: item.mimeType.split('/')[0],
 		mime_type: item.mimeType,
 		media_type: item.type,
 		media_details: { width: item.width, height: item.height, sizes },

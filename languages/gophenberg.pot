@@ -947,6 +947,9 @@ msgstr ""
 msgid "File type"
 msgstr ""
 
+msgid "Files"
+msgstr ""
+
 msgid "Filter by status"
 msgstr ""
 
@@ -1606,6 +1609,9 @@ msgid "Search %(type)s…"
 msgstr ""
 
 msgid "Search audio"
+msgstr ""
+
+msgid "Search files"
 msgstr ""
 
 msgid "Search images"

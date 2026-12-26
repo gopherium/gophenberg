@@ -243,8 +243,8 @@ async function tab(label: string): Promise<HTMLElement> {
 async function tickBothTrashed() {
 	await userEvent.click(await tab('Trash'))
 	await screen.findByText('Older Notes')
-	await userEvent.click(screen.getByRole('checkbox', { name: 'Old Notes' }))
-	await userEvent.click(screen.getByRole('checkbox', { name: 'Older Notes' }))
+	await userEvent.click(screen.getByRole('checkbox', { name: 'Select Old Notes' }))
+	await userEvent.click(screen.getByRole('checkbox', { name: 'Select Older Notes' }))
 }
 
 /**
@@ -373,7 +373,7 @@ async function tickInAllWhileRestoring(held: Promise<void>) {
 	await userEvent.click(bulkBar().getByRole('button', { name: 'Restore' }))
 	await userEvent.click(await tab('All'))
 	await waitFor(() => expect(listed).toContain('draft,pending,private,scheduled,published'))
-	await userEvent.click(await screen.findByRole('checkbox', { name: 'Fresh Notes' }))
+	await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Fresh Notes' }))
 }
 
 test('reports a run that settles after the list moved to another status in its toast, the new ticks kept', async () => {
@@ -385,7 +385,7 @@ test('reports a run that settles after the list moved to another status in its t
 
 	expect(await screen.findByText('1 item could not be restored.', { selector: '.godmin-toast' })).toBeInTheDocument()
 	expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-	expect(screen.getByRole('checkbox', { name: 'Fresh Notes' })).toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Fresh Notes' })).toBeChecked()
 })
 
 test('leaves the focus alone on the status the list moved to before the run settled', async () => {
@@ -396,7 +396,7 @@ test('leaves the focus alone on the status the list moved to before the run sett
 	answer.release()
 
 	await screen.findByText('1 item could not be restored.', { selector: '.godmin-toast' })
-	await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Fresh Notes' })).toHaveFocus())
+	await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Select Fresh Notes' })).toHaveFocus())
 })
 
 /**
@@ -430,7 +430,7 @@ test('keeps the focus where a newer run left it once a run from an earlier visit
 	await waitFor(() => expect(listed).toContain('draft,pending,private,scheduled,published'))
 	await userEvent.click(await tab('Trash'))
 	await screen.findByText('Older Notes')
-	expect(screen.getByRole('checkbox', { name: 'Old Notes' })).not.toBeChecked()
+	expect(screen.getByRole('checkbox', { name: 'Select Old Notes' })).not.toBeChecked()
 	await userEvent.click(screen.getAllByRole('button', { name: 'Actions' })[0])
 	await userEvent.click(await screen.findByRole('menuitem', { name: 'Restore' }))
 	await screen.findByText('The item could not be restored.', { selector: '.godmin-toast' })

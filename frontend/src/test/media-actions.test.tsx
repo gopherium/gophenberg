@@ -769,8 +769,8 @@ test('keeps the confirm busy with Cancel greyed while the delete runs, then clos
  * @returns The confirm dialog.
  */
 async function deleteBothTicked(): Promise<HTMLElement> {
-	await userEvent.click(await screen.findByRole('checkbox', { name: 'Harbor at dawn' }))
-	await userEvent.click(screen.getByRole('checkbox', { name: 'Manual' }))
+	await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Harbor at dawn' }))
+	await userEvent.click(screen.getByRole('checkbox', { name: 'Select Manual' }))
 	await userEvent.click(bulkBar().getByRole('button', { name: 'Permanently delete' }))
 	return screen.findByRole('alertdialog')
 }

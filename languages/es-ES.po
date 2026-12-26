@@ -232,6 +232,10 @@ msgstr "Gophenberg reserva esta palabra para sí mismo, así que ningún tipo de
 msgid "If you leave, your changes will be lost."
 msgstr "Si sales, se perderán tus cambios."
 
+#, fuzzy
+msgid "Files"
+msgstr "Archivos"
+
 msgid "Images"
 msgstr "Imágenes"
 
@@ -431,6 +435,10 @@ msgstr "Programada"
 
 msgid "Search audio"
 msgstr "Buscar audios"
+
+#, fuzzy
+msgid "Search files"
+msgstr "Buscar archivos"
 
 msgid "Search images"
 msgstr "Buscar imágenes"

@@ -18,7 +18,7 @@ type RequiredFieldProps = Omit<
 }
 
 /**
- * Renders a field the form needs filled, its message under it once the reader leaves it or sends the form.
+ * Renders a field the form needs filled, with the message of a missing or rejected value under it.
  * @param props - The value, the server's rejection of it, the words for a missing value and the field's own props.
  * @returns The field.
  */

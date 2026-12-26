@@ -201,12 +201,12 @@ test('changes the role of two ticked accounts from the bulk bar and gives the fo
 	page,
 	request,
 }) => {
-	const first = await madeAccount(request, 'regrouped-first', 'member')
-	const second = await madeAccount(request, 'regrouped-second', 'member')
+	const firstAccount = await madeAccount(request, 'regrouped-first', 'member')
+	const secondAccount = await madeAccount(request, 'regrouped-second', 'member')
 	await openSearched(page, `${markOf()}-regrouped`)
 
-	await page.getByRole('checkbox', { name: first.name, exact: true }).check()
-	await page.getByRole('checkbox', { name: second.name, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${firstAccount.name}`, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${secondAccount.name}`, exact: true }).check()
 	await page.getByRole('button', { name: 'Change role', exact: true }).click()
 	const dialog = page.getByRole('dialog', { name: 'Change role' })
 	await expect(dialog.getByText('Choose the role of 2 users.')).toBeVisible()
@@ -216,7 +216,7 @@ test('changes the role of two ticked accounts from the bulk bar and gives the fo
 	await dialog.getByRole('button', { name: 'Change role', exact: true }).click()
 
 	await expect(toastOf(page, 'Changed roles.')).toBeVisible()
-	for (const account of [first, second]) {
+	for (const account of [firstAccount, secondAccount]) {
 		await expect(rowOf(page, account.email).getByRole('cell', { name: 'Author', exact: true })).toBeVisible()
 		expect((await listedAs(request, account.email))?.role).toBe('author')
 	}
@@ -227,17 +227,17 @@ test('disables two ticked accounts at once, counts them in a toast and gives the
 	page,
 	request,
 }) => {
-	const first = await madeAccount(request, 'locked-first', 'member')
-	const second = await madeAccount(request, 'locked-second', 'member')
+	const firstAccount = await madeAccount(request, 'locked-first', 'member')
+	const secondAccount = await madeAccount(request, 'locked-second', 'member')
 	await openSearched(page, `${markOf()}-locked`)
 
-	await page.getByRole('checkbox', { name: first.name, exact: true }).check()
-	await page.getByRole('checkbox', { name: second.name, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${firstAccount.name}`, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${secondAccount.name}`, exact: true }).check()
 	await expect(page.getByText('2 Items selected')).toBeVisible()
 	await page.getByRole('button', { name: 'Disable', exact: true }).click()
 
 	await expect(toastOf(page, '2 users disabled.')).toBeVisible()
-	for (const account of [first, second]) {
+	for (const account of [firstAccount, secondAccount]) {
 		await expect(rowOf(page, account.email).getByText('Disabled', { exact: true })).toBeVisible()
 		expect((await listedAs(request, account.email))?.disabled).toBe(true)
 	}

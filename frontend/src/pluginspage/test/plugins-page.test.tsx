@@ -230,7 +230,7 @@ test.each([
 ] as const)('reads the state of %s as a text badge, %s with the %s intent', async (name, words, intent) => {
 	renderPlugins()
 
-	const badge = within(await rowOf(name)).getByText(words)
+	const badge = within(await rowOf(name)).getByText(words).parentElement as HTMLElement
 
 	expect([...badge.classList]).toEqual(badgeClasses(intent))
 	expect(badge.querySelector('svg')).toBeNull()

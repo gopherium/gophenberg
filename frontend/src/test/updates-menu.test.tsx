@@ -9,6 +9,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { enclosingBadge } from './enclosingBadge'
 import { renderAt } from './render'
 import { patchOffer, patchWaiting, serveUpdates, updatesAnswered } from './updatesOverview'
 import { warmPostsScreen } from './warm'
@@ -47,7 +48,7 @@ test('counts the update that waits beside the Updates label, as WordPress does',
 	const nav = await menu()
 	const updates = await within(nav).findByRole('link', { name: 'Updates 1 update available' })
 
-	expect(within(updates).getByText('1')).toHaveAttribute('aria-hidden', 'true')
+	expect(enclosingBadge(within(updates).getByText('1'))).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('counts nothing while no update is on offer', async () => {

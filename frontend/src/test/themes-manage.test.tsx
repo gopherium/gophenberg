@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { rollbackLabel, servingLine } from '../themes/ThemesScreen'
+import { enclosingBadge } from './enclosingBadge'
 import { gate } from './gate'
 import { renderAt } from './render'
 import { cellBoxes } from './tableCells'
@@ -186,9 +187,9 @@ test('lists each installed theme with its own version and state', async () => {
 test('draws an installed theme as an outline badge, the WordPress badge for an inactive state', async () => {
 	renderAt('/themes')
 
-	const idle = await screen.findByRole('row', { name: /riverbed/ })
+	const riverbedRow = await screen.findByRole('row', { name: /riverbed/ })
 
-	expect([...within(idle).getByText('Installed').classList]).toEqual(badgeClasses('none'))
+	expect([...enclosingBadge(within(riverbedRow).getByText('Installed')).classList]).toEqual(badgeClasses('none'))
 })
 
 test('marks a theme that will not load with the reason', async () => {
@@ -484,9 +485,9 @@ test('shows the reason an upload was refused in a toast', async () => {
 test('draws a theme status badge at the width of its words, not stretched across its column', async () => {
 	renderAt('/themes')
 
-	const serving = await screen.findByRole('row', { name: /aurora/ })
+	const auroraRow = await screen.findByRole('row', { name: /aurora/ })
 
-	const box = within(serving).getByText('Serving').parentElement as HTMLElement
-	expect(box).toHaveClass('godmin-table__cell')
-	expect(box.children).toHaveLength(1)
+	const cellBox = enclosingBadge(within(auroraRow).getByText('Serving')).parentElement as HTMLElement
+	expect(cellBox).toHaveClass('godmin-table__cell')
+	expect(cellBox.children).toHaveLength(1)
 })

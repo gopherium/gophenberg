@@ -28,6 +28,7 @@ declare module '@wordpress/block-editor' {
 		__experimentalFeatures?: {
 			layout?: LayoutSizes
 			useRootPaddingAwareAlignments?: boolean
+			blocks?: Record<string, { dimensions?: { minHeight?: boolean } }>
 		}
 		__unstableIsBlockBasedTheme?: boolean
 	}
@@ -36,6 +37,7 @@ declare module '@wordpress/block-editor' {
 		onInput?: (blocks: import('@wordpress/blocks').Block[]) => void
 		onChange?: (blocks: import('@wordpress/blocks').Block[]) => void
 		settings?: BlockEditorSettings
+		useSubRegistry?: boolean
 		children?: ReactNode
 	}>
 	export const BlockCanvas: ComponentType<{
