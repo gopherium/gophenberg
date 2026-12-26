@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import blockEditorContent from '@wordpress/block-editor/build-style/content.css?inline'
+import blockLibraryEditor from '@wordpress/block-library/build-style/editor.css?inline'
 import blockLibraryStyle from '@wordpress/block-library/build-style/style.css?inline'
 import blockLibraryTheme from '@wordpress/block-library/build-style/theme.css?inline'
+import componentsStyle from '@wordpress/components/build-style/style.css?inline'
 
 /** The content and wide sizes of the canvas column. */
 export const CANVAS_LAYOUT = { contentSize: '700px', wideSize: '900px' }
@@ -36,13 +39,6 @@ const CANVAS_TYPOGRAPHY = `
 	}
 	ol {
 		list-style-type: decimal;
-	}
-	.rich-text [data-rich-text-placeholder] {
-		pointer-events: none;
-	}
-	.rich-text [data-rich-text-placeholder]::after {
-		content: attr(data-rich-text-placeholder);
-		opacity: 0.62;
 	}
 `
 
@@ -96,9 +92,13 @@ const CANVAS_LAYOUTS = `
 	}
 `
 
+/** The stylesheets of the canvas, those WordPress loads into its own before ours. */
 export const CANVAS_STYLES = [
+	{ css: componentsStyle },
 	{ css: blockLibraryStyle },
+	{ css: blockEditorContent },
 	{ css: blockLibraryTheme },
+	{ css: blockLibraryEditor },
 	{ css: CANVAS_TYPOGRAPHY },
 	{ css: CANVAS_ROOT_PADDING },
 	{ css: CANVAS_LAYOUTS },

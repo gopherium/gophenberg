@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 
 import ambient from '../editor/ambient.ts?raw'
 import { CANVAS_LAYOUT, CANVAS_STYLES } from '../editor'
+import styles from '../editor/styles.ts?raw'
 
 const CONSTRAINED_CHILD = '.is-layout-constrained > :where(:not(.alignleft):not(.alignright):not(.alignfull))'
 
@@ -25,6 +26,25 @@ const PARENT_SHEETS = [
 	'@wordpress/block-editor/build-style/style.css',
 	'@wordpress/block-library/build-style/editor.css',
 ]
+
+/** The WordPress stylesheets of the canvas, in the order WordPress loads them into its own. */
+const CANVAS_SHEETS = [
+	'@wordpress/components/build-style/style.css',
+	'@wordpress/block-library/build-style/style.css',
+	'@wordpress/block-editor/build-style/content.css',
+	'@wordpress/block-library/build-style/theme.css',
+	'@wordpress/block-library/build-style/editor.css',
+]
+
+test('loads the WordPress stylesheets into the canvas in the order WordPress loads them, before our own', () => {
+	const sheetOfImport = new Map(
+		Array.from(styles.matchAll(/import (\w+) from '([^']+)\?inline'/g), ([, name, sheet]) => [name, sheet]),
+	)
+
+	const loadedSheets = Array.from(styles.matchAll(/\{ css: (\w+) \}/g), ([, name]) => sheetOfImport.get(name))
+
+	expect(loadedSheets).toEqual([...CANVAS_SHEETS, undefined, undefined, undefined])
+})
 
 test.each(PARENT_SHEETS)('loads %s into the document the chrome renders in', (sheet) => {
 	expect(ambient).toContain(sheet)
@@ -61,14 +81,6 @@ test('holds the blocks of a constrained box in a readable column, as the WordPre
 			'margin-left: auto !important; margin-right: auto !important; }',
 	)
 	expect(css).not.toContain('.wp-block { max-width: 700px;')
-})
-
-test('shows the hint an empty block carries', () => {
-	const css = CANVAS_STYLES.map((entry) => entry.css).join('\n')
-
-	expect(css).toMatch(
-		/\[data-rich-text-placeholder\]::after\s*\{[^}]*content:\s*attr\(data-rich-text-placeholder\)/,
-	)
 })
 
 test('sets the root padding of the canvas as the WordPress theme sets it, 30px on a phone and 50px wide', () => {
