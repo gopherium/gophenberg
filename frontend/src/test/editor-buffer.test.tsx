@@ -246,7 +246,7 @@ test('leaves nothing to save after a save that left out a custom field its condi
 	expect(result.current.dirty).toBe(false)
 })
 
-test('counts a custom field typed while a save runs as unsaved only while its conditions show it', async () => {
+test('takes from the answer a custom field typed while a save runs and hidden again before it ends', async () => {
 	const storedFields = { 'on-sale': false, 'sale-note': 'Half price.' }
 	const { result } = renderBuffer({ fields: storedFields }, saleFields)
 
@@ -255,9 +255,18 @@ test('counts a custom field typed while a save runs as unsaved only while its co
 		buffer.setFields({ 'on-sale': false, 'sale-note': 'Typed while the save ran.' })
 	})
 
+	expect(result.current.fields).toEqual(storedFields)
 	expect(result.current.dirty).toBe(false)
-	act(() => result.current.setFields({ ...result.current.fields, 'on-sale': true }))
-	expect(result.current.fields).toEqual({ 'on-sale': true, 'sale-note': 'Typed while the save ran.' })
+})
+
+test('keeps a custom field typed while a save runs when its conditions still show it', async () => {
+	const storedFields = { 'on-sale': false, 'sale-note': 'Half price.' }
+	const typedFields = { 'on-sale': true, 'sale-note': 'Typed while the save ran.' }
+	const { result } = renderBuffer({ fields: storedFields }, saleFields)
+
+	await runWrite(result, 'save', { fields: storedFields }, (buffer) => buffer.setFields(typedFields))
+
+	expect(result.current.fields).toEqual(typedFields)
 	expect(result.current.dirty).toBe(true)
 })
 

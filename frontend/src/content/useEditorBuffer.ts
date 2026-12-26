@@ -12,7 +12,7 @@ import type { Autosave, PostChanges, PostDetail, SaveOutcome } from './api'
 import { holdWrite } from './postWrites'
 import type { ContentField } from './types'
 import { shownValues } from './conditions'
-import { changedFieldValues } from './fieldValues'
+import { changedFieldValues, sameFieldValues } from './fieldValues'
 
 export interface EditorBuffer {
 	title: string
@@ -104,7 +104,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		onError: () => toaster.show(__('Could not save that post.', 'gophenberg')),
 	})
 	/**
-	 * Takes the post the server wrote, except the panel values changed while the write ran.
+	 * Takes the post the server wrote, except the shown panel values changed while the write ran.
 	 * @param savedPost - The post the server reported after the write.
 	 * @param valuesAtStart - The panel values the buffer held when the write started.
 	 */
@@ -124,7 +124,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		setExcerpt((currentExcerpt) => valueAfterSave(currentExcerpt, valuesAtStart.excerpt, savedPost.excerpt))
 		setFields((currentFields) => ({
 			...savedPost.fields,
-			...changedFieldValues(currentFields, valuesAtStart.fields),
+			...changedFieldValues(shownValues(declaredFields, currentFields), valuesAtStart.fields),
 		}))
 		setTotals(savedPost.fieldTotals)
 		setVersion(savedPost.updatedAt)
@@ -140,7 +140,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		excerpt,
 		fields,
 		totals,
-		dirty: hasUnsavedChanges({ title, content, slug, parentId, excerpt, status, fields: shownFields }, savedValues),
+		dirty: hasUnsavedChanges({ title, content, slug, parentId, excerpt, status, fields }, savedValues),
 		shown: shownFields,
 		saving: write.isPending,
 		version,
@@ -201,10 +201,10 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 }
 
 /**
- * Reports whether the editor shows a value the server has not saved.
- * @param currentValues - The values the editor shows.
+ * Reports whether the buffer holds a value that differs from the saved one.
+ * @param currentValues - The values the buffer holds, hidden fields included.
  * @param savedValues - The values the server last saved.
- * @returns Whether there is something to save.
+ * @returns Whether any value differs.
  */
 function hasUnsavedChanges(currentValues: PostValues, savedValues: PostValues): boolean {
 	return (
@@ -214,7 +214,7 @@ function hasUnsavedChanges(currentValues: PostValues, savedValues: PostValues): 
 		currentValues.parentId !== savedValues.parentId ||
 		currentValues.excerpt !== savedValues.excerpt ||
 		currentValues.status !== savedValues.status ||
-		Object.keys(changedFieldValues(currentValues.fields, savedValues.fields)).length > 0
+		!sameFieldValues(currentValues.fields, savedValues.fields)
 	)
 }
 
