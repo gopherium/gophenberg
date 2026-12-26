@@ -54,6 +54,9 @@ function photo(name: string) {
 /** A text file, which no image block takes. */
 const NOTES = { name: `notes-e2e-${RUN}.txt`, mimeType: 'text/plain', buffer: Buffer.from('Notes on the harbor.') }
 
+/** The accent of the admin, as a browser computes it. */
+const ADMIN_ACCENT = 'rgb(56, 88, 233)'
+
 /** An Image block that holds no picture yet, as the editor stores it. */
 const EMPTY_IMAGE_BLOCK = '<!-- wp:image -->\n<figure class="wp-block-image"><img alt=""/></figure>\n<!-- /wp:image -->'
 
@@ -340,6 +343,42 @@ async function openTwoImageBlocks(page: Page): Promise<Locator> {
 }
 
 /**
+ * Stores the painted photo and returns the address the site serves it at.
+ * @param page - The page whose session uploads the photo.
+ * @param title - The title the photo takes.
+ * @returns The address of the picture.
+ */
+async function storedPictureAddress(page: Page, title: string): Promise<string> {
+	const pictureId = await stored(page, title)
+	const picture = (await (await page.request.get(`/api/media/${pictureId}`)).json()) as { file: string }
+	return `/media/${picture.file}`
+}
+
+/**
+ * Opens a draft holding one Image block with a stored picture in the editor.
+ * @param page - The page to drive.
+ * @returns The block in the canvas.
+ */
+async function openPictureBlock(page: Page): Promise<Locator> {
+	await openDraft(page, captionedImageBlock(await storedPictureAddress(page, `${PICTURE}-in-a-block`)))
+	const block = canvas(page).locator('[data-type="core/image"]')
+	await expect(block.locator('img')).toBeVisible()
+	return block
+}
+
+/**
+ * Drags a picture from the desktop into an element of the canvas without dropping it.
+ * @param target - The element the drag enters.
+ */
+async function dragPictureInto(target: Locator) {
+	await target.evaluate((element) => {
+		const dataTransfer = new DataTransfer()
+		dataTransfer.items.add(new File([''], 'boats.jpg', { type: 'image/jpeg' }))
+		element.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer }))
+	})
+}
+
+/**
  * Selects an empty media block by its corner and opens the picker from it.
  * @param block - The block.
  */
@@ -368,11 +407,44 @@ async function sortBy(control: Locator, label: string) {
 	await control.page().getByRole('option', { name: label, exact: true }).click()
 }
 
+test('shows the drop text over a picture of a post only while a file is dragged onto it', async ({ page }) => {
+	const block = await openPictureBlock(page)
+	const dropZone = block.locator('.components-drop-zone')
+	const dropText = dropZone.getByText('Drop files to upload')
+	await expect(dropText).toBeHidden()
+
+	await dragPictureInto(block)
+	await dragPictureInto(dropZone)
+
+	await expect(dropZone.locator('.components-drop-zone__content')).toHaveCSS('opacity', '1')
+	await expect(dropText).toBeVisible()
+})
+
+test('outlines a selected picture of a post in the admin accent', async ({ page }) => {
+	const block = await openPictureBlock(page)
+
+	await block.locator('img').click()
+
+	const outline = () =>
+		block.evaluate((element) => {
+			const { content, outlineStyle, outlineColor } = getComputedStyle(element, '::after')
+			return { content, outlineStyle, outlineColor }
+		})
+	await expect.poll(outline).toEqual({ content: '""', outlineStyle: 'solid', outlineColor: ADMIN_ACCENT })
+})
+
+test('frames a selected empty Image block and draws its Upload button in the admin accent', async ({ page }) => {
+	const block = (await openTwoImageBlocks(page)).first()
+
+	await block.click({ position: { x: 4, y: 4 } })
+
+	await expect(block.locator('.components-placeholder')).toHaveCSS('box-shadow', /inset$/)
+	await expect(block.getByRole('button', { name: 'Upload' })).toHaveCSS('background-color', ADMIN_ACCENT)
+})
+
 for (const { type, markup, position, isCaptionOnPicture } of CAPTIONED_BLOCKS) {
 	test(`draws the caption of a ${type} block on the public page where ${position} puts it`, async ({ page }) => {
-		const pictureId = await stored(page, `${PICTURE}-captioned`)
-		const picture = (await (await page.request.get(`/api/media/${pictureId}`)).json()) as { file: string }
-		await openDraft(page, markup(`/media/${picture.file}`))
+		await openDraft(page, markup(await storedPictureAddress(page, `${PICTURE}-captioned`)))
 
 		await page.getByRole('button', { name: 'List View' }).click()
 		await page.getByRole('treegrid').getByRole('link').first().click()
