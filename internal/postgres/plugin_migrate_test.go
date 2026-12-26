@@ -394,6 +394,26 @@ func TestMigratePluginAppliesEachFileOnce(t *testing.T) {
 	checkNotesVersion(t, database, versionText(2, "a"))
 }
 
+func TestMigratePluginRunsTheFilesInNumberOrder(t *testing.T) {
+	t.Parallel()
+
+	config, database := migratedDatabase(t)
+
+	err := postgres.MigratePlugin(t.Context(), config, notesRun(t, fstest.MapFS{
+		"1_create_items.sql": createItemsFile,
+		"2_create_tags.sql":  createTagsFile,
+		"10_add_item.sql":    migrationFile("INSERT INTO plugin_notes__items (title) VALUES ('Shopping list');"),
+	}))
+
+	if err != nil {
+		t.Fatalf("MigratePlugin() error = %v, want nil with file 10 run after files 1 and 2", err)
+	}
+	if got := recordedFileNumbers(t, database); !slices.Equal(got, []int64{1, 2, 10}) {
+		t.Errorf("the plugin version table records the files in the order %v, want 1, 2 and 10", got)
+	}
+	checkNotesVersion(t, database, versionText(10, "a"))
+}
+
 func TestMigratePluginAppliesNothingOnASecondRun(t *testing.T) {
 	t.Parallel()
 
