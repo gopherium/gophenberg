@@ -26,6 +26,7 @@ import {
 	notesWithSettings,
 	serveNotesSettings,
 } from './pluginSettingsFixtures'
+import { GENERAL_FAILURE_WORDS, findTitleBox, rejectNotesSaves, storeNotesSaves, typeTitle } from './pluginSettingsPage'
 import { adminCapabilities, adminUser, renderAt, renderWithRouterAt } from './render'
 import { followMediaLink, pressEnter, saveChangesButton } from './settingsPage'
 import { writeLimitIntoPage } from './siteSettings'
@@ -49,9 +50,6 @@ const USER_WITHOUT_ACTIVATE_PLUGINS = {
 /** A time limit far shorter than any test. */
 const SHORT_LIMIT = 20
 
-/** The words of a request the server gave no reason for. */
-const NO_REASON = 'Something went wrong. Try again.'
-
 /** The words of a failed read of the settings. */
 const READ_FAILURE = 'The settings could not be read, so nothing can be changed here yet.'
 
@@ -64,66 +62,6 @@ const PAUSED_NOTES = {
 	status: 'paused' as const,
 	paused_step: 'start',
 	paused_reason: NOTES_ERROR,
-}
-
-/**
- * Serves the settings of the plugin called Notes and stores what each save sends once the gate opens.
- * @param pluginSettings - The plugin with its settings before any save.
- * @param answerGate - The promise each save waits on before it stores.
- * @returns What the saves have sent so far.
- */
-function storeNotesSaves(pluginSettings = NOTES_SETTINGS, answerGate: Promise<void> = Promise.resolve()): unknown[] {
-	const saveBodies: unknown[] = []
-	let storedSettings = pluginSettings.settings
-	const answer = () => HttpResponse.json({ ...pluginSettings, settings: storedSettings })
-	server.use(
-		http.get(NOTES_SETTINGS_URL, answer),
-		http.patch(NOTES_SETTINGS_URL, async ({ request }) => {
-			const changes = (await request.json()) as Record<string, string>
-			saveBodies.push(changes)
-			await answerGate
-			storedSettings = storedSettings.map((setting) =>
-				setting.key in changes ? { ...setting, value: changes[setting.key].trim(), source: 'saved' } : setting,
-			)
-			return answer()
-		}),
-	)
-	return saveBodies
-}
-
-/**
- * Rejects every save of the settings of the plugin called Notes once the gate opens.
- * @param code - The code each save answers with.
- * @param meta - The data each save answers with.
- * @param answerGate - The promise each save waits on before it answers.
- */
-function rejectNotesSaves(code: string, meta: Record<string, unknown>, answerGate: Promise<void> = Promise.resolve()) {
-	server.use(
-		http.patch(NOTES_SETTINGS_URL, async () => {
-			await answerGate
-			return HttpResponse.json({ error: 'The disk is full.', code, meta }, { status: 422 })
-		}),
-	)
-}
-
-/**
- * Returns the box of the title of the notes, once it shows.
- * @returns The box.
- */
-function findTitleBox(): Promise<HTMLElement> {
-	return screen.findByRole('textbox', { name: /^Title/ })
-}
-
-/**
- * Types a title in the place of the one the box of the title of the notes holds.
- * @param title - The title to type.
- * @returns The box.
- */
-async function typeTitle(title: string): Promise<HTMLElement> {
-	const titleBox = await findTitleBox()
-	await userEvent.clear(titleBox)
-	await userEvent.type(titleBox, title)
-	return titleBox
 }
 
 /** The press that sends the form, by the control a reader presses. */
@@ -547,7 +485,7 @@ test.each([
 	await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), NO_REASON)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(screen.getByRole('main'), GENERAL_FAILURE_WORDS)).toBeInTheDocument()
 })
 
 test("stops a save past the site's time limit, says so in the notice and turns Save changes on", async () => {
@@ -558,7 +496,7 @@ test("stops a save past the site's time limit, says so in the notice and turns S
 	await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), NO_REASON)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(screen.getByRole('main'), GENERAL_FAILURE_WORDS)).toBeInTheDocument()
 	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
