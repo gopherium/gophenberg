@@ -87,6 +87,10 @@ test('reads the parser plugins the config names', () => {
 	expect(instrumenterOptions({ mutator: { plugins: ['jsx'] } }).plugins).toEqual(['jsx'])
 })
 
+test('turns legacy decorators off when the config does', () => {
+	expect(instrumenterOptions({ mutator: { legacyDecorators: false } }).legacyDecorators).toBe(false)
+})
+
 test('uses the instrumenter defaults when the config sets no mutator', () => {
-	expect(instrumenterOptions({})).toEqual({ plugins: null, excludedMutations: [], ignorers: [] })
+	expect(instrumenterOptions({})).toEqual({ plugins: null, excludedMutations: [], ignorers: [], legacyDecorators: true })
 })

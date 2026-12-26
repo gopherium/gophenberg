@@ -36,7 +36,7 @@ const QUIET: ConstructorParameters<typeof Instrumenter>[0] = {
 /** The part of the Stryker config that shapes which mutants a run makes. */
 export interface MutationConfig {
 	ignorers?: string[]
-	mutator?: { plugins?: unknown[] | null; excludedMutations?: string[] }
+	mutator?: { plugins?: unknown[] | null; excludedMutations?: string[]; legacyDecorators?: boolean }
 }
 
 /**
@@ -46,7 +46,7 @@ export interface MutationConfig {
  */
 export function instrumenterOptions(config: MutationConfig): InstrumenterOptions {
 	const ignorers = (config.ignorers ?? []).map((name) => {
-		const plugin = strykerPlugins.find((found) => found.kind === 'Ignore' && found.name === name)
+		const plugin = strykerPlugins.find((localPlugin) => localPlugin.kind === 'Ignore' && localPlugin.name === name)
 		if (plugin === undefined) {
 			throw new Error(`the mutation config names the ignorer ${name}, which no local plugin declares`)
 		}
@@ -56,6 +56,7 @@ export function instrumenterOptions(config: MutationConfig): InstrumenterOptions
 		plugins: config.mutator?.plugins ?? null,
 		excludedMutations: config.mutator?.excludedMutations ?? [],
 		ignorers,
+		legacyDecorators: config.mutator?.legacyDecorators ?? true,
 	}
 }
 
