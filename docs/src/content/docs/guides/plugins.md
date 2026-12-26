@@ -1,13 +1,14 @@
 ---
 title: Plugins
-description: Seeing which plugins the site runs, and why one is paused.
+description: Seeing which plugins the site runs, changing their settings, and why one is paused.
 ---
 
 A plugin adds a feature to Gophenberg, such as the
 [RSS feed](/reference/rss-feed/). Every plugin is built into the
 `gophenberg` program, so there is nothing to upload, and each one
 runs from the first start. The **Plugins** screen lists them, says
-whether each one runs, and says why one stopped.
+whether each one runs, says why one stopped, and opens the settings
+of each plugin that has some.
 
 ## The list of plugins
 
@@ -22,8 +23,8 @@ site holds, and whether it runs.*
 Description, its Status and its Version. Status is a badge:
 
 - **Active** for a plugin that runs.
-- **Paused** for a plugin that failed while the site started. The
-  next section explains it.
+- **Paused** for a plugin that failed while the site started, see
+  [a paused plugin](#a-paused-plugin).
 - **Inactive** for a plugin turned off on purpose. No screen or
   command turns a plugin off yet, so you will not meet this one for
   now.
@@ -32,13 +33,22 @@ The version is the one the plugin's `plugin.json` gives, such as
 `0.0.1` for the feed. A plugin whose `plugin.json` gives no
 description or no version shows an empty cell there.
 
-The names and descriptions of the plugins Gophenberg ships, such as
-Feed, show in the language you read the admin in. A plugin you build
-in yourself shows the words its `plugin.json` gives.
+The names, the descriptions and the setting labels of the plugins
+Gophenberg ships, such as Feed, show in the language you read the
+admin in. A plugin you build in yourself shows the words its
+`plugin.json` gives.
 
 On a phone the list shows one plugin per row with its name, its
 description and its status. The version is not on the row. Turn it
 on under **View options**.
+
+**Opening a plugin's settings.** A plugin that has settings, such as
+Feed, has a **Settings** button at the end of its row. It shows while
+the pointer rests on the row, and on a phone it always shows. On a
+screen in between, such as a small tablet, **Settings** sits in the
+actions menu of the row. You see it only when your role also carries
+`manage_settings`, which `admin` carries. It opens
+[the settings of the plugin](#the-settings-of-a-plugin).
 
 **Finding a plugin.** The search box reads `Search plugins…` and
 matches names and descriptions, never the error of a paused plugin.
@@ -68,10 +78,52 @@ with no plugin at all says *No plugins yet*. When the server cannot
 answer, the screen says *The plugins could not be loaded.* in place
 of the list.
 
-No row has a menu or a tick box yet. You cannot turn a plugin off
-or on, add one or delete one from the admin. To add or remove a
-plugin, build the `gophenberg` program with or without it, as
-[write a plugin](/extending/write-a-plugin/) shows.
+**Settings** is the only action a row offers. You cannot turn a
+plugin off or on, add one or delete one from the admin. To add or
+remove a plugin, build the `gophenberg` program with or without it,
+as [write a plugin](/extending/write-a-plugin/) shows.
+
+## The settings of a plugin
+
+A plugin with settings has a page for them, such as
+`/admin/plugins/feed/settings` for Feed. The page carries the
+plugin's name, with a link back to **Plugins** before it, and one card
+with every setting. Feed has two, **Feed title** and **Posts in the
+feed**.
+
+Change what you need and press **Save changes**. The page saves only
+the settings you changed. The number boxes, a rejected value, a failed
+save and leaving the page work as on the Settings screen, see
+[saving the settings](/guides/settings/#saving-the-settings). One
+thing differs. An emptied number box does not stay empty here. It
+turns into 0, or into the nearest number the setting takes, so an
+emptied **Posts in the feed** turns into 1.
+
+In a list, end each item with a comma or the Enter key. Text typed
+without one is not saved.
+
+An emptied text box saves an empty text, not the default. A feed
+saved with an empty title has no title. To get the default back, type
+it again, `Gophenberg` for the feed. A length of time, such as `30s`,
+cannot be empty. The page asks for one and saves nothing until you
+type it.
+
+**When a change applies.** A saved change needs no restart. The feed
+uses it the next time someone reads the feed. A plugin that reads a
+setting only while it starts follows at the next restart.
+
+**A setting you cannot change.** Whoever runs the server can set a
+plugin's setting there, see
+[plugin settings](/self-hosting/configuration/#plugin-settings). The
+page then saves no change to it, and the line under its box names the
+variable that sets it. For the feed title, it reads:
+
+> Your server sets this with `GOPHENBERG_PLUGIN_FEED__TITLE`, so it
+> cannot be changed here. Ask whoever looks after your site to change
+> it.
+
+A secret, such as an API key, is set on the server only. Its box is
+always off and never shows the value.
 
 ## A paused plugin
 
@@ -107,6 +159,13 @@ after it stays as the plugin wrote it, in English. The server log
 writes the same error with the plugin and the step in front, such as
 `pluginkit: feed register:`, so you can search the log for it.
 
+**Its settings.** A paused plugin keeps its **Settings** button. The
+page says that the plugin is paused, with the same line as the list.
+You can still change a setting and save it, and the change reaches
+the plugin when the site restarts. When the settings themselves
+paused the plugin, such as a bad value on the server, the page shows
+no box. It asks you to have the value fixed first.
+
 **Bringing it back.** The screen only shows the pause. Fix what the
 error names, then restart the server. Every start tries a paused
 plugin again, and once it starts, its row reads **Active** with
@@ -122,7 +181,8 @@ Here is the feed, from a bad value to a fix:
    `register` step and its address answers 404.
 2. You reload **Plugins**. The Feed row reads **Paused**, with the
    line above under its name. The **Paused** tab now holds the feed,
-   and **Active** says *No active plugins*.
+   and **Active** says *No active plugins*. **Settings** on the row
+   opens a page with the same line and no box.
 3. Whoever runs the server removes the line, or sets a whole number,
    and restarts it. The Feed row reads **Active** again.
 
