@@ -92,7 +92,13 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const content = useMemo(() => serialize(blocks), [blocks])
 	const write = useMutation({
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
-		onMutate: (): PanelValues => ({ status, slug, parentId, excerpt, fields }),
+		onMutate: (): PanelValues => ({
+			status,
+			slug,
+			parentId,
+			excerpt,
+			fields: { ...savedValues.fields, ...shownFields },
+		}),
 		onSuccess: async (outcome, changes, valuesAtStart) => {
 			toaster.show(reportOf(outcome, changes))
 			if (outcome.kind === 'saved') {
@@ -106,7 +112,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	/**
 	 * Takes the post the server wrote, except the shown panel values changed while the write ran.
 	 * @param savedPost - The post the server reported after the write.
-	 * @param valuesAtStart - The panel values the buffer held when the write started.
+	 * @param valuesAtStart - The panel values when the write started, with the saved value of every hidden field.
 	 */
 	function adoptSavedPost(savedPost: PostDetail, valuesAtStart: PanelValues) {
 		setSavedValues({

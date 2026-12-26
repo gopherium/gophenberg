@@ -270,6 +270,37 @@ test('keeps a custom field typed while a save runs when its conditions still sho
 	expect(result.current.dirty).toBe(true)
 })
 
+test('keeps a custom field typed while a save runs under a field that was hidden when the save started', async () => {
+	const typedFields = { 'on-sale': true, 'has-end-day': true, 'end-day': 'Sunday' }
+	const { result } = renderBuffer({ fields: { 'on-sale': false } }, [
+		declaredField('on-sale', 'boolean'),
+		declaredField('has-end-day', 'boolean', { conditions: [[{ source: 'on-sale', operator: '==', value: 'true' }]] }),
+		declaredField('end-day', 'text', { conditions: [[{ source: 'has-end-day', operator: '==', value: 'true' }]] }),
+	])
+	act(() => result.current.setFields({ 'on-sale': false, 'has-end-day': true }))
+
+	await runWrite(result, 'save', { fields: { 'on-sale': false } }, (buffer) => buffer.setFields(typedFields))
+
+	expect(result.current.fields).toEqual(typedFields)
+	expect(result.current.dirty).toBe(true)
+})
+
+test.each(['70 percent off.', null])(
+	'keeps the value %s of a custom field hidden when a save starts and shown again while it runs',
+	async (saleNote) => {
+		const { result } = renderBuffer({ fields: { 'on-sale': true, 'sale-note': 'Half price.' } }, saleFields)
+		act(() => result.current.setFields({ 'on-sale': false, 'sale-note': saleNote }))
+
+		await runWrite(result, 'save', { fields: { 'on-sale': false, 'sale-note': 'Half price.' } }, (buffer) =>
+			buffer.setFields({ ...buffer.fields, 'on-sale': true }),
+		)
+
+		expect(result.current.fields).toEqual({ 'on-sale': true, 'sale-note': saleNote })
+		const sentChanges = await runWrite(result, 'save', { fields: { 'on-sale': true } })
+		expect(sentChanges).toHaveProperty('fields', { 'on-sale': true, 'sale-note': saleNote })
+	},
+)
+
 test('leaves nothing to save when a section is changed and changed back while a save runs', async () => {
 	const { result } = renderBuffer({ fields: { hero: { heading: 'Welcome' } } })
 
