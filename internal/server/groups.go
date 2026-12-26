@@ -4,9 +4,8 @@ package server
 
 import (
 	"context"
-	"errors"
-	"math/big"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -621,22 +620,19 @@ func (s *server) storedGroup(r *http.Request) (content.Group, error) {
 	return content.Group{}, content.ErrGroupNotFound
 }
 
-// isWholeNumber reports whether text is a base 10 whole number of any size.
-func isWholeNumber(text string) bool {
-	_, ok := new(big.Int).SetString(text, 10)
-	return ok
-}
+// wholeNumberPattern matches a base 10 whole number of any size.
+var wholeNumberPattern = regexp.MustCompile(`^[+-]?[0-9]+$`)
 
 // groupIDOf returns the group identifier the path names, or the reason it names none.
 func groupIDOf(r *http.Request) (int, error) {
 	groupIDText := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(groupIDText, 10, 32)
-	if errors.Is(err, strconv.ErrRange) && isWholeNumber(groupIDText) {
-		return 0, content.ErrGroupNotFound
-	}
-	if err != nil {
+	if !wholeNumberPattern.MatchString(groupIDText) {
 		return 0, content.Refuse(content.ErrGroupNotFound, "group_id_malformed",
 			"content: the group identifier is not a number", nil)
 	}
-	return int(id), nil
+	groupID, err := strconv.ParseInt(groupIDText, 10, 32)
+	if err != nil {
+		return 0, content.ErrGroupNotFound
+	}
+	return int(groupID), nil
 }
