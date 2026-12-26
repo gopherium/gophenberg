@@ -116,6 +116,12 @@ function findFailureNotice(words: string) {
 	return findSaveFailedNotice(screen.getByRole('main'), words)
 }
 
+/** Presses Try again in the notice of a save whose answer was lost. */
+async function pressTryAgain() {
+	const notice = await findFailureNotice(GENERAL_FAILURE_WORDS)
+	await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
+}
+
 /**
  * Saves the title Site Notes and loses the answer and the read that follows it.
  * @param client - The query client of the page.
@@ -292,10 +298,10 @@ test('keeps the notice of a save without an answer while the server stores only 
 	await typeNewPerPage()
 	serveNotesSettings(NOTES_WITH_NEW_TITLE)
 	await pressSaveChanges()
-	const notice = await findFailureNotice(GENERAL_FAILURE_WORDS)
+	await findFailureNotice(GENERAL_FAILURE_WORDS)
 	await waitFor(() => expect(client.isFetching()).toBe(0))
 	const saveBodies = storeNotesSaves(NOTES_WITH_NEW_TITLE)
-	await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
+	await pressTryAgain()
 
 	await waitFor(() => expect(saveBodies).toEqual([{ per_page: '20' }]))
 })
@@ -476,6 +482,32 @@ test('keeps a title typed back before the read tells that a save without an answ
 	expect(await findToast('Settings saved.')).toBeInTheDocument()
 	await waitUntilSaveIsOn()
 	expect(titleBox).toHaveValue('Field Notes')
+})
+
+test('says from Try again that a lost save was stored, the old title typed back kept as unsaved', async () => {
+	const { client } = renderWithRouterAt(PATH)
+	const titleBox = await loseTitleSaveAndNextRead(client)
+	await typeTitle('Field Notes')
+	serveNotesSettings(NOTES_WITH_NEW_TITLE)
+	await pressTryAgain()
+
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+	await waitUntilSaveIsOn()
+	expect(titleBox).toHaveValue('Field Notes')
+	expect(screen.queryByText(NOTICE_TITLE)).not.toBeInTheDocument()
+})
+
+test('takes the notice of a lost save away once Try again reads the title typed back', async () => {
+	const { client } = renderWithRouterAt(PATH)
+	await loseTitleSaveAndNextRead(client)
+	await typeTitle('Field Notes')
+	serveNotesSettings(NOTES_SETTINGS)
+	await pressTryAgain()
+
+	await waitFor(() => expect(screen.queryByText(NOTICE_TITLE)).not.toBeInTheDocument())
+	await waitUntilNothingToSave()
+	expect(saveChangesButton()).toHaveFocus()
+	expectNoSavedToast()
 })
 
 test('keeps a title typed back when only a later save tells that the one before it stored the new one', async () => {

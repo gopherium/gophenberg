@@ -409,7 +409,7 @@ function useSpokenRejection(settings: Setting[]) {
  * Returns the values and the save of a form over the settings of a plugin.
  * @param editorProps - The plugin with its settings as the server last answered them, and when it did.
  * @param saveButtonRef - The Save changes button.
- * @returns The values, their edit, whether they changed or may be lost, the save, whether it runs and how it failed.
+ * @returns The values, their edit, what of them is unsaved, the save with its state, and a new read of the settings.
  */
 function usePluginSettingsForm(
 	{ pluginSettings: { plugin, settings }, settingsUpdatedAt }: PluginSettingsEditorProps,
@@ -469,7 +469,8 @@ function usePluginSettingsForm(
 	const resultMessage = saveMutation.isError
 		? failedSaveResultMessage(saveMutation, settings, settingsUpdatedAt)
 		: undefined
-	if (failureMessage !== undefined && !hasChanges) {
+	const hasUnsavedEdits = Object.keys(editsToKeep(settings, edits, unansweredSettingKeys)).length > 0
+	if (failureMessage !== undefined && !hasUnsavedEdits) {
 		setFailureMessage(undefined)
 	}
 	if (resultMessage !== undefined && lastEndedSave !== saveMutation.variables) {
@@ -488,7 +489,7 @@ function usePluginSettingsForm(
 		editValues: (newEdits: Partial<SettingValues>) =>
 			setEdits((currentEdits) => editsToKeep(settings, { ...currentEdits, ...newEdits }, unansweredSettingKeys)),
 		hasChanges,
-		hasUnsavedEdits: Object.keys(editsToKeep(settings, edits, unansweredSettingKeys)).length > 0,
+		hasUnsavedEdits,
 		saveChanges: (changes: SettingChanges) => {
 			setEdits(editsToKeep(settings, edits, unansweredSettingKeys))
 			saveMutation.mutate({
@@ -501,6 +502,7 @@ function usePluginSettingsForm(
 		isSaving: saveMutation.isPending,
 		rejection,
 		failureMessage,
+		readSettingsAgain: () => void queryClient.invalidateQueries({ queryKey }),
 	}
 }
 
@@ -528,7 +530,11 @@ function PluginSettingsEditor({ pluginSettings, settingsUpdatedAt }: PluginSetti
 			}
 		>
 			<div className="gophenberg-settings">
-				<SaveFailedNotice failureMessage={settingsForm.failureMessage} saveButtonRef={saveButtonRef} />
+				<SaveFailedNotice
+					failureMessage={settingsForm.failureMessage}
+					saveButtonRef={saveButtonRef}
+					onRetryWithoutChanges={hasChanges ? undefined : settingsForm.readSettingsAgain}
+				/>
 				{pluginSettings.status === 'paused' && (
 					<PausedPluginNotice pluginSettings={pluginSettings}>
 						{__('Saved changes reach it when the site restarts.', 'gophenberg')}
