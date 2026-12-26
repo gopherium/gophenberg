@@ -3,11 +3,11 @@ title: Configuration
 description: Every environment variable, what the binary serves where, and what stops startup.
 ---
 
-Gophenberg is configured entirely through environment variables. A
-`.env` file in the working directory is read at startup, and real
-environment variables win over it. Every command reads the same
-settings, the `.env` file included, so `migrate` or an account
-command run beside the server finds the database the server uses.
+Gophenberg is configured through environment variables. A `.env` file
+in the working directory is read at startup, and real environment
+variables win over it. Every command reads the same variables, the
+`.env` file included, so `migrate` or an account command run beside
+the server finds the database the server uses.
 The two exceptions are `server:install` and `server:uninstall`, which
 read [the server settings](#the-server-settings) and take none of
 their settings from a `.env` file.
@@ -67,7 +67,7 @@ so it takes the default.
 | `GOPHENBERG_PICKER_PAGE_SIZE` | No | `50` | The page size the media picker opens at, one of the sizes above. Unset and with no `50` among them, the size a list opens at |
 | `GOPHENBERG_TOAST_DURATION` | No | `6s` | How long a confirmation message with no button stays on screen, in whole milliseconds from `1ms` to `2147483647ms` |
 | `GOPHENBERG_TOAST_ACTION_DURATION` | No | `10s` | How long a confirmation message with a button stays on screen, in whole milliseconds from `1ms` to `2147483647ms` |
-| `GOPHENBERG_DIALOG_WRITE_TIMEOUT` | No | `60s` | How long the admin waits on a change it sent before it stops waiting and says the change failed, in whole milliseconds from `1ms` to `2147483647ms`. It covers admin dialogs, the Save changes button of a field group page and of Settings, and the forms that add a field. The server may still finish a change it already received. The server writes this limit into the admin page, so the admin still stops waiting when the settings cannot be read |
+| `GOPHENBERG_DIALOG_WRITE_TIMEOUT` | No | `60s` | How long the admin waits on a change it sent before it stops waiting and says the change failed, in whole milliseconds from `1ms` to `2147483647ms`. It covers admin dialogs, the Save changes button of a field group page, of Settings and of a plugin's settings page, and the forms that add a field. The server may still finish a change it already received. The server writes this limit into the admin page, so the admin still stops waiting when the settings cannot be read |
 | `GOPHENBERG_FORMAT_LOCALE` | No | `es-ES` | The locale the admin writes dates, times and numbers in, whatever language its screens are in |
 | `GOPHENBERG_DEFAULT_ROLE` | No | `member` | The role the Add User screen starts on, as WordPress's New User Default Role does. It must be a role the core or a plugin declares, see [roles](/guides/users/#roles) |
 | `GOPHENBERG_SMTP_HOST` | No | | The mail relay invitations are sent through. Unset, adding a user shows you the activation link instead, see [invitation mail](#invitation-mail) |
@@ -162,19 +162,37 @@ The two underscores keep these names apart from the site's own
 `GOPHENBERG_PLUGIN_` settings in the table above, such as
 `GOPHENBERG_PLUGIN_DB_CONNS`, which never hold two in a row.
 
-A variable left out or left empty takes the default the plugin's
-manifest gives, or reads empty when it gives none. So a line
-`GOPHENBERG_PLUGIN_FEED__TITLE=` left in `.env` keeps the title
-`Gophenberg`. A plugin's secret, such as an API key, is the one value
-the site does not trim. It is taken exactly as the environment holds
-it.
+An administrator can also save a value on
+[the plugin's settings page](/guides/plugins/#the-settings-of-a-plugin).
+A variable with a value wins over the saved one and locks the setting:
+the page names the variable, and nobody can change the setting there.
+The saved value stays in the database. Remove the variable and restart
+the server, and it applies again.
+
+A variable left out or left empty sets nothing. The plugin takes the
+saved value, or the default its manifest gives when nobody saved one,
+or reads empty when there is no default. So a line
+`GOPHENBERG_PLUGIN_FEED__TITLE=` left in `.env` locks nothing. A
+plugin's secret, such as an API key, comes from its variable only. It
+is also the one value the site does not trim. It is taken exactly as
+the environment holds it.
 
 The site reads these variables when it starts, so a change applies at
-the next start. A value the setting's type rejects, such as a word
+the next start. A value saved in the admin needs no restart. When more
+than one server serves the site, it reaches the other servers at their
+next start.
+
+Only `serve` reads the saved values. Every other command, a plugin's
+own included, takes the variable or the default. Set the variable when
+a command needs the same value as the site.
+
+A variable whose value the setting's type rejects, such as a word
 where a number belongs, pauses that plugin with a reason that names
 the variable, and the rest of the site starts, see
 [a plugin that fails at start](#a-plugin-that-fails-at-start).
-`gophenberg check` fails on the same value before a rollout.
+`gophenberg check` fails on the same value before a rollout. The site
+[never pauses a plugin](/extending/the-plugin-sdk/#settings) over a
+saved value.
 
 ## The PostgreSQL server
 
@@ -1508,9 +1526,9 @@ one. It pauses a plugin at the first of these steps that returns an
 error or panics, and the rest of the site starts and serves:
 
 - `register`, when its `Register` runs, when its `ID()` returns
-  anything but the `id` in its manifest, or when the settings its
-  manifest lists or a value set for one break the rules, see
-  [plugin settings](#plugin-settings)
+  anything but the `id` in its manifest, or when a setting its
+  manifest lists or the value of that setting's variable breaks the
+  rules, see [plugin settings](#plugin-settings)
 - `roles`, when it declares its roles
 - `types`, when it declares its content types
 - `hooks`, when the hooks its manifest lists under `hooks` do not
