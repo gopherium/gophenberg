@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Notice, speak } from '@gophenberg/frontend-sdk'
+import { ACTIVATE_PLUGINS, Notice, can, speak, useSession } from '@gophenberg/frontend-sdk'
 import '@gophenberg/frontend-sdk/dataviews'
 import { ErrorNotice, LoadingScreen, Page, PageBreadcrumb, PageBreadcrumbs, useToaster } from '@gopherium/godmin'
 import { SettingsForm, canShowRejection, formValues, settingChanges } from '@gopherium/godmin/settings-form'
@@ -102,11 +102,12 @@ interface PluginSettingsPageProps {
 }
 
 /**
- * Renders the frame of the settings page of a plugin: the breadcrumb back to Plugins, the title and what is under it.
+ * Renders the frame of a plugin's settings page, with a link back to Plugins for a reader who may open that screen.
  * @param props - The name of the plugin, the header actions and the content.
  * @returns The page element, titled after the plugin once its name is read.
  */
 function PluginSettingsPage({ pluginName, actions, children }: PluginSettingsPageProps) {
+	const canOpenPlugins = can(useSession().data, ACTIVATE_PLUGINS)
 	return (
 		<Page
 			title={pluginName ?? __('Plugin settings', 'gophenberg')}
@@ -117,11 +118,13 @@ function PluginSettingsPage({ pluginName, actions, children }: PluginSettingsPag
 					: sprintf(__('Choose how the %s plugin works.', 'gophenberg'), pluginName)
 			}
 			breadcrumbs={
-				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
-					<PageBreadcrumb render={<Link to="/plugins" activeOptions={{ exact: true }} />}>
-						{pluginsMenuItem.label}
-					</PageBreadcrumb>
-				</PageBreadcrumbs>
+				canOpenPlugins && (
+					<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
+						<PageBreadcrumb render={<Link to="/plugins" activeOptions={{ exact: true }} />}>
+							{pluginsMenuItem.label}
+						</PageBreadcrumb>
+					</PageBreadcrumbs>
+				)
 			}
 			actions={actions}
 		>

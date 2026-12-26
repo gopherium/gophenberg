@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { MANAGE_SETTINGS, Notice } from '@gophenberg/frontend-sdk'
+import { ACTIVATE_PLUGINS, MANAGE_SETTINGS, Notice } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import type { Setting } from '@gopherium/godmin/settings-form'
 import { seedSession } from '@gopherium/react-auth/testing'
@@ -38,6 +38,12 @@ const PATH = '/plugins/notes/settings'
 const USER_WITHOUT_MANAGE_SETTINGS = {
 	...adminUser,
 	capabilities: adminCapabilities.filter((capability) => capability !== MANAGE_SETTINGS),
+}
+
+/** The administrator who may change settings and may not open Plugins. */
+const USER_WITHOUT_ACTIVATE_PLUGINS = {
+	...adminUser,
+	capabilities: adminCapabilities.filter((capability) => capability !== ACTIVATE_PLUGINS),
 }
 
 /** A time limit far shorter than any test. */
@@ -139,6 +145,17 @@ test('titles the page with the name of the plugin, a link back to Plugins before
 	expect(pluginsLink).toHaveAttribute('href', '/admin/plugins')
 	expect(pluginsLink).not.toHaveAttribute('aria-current')
 	expect(screen.getByText('Choose how the Notes plugin works.')).toHaveClass('godmin-page__subtitle')
+})
+
+test('shows no link back to Plugins to a reader who may not open Plugins', async () => {
+	renderAt(PATH, USER_WITHOUT_ACTIVATE_PLUGINS)
+
+	const title = await screen.findByRole('heading', { level: 2, name: 'Notes' })
+
+	const header = within(title.closest('header') as HTMLElement)
+	expect(header.queryByRole('navigation', { name: 'Breadcrumbs' })).not.toBeInTheDocument()
+	expect(header.queryByRole('link', { name: 'Plugins' })).not.toBeInTheDocument()
+	expect(await findTitleBox()).toBeEnabled()
 })
 
 test('shows each setting with its value and its help in a card titled Settings', async () => {
