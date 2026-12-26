@@ -1015,6 +1015,7 @@ test('falls back to the actions menu once the trigger Edit opened from is gone, 
 	renderAt('/media')
 	await userEvent.click(await screen.findByRole('button', { name: /^Harbor at dawn/ }))
 	const dialog = await screen.findByRole('dialog', { name: 'Edit media' })
+	await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Title' })).toHaveFocus())
 	act(() => setViewport({ width: 1280 }))
 	const card = await cardOf('Harbor at dawn')
 
