@@ -12,7 +12,7 @@ import type { Autosave, PostChanges, PostDetail, SaveOutcome } from './api'
 import { holdWrite } from './postWrites'
 import type { ContentField } from './types'
 import { shownValues } from './conditions'
-import { changedFieldValues, sameFieldValues } from './fieldValues'
+import { changedFieldValues } from './fieldValues'
 
 export interface EditorBuffer {
 	title: string
@@ -140,7 +140,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		excerpt,
 		fields,
 		totals,
-		dirty: hasUnsavedChanges({ title, content, slug, parentId, excerpt, status, fields }, savedValues),
+		dirty: hasUnsavedChanges({ title, content, slug, parentId, excerpt, status, fields: shownFields }, savedValues),
 		shown: shownFields,
 		saving: write.isPending,
 		version,
@@ -214,7 +214,7 @@ function hasUnsavedChanges(currentValues: PostValues, savedValues: PostValues): 
 		currentValues.parentId !== savedValues.parentId ||
 		currentValues.excerpt !== savedValues.excerpt ||
 		currentValues.status !== savedValues.status ||
-		!sameFieldValues(currentValues.fields, savedValues.fields)
+		Object.keys(changedFieldValues(currentValues.fields, savedValues.fields)).length > 0
 	)
 }
 

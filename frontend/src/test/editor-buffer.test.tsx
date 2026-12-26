@@ -79,6 +79,12 @@ function declaredField(key: string, kind: string, settings: Record<string, unkno
 	return { key, label: key, kind, relatesTo: '', many: false, required: false, settings, fields: [], updatedAt: '' }
 }
 
+/** The fields of a type that shows its sale note only while the post is on sale. */
+const saleFields = [
+	declaredField('on-sale', 'boolean'),
+	declaredField('sale-note', 'text', { conditions: [[{ source: 'on-sale', operator: '==', value: 'true' }]] }),
+]
+
 /**
  * Returns blocks carrying the given paragraph text.
  * @param text - The words the paragraph holds.
@@ -230,10 +236,7 @@ test('leaves nothing to save once the answer drops a cleared custom field', asyn
 
 test('leaves nothing to save after a save that left out a custom field its conditions hide', async () => {
 	const answeredFields = { 'on-sale': false, 'sale-note': 'Half price.' }
-	const { result } = renderBuffer({ fields: { 'on-sale': true, 'sale-note': 'Half price.' } }, [
-		declaredField('on-sale', 'boolean'),
-		declaredField('sale-note', 'text', { conditions: [[{ source: 'on-sale', operator: '==', value: 'true' }]] }),
-	])
+	const { result } = renderBuffer({ fields: { 'on-sale': true, 'sale-note': 'Half price.' } }, saleFields)
 	act(() => result.current.setFields({ 'on-sale': false, 'sale-note': 'Typed before the sale ended.' }))
 
 	const sentChanges = await runWrite(result, 'save', { fields: answeredFields })
@@ -241,6 +244,21 @@ test('leaves nothing to save after a save that left out a custom field its condi
 	expect(sentChanges).toHaveProperty('fields', { 'on-sale': false })
 	expect(result.current.fields).toEqual(answeredFields)
 	expect(result.current.dirty).toBe(false)
+})
+
+test('counts a custom field typed while a save runs as unsaved only while its conditions show it', async () => {
+	const storedFields = { 'on-sale': false, 'sale-note': 'Half price.' }
+	const { result } = renderBuffer({ fields: storedFields }, saleFields)
+
+	await runWrite(result, 'save', { fields: storedFields }, (buffer) => {
+		buffer.setFields({ 'on-sale': true, 'sale-note': 'Typed while the save ran.' })
+		buffer.setFields({ 'on-sale': false, 'sale-note': 'Typed while the save ran.' })
+	})
+
+	expect(result.current.dirty).toBe(false)
+	act(() => result.current.setFields({ ...result.current.fields, 'on-sale': true }))
+	expect(result.current.fields).toEqual({ 'on-sale': true, 'sale-note': 'Typed while the save ran.' })
+	expect(result.current.dirty).toBe(true)
 })
 
 test('leaves nothing to save when a section is changed and changed back while a save runs', async () => {
