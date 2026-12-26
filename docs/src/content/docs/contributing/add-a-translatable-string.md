@@ -71,11 +71,13 @@ shows the catalogue text while the stored text still equals the shipped
 English and no plugin declared the type. A text Gophenberg ships for a
 new built-in type belongs in that file, never on a screen.
 
-A plugin's name and description also arrive from the server, and they
-are the second exception. `frontend/src/pluginsscreen/words.ts` hands
-them to `__`, and the template reads them from each plugin's
+A plugin's name and description, and the label and help of each of its
+settings, also arrive from the server, and they are the second
+exception. `manifestText` in `frontend/src/pluginsscreen/words.ts`
+hands them to `__`, and the template reads them from each plugin's
 `plugin.json`. So the plugins Gophenberg ships show in the reader's
-language on the Plugins screen.
+language on the Plugins screen and on the settings page of each
+plugin.
 
 ## When one word means two things
 

@@ -68,11 +68,12 @@ own. A rule the kit cannot reach, such as [`hook-calls`](#hook-calls)
 on a plugin whose `Start` failed, finds nothing in that run and
 reports on the next run, once the fault is fixed.
 
-Like the site, `Check` lends each setting the value its variable
+`Check` lends each setting the value its variable
 `GOPHENBERG_PLUGIN_<ID>__<KEY>` holds in the environment `go test`
-runs in, and its default while the variable is unset or empty. A
-value the setting rejects is the error `Register` answers, as on the
-site. Set a variable for one test with `t.Setenv` before `Check`:
+runs in, and its default while the variable is unset or empty. It
+knows no value saved in the admin. A value the setting rejects is the
+error `Register` answers, as on the site. Set a variable for one test
+with `t.Setenv` before `Check`:
 
 ```go
 func TestTheEventsPluginKeepsThePluginRules(t *testing.T) {
