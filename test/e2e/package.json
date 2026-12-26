@@ -9,6 +9,6 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "^26.5.0",
-    "smtp-server": "3.22.0"
+    "smtp-server": "3.22.1"
   }
 }
