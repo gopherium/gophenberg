@@ -203,6 +203,13 @@ _, err := p.db.Exec(ctx, "INSERT INTO greetings (name) VALUES ($1)", name)
   `COMMIT` or `ROLLBACK`, with
   `dbkit: start and end a transaction with Begin, Commit and Rollback`.
   Inside a transaction, `SAVEPOINT`, `RELEASE` and `ROLLBACK TO` work.
+- When a statement of a transaction fails, roll back and begin again.
+  PostgreSQL rejects every later statement until you roll back. SQLite
+  keeps the transaction open after most failures, but rolls it back by
+  itself after some, such as a write past its deadline or a full disk.
+  The share then rejects every later statement and `Commit` with
+  `dbkit: SQLite rolled the transaction back, start a new one with Begin`,
+  and `Rollback` returns no error.
 - On a SQLite database the share rewrites these placeholders for
   SQLite before the statement runs. It rejects a statement that writes
   a parameter as `?`, such as `WHERE id = ?`, with
