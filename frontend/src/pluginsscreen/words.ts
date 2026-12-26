@@ -54,7 +54,7 @@ function stepSentences(): Map<string, string> {
  * @param step - The step the plugin's record names, empty when it names none.
  * @returns The sentence, holding one %s where the plugin's own error goes.
  */
-function pausedSentence(step: string): string {
+export function pausedSentence(step: string): string {
 	return stepSentences().get(step) ?? __('It failed. Error message: %s', 'gophenberg')
 }
 
@@ -107,7 +107,7 @@ export function pluginsTabs(): PluginsTabs {
  * @param text - The text, in English as the manifest wrote it.
  * @returns The catalogue's text, the English when the catalogue holds none.
  */
-function manifestText(text: string): string {
+export function manifestText(text: string): string {
 	return text === '' ? '' : __(text, 'gophenberg')
 }
 
