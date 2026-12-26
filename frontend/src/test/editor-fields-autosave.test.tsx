@@ -94,6 +94,36 @@ test('parks a field edit even when no word moved', async () => {
 	expect(parks[0].body).toMatchObject({ title: storedPost.title, fields: { color: 'green' } })
 })
 
+test('sends another autosave once the conditions hide a field whose text the last one stored', async () => {
+	const onSaleField = { ...TYPE_WITH_FIELDS.fields[0], key: 'on-sale', label: 'On sale', kind: 'boolean' }
+	const saleNoteField = {
+		...TYPE_WITH_FIELDS.fields[0],
+		key: 'sale-note',
+		label: 'Sale note',
+		settings: { conditions: [[{ source: 'on-sale', operator: '==', value: 'true' }]] },
+	}
+	server.use(
+		http.get('/api/types', () =>
+			HttpResponse.json({ items: [{ ...TYPE_WITH_FIELDS, fields: [onSaleField, saleNoteField] }] }),
+		),
+		http.get(`/api/content/${storedPost.id}`, () =>
+			HttpResponse.json({ ...storedPost, status: 'published', fields: { 'on-sale': false } }),
+		),
+	)
+	renderAt(EDITOR_PATH)
+	await userEvent.click(await screen.findByLabelText('On sale'))
+	await userEvent.type(await screen.findByLabelText('Sale note'), 'Half price.')
+	await tick(AUTOSAVE_INTERVAL)
+	await waitFor(() => expect(parks).toHaveLength(1))
+	expect(parks[0].body).toHaveProperty('fields', { 'on-sale': true, 'sale-note': 'Half price.' })
+
+	await userEvent.click(screen.getByLabelText('On sale'))
+	await tick(AUTOSAVE_INTERVAL)
+
+	await waitFor(() => expect(parks).toHaveLength(2))
+	expect(parks[1].body).toHaveProperty('fields', { 'on-sale': false })
+})
+
 test('brings the parked field values back when the buffer is restored', async () => {
 	const sent: Record<string, unknown>[] = []
 	server.use(

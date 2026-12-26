@@ -37,102 +37,117 @@ export interface EditorBuffer {
 	setParentId: (parentId: string | null) => void
 	setExcerpt: (excerpt: string) => void
 	setFields: (fields: Record<string, unknown>) => void
-	restore: (kept: { title: string, content: string, excerpt: string, fields: Record<string, unknown> }) => void
+	restore: (valuesToRestore: {
+		title: string
+		content: string
+		excerpt: string
+		fields: Record<string, unknown>
+	}) => void
 	onInput: (blocks: Block[]) => void
 	onChange: (blocks: Block[]) => void
 	undo: () => void
 	redo: () => void
 	save: () => void
 	publish: () => void
-	adoptParked: (parked: Autosave) => void
+	adoptParked: (autosave: Autosave) => void
 }
+
+/** The values the panels beside the editor change. */
+type PanelValues = Pick<EditorBuffer, 'status' | 'slug' | 'parentId' | 'excerpt' | 'fields'>
+
+/** The values a save stores. */
+type PostValues = PanelValues & Pick<EditorBuffer, 'title' | 'content'>
 
 /**
  * Returns the editing buffer held over a stored post.
  * @param postId - The post being edited.
- * @param stored - The post as the server last reported it.
- * @param declared - The fields the type declares, judging which values the rules show.
+ * @param post - The post as the server last reported it.
+ * @param declaredFields - The fields the type declares, judging which values the rules show.
  * @returns The buffer and the handlers changing it.
  */
-export function useEditorBuffer(postId: string, stored: PostDetail, declared: ContentField[] = []): EditorBuffer {
+export function useEditorBuffer(postId: string, post: PostDetail, declaredFields: ContentField[] = []): EditorBuffer {
 	const client = useQueryClient()
 	const toaster = useToaster()
-	const [title, setTitle] = useState(stored.title)
-	const [status, setStatus] = useState(stored.status)
-	const [slug, setSlug] = useState(stored.slug)
-	const [parentId, setParentId] = useState(stored.parentId)
-	const [excerpt, setExcerpt] = useState(stored.excerpt)
-	const [fields, setFields] = useState(stored.fields)
-	const [totals, setTotals] = useState(stored.fieldTotals)
-	const [version, setVersion] = useState(stored.updatedAt)
-	const shown = useMemo(() => shownValues(declared, fields), [declared, fields])
-	const [opening] = useState(() => parse(stored.content))
-	const [saved, setSaved] = useState(() => ({
-		title: stored.title,
-		content: serialize(opening),
-		slug: stored.slug,
-		parentId: stored.parentId,
-		excerpt: stored.excerpt,
-		status: stored.status,
-		fields: stored.fields,
+	const [title, setTitle] = useState(post.title)
+	const [status, setStatus] = useState(post.status)
+	const [slug, setSlug] = useState(post.slug)
+	const [parentId, setParentId] = useState(post.parentId)
+	const [excerpt, setExcerpt] = useState(post.excerpt)
+	const [fields, setFields] = useState(post.fields)
+	const [totals, setTotals] = useState(post.fieldTotals)
+	const [version, setVersion] = useState(post.updatedAt)
+	const shownFields = useMemo(() => shownValues(declaredFields, fields), [declaredFields, fields])
+	const [openingBlocks] = useState(() => parse(post.content))
+	const [savedValues, setSavedValues] = useState(() => ({
+		title: post.title,
+		content: serialize(openingBlocks),
+		slug: post.slug,
+		parentId: post.parentId,
+		excerpt: post.excerpt,
+		status: post.status,
+		fields: post.fields,
 	}))
-	const history = useStateWithHistory<Block[]>(opening)
+	const history = useStateWithHistory<Block[]>(openingBlocks)
 	const blocks = history.value as Block[]
 	const content = useMemo(() => serialize(blocks), [blocks])
 	const write = useMutation({
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
-		onSuccess: async (outcome, changes) => {
+		onMutate: (): PanelValues => ({
+			status,
+			slug,
+			parentId,
+			excerpt,
+			fields: { ...savedValues.fields, ...shownFields },
+		}),
+		onSuccess: async (outcome, changes, valuesAtStart) => {
 			toaster.show(reportOf(outcome, changes))
 			if (outcome.kind === 'saved') {
-				adopt(outcome.post)
-				client.setQueryData<PostDetail>(['post', postId], (cached) => cached && outcome.post)
+				adoptSavedPost(outcome.post, valuesAtStart)
+				client.setQueryData<PostDetail>(['post', postId], (cachedPost) => cachedPost && outcome.post)
 				await client.invalidateQueries({ queryKey: ['posts'] })
 			}
 		},
 		onError: () => toaster.show(__('Could not save that post.', 'gophenberg')),
 	})
 	/**
-	 * Takes the post the server wrote as the new settled buffer.
-	 * @param written - The post the server reported after the write.
+	 * Takes the post the server wrote, except the shown panel values changed while the write ran.
+	 * @param savedPost - The post the server reported after the write.
+	 * @param valuesAtStart - The panel values when the write started, with the saved value of every hidden field.
 	 */
-	function adopt(written: PostDetail) {
-		setSaved({
-			title: written.title,
-			content: written.content,
-			slug: written.slug,
-			parentId: written.parentId,
-			excerpt: written.excerpt,
-			status: written.status,
-			fields: written.fields,
+	function adoptSavedPost(savedPost: PostDetail, valuesAtStart: PanelValues) {
+		setSavedValues({
+			title: savedPost.title,
+			content: savedPost.content,
+			slug: savedPost.slug,
+			parentId: savedPost.parentId,
+			excerpt: savedPost.excerpt,
+			status: savedPost.status,
+			fields: savedPost.fields,
 		})
-		setStatus(written.status)
-		setSlug(written.slug)
-		setParentId(written.parentId)
-		setExcerpt(written.excerpt)
-		setFields(written.fields)
-		setTotals(written.fieldTotals)
-		setVersion(written.updatedAt)
+		setStatus((currentStatus) => valueAfterSave(currentStatus, valuesAtStart.status, savedPost.status))
+		setSlug((currentSlug) => valueAfterSave(currentSlug, valuesAtStart.slug, savedPost.slug))
+		setParentId((currentParentId) => valueAfterSave(currentParentId, valuesAtStart.parentId, savedPost.parentId))
+		setExcerpt((currentExcerpt) => valueAfterSave(currentExcerpt, valuesAtStart.excerpt, savedPost.excerpt))
+		setFields((currentFields) => ({
+			...savedPost.fields,
+			...changedFieldValues(shownValues(declaredFields, currentFields), valuesAtStart.fields),
+		}))
+		setTotals(savedPost.fieldTotals)
+		setVersion(savedPost.updatedAt)
 	}
 	return {
 		title,
 		blocks,
 		content,
 		status,
-		savedStatus: saved.status,
+		savedStatus: savedValues.status,
 		slug,
 		parentId,
 		excerpt,
 		fields,
 		totals,
-		dirty:
-			title !== saved.title ||
-			content !== saved.content ||
-			slug !== saved.slug ||
-			parentId !== saved.parentId ||
-			excerpt !== saved.excerpt ||
-			status !== saved.status ||
-			!sameFieldValues(fields, saved.fields),
-		shown,
+		dirty: hasUnsavedChanges({ title, content, slug, parentId, excerpt, status, fields }, savedValues),
+		shown: shownFields,
 		saving: write.isPending,
 		version,
 		hasUndo: history.hasUndo,
@@ -143,19 +158,19 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 		setParentId,
 		setExcerpt,
 		setFields,
-		restore: (kept: {
+		restore: (valuesToRestore: {
 			title: string
 			content: string
 			excerpt: string
 			fields: Record<string, unknown>
 		}) => {
-			setTitle(kept.title)
-			setExcerpt(kept.excerpt)
-			setFields({ ...fields, ...kept.fields })
-			history.setValue(parse(kept.content), false)
+			setTitle(valuesToRestore.title)
+			setExcerpt(valuesToRestore.excerpt)
+			setFields({ ...fields, ...valuesToRestore.fields })
+			history.setValue(parse(valuesToRestore.content), false)
 		},
-		onInput: (next: Block[]) => history.setValue(next, true),
-		onChange: (next: Block[]) => history.setValue(next, false),
+		onInput: (changedBlocks: Block[]) => history.setValue(changedBlocks, true),
+		onChange: (changedBlocks: Block[]) => history.setValue(changedBlocks, false),
 		undo: history.undo,
 		redo: history.redo,
 		save: () =>
@@ -166,7 +181,7 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 				excerpt,
 				status,
 				parent_id: parentId,
-				fields: changedFieldValues(shown, saved.fields),
+				fields: changedFieldValues(shownFields, savedValues.fields),
 			}),
 		publish: () =>
 			write.mutate({
@@ -176,19 +191,48 @@ export function useEditorBuffer(postId: string, stored: PostDetail, declared: Co
 				excerpt,
 				status: 'published',
 				parent_id: parentId,
-				fields: changedFieldValues(shown, saved.fields),
+				fields: changedFieldValues(shownFields, savedValues.fields),
 			}),
-		adoptParked: (parked: Autosave) => {
-			setSaved((held) => ({
-				...held,
-				title: parked.title,
-				content: parked.content,
-				excerpt: parked.excerpt,
-				fields: { ...held.fields, ...parked.fields },
+		adoptParked: (autosave: Autosave) => {
+			setSavedValues((currentSavedValues) => ({
+				...currentSavedValues,
+				title: autosave.title,
+				content: autosave.content,
+				excerpt: autosave.excerpt,
+				fields: { ...currentSavedValues.fields, ...autosave.fields },
 			}))
-			setVersion(parked.savedAt)
+			setVersion(autosave.savedAt)
 		},
 	}
+}
+
+/**
+ * Reports whether the buffer holds a value that differs from the saved one.
+ * @param currentValues - The values the buffer holds, hidden fields included.
+ * @param savedValues - The values the server last saved.
+ * @returns Whether any value differs.
+ */
+function hasUnsavedChanges(currentValues: PostValues, savedValues: PostValues): boolean {
+	return (
+		currentValues.title !== savedValues.title ||
+		currentValues.content !== savedValues.content ||
+		currentValues.slug !== savedValues.slug ||
+		currentValues.parentId !== savedValues.parentId ||
+		currentValues.excerpt !== savedValues.excerpt ||
+		currentValues.status !== savedValues.status ||
+		!sameFieldValues(currentValues.fields, savedValues.fields)
+	)
+}
+
+/**
+ * Returns the value a panel shows once a save answers.
+ * @param currentValue - The value the panel shows when the answer lands.
+ * @param valueAtStart - The value it showed when the save started.
+ * @param savedValue - The value the server saved.
+ * @returns The saved value, or the current one when it changed while the save ran.
+ */
+function valueAfterSave<Value>(currentValue: Value, valueAtStart: Value, savedValue: Value): Value {
+	return currentValue === valueAtStart ? savedValue : currentValue
 }
 
 /**

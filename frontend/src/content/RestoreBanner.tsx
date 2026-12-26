@@ -7,21 +7,21 @@ import { useEffect, useId, useState } from 'react'
 
 import { fetchAutosave } from './api'
 import type { Autosave, PostDetail } from './api'
-import { sameFieldValues } from './fieldValues'
+import { changedFieldValues } from './fieldValues'
 import { writesSettled } from './postWrites'
 
 /**
- * Reports whether the post already holds the kept words.
- * @param kept - The autosave the server holds.
- * @param stored - The post as the server last reported it.
- * @returns Whether the words match.
+ * Reports whether the post already stores every value of an autosave.
+ * @param autosave - The autosave the server holds.
+ * @param post - The post as the server last reported it.
+ * @returns Whether restoring the autosave would change nothing.
  */
-function holdsKeptWords(kept: Autosave, stored: PostDetail): boolean {
+function isAutosaveStoredInPost(autosave: Autosave, post: PostDetail): boolean {
 	return (
-		kept.title === stored.title &&
-		kept.content === stored.content &&
-		kept.excerpt === stored.excerpt &&
-		sameFieldValues(kept.fields, stored.fields)
+		autosave.title === post.title &&
+		autosave.content === post.content &&
+		autosave.excerpt === post.excerpt &&
+		Object.keys(changedFieldValues(autosave.fields, post.fields)).length === 0
 	)
 }
 
@@ -32,7 +32,7 @@ function holdsKeptWords(kept: Autosave, stored: PostDetail): boolean {
  * @returns The autosave to offer, or nothing.
  */
 function offerable(kept: Autosave | null | undefined, stored: PostDetail): Autosave | null {
-	if (kept === null || kept === undefined || holdsKeptWords(kept, stored)) {
+	if (kept === null || kept === undefined || isAutosaveStoredInPost(kept, stored)) {
 		return null
 	}
 	const current = kept.savedAt === stored.updatedAt || Date.parse(kept.savedAt) > Date.parse(stored.updatedAt)
