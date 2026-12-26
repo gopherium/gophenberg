@@ -63,9 +63,9 @@ const NESTED_GROUPS = [
 ].join('\n\n')
 
 const COVER = [
-	'<!-- wp:cover {"url":"/media/2026/08/harbor.jpg","id":7} -->',
+	'<!-- wp:cover {"url":"/media/2026/08/harbor.jpg"} -->',
 	'<div class="wp-block-cover">',
-	'<img class="wp-block-cover__image-background wp-image-7" alt="" src="/media/2026/08/harbor.jpg"/>',
+	'<img class="wp-block-cover__image-background" alt="" src="/media/2026/08/harbor.jpg"/>',
 	'<span aria-hidden="true" class="wp-block-cover__background has-background-dim-100 has-background-dim"></span>',
 	`<div class="wp-block-cover__inner-container">${paragraph('Inside cover')}</div></div>`,
 	'<!-- /wp:cover -->',
