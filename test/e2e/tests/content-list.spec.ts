@@ -235,31 +235,31 @@ test('says no results are found when a search matches none', async ({ page }) =>
 })
 
 test('trashes two ticked items at once and counts them in a toast', async ({ page }) => {
-	const first = `A post the list spec bins first ${RUN}`
-	const second = `A post the list spec bins second ${RUN}`
-	await draftTitled(page, first)
-	await draftTitled(page, second)
+	const firstTitle = `A post the list spec bins first ${RUN}`
+	const secondTitle = `A post the list spec bins second ${RUN}`
+	await draftTitled(page, firstTitle)
+	await draftTitled(page, secondTitle)
 	await page.goto(`/admin/content/post?search=${encodeURIComponent('the list spec bins')}`)
 
-	await page.getByRole('checkbox', { name: first, exact: true }).check()
-	await page.getByRole('checkbox', { name: second, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${firstTitle}`, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${secondTitle}`, exact: true }).check()
 	await expect(page.getByText('2 Items selected')).toBeVisible()
 	await page.getByRole('button', { name: 'Trash', exact: true }).click()
 
 	await expect(page.locator('#root').getByText('2 items moved to the trash.')).toBeVisible()
-	await expect(page.getByRole('link', { name: first, exact: true })).toBeHidden()
+	await expect(page.getByRole('link', { name: firstTitle, exact: true })).toBeHidden()
 })
 
 test('brings two ticked items back unticked and out of the trash once Undo is pressed in the trash toast', async ({
 	page,
 }) => {
-	const first = `A post the list spec undoes first ${RUN}`
-	const second = `A post the list spec undoes second ${RUN}`
-	await draftTitled(page, first)
-	await draftTitled(page, second)
+	const firstTitle = `A post the list spec undoes first ${RUN}`
+	const secondTitle = `A post the list spec undoes second ${RUN}`
+	await draftTitled(page, firstTitle)
+	await draftTitled(page, secondTitle)
 	await page.goto(`/admin/content/post?search=${encodeURIComponent('the list spec undoes')}`)
-	await page.getByRole('checkbox', { name: first, exact: true }).check()
-	await page.getByRole('checkbox', { name: second, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${firstTitle}`, exact: true }).check()
+	await page.getByRole('checkbox', { name: `Select ${secondTitle}`, exact: true }).check()
 	await expect(page.getByText('2 Items selected')).toBeVisible()
 	await page.getByRole('button', { name: 'Trash', exact: true }).click()
 	const toast = page.locator('.godmin-toast', { hasText: '2 items moved to the trash.' })
@@ -268,10 +268,10 @@ test('brings two ticked items back unticked and out of the trash once Undo is pr
 	await undo.click()
 
 	await expect(page.locator('#root').getByText('2 posts have been restored.')).toBeVisible()
-	await expect(page.getByRole('link', { name: first, exact: true })).toBeVisible()
-	await expect(page.getByRole('link', { name: second, exact: true })).toBeVisible()
-	await expect(page.getByRole('checkbox', { name: first, exact: true })).not.toBeChecked()
-	await expect(page.getByRole('checkbox', { name: second, exact: true })).not.toBeChecked()
+	await expect(page.getByRole('link', { name: firstTitle, exact: true })).toBeVisible()
+	await expect(page.getByRole('link', { name: secondTitle, exact: true })).toBeVisible()
+	await expect(page.getByRole('checkbox', { name: `Select ${firstTitle}`, exact: true })).not.toBeChecked()
+	await expect(page.getByRole('checkbox', { name: `Select ${secondTitle}`, exact: true })).not.toBeChecked()
 	await statusTab(page, 'Trash').click()
 	await expect(statusTab(page, 'Trash')).toHaveAttribute('aria-current', 'page')
 	await page.getByRole('searchbox', { name: 'Search posts…', exact: true }).fill(RUN)

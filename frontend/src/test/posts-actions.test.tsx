@@ -243,11 +243,16 @@ test('sends the trash of a post only once the autosave its editor sent as it clo
 })
 
 test('moves the focus to the list once the trash finishes, and to the next row once the rows land', async () => {
-	const next = { ...PUBLISHED, id: '019fb000-0000-7000-8000-000000000002', slug: 'next', title: 'Notes for Next Week' }
-	server.use(http.get('/api/content', () => HttpResponse.json({ items: [PUBLISHED, next], total: 2 })))
+	const nextPost = {
+		...PUBLISHED,
+		id: '019fb000-0000-7000-8000-000000000002',
+		slug: 'next',
+		title: 'Notes for Next Week',
+	}
+	server.use(http.get('/api/content', () => HttpResponse.json({ items: [PUBLISHED, nextPost], total: 2 })))
 	renderAt('/content/post')
 	const row = (await screen.findByRole('link', { name: PUBLISHED.title })).closest('tr') as HTMLElement
-	const release = holdReads('/api/content', { items: [next], total: 1 })
+	const release = holdReads('/api/content', { items: [nextPost], total: 1 })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Actions' }))
 	await userEvent.click(await screen.findByRole('menuitem', { name: 'Trash' }))
@@ -255,7 +260,7 @@ test('moves the focus to the list once the trash finishes, and to the next row o
 	await findActionToast('"Welcome to Gophenberg" moved to the trash.')
 	await waitFor(() => expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus())
 	release()
-	await waitFor(() => expect(screen.getByRole('checkbox', { name: next.title })).toHaveFocus())
+	await waitFor(() => expect(screen.getByRole('checkbox', { name: `Select ${nextPost.title}` })).toHaveFocus())
 })
 
 test('shows the reason a refused trash gave in a toast, never above the list', async () => {
