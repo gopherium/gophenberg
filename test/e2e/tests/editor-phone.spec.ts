@@ -400,6 +400,10 @@ test.describe('on a phone', () => {
 			await expect.poll(placed).toEqual({ centre: PHONE.width / 2, gap: 32, lines: 1 })
 		})
 	})
+})
+
+test.describe('the block inserter on a phone', () => {
+	test.use({ viewport: PHONE, isMobile: true, hasTouch: true })
 
 	test('opens the block inserter inside the screen', async ({ page }) => {
 		await openDraft(page)
