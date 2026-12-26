@@ -14,14 +14,14 @@
 				"type": "text",
 				"default": "Gophenberg",
 				"label": "Feed title",
-				"help": "The channel title feed readers display"
+				"help": "The channel title feed readers display."
 			},
 			{
 				"key": "items",
 				"type": "count",
 				"default": "20",
 				"label": "Posts in the feed",
-				"help": "How many posts the feed carries",
+				"help": "How many posts the feed carries.",
 				"min": 1
 			}
 		]
