@@ -461,6 +461,18 @@ host_facts() {
 	stat -c '%U:%G %a %n' / /opt /usr/local/bin
 }
 
+# check_caddy_ports stops when something on the runner already listens on a port Caddy answers on.
+check_caddy_ports() {
+	local listeners
+	listeners="$(ss -Hltn 'sport = :80 or sport = :443' && ss -Hlun 'sport = :443')"
+	if [ -n "$listeners" ]; then
+		printf '::error title=%s::%s %s\n' "Port already in use on this runner" \
+			"GitHub gave this job a runner where port 80 or 443 is already taken, and the site this test installs" \
+			"needs both. Your change did not cause it. A maintainer can run the job again."
+		exit 1
+	fi
+}
+
 # os_version prints the release of Ubuntu the runner runs, such as 24.04.
 os_version() {
 	awk -F= '$1 == "VERSION_ID" { gsub(/"/, "", $2); print $2 }' /etc/os-release
@@ -963,6 +975,7 @@ run() {
 	mkdir -p "$out" "$site/v1/core" "$keys" "$records" "$install_site"
 	trap stop_background EXIT
 	host_facts
+	check_caddy_ports
 	purge_postgresql
 	close_opt
 	read_versions
