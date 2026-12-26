@@ -12,7 +12,7 @@ require (
 	github.com/cucumber/godog v0.16.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/google/uuid v1.6.0
-	github.com/gopherium/framework/dbkit v0.3.1-0.20261213231134-9d0e476aae75
+	github.com/gopherium/framework/dbkit v0.3.1-0.20261226180029-64a902cea5e9
 	github.com/gopherium/framework/dbkit/postgres v0.4.1-0.20261224233354-5f039c1b0425
 	github.com/gopherium/framework/dbkit/sqlite v0.5.1-0.20261224233354-5f039c1b0425
 	github.com/gopherium/framework/goncierge v0.1.0
