@@ -34,13 +34,17 @@ func FuzzSanitizeServesNothingThePolicyWouldRemove(f *testing.F) {
 		"<<!-- wp:x -->",
 		"<textarea><!-- wp:x --></textarea><!-- wp:y -->",
 		"<svg><!-- wp:x --></svg>",
+		`<!-- wp:image {"width":"9px","captionPosition":"overlay"} --><figure style="a:b">` +
+			`<figcaption>x</figcaption></figure><!-- /wp:image -->`,
+		`<!-- wp:gallery {"captionPosition":"outside"} --><figure class="has-nested-images">` +
+			`<p>x</p></figure><!-- /wp:gallery -->`,
 	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, content string) {
-		served := seenByABrowser(Sanitize(content))
-		if again := policy.Sanitize(served); again != served {
-			t.Errorf("Sanitize(%q) serves markup the policy removes:\n got %q\nthen %q", content, served, again)
+		browserMarkup := seenByABrowser(Sanitize(content))
+		if policyMarkup := policy.Sanitize(browserMarkup); policyMarkup != browserMarkup {
+			t.Errorf("Sanitize(%q) serves markup the policy removes:\n got %q\nthen %q", content, browserMarkup, policyMarkup)
 		}
 	})
 }

@@ -199,6 +199,13 @@ The inserter also has a **Media** tab with your images, videos, audio
 and files. Click one to place it in the post, or press **Open Media
 Library** below them to pick it in the dialog.
 
+An Image or Gallery block chooses where its captions go. Open the
+block's **Settings** tab and look for **Image caption position**.
+**Overlay** draws the caption over the bottom of the picture, and
+**Outside image** draws it under the picture. The public page shows
+the same. An Image starts with **Outside image**, and a Gallery
+starts with **Overlay**.
+
 A picture placed in a post keeps pointing at the library. Deleting
 it from the library does not repair the post, so check where a
 file is used before removing it.

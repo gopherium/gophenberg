@@ -250,6 +250,11 @@ An item's `content` is its block markup as HTML, sanitized for public
 delivery, with the block comment markers intact so a parser can
 identify each block.
 
+The server adds one style to the stored markup. When an Image or
+Gallery block names a caption position, its `figure` carries the
+custom properties that `/gophenberg/blocks.css` reads to place the
+caption.
+
 The `fields` object carries the item's values, keyed by field key.
 A text, number, date or yes-no field holds its value as it was
 typed. A choice field holds the stored value, and the label sits in
