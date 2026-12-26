@@ -3,6 +3,7 @@
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import type { Setting } from '@gopherium/godmin/settings-form'
 import { onlineManager } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Fragment } from 'react'
@@ -113,6 +114,21 @@ async function pressSaveChanges() {
  */
 function findFailureNotice(words: string) {
 	return findSaveFailedNotice(screen.getByRole('main'), words)
+}
+
+/**
+ * Saves the title Site Notes and loses the answer and the read that follows it.
+ * @param client - The query client of the page.
+ * @returns The box of the title.
+ */
+async function loseTitleSaveAndNextRead(client: QueryClient): Promise<HTMLElement> {
+	loseSaveAnswers()
+	const titleBox = await typeTitle('Site Notes')
+	server.use(http.get(NOTES_SETTINGS_URL, () => HttpResponse.error()))
+	await pressSaveChanges()
+	await findFailureNotice(GENERAL_FAILURE_WORDS)
+	await waitFor(() => expect(client.isFetching()).toBe(0))
+	return titleBox
 }
 
 /** Checks that no toast says that a save worked. */
@@ -302,13 +318,8 @@ test('takes the notice of a save whose answer was lost away with another box cha
 })
 
 test('says that a save worked once the reader comes back after its answer and the next read were lost', async () => {
-	loseSaveAnswers()
 	const { client } = renderWithRouterAt(PATH, adminUser, Fragment, 0)
-	await typeTitle('Site Notes')
-	server.use(http.get(NOTES_SETTINGS_URL, () => HttpResponse.error()))
-	await pressSaveChanges()
-	await findFailureNotice(GENERAL_FAILURE_WORDS)
-	await waitFor(() => expect(client.isFetching()).toBe(0))
+	await loseTitleSaveAndNextRead(client)
 	serveNotesSettings(NOTES_WITH_NEW_TITLE)
 
 	comeBackToTab()
@@ -426,13 +437,8 @@ test('keeps a title typed back before the read tells that a save without an answ
 })
 
 test('keeps a title typed back when only a later save tells that the one before it stored the new one', async () => {
-	loseSaveAnswers()
 	const { client } = renderWithRouterAt(PATH)
-	const titleBox = await typeTitle('Site Notes')
-	server.use(http.get(NOTES_SETTINGS_URL, () => HttpResponse.error()))
-	await pressSaveChanges()
-	await findFailureNotice(GENERAL_FAILURE_WORDS)
-	await waitFor(() => expect(client.isFetching()).toBe(0))
+	const titleBox = await loseTitleSaveAndNextRead(client)
 	await typeTitle('Field Notes')
 	await typeNewPerPage()
 	const saveBodies = storeNotesSaves(NOTES_WITH_NEW_TITLE)
@@ -442,6 +448,75 @@ test('keeps a title typed back when only a later save tells that the one before 
 	await waitUntilSaveIsOn()
 	expect(saveBodies).toEqual([{ per_page: '20' }])
 	expect(titleBox).toHaveValue('Field Notes')
+})
+
+test('keeps a title typed back though another box changes while the save after a lost one runs', async () => {
+	const laterSave = gate()
+	const { client } = renderWithRouterAt(PATH)
+	const titleBox = await loseTitleSaveAndNextRead(client)
+	await typeTitle('Field Notes')
+	await typeNewPerPage()
+	storeNotesSaves(NOTES_WITH_NEW_TITLE, laterSave.held)
+	await pressSaveChanges()
+	await typePerPageBack()
+	laterSave.release()
+
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+	await waitUntilSaveIsOn()
+	expect(titleBox).toHaveValue('Field Notes')
+})
+
+test('keeps a title typed back though the server rejects the save after a lost one', async () => {
+	const { client } = renderWithRouterAt(PATH)
+	const titleBox = await loseTitleSaveAndNextRead(client)
+	await typeTitle('Field Notes')
+	await typeNewPerPage()
+	rejectNotesSaves('disk_full', {})
+	serveNotesSettings(NOTES_WITH_NEW_TITLE)
+	await pressSaveChanges()
+	await findFailureNotice('The disk is full.')
+	await waitFor(() => expect(client.isFetching()).toBe(0))
+	expect(titleBox).toHaveValue('Field Notes')
+	const saveBodies = storeNotesSaves(NOTES_WITH_NEW_TITLE)
+	await pressSaveChanges()
+
+	await waitFor(() => expect(saveBodies).toEqual([{ title: 'Field Notes', per_page: '20' }]))
+})
+
+test('keeps a title typed back during a second save though the read after the first ran as it started', async () => {
+	const secondSave = gate()
+	loseSaveAnswers()
+	const { client } = renderWithRouterAt(PATH)
+	const titleBox = await typeTitle('Site Notes')
+	const readGate = delayReads(NOTES_SETTINGS)
+	await pressSaveChanges()
+	await findFailureNotice(GENERAL_FAILURE_WORDS)
+	storeNotesSaves(NOTES_SETTINGS, secondSave.held)
+	await pressSaveChanges()
+	readGate.release()
+	await waitFor(() => expect(client.isFetching()).toBe(0))
+	await typeTitle('Field Notes')
+	secondSave.release()
+
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+	await waitUntilSaveIsOn()
+	expect(titleBox).toHaveValue('Field Notes')
+})
+
+test('says nothing of a save without an answer before the next read though the server held the same text', async () => {
+	loseSaveAnswers()
+	const { client } = renderWithRouterAt(PATH)
+	const titleBox = await typeTitle('Field Notes ')
+	const readGate = delayReads(notesWithSettings(OTHER_TITLE_SETTING, PER_PAGE_SETTING))
+	await pressSaveChanges()
+	const notice = await findFailureNotice(GENERAL_FAILURE_WORDS)
+	readGate.release()
+	await waitFor(() => expect(client.isFetching()).toBe(0))
+
+	expectNoSavedToast()
+	expect(notice).toBeInTheDocument()
+	expect(titleBox).toHaveValue('Field Notes ')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 test('shows a title stored elsewhere in a box typed back after a read that found the save not stored', async () => {
@@ -596,6 +671,22 @@ test('reads the settings again after a second failed save though the read after 
 	expect(await findToast('Settings saved.')).toBeInTheDocument()
 	await waitUntilNothingToSave()
 	firstReadGate.release()
+})
+
+test('keeps a title typed back during a second save though the reader came back to the tab meanwhile', async () => {
+	const secondSave = gate()
+	const { client } = renderWithRouterAt(PATH, adminUser, Fragment, 0)
+	const titleBox = await loseTitleSaveAndNextRead(client)
+	storeNotesSaves(NOTES_SETTINGS, secondSave.held)
+	await pressSaveChanges()
+	comeBackToTab()
+	await waitFor(() => expect(client.isFetching()).toBe(0))
+	await typeTitle('Field Notes')
+	secondSave.release()
+
+	expect(await findToast('Settings saved.')).toBeInTheDocument()
+	await waitUntilSaveIsOn()
+	expect(titleBox).toHaveValue('Field Notes')
 })
 
 test('drops a read of the settings that a later save overtook', async () => {
