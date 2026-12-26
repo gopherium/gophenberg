@@ -12,7 +12,11 @@ import {
 
 export const EDITOR_SETTINGS = {
 	__experimentalBlockPatterns: [],
-	__experimentalFeatures: { layout: CANVAS_LAYOUT, useRootPaddingAwareAlignments: true },
+	__experimentalFeatures: {
+		layout: CANVAS_LAYOUT,
+		useRootPaddingAwareAlignments: true,
+		blocks: { 'core/cover': { dimensions: { minHeight: true } } },
+	},
 	__unstableIsBlockBasedTheme: true,
 	mediaUpload: editorMediaUpload,
 	allowedMimeTypes: ALLOWED_MIME_TYPES,

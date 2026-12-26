@@ -3,6 +3,7 @@
 import {
 	BlockEditorProvider,
 	BlockList,
+	BlockToolbar,
 	CANVAS_LAYOUT,
 	apiFetchAttempts,
 	clearApiFetchAttempts,
@@ -10,6 +11,7 @@ import {
 } from '@gophenberg/frontend-sdk/editor'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
 import { CANVAS_ROOT, EDITOR_SETTINGS, editorSettings } from '../content/editorSetup'
@@ -59,6 +61,15 @@ const NESTED_GROUPS = [
 	group(PLAIN, [paragraph(GROUPS.plain), group(FULL, [paragraph(GROUPS.fullInPlain)])]),
 	group(FLOW, [paragraph(GROUPS.flow), group(FULL, [paragraph(GROUPS.fullInFlow)])]),
 ].join('\n\n')
+
+const COVER = [
+	'<!-- wp:cover {"url":"/media/2026/08/harbor.jpg","id":7} -->',
+	'<div class="wp-block-cover">',
+	'<img class="wp-block-cover__image-background wp-image-7" alt="" src="/media/2026/08/harbor.jpg"/>',
+	'<span aria-hidden="true" class="wp-block-cover__background has-background-dim-100 has-background-dim"></span>',
+	`<div class="wp-block-cover__inner-container">${paragraph('Inside cover')}</div></div>`,
+	'<!-- /wp:cover -->',
+].join('')
 
 beforeAll(async () => {
 	await import('../content/EditorScreen')
@@ -122,11 +133,25 @@ test('carries none of the admin chrome', async () => {
 })
 
 test('turns on the root padding aware alignments of a WordPress block theme, at the canvas column sizes', () => {
-	expect(EDITOR_SETTINGS.__experimentalFeatures).toEqual({
+	expect(EDITOR_SETTINGS.__experimentalFeatures).toMatchObject({
 		layout: CANVAS_LAYOUT,
 		useRootPaddingAwareAlignments: true,
 	})
 	expect(EDITOR_SETTINGS.__unstableIsBlockBasedTheme).toBe(true)
+})
+
+test('lets the reader set the height of a selected Cover block, as WordPress does by default', async () => {
+	render(
+		<BlockEditorProvider value={parse(COVER)} settings={editorSettings(true)}>
+			<BlockToolbar hideDragHandle />
+			<BlockList {...CANVAS_ROOT} />
+		</BlockEditorProvider>,
+	)
+
+	await userEvent.click(screen.getByRole('document', { name: 'Block: Cover' }))
+
+	expect(await screen.findByRole('button', { name: 'Full height' })).toBeInTheDocument()
+	expect(document.querySelector('.block-library-cover__resizable-box-popover')).toBeInTheDocument()
 })
 
 test('lays the canvas root out as the WordPress post editor does, a padded constrained column', () => {

@@ -28,6 +28,7 @@ declare module '@wordpress/block-editor' {
 		__experimentalFeatures?: {
 			layout?: LayoutSizes
 			useRootPaddingAwareAlignments?: boolean
+			blocks?: Record<string, { dimensions?: { minHeight?: boolean } }>
 		}
 		__unstableIsBlockBasedTheme?: boolean
 	}
