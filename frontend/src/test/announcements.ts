@@ -39,7 +39,7 @@ export function listenAt(politeness: Politeness): () => string[] {
  * @returns Whether the element is such a region.
  */
 function isNoticeListRegion(element: HTMLElement): boolean {
-	return element.parentElement?.hasAttribute('data-wp-ui-notice-list') ?? false
+	return element.matches('[data-wp-ui-notice-list] > [data-visually-hidden] > *')
 }
 
 /**
