@@ -231,3 +231,39 @@ func TestAPluginStatementThatStartsATransactionOnSQLiteIsRejectedAndTheSiteWrite
 			siteErr, count, countErr)
 	}
 }
+
+func TestAPluginWriteInATransactionSQLiteRolledBackIsRejectedAndNothingIsStored(t *testing.T) {
+	t.Parallel()
+
+	notes := &depsKeeper{id: "notes"}
+	sqliteSiteWithDepsKeepers(t, nil, notes)
+	pluginDB := notes.deps.DB
+	createNotes := "CREATE TABLE plugin_notes__notes (id integer PRIMARY KEY, body text)"
+	if _, err := pluginDB.Exec(t.Context(), createNotes); err != nil {
+		t.Fatalf("creating the table: %v", err)
+	}
+	tx, err := pluginDB.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("Begin() error = %v, want a transaction", err)
+	}
+	insertNote := "INSERT OR ROLLBACK INTO plugin_notes__notes (id, body) VALUES ($1, $2)"
+	if _, err := tx.Exec(t.Context(), insertNote, 1, "first"); err != nil {
+		t.Fatalf("inserting inside the transaction: %v", err)
+	}
+
+	_, repeatedIDErr := tx.Exec(t.Context(), insertNote, 1, "repeated")
+	_, laterErr := tx.Exec(t.Context(), insertNote, 2, "second")
+	rollbackErr := tx.Rollback()
+
+	var count int
+	if err := pluginDB.QueryRow(t.Context(), "SELECT count(*) FROM plugin_notes__notes").Scan(&count); err != nil {
+		t.Fatalf("counting the notes: %v", err)
+	}
+	if !errors.Is(repeatedIDErr, dbkit.ErrTransactionRolledBack) || !errors.Is(laterErr, dbkit.ErrTransactionRolledBack) {
+		t.Errorf("the repeated id = %v and the write after it = %v, want %v from both",
+			repeatedIDErr, laterErr, dbkit.ErrTransactionRolledBack)
+	}
+	if rollbackErr != nil || count != 0 {
+		t.Errorf("Rollback() = %v with %d notes stored, want no error and no note", rollbackErr, count)
+	}
+}
