@@ -73,6 +73,36 @@ function canvas(page: Page) {
 	return page.frameLocator('iframe[name="editor-canvas"]')
 }
 
+/**
+ * Returns an Image block showing a stored picture 300 pixels wide with a caption, as the editor stores it.
+ * @param src - The address of the picture.
+ * @returns The block markup.
+ */
+function captionedImageBlock(src: string) {
+	return [
+		'<!-- wp:image {"width":"300px","sizeSlug":"full","linkDestination":"none"} -->',
+		`<figure class="wp-block-image size-full is-resized"><img src="${src}" alt="" style="width:300px;height:auto"/>` +
+			'<figcaption class="wp-element-caption">Boats at sunrise</figcaption></figure>',
+		'<!-- /wp:image -->',
+	].join('\n')
+}
+
+/** The blocks that place a caption, each with the position it does not start with. */
+const CAPTIONED_BLOCKS = [
+	{ type: 'core/image', markup: captionedImageBlock, position: 'Overlay', isCaptionOnPicture: true },
+	{
+		type: 'core/gallery',
+		markup: (src: string) =>
+			[
+				'<!-- wp:gallery {"linkTo":"none"} -->',
+				`<figure class="wp-block-gallery has-nested-images columns-default is-cropped">${captionedImageBlock(src)}</figure>`,
+				'<!-- /wp:gallery -->',
+			].join('\n'),
+		position: 'Outside image',
+		isCaptionOnPicture: false,
+	},
+]
+
 const createdPosts: string[] = []
 
 test.afterEach(async ({ page }) => {
@@ -336,6 +366,29 @@ async function sortControl(library: Locator): Promise<Locator> {
 async function sortBy(control: Locator, label: string) {
 	await control.click()
 	await control.page().getByRole('option', { name: label, exact: true }).click()
+}
+
+for (const { type, markup, position, isCaptionOnPicture } of CAPTIONED_BLOCKS) {
+	test(`draws the caption of a ${type} block on the public page where ${position} puts it`, async ({ page }) => {
+		const pictureId = await stored(page, `${PICTURE}-captioned`)
+		const picture = (await (await page.request.get(`/api/media/${pictureId}`)).json()) as { file: string }
+		await openDraft(page, markup(`/media/${picture.file}`))
+
+		await page.getByRole('button', { name: 'List View' }).click()
+		await page.getByRole('treegrid').getByRole('link').first().click()
+		await page.getByRole('tab', { name: 'Block' }).click()
+		await page.getByRole('tab', { name: 'Settings' }).click()
+		await page.getByRole('radio', { name: position }).click()
+		await page.getByRole('button', { name: 'Publish', exact: true }).click()
+		await expect(page.locator('#root').getByText('Post published.')).toBeVisible()
+
+		const post = (await (await page.request.get(`/api/content/${createdPosts.at(-1)}`)).json()) as { path: string }
+		await page.goto(`/${post.path}`)
+		const figure = page.locator('figure.wp-block-image')
+		const pictureBox = await boxOf(figure.locator('img'))
+		const captionBox = await boxOf(figure.locator('figcaption'))
+		expect(captionBox.y < pictureBox.y + pictureBox.height - 1).toBe(isCaptionOnPicture)
+	})
 }
 
 test('uploads two pictures chosen at once, counts them in a toast and serves them publicly', async ({ page }) => {
