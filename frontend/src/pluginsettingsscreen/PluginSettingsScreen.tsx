@@ -361,11 +361,11 @@ function useFocusedElementRef(): RefObject<Element | null> {
 }
 
 /**
- * Moves the focus to Save changes when new settings remove or turn off the element that has it.
+ * Moves the focus to Save changes when an answer of the server removes or turns off the element that has it.
  * @param saveButtonRef - The Save changes button.
- * @param settings - The settings as the server last answered them.
+ * @param settingsUpdatedAt - The time the server last answered the settings, in milliseconds.
  */
-function useFocusAfterNewSettings(saveButtonRef: RefObject<HTMLButtonElement | null>, settings: Setting[]) {
+function useFocusAfterSettingsAnswer(saveButtonRef: RefObject<HTMLButtonElement | null>, settingsUpdatedAt: number) {
 	const focusedElementRef = useFocusedElementRef()
 	useEffect(() => {
 		const focusedElement = focusedElementRef.current
@@ -373,7 +373,7 @@ function useFocusAfterNewSettings(saveButtonRef: RefObject<HTMLButtonElement | n
 		if (isFocusLost) {
 			saveButtonRef.current?.focus()
 		}
-	}, [focusedElementRef, saveButtonRef, settings])
+	}, [focusedElementRef, saveButtonRef, settingsUpdatedAt])
 }
 
 /**
@@ -477,7 +477,7 @@ function usePluginSettingsForm(
 		setFailureMessage(undefined)
 		setEdits(editsSinceSave(edits, submittedEdits))
 	}
-	useFocusAfterNewSettings(saveButtonRef, settings)
+	useFocusAfterSettingsAnswer(saveButtonRef, settingsUpdatedAt)
 	useEffect(() => {
 		if (resultMessage !== undefined) {
 			toaster.show(resultMessage)

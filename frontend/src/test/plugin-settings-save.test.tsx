@@ -347,11 +347,17 @@ test('says nothing of a save whose answer was lost once a later save runs', asyn
 	expectNoSavedToast()
 })
 
-test('moves the focus from Try again to Save changes when the read after the save takes the notice away', async () => {
+test.each([
+	{ title: 'Site Notes', answerKind: 'new', pluginSettings: NOTES_WITH_NEW_TITLE },
+	{ title: 'Field Notes ', answerKind: 'unchanged', pluginSettings: NOTES_SETTINGS },
+])('moves the focus from Try again to Save changes when a read of $answerKind settings takes the notice away', async ({
+	title,
+	pluginSettings,
+}) => {
 	loseSaveAnswers()
 	renderAt(PATH)
-	await typeTitle('Site Notes')
-	const readGate = delayReads(NOTES_WITH_NEW_TITLE)
+	await typeTitle(title)
+	const readGate = delayReads(pluginSettings)
 	await pressSaveChanges()
 	const notice = await findFailureNotice(GENERAL_FAILURE_WORDS)
 	act(() => within(notice).getByRole('button', { name: 'Try again' }).focus())
