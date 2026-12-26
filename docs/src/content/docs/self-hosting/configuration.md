@@ -1478,7 +1478,7 @@ answers `settings, plugins and command names are valid`, or names the
 settings it refuses and exits with code 1:
 
 ```sh
-docker compose run --rm -T gophenberg check
+docker compose run --rm -T --no-deps gophenberg check
 ```
 
 ### A plugin that fails at start

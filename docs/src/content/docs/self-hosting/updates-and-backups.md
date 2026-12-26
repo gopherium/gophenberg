@@ -23,7 +23,7 @@ your back:
 # 0. back up the database and the media volume, see What to back up
 # 1. edit compose.yaml: change both image tags to the new version
 docker compose pull
-docker compose run --rm -T gophenberg check
+docker compose run --rm -T --no-deps gophenberg check
 docker compose up -d
 ```
 
