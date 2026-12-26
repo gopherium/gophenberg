@@ -58,9 +58,10 @@ test('tells an empty list from an empty section', () => {
 	expect(sameFieldValues({ slides: [] }, { slides: {} })).toBe(false)
 })
 
-test('matches a cleared value with a missing one and with no section', () => {
+test('matches null with undefined and tells null apart from a missing key and from a section', () => {
 	expect(sameFieldValues({ hero: null }, { hero: undefined })).toBe(true)
 	expect(sameFieldValues({ hero: undefined }, { hero: null })).toBe(true)
+	expect(sameFieldValues({ hero: null }, {})).toBe(false)
 	expect(sameFieldValues({ hero: null }, { hero: { heading: 'Welcome' } })).toBe(false)
 	expect(sameFieldValues({ hero: { heading: 'Welcome' } }, { hero: null })).toBe(false)
 })
