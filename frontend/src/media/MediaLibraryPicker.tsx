@@ -7,7 +7,7 @@ import type { MediaLibraryProps } from '@gophenberg/frontend-sdk/editor'
 import { offeredSize, viewNarrows } from '@gopherium/godmin'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
 
 import { useListSettings } from '../settings/useListSettings'
@@ -111,7 +111,10 @@ function usePickerState(value: MediaLibraryProps['value'], onClose: MediaLibrary
 	const [pickerView, setPickerView] = usePickerView()
 	const [selection, setSelection] = useState<string[]>([])
 	const [selectionFailureMessage, setSelectionFailureMessage] = useState('')
-	const sessions = useRef(0)
+	const sessionIdRef = useRef(0)
+	useEffect(() => () => {
+		sessionIdRef.current += 1
+	}, [])
 	/**
 	 * Opens the picker on what the block holds, at the first page with no search.
 	 */
@@ -124,7 +127,7 @@ function usePickerState(value: MediaLibraryProps['value'], onClose: MediaLibrary
 	 * Closes the picker, forgetting what was ticked in it and any read still owed to it.
 	 */
 	function close() {
-		sessions.current += 1
+		sessionIdRef.current += 1
 		setSelectionFailureMessage('')
 		setIsOpen(false)
 		setSelection([])
@@ -138,7 +141,7 @@ function usePickerState(value: MediaLibraryProps['value'], onClose: MediaLibrary
 		setSelection,
 		selectionFailureMessage,
 		setSelectionFailureMessage,
-		sessions,
+		sessionIdRef,
 		open,
 		close,
 	}
@@ -167,7 +170,7 @@ function usePickerPage(view: View, allowedTypes: string[] | undefined, isOpen: b
 }
 
 /**
- * Returns the Select action, handing the block every ticked file, read again, unless a close outran the read.
+ * Returns the Select action, handing the block every ticked file, read again, unless the picker is gone by then.
  * @param state - The state of the picker.
  * @param pageSizes - The page sizes the settings name.
  * @param props - Whether the block takes many files, and the handler taking what it chose.
@@ -184,10 +187,10 @@ function selectAction(
 		isPrimary: true,
 		supportsBulk: takesMany,
 		callback: async () => {
-			const session = state.sessions.current
+			const sessionId = state.sessionIdRef.current
 			state.setSelectionFailureMessage('')
 			const selectedMedia = await readSelectedMedia(state.selection, pageSizes)
-			if (session !== state.sessions.current) {
+			if (sessionId !== state.sessionIdRef.current) {
 				return
 			}
 			state.setSelectionFailureMessage(selectedMedia.failureMessage)
@@ -215,10 +218,10 @@ function escapeInPanel(details: CloseDetails): boolean {
  * @returns The handler told which files landed.
  */
 function tickerFor(state: ReturnType<typeof usePickerState>, takesMany: boolean) {
-	const session = state.sessions.current
-	return (landed: string[]) => {
-		if (session === state.sessions.current) {
-			state.setSelection((held) => selectionAfter(held, landed, takesMany))
+	const sessionId = state.sessionIdRef.current
+	return (uploadedIds: string[]) => {
+		if (sessionId === state.sessionIdRef.current) {
+			state.setSelection((selectedIds) => selectionAfter(selectedIds, uploadedIds, takesMany))
 		}
 	}
 }

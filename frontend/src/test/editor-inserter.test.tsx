@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
 import '../content/editor.css'
-import { renderAt } from './render'
-import { storedPost } from './postFixture'
+import { gate } from './gate'
+import { renderAt, renderWithRouterAt } from './render'
+import { storedPost, storedPostWithId } from './postFixture'
 
 const EDITOR_PATH = `/content/post/${storedPost.id}/edit`
 
@@ -73,6 +74,42 @@ test('lists the media library in the media tab, a tab for each kind it holds', a
 	for (const kind of ['Images', 'Videos', 'Audio', 'Files']) {
 		expect(within(mediaPanel).getByRole('tab', { name: kind })).toBeInTheDocument()
 	}
+})
+
+test('adds nothing to the next post when the picture picked in the last one arrives late', async () => {
+	const pickedPictureRead = gate()
+	const nextPost = { ...storedPostWithId('019fb000-0000-7000-8000-000000000002'), title: 'Second Thoughts' }
+	server.use(
+		http.get(`/api/content/${nextPost.id}`, () => HttpResponse.json(nextPost)),
+		http.get('/api/media', async ({ request }) => {
+			if (new URL(request.url).searchParams.has('ids')) {
+				await pickedPictureRead.held
+			}
+			return HttpResponse.json({ items: [HARBOR], total: 1, per_page: 8 })
+		}),
+	)
+	const { router } = renderWithRouterAt(EDITOR_PATH)
+	await userEvent.click(await screen.findByRole('button', { name: 'Add block' }))
+	await userEvent.click(await screen.findByRole('tab', { name: 'Media' }))
+	await userEvent.click(await screen.findByRole('button', { name: 'Open Media Library' }))
+	const library = await screen.findByRole('dialog', { name: 'Select Media' })
+	await userEvent.click(await within(library).findByRole('option', { name: /Harbor at dawn/ }))
+	await userEvent.click(within(library).getByRole('button', { name: 'Select' }))
+	await act(async () => {
+		await router.navigate({
+			to: '/content/$typeKey/$postId/edit',
+			params: { typeKey: nextPost.type, postId: nextPost.id },
+		})
+	})
+	expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Second Thoughts')
+	await userEvent.click(screen.getByRole('button', { name: 'List view' }))
+
+	pickedPictureRead.release()
+	await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+	const outline = within(screen.getByRole('treegrid'))
+	expect(outline.getByText('Paragraph')).toBeInTheDocument()
+	expect(outline.queryByText('Image')).not.toBeInTheDocument()
 })
 
 test('writes the title as a headline rather than a labelled field', async () => {
