@@ -225,6 +225,49 @@ func TestSanitizeStylesAFigureStandingAfterAnotherComment(t *testing.T) {
 	}
 }
 
+func TestSanitizeStylesTheCaptionPositionOfABlockWithoutItsClosingDelimiter(t *testing.T) {
+	t.Parallel()
+
+	const (
+		outsideImageStyle   = ` style="--wp--image-caption-position:outside;"`
+		outsideGalleryStyle = ` style="--wp--gallery-caption-position:outside;"`
+	)
+	openImage := func(style string) string {
+		return `<!-- wp:image {"captionPosition":"outside"} --><figure` + style + `>` + captionedPicture + `</figure>`
+	}
+	cases := []struct {
+		name    string
+		content func(imageStyle, galleryStyle string) string
+	}{
+		{
+			name:    "at the end of the content",
+			content: func(imageStyle, _ string) string { return openImage(imageStyle) },
+		},
+		{
+			name:    "closed under another name",
+			content: func(imageStyle, _ string) string { return openImage(imageStyle) + `<!-- /wp:paragraph -->` },
+		},
+		{
+			name: "inside a gallery that has one",
+			content: func(imageStyle, galleryStyle string) string {
+				return galleryBlock(`{"captionPosition":"outside"}`, `class="has-nested-images"`+galleryStyle,
+					openImage(imageStyle))
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := publichtml.Sanitize(tc.content("", ""))
+
+			if want := tc.content(outsideImageStyle, outsideGalleryStyle); got != want {
+				t.Errorf("Sanitize() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestSanitizeWritesNoCaptionStyle(t *testing.T) {
 	t.Parallel()
 
@@ -274,14 +317,6 @@ func TestSanitizeWritesNoCaptionStyle(t *testing.T) {
 		{
 			name:    "for a block that holds nothing",
 			content: `<!-- wp:image {"captionPosition":"overlay"} /-->` + figure,
-		},
-		{
-			name:    "for a block that never closes",
-			content: `<!-- wp:image {"captionPosition":"overlay"} -->` + figure,
-		},
-		{
-			name:    "for a block closed under another name",
-			content: `<!-- wp:image {"captionPosition":"overlay"} -->` + figure + `<!-- /wp:gallery -->`,
 		},
 		{
 			name:    "for a delimiter standing inside a longer comment",

@@ -70,6 +70,9 @@ func captionStyledContent(content string) string {
 			styler.readStartTag(tokens.Token())
 		}
 	}
+	for len(styler.openBlocks) > 0 {
+		styler.closeInnermostBlock()
+	}
 	return strings.Join(styler.pieces, "")
 }
 
@@ -87,7 +90,7 @@ func (s *captionStyler) readComment(raw string) {
 	}
 	switch {
 	case comment.isClosing:
-		s.closeBlock(comment)
+		s.closeInnermostBlock()
 	case !comment.isVoid:
 		s.openBlocks = append(s.openBlocks, openBlock{name: comment.name, attributes: comment.captionAttributes()})
 	}
@@ -119,10 +122,10 @@ func (s *captionStyler) readStartTag(tag html.Token) {
 	}
 }
 
-// closeBlock styles the figure of the innermost open block and drops the block, when the comment names it.
-func (s *captionStyler) closeBlock(comment blockComment) {
+// closeInnermostBlock styles the figure of the innermost open block and drops the block.
+func (s *captionStyler) closeInnermostBlock() {
 	lastIndex := len(s.openBlocks) - 1
-	if lastIndex < 0 || s.openBlocks[lastIndex].name != comment.name {
+	if lastIndex < 0 {
 		return
 	}
 	block := s.openBlocks[lastIndex]
