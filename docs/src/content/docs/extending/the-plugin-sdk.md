@@ -913,7 +913,8 @@ the admin's own. A stylesheet in a folder below is not read.
    such as with `waitFor`.
 6. If your plugin imports `@gopherium/godmin`, `@gopherium/react-auth`
    or a `@wordpress` package itself, take the version the SDK pins, such
-   as godmin 0.35.0, react-auth 0.22.3 and `@wordpress/dataviews` 22.
+   as godmin 0.36.0, react-auth 0.23.0 and `@wordpress/dataviews`
+   22.3.1.
 7. A dialog now hands `onConfirm` and `onSubmit` a signal as their
    last argument, which fires at the site's time limit. Pass it to every
    request the dialog waits on, such as `fetch(url, { signal })`, and
@@ -930,13 +931,15 @@ the admin's own. A stylesheet in a folder below is not read.
 
 **To move** a plugin written for Gophenberg v0.21.0 or earlier:
 
-1. If your plugin imports `@gopherium/godmin` or `@gopherium/react-auth`
-   itself, take godmin 0.35.0 and react-auth 0.22.3, the versions the
-   SDK pins. An older react-auth does not take godmin 0.35.0.
+1. If your plugin imports `@gopherium/godmin`, `@gopherium/react-auth`
+   or a `@wordpress` package itself, take the version the SDK pins, such
+   as godmin 0.36.0, react-auth 0.23.0, `@wordpress/dataviews` 22.3.1,
+   `@wordpress/icons` 21.2.1 and `@wordpress/ui` 0.29.1. An older
+   react-auth does not take godmin 0.36.0.
 2. If your plugin imports `@gopherium/godmin` itself, list
-   `@wordpress/compose` 9.1.0 and `@wordpress/is-shallow-equal` 6.1.0
+   `@wordpress/compose` 9.4.1 and `@wordpress/is-shallow-equal` 6.4.1
    beside it in your plugin's `package.json`, the versions the SDK
-   pins. godmin 0.35.0 asks for both.
+   pins. godmin 0.36.0 asks for both.
 3. If it imports `@gopherium/godmin/dates`, list `moment` 2.31.0
    beside `@wordpress/date`.
 4. `startListDates` is now `startDates`. `listChromeCatalogFor`,
@@ -956,6 +959,17 @@ the admin's own. A stylesheet in a folder below is not read.
    `@wordpress/icons` gives it, without the `Icon` suffix.
    [Versions](#versions) lists the eight icons that change more than
    their suffix.
+9. In a test of a list, find a row checkbox as `Select` and the title
+   of its row, such as `Select First note`.
+10. In a test, the words of a `Badge` are now in a `span` inside it, so
+    read the classes of the badge from the element around its words.
+11. In a test, send the form before you read the message of a required
+    field that was left empty from the start.
+12. In a style rule, `dataviews-view-table__actions-column--sticky` is
+    now `dataviews-view-table__actions-column`. The
+    [godmin upgrade notes](https://github.com/gopherium/godmin/blob/v0.36.0/docs/build-and-versioning.md#upgrading-from-godmin-0350)
+    list what else a style rule or a test may meet, such as the new
+    look of a toast and a tooltip.
 
 The frontend SDK, `@gophenberg/frontend-sdk`, passes on a few icons
 from `@wordpress/icons`, each under the name `@wordpress/icons` gives
@@ -1110,9 +1124,11 @@ A field the reader has to fill, or that the server may refuse, draws
 through `ValidatedInputControl` from `@gophenberg/frontend-sdk`, as
 the Email and Name of Add User do. Give it `required` and its label
 ends in `(Required)`. Its message shows under the field once the
-reader leaves it or sends the form. To show the server's reason
-about that field there, such as an address the server finds wrong,
-pass `customValidity={{ type: 'invalid', message }}`. Then call the
+reader leaves it or sends the form. A required field the reader never
+left filled shows its message only once the form is sent. To show the
+server's reason about that field there, such as an address the server
+finds wrong, pass
+`customValidity={{ type: 'invalid', message }}`. Then call the
 form's `reportValidity()` in an effect that runs once the message is
 set, as Settings does. The reader may have sent the form with Enter
 from that very field. The field was never left, so its message stays
