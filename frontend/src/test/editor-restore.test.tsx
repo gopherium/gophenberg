@@ -121,6 +121,37 @@ test('speaks nothing when the post already holds the kept words', async () => {
 	expect(assertive()).toEqual([])
 })
 
+/**
+ * Serves a post with custom fields and an autosave that differs from it only by a cleared field.
+ * @param clearedKey - The key of the field the autosave clears.
+ */
+function serveClearedField(clearedKey: string) {
+	server.use(
+		http.get(`/api/content/${storedPost.id}`, () =>
+			HttpResponse.json({ ...storedPost, fields: { color: 'red', 'linked-from': [] } }),
+		),
+	)
+	const { title, content, excerpt } = storedPost
+	serveAutosave({ ...NEWER, title, content, excerpt, fields: { color: 'red', [clearedKey]: null } })
+}
+
+test('says nothing when the autosave clears a custom field the post never stored', async () => {
+	serveClearedField('note')
+	const client = renderAt(EDITOR_PATH)
+	await screen.findByRole('textbox', { name: 'Title' })
+
+	await waitFor(() => expect(client.getQueriesData({ queryKey: ['post-autosave'] })[0]?.[1]).toBeDefined())
+
+	expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+})
+
+test('offers an autosave that clears a custom field the post stores', async () => {
+	serveClearedField('color')
+	renderAt(EDITOR_PATH)
+
+	expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument()
+})
+
 test('says nothing when the kept words trail the post inside one second', async () => {
 	const asked: string[] = []
 	server.use(

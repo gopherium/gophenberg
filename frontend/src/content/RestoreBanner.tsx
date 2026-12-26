@@ -7,7 +7,7 @@ import { useEffect, useId, useState } from 'react'
 
 import { fetchAutosave } from './api'
 import type { Autosave, PostDetail } from './api'
-import { sameFieldValues } from './fieldValues'
+import { changedFieldValues } from './fieldValues'
 import { writesSettled } from './postWrites'
 
 /**
@@ -21,7 +21,7 @@ function holdsKeptWords(kept: Autosave, stored: PostDetail): boolean {
 		kept.title === stored.title &&
 		kept.content === stored.content &&
 		kept.excerpt === stored.excerpt &&
-		sameFieldValues(kept.fields, stored.fields)
+		Object.keys(changedFieldValues(kept.fields, stored.fields)).length === 0
 	)
 }
 
