@@ -17,7 +17,7 @@ import (
 // blockDelimiter matches the comment delimiters the editor wraps blocks in, whose attributes carry
 // no unescaped angle bracket, ampersand, or double hyphen.
 var blockDelimiter = regexp.MustCompile(
-	`<!-- /?wp:[a-z][a-z0-9_-]*(?:/[a-z][a-z0-9_-]*)?(?: \{[^<>&]*\})? ?/?-->`)
+	`<!-- (/)?wp:([a-z][a-z0-9_-]*(?:/[a-z][a-z0-9_-]*)?)(?: (\{[^<>&]*\}))? ?(/)?-->`)
 
 // policy is the markup a public page may carry.
 var policy = newPolicy()
@@ -48,8 +48,8 @@ func newPolicy() *bluemonday.Policy {
 // Sanitize returns content carrying only markup a public page may serve, block delimiters intact.
 func Sanitize(content string) string {
 	mark := "gophenberg" + strings.ToLower(rand.Text())
-	swapped, marked := swapDelimiters(content, mark)
-	return marked.Replace(policy.Sanitize(swapped))
+	markedContent, marksToDelimiters := swapDelimiters(captionStyledContent(content), mark)
+	return marksToDelimiters.Replace(policy.Sanitize(markedContent))
 }
 
 // swapDelimiters returns content with each delimiter comment swapped for a numbered mark, and the replacer undoing it.
