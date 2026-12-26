@@ -10,6 +10,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { adminBasepath } from '../basepath'
+import { enclosingBadge } from './enclosingBadge'
 import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
 import {
@@ -119,7 +120,7 @@ test('offers Enable on a disabled account, drawn with the outline badge of an in
 	renderAt('/users')
 
 	const row = await rowOf(EDITOR.name)
-	expect([...row.getByText('Disabled').classList]).toEqual(badgeClasses('none'))
+	expect([...enclosingBadge(row.getByText('Disabled')).classList]).toEqual(badgeClasses('none'))
 	await act(EDITOR.name, 'Enable')
 
 	await waitFor(() => expect(sent).toEqual([{ id: EDITOR.id, disabled: false }]))

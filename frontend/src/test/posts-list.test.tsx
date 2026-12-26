@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import '../index.css'
 import { catalogFor } from '../i18n/catalog'
+import { enclosingBadge } from './enclosingBadge'
 import { gate } from './gate'
 import { storedPostWithId } from './postFixture'
 import { leaveStale } from './reopen'
@@ -615,7 +616,7 @@ test.each([
 	serveRows([{ ...DRAFT, status }], 1, 20)
 	renderAt('/content/post')
 
-	const badge = (await rowOf('Notes on the Next Release')).getByText(label)
+	const badge = enclosingBadge((await rowOf('Notes on the Next Release')).getByText(label))
 
 	expect([...badge.classList]).toEqual([...badgeClasses(intent), 'gophenberg-status'])
 })

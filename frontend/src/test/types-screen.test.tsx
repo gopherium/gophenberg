@@ -10,6 +10,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import '../index.css'
 import { typesQueryKey } from '../content/nav'
 import { catalogFor } from '../i18n/catalog'
+import { enclosingBadge } from './enclosingBadge'
 import { gate } from './gate'
 import { holdReads, waitMarked, waitUnmarked } from './reloads'
 import { leaveStale } from './reopen'
@@ -306,7 +307,7 @@ test('draws a closed type as an outline badge kept on one line, the WordPress ba
 	serveTypes(POST_TYPE, { ...PAGE_TYPE, active: false })
 	renderAt('/content-types')
 
-	const badge = (await rowOf('Pages')).getByText('Closed')
+	const badge = enclosingBadge((await rowOf('Pages')).getByText('Closed'))
 
 	expect([...badge.classList]).toEqual([...badgeClasses('none'), 'gophenberg-status'])
 	expect(getComputedStyle(badge).whiteSpace).toBe('nowrap')
@@ -315,7 +316,7 @@ test('draws a closed type as an outline badge kept on one line, the WordPress ba
 test('keeps the Default badge on one line', async () => {
 	renderAt('/content-types')
 
-	const badge = (await rowOf('Posts')).getByText('Default')
+	const badge = enclosingBadge((await rowOf('Posts')).getByText('Default'))
 
 	expect([...badge.classList]).toEqual([...badgeClasses(undefined), 'gophenberg-status'])
 })
