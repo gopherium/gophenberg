@@ -49,7 +49,7 @@ func initializeCoreUpdates(sc *godog.ScenarioContext, s *operatorScenario) {
 		s.offerUpdateKeepingMinimum)
 	sc.Given(`^the archive changed after it was released$`, s.changeArchive)
 	sc.Given(`^only a stranger signed the archive$`, s.signArchiveAsStranger)
-	sc.Given(`^version "([^"]*)" failed its start check after an update and went back$`, s.refuseVersion)
+	sc.Given(`^version "([^"]*)" failed its start check after an update and went back$`, s.recordFailedBuild)
 	sc.Given(`^an install root where an update switched from (?:this version|"([^"]*)") to `+
 		`(?:this version|"([^"]*)")$`, s.switchBetween)
 	sc.Given(`^(?:this version|the new build) already tried to start (\d+) times$`, s.triedToStart)
@@ -84,7 +84,7 @@ func initializeCoreUpdates(sc *godog.ScenarioContext, s *operatorScenario) {
 // runOfficialBuild runs this version as an official build from a new install root, backing up with a stand-in pg_dump.
 func (s *operatorScenario) runOfficialBuild() error {
 	s.stamp = officialStamp
-	s.env["GOPHENBERG_PG_DUMP_BIN"] = standInDump(s.t)
+	s.env["GOPHENBERG_PG_DUMP_BIN"] = standInDump(s.t, "printf 'a dump of the site database'")
 	return s.runFromInstallRoot()
 }
 
@@ -93,23 +93,23 @@ func (s *operatorScenario) runOfficialWithoutRoot() {
 	s.stamp = officialStamp
 }
 
-// standInDump writes a pg_dump stand-in that names a PostgreSQL newer than any server and dumps a few bytes.
-func standInDump(t *testing.T) string {
+// standInDump writes a pg_dump stand-in that names a PostgreSQL newer than any server and runs dumpLine for a dump.
+func standInDump(t *testing.T, dumpLine string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "pg_dump")
 	script := "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  echo 'pg_dump (PostgreSQL) 99.0'\n  exit 0\nfi\n" +
-		"printf 'a dump of the site database'\n"
+		dumpLine + "\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatalf("writing the pg_dump stand-in: %v", err)
 	}
 	return bin
 }
 
-// refuseVersion records that offered failed its start check after an update from this version, which took it back.
-func (s *operatorScenario) refuseVersion(offered string) error {
+// recordFailedBuild records that the build called name failed its start check after a switch from the one that runs.
+func (s *operatorScenario) recordFailedBuild(name string) error {
 	return editState(s.env[installRootSetting], func(state *updater.State) {
 		*state = updater.State{
-			Step: updater.StepRolledBack, From: version.Version(), To: offered, Attempts: 1, Refused: []string{offered},
+			Step: updater.StepRolledBack, From: s.thisBinary().buildName, To: name, Attempts: 1, Refused: []string{name},
 		}
 	})
 }
@@ -124,9 +124,9 @@ func (s *operatorScenario) markDatabaseReached() error {
 	return editState(s.env[installRootSetting], func(state *updater.State) { state.DatabaseReached = true })
 }
 
-// asksForRestart fails unless the command asked for a restart to start the version given.
-func (s *operatorScenario) asksForRestart(release string) error {
-	return s.errorSays("restart Gophenberg to start " + release)
+// asksForRestart fails unless the command asked for a restart to start the build called name.
+func (s *operatorScenario) asksForRestart(name string) error {
+	return s.errorSays("restart Gophenberg to start " + name)
 }
 
 // updateStatus returns the document update:status -json answers, leaving the result of the step before it alone.
@@ -160,7 +160,7 @@ func (s *operatorScenario) statusRefuses(release string) error {
 		return err
 	}
 	if !slices.Contains(status.Update.Refused, release) {
-		return fmt.Errorf("update:status refuses %q, want %s among them", status.Update.Refused, release)
+		return fmt.Errorf("update:status lists %q as refused, want %s among them", status.Update.Refused, release)
 	}
 	return nil
 }
@@ -172,7 +172,7 @@ func (s *operatorScenario) statusRefusesNone() error {
 		return err
 	}
 	if len(status.Update.Refused) != 0 {
-		return fmt.Errorf("update:status refuses %q, want none", status.Update.Refused)
+		return fmt.Errorf("update:status lists %q as refused, want none", status.Update.Refused)
 	}
 	return nil
 }
@@ -246,7 +246,7 @@ func (s *operatorScenario) startSite() {
 	exits := &exitCodes{}
 	stderr := &keptWatch{cancel: cancel}
 	var stdout strings.Builder
-	code := commandLine(testkit.Getenv(s.env), s.built(), exits).Run(
+	code := commandLine(testkit.Getenv(s.env), s.thisBinary(), exits).Run(
 		ctx, []string{"serve"}, strings.NewReader(""), &stdout, stderr)
 	s.result = testkit.Result{Code: exits.of(code), Stdout: stdout.String(), Stderr: stderr.String()}
 }
@@ -322,11 +322,16 @@ func (s *operatorScenario) runFromInstallRoot() error {
 
 // placeBuild writes a stand-in gophenberg of the build called name into the versions folder of root.
 func placeBuild(root, name string) error {
+	return placeProgram(root, name, "#!/bin/sh\n")
+}
+
+// placeProgram writes script as the gophenberg of the build called name into the versions folder of root.
+func placeProgram(root, name, script string) error {
 	folder := filepath.Join(root, "versions", name)
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(folder, "gophenberg"), []byte("#!/bin/sh\n"), 0o755)
+	return os.WriteFile(filepath.Join(folder, "gophenberg"), []byte(script), 0o755)
 }
 
 // offerUpdateKeepingMinimum starts an update site offering version offered under the minimum version of this binary.
@@ -346,9 +351,9 @@ func (s *operatorScenario) linksTo(link, name string) error {
 		name = version.Version()
 	}
 	want := filepath.Join("versions", name)
-	held, err := os.Readlink(filepath.Join(s.env[installRootSetting], link))
-	if err != nil || held != want {
-		return fmt.Errorf("the %s link names %q (%v), want %q", link, held, err, want)
+	target, err := os.Readlink(filepath.Join(s.env[installRootSetting], link))
+	if err != nil || target != want {
+		return fmt.Errorf("the %s link names %q (%v), want %q", link, target, err, want)
 	}
 	return nil
 }
@@ -368,22 +373,22 @@ func (s *operatorScenario) holdsNoBuildOf(offered string) error {
 
 // keepsBackup fails unless the install root keeps one database backup named after this version, holding bytes.
 func (s *operatorScenario) keepsBackup() error {
-	_, err := backupIn(s.env[installRootSetting])
+	_, err := backupIn(s.env[installRootSetting], version.Version())
 	return err
 }
 
-// backupIn returns the one database backup folder keeps of this version, failing on none or on an empty one.
-func backupIn(folder string) (string, error) {
-	pattern := filepath.Join(folder, "backups", version.Version()+"-*.dump")
-	held, err := filepath.Glob(pattern)
-	if err != nil || len(held) != 1 {
-		return "", fmt.Errorf("the folder keeps the backups %q (%v), want one matching %s", held, err, pattern)
+// backupIn returns the one database backup of folder named label and a time, failing on none, several or an empty one.
+func backupIn(folder, label string) (string, error) {
+	pattern := filepath.Join(folder, "backups", label+"-[0-9]*T[0-9]*Z.dump")
+	backups, err := filepath.Glob(pattern)
+	if err != nil || len(backups) != 1 {
+		return "", fmt.Errorf("the folder keeps the backups %q (%v), want one matching %s", backups, err, pattern)
 	}
-	info, err := os.Stat(held[0])
+	info, err := os.Stat(backups[0])
 	if err != nil || info.Size() == 0 {
-		return "", fmt.Errorf("the backup %s holds no bytes (%v), want the database", held[0], err)
+		return "", fmt.Errorf("the backup %s holds no bytes (%v), want the database", backups[0], err)
 	}
-	return held[0], nil
+	return backups[0], nil
 }
 
 // nameDataFolder names a data folder nothing has made yet, beside the install root.
@@ -417,7 +422,7 @@ func (s *operatorScenario) errorNamesDataBackup() error {
 
 // dataFolderKeepsBackup fails unless the data folder keeps the backup of this version.
 func (s *operatorScenario) dataFolderKeepsBackup() error {
-	_, err := backupIn(s.env["GOPHENBERG_DATA_DIR"])
+	_, err := backupIn(s.env["GOPHENBERG_DATA_DIR"], version.Version())
 	return err
 }
 
@@ -430,9 +435,9 @@ func (s *operatorScenario) dataFolderKeepsState() error {
 // rootKeepsNothing fails when the install root holds a backup or the state of the update.
 func (s *operatorScenario) rootKeepsNothing() error {
 	root := s.env[installRootSetting]
-	for _, held := range []string{filepath.Join(root, "state", "update.json"), filepath.Join(root, "backups")} {
-		if _, err := os.Stat(held); !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("the install root holds %s (%v), want it kept in the data folder", held, err)
+	for _, path := range []string{filepath.Join(root, "state", "update.json"), filepath.Join(root, "backups")} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("the install root holds %s (%v), want no backup and no state there", path, err)
 		}
 	}
 	return nil
@@ -452,7 +457,7 @@ func (s *operatorScenario) dataFolderIsPrivate() error {
 
 // outputNamesDataBackup fails unless the command printed the path of the backup in the data folder.
 func (s *operatorScenario) outputNamesDataBackup() error {
-	backup, err := backupIn(s.env["GOPHENBERG_DATA_DIR"])
+	backup, err := backupIn(s.env["GOPHENBERG_DATA_DIR"], version.Version())
 	if err != nil {
 		return err
 	}
@@ -464,13 +469,13 @@ func (s *operatorScenario) outputNamesDataBackup() error {
 
 // statusListsDataBackup fails unless update:status lists the backup at its path in the data folder.
 func (s *operatorScenario) statusListsDataBackup() error {
-	backup, err := backupIn(s.env["GOPHENBERG_DATA_DIR"])
+	backup, err := backupIn(s.env["GOPHENBERG_DATA_DIR"], version.Version())
 	if err != nil {
 		return err
 	}
-	answered := s.answer("", "update:status")
-	if !strings.Contains(answered.Stdout, "backups kept: "+backup) {
-		return fmt.Errorf("update:status printed %q, want it to list %s", answered.Stdout, backup)
+	result := s.answer("", "update:status")
+	if !strings.Contains(result.Stdout, "backups kept: "+backup) {
+		return fmt.Errorf("update:status printed %q, want it to list %s", result.Stdout, backup)
 	}
 	return nil
 }

@@ -22,7 +22,7 @@ const (
 )
 
 // ErrUpdateRuns stops a job while another update holds the update lock.
-var ErrUpdateRuns = errors.New("updater: another update runs, so wait for it to end and run update:apply again")
+var ErrUpdateRuns = errors.New("updater: another update runs, so wait for it to end and try again")
 
 // Lock takes the update lock on a connection of db it keeps, and returns what lets go of it and of the connection.
 func Lock(ctx context.Context, db *sql.DB) (func(), error) {

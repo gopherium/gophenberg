@@ -150,14 +150,15 @@ func (u siteUpdates) Start(ctx context.Context, asked server.UpdateStart) error 
 
 // Overview returns the admin view: checks, binary, server, install, update, next check, backups, the failed backup.
 func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, error) {
+	runningVersion := version.Version()
 	isUpdating, isUpdatingErr := u.isUpdateRunning(ctx)
 	result, resultErr := u.Result(ctx)
-	installOverview, installErr := updater.ReadOverview(u.install)
+	installOverview, installErr := updater.ReadOverview(u.install, runningVersion)
 	if isUpdatingErr == nil && !isUpdating {
 		isUpdating, isUpdatingErr = u.isUpdateRunning(ctx)
 	}
 	if !isUpdating && isJobBeforeSwitch(installOverview) {
-		installOverview, installErr = updater.ReadOverview(u.install)
+		installOverview, installErr = updater.ReadOverview(u.install, runningVersion)
 	}
 	nextCheck, nextCheckErr := u.nextCheck(ctx)
 	scheduledBackupFailure, scheduledBackupFailureErr := u.scheduledBackupFailure(ctx)
@@ -168,7 +169,6 @@ func (u siteUpdates) Overview(ctx context.Context) (server.UpdatesOverview, erro
 		return server.UpdatesOverview{}, err
 	}
 	reason := cmp.Or(byHandReasonOf(u.databaseURL), updater.CannotUpdate(u.install, u.stamp))
-	runningVersion := version.Version()
 	return server.UpdatesOverview{
 		Result:   withRunningPostgreSQL(withoutReachedOffer(result, runningVersion), postgresMajor),
 		Overview: withoutReachedFailure(installOverview, runningVersion),
@@ -224,34 +224,34 @@ func withRunningPostgreSQL(result update.Result, major int) update.Result {
 	return result
 }
 
-// withoutReachedOffer returns result without its offer once running is that version or a newer one, as after an update.
-func withoutReachedOffer(result update.Result, running string) update.Result {
-	if result.Offer != nil && !version.Before(running, result.Offer.Version) {
+// withoutReachedOffer returns result without its offer once runningVersion is that version or a newer one.
+func withoutReachedOffer(result update.Result, runningVersion string) update.Result {
+	if result.Offer != nil && !version.Before(runningVersion, result.Offer.Version) {
 		result.Offer = nil
 	}
 	return result
 }
 
-// withoutReachedFailure returns install without the failure of an update to running or an older version.
-func withoutReachedFailure(install updater.Overview, running string) updater.Overview {
-	if !failedOnReachedVersion(install.Job, running) {
-		return install
+// withoutReachedFailure returns installOverview without the failure of an update to runningVersion or an older version.
+func withoutReachedFailure(installOverview updater.Overview, runningVersion string) updater.Overview {
+	if !hasFailureOnReachedVersion(installOverview.Job, runningVersion) {
+		return installOverview
 	}
-	cleared := *install.Job
-	cleared.Failure = nil
-	install.Job = &cleared
-	if cleared.Step == "" {
-		install.Job = nil
+	jobWithoutFailure := *installOverview.Job
+	jobWithoutFailure.Failure = nil
+	installOverview.Job = &jobWithoutFailure
+	if jobWithoutFailure.Step == "" {
+		installOverview.Job = nil
 	}
-	return install
+	return installOverview
 }
 
-// failedOnReachedVersion reports whether job holds the failure of an update to running or an older version.
-func failedOnReachedVersion(job *updater.LastUpdate, running string) bool {
+// hasFailureOnReachedVersion reports whether job holds the failure of an update to runningVersion or an older version.
+func hasFailureOnReachedVersion(job *updater.LastUpdate, runningVersion string) bool {
 	if job == nil || job.Failure == nil {
 		return false
 	}
-	return !version.Before(running, job.Failure.To)
+	return !version.Before(runningVersion, version.CoreVersionOf(job.Failure.To))
 }
 
 // nextCheck returns when the check job runs next, now while it is due, and none while the checks are off.

@@ -81,7 +81,7 @@ func (s *operatorScenario) serveAndSignIn() error {
 		return err
 	}
 	s.env["GOPHENBERG_CRON_ON_VISITS"], s.env["GOPHENBERG_CRON_SECRET"] = "false", cronSecret
-	runningSite := startBackgroundSite(s.t, s.env, s.built())
+	runningSite := startBackgroundSite(s.t, s.env, s.thisBinary())
 	s.backgroundSite = runningSite
 	if err := awaitListening(runningSite); err != nil {
 		return err

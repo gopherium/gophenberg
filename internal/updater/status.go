@@ -24,14 +24,14 @@ const (
 	SQLiteSite Reason = "sqlite_site"
 )
 
-// Overview is what the admin shows of an install root: the versions it rejects, its last update and its dumps.
+// Overview is what the admin shows of an install root: the builds it rejects, its last update and its dumps.
 type Overview struct {
 	Refused []string    `json:"refused"`
 	Job     *LastUpdate `json:"job"`
 	Backups BackupCount `json:"backups"`
 }
 
-// LastUpdate is the update the state file names: its step, the versions it went from and to, and the last failure.
+// LastUpdate is the update the state file names: its step, the builds it went from and to, and the last failure.
 type LastUpdate struct {
 	Step    Step        `json:"step"`
 	From    string      `json:"from"`
@@ -46,14 +46,14 @@ type BackupCount struct {
 	Newest *time.Time `json:"newest"`
 }
 
-// ReadOverview returns what the admin shows of the install root the settings name, counting its dumps alone.
-func ReadOverview(settings Settings) (Overview, error) {
+// ReadOverview returns what the admin of runningVersion shows of the install root the settings name.
+func ReadOverview(settings Settings, runningVersion string) (Overview, error) {
 	status, err := ReadStatus(settings)
 	if err != nil {
 		return Overview{}, err
 	}
 	return Overview{
-		Refused: status.Update.Refused, Job: status.lastUpdate(),
+		Refused: status.refusedBuilds(runningVersion), Job: status.lastUpdate(),
 		Backups: settings.Layout().backupCount(settings.BackupsKept),
 	}, nil
 }
@@ -61,7 +61,7 @@ func ReadOverview(settings Settings) (Overview, error) {
 // CannotUpdate returns why the install the settings name cannot update itself under stamp, empty when it can.
 func CannotUpdate(settings Settings, stamp string) Reason {
 	r := &run{job: Job{Settings: settings, Stamp: stamp}, layout: settings.Layout()}
-	for _, check := range []func() error{r.official, r.rooted} {
+	for _, check := range []func() error{r.checkOfficialBuild, r.checkInstallRoot} {
 		if err := check(); err != nil {
 			return ReasonOf(err)
 		}
@@ -69,13 +69,27 @@ func CannotUpdate(settings Settings, stamp string) Reason {
 	return ""
 }
 
-// lastUpdate returns the update the status names with its failure, nil when it names neither an update nor a failure.
+// refusedBuilds returns the builds listed as refused, without runningVersion unless the update to it stays failed.
+func (s Status) refusedBuilds(runningVersion string) []string {
+	if s.Update.Step == StepFailed && s.Update.To == runningVersion {
+		return s.Update.Refused
+	}
+	return refusedBuildsWithout(s.Update.Refused, runningVersion)
+}
+
+// lastUpdate returns the update to another version the status names and the last failure of one, nil with neither.
 func (s Status) lastUpdate() *LastUpdate {
-	held := s.Update
-	if held.Step == "" && held.Failure == nil {
+	var lastUpdate LastUpdate
+	if !isSwitchWithinVersion(s.Update.From, s.Update.To) {
+		lastUpdate = LastUpdate{Step: s.Update.Step, From: s.Update.From, To: s.Update.To}
+	}
+	if failure := s.Update.Failure; failure != nil && !isSwitchWithinVersion(failure.From, failure.To) {
+		lastUpdate.Failure = failure
+	}
+	if lastUpdate == (LastUpdate{}) {
 		return nil
 	}
-	return &LastUpdate{Step: held.Step, From: held.From, To: held.To, Failure: held.Failure}
+	return &lastUpdate
 }
 
 // backupCount returns how many dumps the backups folder keeps, the limit given and when the newest was taken.
@@ -133,14 +147,14 @@ func (l Layout) backups() []string {
 }
 
 // listedBackups returns each dump and each SQLite backup folder holds with the time it was taken at, the newest first.
-func listedBackups(folder string) []dated {
-	listed := datedBackups(folder)
-	copies, _ := backupfiles.Folder(folder).List()
-	for _, backup := range copies {
-		listed = append(listed, dated{name: backup.Name(), at: backup.At})
+func listedBackups(folder string) []datedBackup {
+	backups := datedBackups(folder)
+	sqliteBackups, _ := backupfiles.Folder(folder).List()
+	for _, backup := range sqliteBackups {
+		backups = append(backups, datedBackup{name: backup.Name(), at: backup.At})
 	}
-	slices.SortFunc(listed, func(older, newer dated) int {
-		return cmp.Or(newer.at.Compare(older.at), strings.Compare(newer.name, older.name))
+	slices.SortFunc(backups, func(a, b datedBackup) int {
+		return cmp.Or(b.at.Compare(a.at), strings.Compare(b.name, a.name))
 	})
-	return listed
+	return backups
 }

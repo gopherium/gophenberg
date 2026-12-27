@@ -92,24 +92,24 @@ func saveFolders(tree *os.Root, folders ...string) error {
 
 // syncFolder flushes the entries of the folder at name to disk, doing nothing for a folder that is not there.
 func syncFolder(name string) error {
-	return syncOpened(os.Open(name))
+	return syncAndClose(os.Open(name))
 }
 
 // syncIn flushes the entries of the folder at name in tree to disk, doing nothing for a folder that is not there.
 func syncIn(tree *os.Root, name string) error {
-	return syncOpened(tree.Open(name))
+	return syncAndClose(tree.Open(name))
 }
 
-// syncOpened flushes the entries of the folder an open gave, or returns its error, taking a folder not there as done.
-func syncOpened(folder *os.File, err error) error {
+// syncAndClose flushes the file or folder an open gave to disk and closes it, or returns err unless it is not there.
+func syncAndClose(file *os.File, err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	defer func() { _ = folder.Close() }()
-	return folder.Sync()
+	defer func() { _ = file.Close() }()
+	return file.Sync()
 }
 
 // entries writes every entry of the archive, refusing an archive that holds no binary.

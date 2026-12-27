@@ -31,6 +31,24 @@ func idleUpdates(t *testing.T) *adminUpdates {
 	}
 }
 
+func TestUpdatesFromTheAdminRunAsTheBuildThatServesTheSite(t *testing.T) {
+	t.Parallel()
+
+	handle, err := openPostgres(settingsEnv(testkit.Getenv(nil)), unreachableDatabaseURL)
+	if err != nil {
+		t.Fatalf("opening the pool: %v", err)
+	}
+	defer func() { _ = handle.Close() }()
+	linkedBoot := boot{siteStores: site{pgHandle: handle}, stamp: linkedStamp, buildName: buildNameOf("events")}
+
+	job := linkedBoot.updatesFromAdmin(t.Context(), func(error) {}, settingsEnv(testkit.Getenv(nil))).job
+
+	if job.Stamp != linkedBoot.stamp || job.RunningBuild != linkedBoot.buildName {
+		t.Errorf("updatesFromAdmin() runs its job as %s with the stamp %q, want %s with %q", job.RunningBuild, job.Stamp,
+			linkedBoot.buildName, linkedBoot.stamp)
+	}
+}
+
 func TestAdminUpdatesRejectAStartOnceTheServeRunEnded(t *testing.T) {
 	t.Parallel()
 
@@ -108,14 +126,14 @@ func TestAdminUpdatesSayAnUpdateRunsFromItsStartUntilItEnds(t *testing.T) {
 func TestAdminUpdatesRestartOnlyOnceTheSwitchStands(t *testing.T) {
 	t.Parallel()
 
-	switchErr := updater.SwitchedError{Release: "99.0.0", Err: errSettings}
+	switchErr := updater.SwitchedError{BuildName: "99.0.0", Err: errSettings}
 	for name, testCase := range map[string]struct {
-		state          updater.State
-		err            error
-		restartRelease string
+		state updater.State
+		err   error
+		want  string
 	}{
-		"a switch that ended":                       {state: updater.State{To: "99.0.0"}, restartRelease: "99.0.0"},
-		"a switch that stands though a step failed": {err: switchErr, restartRelease: "99.0.0"},
+		"a switch that ended":                       {state: updater.State{To: "99.0.0"}, want: "99.0.0"},
+		"a switch that stands though a step failed": {err: switchErr, want: "99.0.0"},
 		"a failure before the switch":               {err: errSettings},
 	} {
 		updates := idleUpdates(t)
@@ -124,9 +142,9 @@ func TestAdminUpdatesRestartOnlyOnceTheSwitchStands(t *testing.T) {
 
 		var restart restartError
 		isRestartAsked := errors.As(context.Cause(updates.serveCtx), &restart)
-		if isRestartAsked != (testCase.restartRelease != "") || restart.release != testCase.restartRelease {
-			t.Errorf("settle() after %s asked the restart %q (%t), want %q", name, restart.release, isRestartAsked,
-				testCase.restartRelease)
+		if isRestartAsked != (testCase.want != "") || restart.buildName != testCase.want {
+			t.Errorf("settle() after %s asked the restart %q (%t), want %q", name, restart.buildName, isRestartAsked,
+				testCase.want)
 		}
 	}
 }
@@ -136,7 +154,7 @@ func TestAdminUpdatesEndTheServeRunWithTheRestartAnUpdateAsked(t *testing.T) {
 
 	updates := idleUpdates(t)
 	serveErr := errors.New("the server stopped")
-	updates.restart(restartError{release: "99.0.0"})
+	updates.restart(restartError{buildName: "99.0.0"})
 
 	err := updates.endServeRun(serveErr)
 

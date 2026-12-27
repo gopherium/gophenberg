@@ -161,10 +161,10 @@ func (w *waitScenario) startAndListen() error {
 	ctx, cancel := context.WithTimeout(w.t.Context(), siteStartLimit)
 	defer cancel()
 	exits := &exitCodes{}
-	logged := &strings.Builder{}
-	code := commandLine(testkit.Getenv(w.env), w.built(), exits).Run(
-		ctx, []string{"serve"}, strings.NewReader(""), io.Discard, listenRecorder{cancel: cancel, logged: logged})
-	w.result = testkit.Result{Code: exits.of(code), Stderr: logged.String()}
+	siteLog := &strings.Builder{}
+	code := commandLine(testkit.Getenv(w.env), w.thisBinary(), exits).Run(
+		ctx, []string{"serve"}, strings.NewReader(""), io.Discard, listenRecorder{cancel: cancel, logged: siteLog})
+	w.result = testkit.Result{Code: exits.of(code), Stderr: siteLog.String()}
 	if !strings.Contains(w.result.Stderr, "msg=listening") {
 		return fmt.Errorf("the site never listened, its stderr says %q", w.result.Stderr)
 	}

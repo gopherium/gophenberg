@@ -563,30 +563,6 @@ func TestSiteUpdatesOverviewDropsAnOfferTheRunningVersionReached(t *testing.T) {
 	}
 }
 
-func TestSiteUpdatesOverviewDropsTheFailureOfAnUpdateTheRunningVersionReached(t *testing.T) {
-	t.Parallel()
-
-	failure := &updater.JobFailure{From: "0.20.0", To: "0.20.1", Step: updater.StepDownload}
-	committed := &updater.LastUpdate{Step: updater.StepCommitted, From: "0.19.0", To: "0.20.0", Failure: failure}
-	cleared := &updater.LastUpdate{Step: updater.StepCommitted, From: "0.19.0", To: "0.20.0"}
-	for name, tc := range map[string]struct {
-		job     *updater.LastUpdate
-		running string
-		want    *updater.LastUpdate
-	}{
-		"a failure of an update to a newer version":     {job: committed, running: "0.20.0", want: committed},
-		"a failure of an update to the running version": {job: committed, running: "0.20.1", want: cleared},
-		"a failure alone, to the running version":       {job: &updater.LastUpdate{Failure: failure}, running: "0.20.1"},
-		"no update at all":                              {running: "0.20.1"},
-	} {
-		got := withoutReachedFailure(updater.Overview{Job: tc.job}, tc.running)
-
-		if !reflect.DeepEqual(got.Job, tc.want) {
-			t.Errorf("withoutReachedFailure() with %s = %+v, want %+v", name, got.Job, tc.want)
-		}
-	}
-}
-
 func TestUpdateSummaryNamesTheVersionOnOffer(t *testing.T) {
 	t.Parallel()
 

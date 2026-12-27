@@ -214,7 +214,7 @@ func TestStartWaitsForTheStateLockAndChecksWhatTheStateThenNames(t *testing.T) {
 // databaseMarks return, for each command that marks the database reached, the mark it writes on the install root of f.
 var databaseMarks = map[string]func(f *guardFixture) func() error{
 	"a start the guard checks": func(f *guardFixture) func() error {
-		return f.started().ReachedDatabase
+		return f.started().MarkDatabaseReached
 	},
 	"a command that migrates": func(f *guardFixture) func() error {
 		settings := settingsOf(f.t, f.env)
@@ -247,14 +247,14 @@ func TestTheDatabaseMarkWaitsForTheStateLockAndMarksWhatTheStateThenNames(t *tes
 	}
 }
 
-func TestReachedDatabaseRefusesAnUpdateTakenBackWhileItsStartWaitedForTheDatabase(t *testing.T) {
+func TestGuardMarkDatabaseReachedRejectsAnUpdateTakenBackWhileItsStartWaitedForTheDatabase(t *testing.T) {
 	t.Parallel()
 
 	f := newGuardFixture(t, switchedTo)
 	guard := f.started()
 	var err error
 
-	waitsForTheLock(t, f.layout, takenBack, func() { err = guard.ReachedDatabase() })
+	waitsForTheLock(t, f.layout, takenBack, func() { err = guard.MarkDatabaseReached() })
 
 	wantRefused(t, err, "updater: another command took back the update to Gophenberg 0.21.0 while this start "+
 		"waited for the database, so it stops before it migrates")
@@ -283,15 +283,17 @@ func TestApplyWaitsForTheStateLockAndStopsOnceAnotherCommandWroteTheState(t *tes
 
 	f := newJobFixture(t)
 	writeState(t, f.layout, committed)
-	read := make(chan struct{})
+	stateReadSignal := make(chan struct{})
 	var once sync.Once
-	f.site.onServe(func(string) { once.Do(func() { close(read) }) })
+	f.site.onServe(func(string) { once.Do(func() { close(stateReadSignal) }) })
 	job := f.job()
 	var err error
 
-	waitsForTheLockOnceRead(t, f.layout, committedTakenBack, read, func() { _, err = job.Apply(t.Context()) })
+	waitsForTheLockOnceRead(t, f.layout, committedTakenBack, stateReadSignal, func() {
+		_, err = job.Apply(t.Context())
+	})
 
-	wantRefused(t, err, stateChanged)
+	wantRefused(t, err, stateChangedText)
 	f.wantPutBack(committedTakenBack)
 }
 

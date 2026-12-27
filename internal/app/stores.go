@@ -205,7 +205,7 @@ func migrations(getenv func(string) string) []gonsole.Step {
 		return sqliteMigrations(env)
 	}
 	steps := postgresMigrations(postgresCore(env))
-	steps[0] = checkedFirst(env, steps[0])
+	steps[0] = stepAfterDatabaseCheck(env, steps[0])
 	return steps
 }
 

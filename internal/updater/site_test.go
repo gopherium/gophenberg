@@ -188,6 +188,12 @@ func aboutScript(release, stamp string, exit int) string {
 		release, stamp, exit)
 }
 
+// aboutScriptWithBuildName returns a stand-in gophenberg whose about -json names release, buildName and stamp.
+func aboutScriptWithBuildName(release, buildName, stamp string) string {
+	return fmt.Sprintf("#!/bin/sh\necho '{\"schema\":1,\"version\":%q,\"build_name\":%q,\"stamp\":%q}'\n", release,
+		buildName, stamp)
+}
+
 // releaseArchive returns the tar.gz of a release whose gophenberg is script.
 func releaseArchive(t *testing.T, script string) []byte {
 	t.Helper()

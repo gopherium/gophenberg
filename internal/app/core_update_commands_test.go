@@ -69,6 +69,17 @@ func TestUpdateApplyWantsTheVersionToRetryInTo(t *testing.T) {
 	wantAnswer(t, got, gonsole.ExitMisused, "gophenberg: update:apply -retry takes the version to try again in -to")
 }
 
+func TestUpdateApplyHelpSaysARetryTakesAVersionThatWasTakenBackToo(t *testing.T) {
+	t.Parallel()
+
+	got := testkit.Run(t, Program(testkit.Getenv(nil), noPlugins), "", "help", "update:apply")
+
+	want := "take the version in -to again, although it failed its start check or was taken back after an update"
+	if got.Code != gonsole.ExitDone || !strings.Contains(got.Stdout, want) {
+		t.Errorf("help update:apply = %d and %q, want 0 and %q", got.Code, got.Stdout, want)
+	}
+}
+
 func TestUpdateApplyNamesEverySettingItCannotUse(t *testing.T) {
 	t.Parallel()
 
@@ -119,7 +130,7 @@ func TestUpdateApplyRefusesAPinnedThemeThatDoesNotLoad(t *testing.T) {
 	s.runLine("update:apply")
 
 	wantAnswer(t, s.result, gonsole.ExitFailed, "updater: the active theme does not load, so the start check of "+
-		"Gophenberg 99.0.0 could not tell it from a theme the update broke")
+		"Gophenberg 99.0.0 could not tell it from a theme the new build broke")
 }
 
 func TestUpdateApplyRefusesAStoredThemeOnAKitTheReleaseDoesNotServe(t *testing.T) {
@@ -323,10 +334,21 @@ func TestStatusTextNamesWhenWhereAndWhyTheLastUpdateFailed(t *testing.T) {
 func TestLastUpdateTextSaysWhereTheLastUpdateStands(t *testing.T) {
 	t.Parallel()
 
+	stoppedUpdateText := ". If no update runs now, this one stopped there, and the next update that passes its checks " +
+		"clears what it left half done"
 	for _, tc := range []struct {
 		state updater.State
 		want  string
 	}{
+		{updater.State{Step: updater.StepDownload, From: "0.20.0", To: "0.21.0"},
+			"from 0.20.0 to 0.21.0, got as far as downloading the archive" + stoppedUpdateText},
+		{updater.State{Step: updater.StepStage, From: "0.20.0", To: "0.20.0-plugins-3fa9c1d2e4b7"},
+			"from 0.20.0 to 0.20.0-plugins-3fa9c1d2e4b7, got as far as preparing the new build" + stoppedUpdateText},
+		{updater.State{Step: updater.StepBackup, From: "0.20.0", To: "0.21.0"},
+			"from 0.20.0 to 0.21.0, got as far as backing up the database" + stoppedUpdateText},
+		{updater.State{Step: updater.StepFailed, From: "0.20.0", To: "0.21.0"},
+			"from 0.20.0 to 0.21.0, the new build raised the minimum version and failed its start check, so the site does " +
+				"not go back on its own"},
 		{updater.State{Step: updater.StepSwitched, From: "0.20.0", To: "0.21.0", Refused: []string{"0.21.0"}},
 			"from 0.20.0 to 0.21.0, the new build failed its start check, so current names 0.20.0 again"},
 		{updater.State{Step: updater.StepCommitted, From: "0.20.0", To: "0.21.0"},

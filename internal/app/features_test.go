@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -88,6 +89,7 @@ type operatorScenario struct {
 	notes            *noting
 	site             *updateSite
 	stamp            string
+	buildName        string
 	updates          updatesBody
 	backgroundSite   *backgroundSite
 	startResponse    siteResponse
@@ -145,6 +147,7 @@ func initializeOperatorCommands(t *testing.T, engine operatorEngine) func(*godog
 		sc.Then(`^the database still holds the minimum version "([^"]*)"$`, s.holdsMinimumVersion)
 		initializeUpdateChecks(sc, s)
 		initializeCoreUpdates(sc, s)
+		initializeBuildSwitches(sc, s)
 		initializeDatabaseWait(sc, s)
 		initializeDatabaseOwner(sc, s)
 		initializePluginPausing(sc, s)
@@ -184,9 +187,9 @@ func (s *operatorScenario) namesTheBuildFacts() error {
 		return fmt.Errorf("the answer %q is no JSON document: %w", s.result.Stdout, err)
 	}
 	want := buildFacts{
-		Schema: 1, Name: "gophenberg", Version: version.Version(), Commit: version.Commit(), Stamp: version.Stamp(),
-		MinimumVersion: version.Minimum(), PostgreSQL: postgres.OldestMajor, Node: themehost.OldestNodeMajor,
-		Kits: themehost.ServedKits(),
+		Schema: 1, Name: "gophenberg", Version: version.Version(), BuildName: version.BuildName(),
+		Commit: version.Commit(), Stamp: version.Stamp(), MinimumVersion: version.Minimum(),
+		PostgreSQL: postgres.OldestMajor, Node: themehost.OldestNodeMajor, Kits: themehost.ServedKits(),
 	}
 	if !facts.equal(want) {
 		return fmt.Errorf("the answer %q holds %+v, want %+v", s.result.Stdout, facts, want)
@@ -340,9 +343,11 @@ func (s *operatorScenario) loaded() registrations {
 	return listOf(s.plugins...)
 }
 
-// built returns the binary the scenario runs: the plugins it compiled in, their manifest index and its stamp.
-func (s *operatorScenario) built() binary {
-	return binary{plugins: s.loaded(), index: s.index, stamp: s.stamp}
+// thisBinary returns the binary the scenario runs: its plugins, their manifest index, its stamp and its build name.
+func (s *operatorScenario) thisBinary() binary {
+	return binary{
+		plugins: s.loaded(), index: s.index, stamp: s.stamp, buildName: cmp.Or(s.buildName, version.BuildName()),
+	}
 }
 
 // errorSays fails unless the error stream carries text.
@@ -438,9 +443,9 @@ func (s *operatorScenario) run(stdin string, args ...string) {
 // answer returns what the command line answers in process over the scenario's settings, with the code main answers.
 func (s *operatorScenario) answer(stdin string, args ...string) testkit.Result {
 	exits := &exitCodes{}
-	answered := testkit.Run(s.t, commandLine(testkit.Getenv(s.env), s.built(), exits), stdin, args...)
-	answered.Code = exits.of(answered.Code)
-	return answered
+	result := testkit.Run(s.t, commandLine(testkit.Getenv(s.env), s.thisBinary(), exits), stdin, args...)
+	result.Code = exits.of(result.Code)
+	return result
 }
 
 // runWithNoCommand runs the command line naming no command.

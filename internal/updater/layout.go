@@ -22,7 +22,7 @@ const (
 	backupsFolder = "backups"
 	// stateFolder holds the state file.
 	stateFolder = "state"
-	// partialSuffix ends the name of a file a step is still writing.
+	// partialSuffix ends the name of a file or a folder a step is still writing.
 	partialSuffix = ".partial"
 )
 

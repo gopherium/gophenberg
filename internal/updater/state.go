@@ -18,8 +18,8 @@ import (
 const stateName = "update.json"
 
 // errStateChanged stops a job once another command wrote the state file after the job last read or wrote it.
-var errStateChanged = errors.New("updater: another command wrote the update state while update:apply ran, " +
-	"so update:apply stopped and left that state as it is")
+var errStateChanged = errors.New("updater: another command wrote the update state while this job ran, " +
+	"so it stopped and left that state as it is")
 
 // Step names how far an update got, written to the state file before the step runs.
 type Step string
@@ -27,7 +27,7 @@ type Step string
 const (
 	// StepDownload downloads the archive and checks its checksum and signature.
 	StepDownload Step = "download"
-	// StepStage unpacks the archive into its build folder and checks the build.
+	// StepStage writes the new build into its folder, unless the site holds it already, and checks the build.
 	StepStage Step = "stage"
 	// StepBackup backs up the database before the switch.
 	StepBackup Step = "backup"
@@ -37,11 +37,11 @@ const (
 	StepCommitted Step = "committed"
 	// StepFailed keeps the site down after a new build that raised the minimum version failed its start check.
 	StepFailed Step = "failed"
-	// StepRolledBack takes back an update, current naming the build before it again and the version after it refused.
+	// StepRolledBack takes back an update, so current names the build before it again and the new one is refused.
 	StepRolledBack Step = "rolled-back"
 )
 
-// State is what the state file holds: the last update, the versions that failed their start check, the last failure.
+// State is what the state file holds: the last update, the builds listed as refused and the last failure.
 type State struct {
 	Step            Step        `json:"step"`
 	From            string      `json:"from"`
@@ -54,7 +54,7 @@ type State struct {
 	Failure         *JobFailure `json:"failure,omitempty"`
 }
 
-// JobFailure is how a job failed after it wrote a step: when, from and to which versions, at which step and why.
+// JobFailure is how a job failed after it wrote a step: when, from and to which builds, at which step and why.
 type JobFailure struct {
 	At    time.Time `json:"at"`
 	From  string    `json:"from"`

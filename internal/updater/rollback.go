@@ -92,7 +92,7 @@ func (l Layout) takeBack(state State) (State, error) {
 	if err := l.Point(Current, state.From); err != nil {
 		return State{}, err
 	}
-	state.Step, state.Refused = StepRolledBack, refusing(state.Refused, state.To)
+	state.Step, state.Refused = StepRolledBack, refusedBuildsWith(state.Refused, state.To)
 	if err := l.WriteState(state); err != nil {
 		return State{}, err
 	}

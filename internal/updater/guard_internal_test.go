@@ -2,7 +2,28 @@
 
 package updater
 
-import "testing"
+import (
+	"io/fs"
+	"testing"
+)
+
+// deletedEntry is an entry of a folder that was deleted after the folder was listed.
+type deletedEntry struct {
+	fs.DirEntry
+}
+
+// Info fails with fs.ErrNotExist.
+func (deletedEntry) Info() (fs.FileInfo, error) {
+	return nil, fs.ErrNotExist
+}
+
+func TestModTimeOfIsTheZeroTimeForAnEntryDeletedSinceItWasListed(t *testing.T) {
+	t.Parallel()
+
+	if modTime := modTimeOf(deletedEntry{}); !modTime.IsZero() {
+		t.Errorf("modTimeOf() of a deleted entry = %v, want the zero time", modTime)
+	}
+}
 
 func TestLoopbackReachesAListenerOnEveryInterfaceFromThisHost(t *testing.T) {
 	t.Parallel()

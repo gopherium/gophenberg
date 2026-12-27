@@ -172,7 +172,7 @@ func TestReadStatusRefusesAStateFileItCannotRead(t *testing.T) {
 func TestReadOverviewOfAnInstallWithNoRootNamesNoUpdateAndNoBackup(t *testing.T) {
 	t.Parallel()
 
-	overview, err := updater.ReadOverview(settingsOf(t, map[string]string{}))
+	overview, err := updater.ReadOverview(settingsOf(t, map[string]string{}), running)
 
 	want := updater.Overview{Refused: []string{}, Backups: updater.BackupCount{Limit: 3}}
 	if err != nil || !reflect.DeepEqual(overview, want) {
@@ -186,20 +186,20 @@ func TestReadOverviewNamesTheRefusedVersionsTheLastUpdateItsFailureAndTheBackups
 	failure := &updater.JobFailure{
 		At: time.Date(2026, 10, 22, 9, 12, 0, 0, time.UTC), Step: updater.StepDownload, Error: "updater: refused",
 	}
-	held := switchedTo
-	held.Step, held.Failure = updater.StepRolledBack, failure
-	f := newGuardFixture(t, held)
+	rolledBackState := switchedTo
+	rolledBackState.Step, rolledBackState.Failure = updater.StepRolledBack, failure
+	f := newGuardFixture(t, rolledBackState)
 	f.env["GOPHENBERG_UPDATE_BACKUPS_KEEP"] = "5"
 	keepFile(t, f.layout, "backups/0.19.0-20261001T120000Z.dump", "an older dump")
 	keepFile(t, f.layout, longJumpBackup, "a dump")
 
-	overview, err := updater.ReadOverview(settingsOf(t, f.env))
+	overview, err := updater.ReadOverview(settingsOf(t, f.env), running)
 
-	newest := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	newestTakenAt := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 	want := updater.Overview{
 		Refused: []string{"0.19.5"},
 		Job:     &updater.LastUpdate{Step: updater.StepRolledBack, From: running, To: offered, Failure: failure},
-		Backups: updater.BackupCount{Kept: 2, Limit: 5, Newest: &newest},
+		Backups: updater.BackupCount{Kept: 2, Limit: 5, Newest: &newestTakenAt},
 	}
 	if err != nil || !reflect.DeepEqual(overview, want) {
 		t.Errorf("ReadOverview() = %+v, %v, want %+v", overview, err, want)
@@ -214,12 +214,110 @@ func TestReadOverviewCountsTheDumpsAlone(t *testing.T) {
 	keepFile(t, f.layout, "backups/0.19.0-20261005T120000Z-update.sqlite", "an update backup")
 	keepFile(t, f.layout, "backups/0.20.0-20261022T120000Z-manual.sqlite", "a manual backup")
 
-	overview, err := updater.ReadOverview(settingsOf(t, f.env))
+	overview, err := updater.ReadOverview(settingsOf(t, f.env), offered)
 
 	dumpTakenAt := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	want := updater.BackupCount{Kept: 1, Limit: 3, Newest: &dumpTakenAt}
 	if err != nil || !reflect.DeepEqual(overview.Backups, want) {
 		t.Errorf("ReadOverview() counts the backups %+v, %v, want the dump alone %+v", overview.Backups, err, want)
+	}
+}
+
+func TestReadOverviewCountsTheBackupOfASwitchWithinOneVersion(t *testing.T) {
+	t.Parallel()
+
+	f := newGuardFixture(t, switchedTo)
+	keepFile(t, f.layout, "backups/0.20.0-20261001T120000Z.dump", "a dump before an update")
+	keepFile(t, f.layout, "backups/0.21.0-plugins-20261005T120000Z.dump", "a dump before a switch of plugins")
+
+	overview, err := updater.ReadOverview(settingsOf(t, f.env), offered)
+
+	newestTakenAt := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	want := updater.BackupCount{Kept: 2, Limit: 3, Newest: &newestTakenAt}
+	if err != nil || !reflect.DeepEqual(overview.Backups, want) {
+		t.Errorf("ReadOverview() counts the backups %+v, %v, want both dumps %+v", overview.Backups, err, want)
+	}
+}
+
+func TestReadOverviewListsTheVersionThatRunsAsRefusedOnlyWhileTheUpdateToItStaysFailed(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		state updater.State
+		want  []string
+	}{
+		"a state that lists it as refused beside another version": {
+			state: updater.State{Refused: []string{"0.19.5", running}}, want: []string{"0.19.5"},
+		},
+		"an update to another version that stays failed": {
+			state: updater.State{
+				Step: updater.StepFailed, From: linkedBuild, To: offered, LongJump: true, Refused: []string{running, offered},
+			},
+			want: []string{offered},
+		},
+		"a switch back to its official build that was taken back": {
+			state: updater.State{
+				Step: updater.StepRolledBack, From: linkedBuild, To: running, Refused: []string{running},
+			},
+			want: []string{},
+		},
+		"an update to it that stays failed": {
+			state: updater.State{
+				Step: updater.StepFailed, From: "0.19.0", To: running, LongJump: true, Refused: []string{"0.19.5", running},
+			},
+			want: []string{"0.19.5", running},
+		},
+	} {
+		f := newGuardFixture(t, tc.state)
+
+		overview, err := updater.ReadOverview(settingsOf(t, f.env), running)
+
+		if err != nil || !reflect.DeepEqual(overview.Refused, tc.want) {
+			t.Errorf("ReadOverview() on %s after %s lists %#v as refused, %v, want %#v", running, name, overview.Refused,
+				err, tc.want)
+		}
+	}
+}
+
+func TestReadOverviewLeavesOutASwitchBetweenTwoBuildsOfOneVersion(t *testing.T) {
+	t.Parallel()
+
+	switchFailure := &updater.JobFailure{From: running, To: linkedBuild, Step: updater.StepStage, Error: "the link failed"}
+	updateFailure := &updater.JobFailure{From: running, To: offered, Step: updater.StepStage, Error: "the disk is full"}
+	for name, tc := range map[string]struct {
+		state updater.State
+		want  *updater.LastUpdate
+	}{
+		"a switch to a linked build": {
+			state: updater.State{Step: updater.StepSwitched, From: running, To: linkedBuild},
+		},
+		"a switch back to the official build": {
+			state: updater.State{Step: updater.StepCommitted, From: linkedBuild, To: running},
+		},
+		"a switch between linked builds": {
+			state: updater.State{Step: updater.StepRolledBack, From: linkedBuild, To: otherLinkedBuild},
+		},
+		"a switch that failed before any update": {state: updater.State{Failure: switchFailure}},
+		"a switch that failed after an update": {
+			state: updater.State{Step: updater.StepCommitted, From: "0.19.0", To: running, Failure: switchFailure},
+			want:  &updater.LastUpdate{Step: updater.StepCommitted, From: "0.19.0", To: running},
+		},
+		"an update that failed after a switch": {
+			state: updater.State{Step: updater.StepCommitted, From: running, To: linkedBuild, Failure: updateFailure},
+			want:  &updater.LastUpdate{Failure: updateFailure},
+		},
+		"an update of a linked build": {
+			state: updater.State{Step: updater.StepSwitched, From: linkedBuild, To: offered},
+			want:  &updater.LastUpdate{Step: updater.StepSwitched, From: linkedBuild, To: offered},
+		},
+	} {
+		f := newGuardFixture(t, tc.state)
+
+		overview, err := updater.ReadOverview(settingsOf(t, f.env), running)
+
+		if err != nil || !reflect.DeepEqual(overview.Job, tc.want) {
+			t.Errorf("ReadOverview() after %s names the last update %+v, %v, want %+v", name, overview.Job, err, tc.want)
+		}
 	}
 }
 
@@ -229,7 +327,7 @@ func TestReadOverviewNamesAFailureBeforeTheFirstUpdate(t *testing.T) {
 	failure := &updater.JobFailure{At: time.Now().UTC(), Step: updater.StepStage, Error: "updater: refused the build"}
 	f := newGuardFixture(t, updater.State{Failure: failure})
 
-	overview, err := updater.ReadOverview(settingsOf(t, f.env))
+	overview, err := updater.ReadOverview(settingsOf(t, f.env), running)
 
 	if err != nil || !reflect.DeepEqual(overview.Job, &updater.LastUpdate{Failure: failure}) {
 		t.Errorf("ReadOverview() = %+v, %v, want the failure alone as the last update", overview, err)
@@ -244,7 +342,7 @@ func TestReadOverviewRefusesAStateFileItCannotRead(t *testing.T) {
 		t.Fatalf("writing the state file: %v", err)
 	}
 
-	_, err := updater.ReadOverview(settingsOf(t, f.env))
+	_, err := updater.ReadOverview(settingsOf(t, f.env), running)
 
 	wantRefused(t, err, "updater: read the update state "+f.layout.StateFile())
 }

@@ -303,14 +303,18 @@ func TestSQLiteBinaryMigratesANewFileFromTwoRunsBehindAHeldWriteLock(t *testing.
 	}
 }
 
-// stampedBinary builds gophenberg with commit stamped in, into a folder of t, and returns its path.
-func stampedBinary(t *testing.T, commit string) string {
+// stampedBinary builds gophenberg with the variables of internal/version set to values, returning the program's path.
+func stampedBinary(t *testing.T, values map[string]string) string {
 	t.Helper()
+	ldflags := make([]string, 0, len(values))
+	for name, value := range values {
+		ldflags = append(ldflags, "-X github.com/gopherium/gophenberg/internal/version."+name+"="+value)
+	}
 	binary := filepath.Join(t.TempDir(), "gophenberg")
-	build := exec.CommandContext(t.Context(), "go", "build", "-ldflags",
-		"-X github.com/gopherium/gophenberg/internal/version.commit="+commit, "-o", binary, "../../cmd/gophenberg")
+	build := exec.CommandContext(t.Context(), "go", "build", "-ldflags", strings.Join(ldflags, " "), "-o", binary,
+		"../../cmd/gophenberg")
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building gophenberg stamped with the commit %s: %v\n%s", commit, err, out)
+		t.Fatalf("building gophenberg stamped with %v: %v\n%s", values, err, out)
 	}
 	return binary
 }
@@ -372,7 +376,7 @@ func TestSQLiteBinaryOfAnotherCommitBacksUpAndRecordsItsCommit(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	binary := stampedBinary(t, stampedCommit)
+	binary := stampedBinary(t, map[string]string{"commit": stampedCommit})
 	env := unsetEnv("GOPHENBERG_DATABASE_URL="+sqlitePrefix+path, "GOPHENBERG_UPDATE_CHECKS=false")
 
 	got := runBinary(t, binary, env, nil, "migrate")
@@ -382,12 +386,12 @@ func TestSQLiteBinaryOfAnotherCommitBacksUpAndRecordsItsCommit(t *testing.T) {
 			got.Code, got.Stdout, got.Stderr, migratedLines)
 	}
 	backup := oneUpdateBackupIn(t, backupsBeside(path))
-	if named, _ := backupfiles.Read(filepath.Base(backup)); named.Version != version.Version() {
+	if parsedBackup, _ := backupfiles.Read(filepath.Base(backup)); parsedBackup.Version != version.Version() {
 		t.Errorf("the update backup is named %s, want the %s the in-process migrate recorded", backup, version.Version())
 	}
 	want := sqlite.Build{Version: version.Version(), Commit: stampedCommit}
-	if held := lastMigratedBy(t, openSQLiteFile(t, path)); held != want {
-		t.Errorf("the file records %+v as its last migration, want %+v", held, want)
+	if lastMigrationBuild := lastMigratedBy(t, openSQLiteFile(t, path)); lastMigrationBuild != want {
+		t.Errorf("the file records %+v as its last migration, want %+v", lastMigrationBuild, want)
 	}
 }
 

@@ -3,6 +3,7 @@
 package updater
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -26,24 +27,28 @@ const (
 	busyTries = 20
 	// busyPause is the wait between two runs of a staged binary still open for writing.
 	busyPause = 50 * time.Millisecond
+	// outputWait is the wait for the output of a staged binary that ended while a process it started keeps it open.
+	outputWait = 5 * time.Second
 )
 
 // StepsBeforeSwitch are the steps a job writes before its switch, in order.
 var StepsBeforeSwitch = []Step{StepDownload, StepStage, StepBackup}
 
-// Job is one update of a server install as update:apply runs it, with what a person asked of it.
+// Job is one switch of a server install to another build, a release the update site offers or its own site build.
 type Job struct {
-	Settings    Settings
-	Check       update.Config
-	Store       update.Settings
-	DB          *sql.DB
-	DatabaseURL string
-	Stamp       string
-	Kit         string
-	ThemeError  error
-	To          string
-	Retry       bool
-	SkipBackup  bool
+	Settings     Settings
+	Check        update.Config
+	Store        update.Settings
+	DB           *sql.DB
+	DatabaseURL  string
+	Stamp        string
+	RunningBuild string
+	Kit          string
+	ThemeError   error
+	To           string
+	Retry        bool
+	SkipBackup   bool
+	SiteBuild    *SiteBuild
 }
 
 // server is what a job reads of the database server: its PostgreSQL major and the size of the site database.
@@ -54,15 +59,15 @@ type server struct {
 
 // run is one job under way: the job, its install root, the state found there and on disk, the update and what it read.
 type run struct {
-	job      Job
-	layout   Layout
-	held     State
-	onDisk   State
-	previous string
-	chosen   update.Chosen
-	artifact update.Artifact
-	server   server
-	archive  *os.File
+	job           Job
+	layout        Layout
+	foundState    State
+	stateOnDisk   State
+	previousBuild string
+	chosenUpdate  update.Chosen
+	artifact      update.Artifact
+	server        server
+	archive       *os.File
 }
 
 // step is one step of a job that changes the install root, written to the state file before it runs.
@@ -71,15 +76,15 @@ type step struct {
 	run  func(context.Context, *State) error
 }
 
-// retryError refuses a version that failed its start check after an earlier update, naming how to retry it.
+// retryError rejects a version that failed its start check or was taken back after an earlier update.
 type retryError struct {
 	update.RefusedError
 }
 
-// Error says the version failed before and the command that takes it again.
+// Error says that the version failed or was taken back before, and the command that takes it again.
 func (e retryError) Error() string {
-	return "updater: Gophenberg " + e.Version + " failed its start check after an earlier update, so update:apply " +
-		"never takes it again on its own, run update:apply -to " + e.Version + " -retry to try it again"
+	return "updater: Gophenberg " + e.Version + " failed its start check or was taken back after an earlier update, so " +
+		"update:apply never takes it again on its own, run update:apply -to " + e.Version + " -retry to try it again"
 }
 
 // Unwrap returns the error the check refused the version with.
@@ -89,13 +94,13 @@ func (e retryError) Unwrap() error {
 
 // SwitchedError reports a job whose switch stands although a step after it failed, so its build waits for a restart.
 type SwitchedError struct {
-	Release string
-	Err     error
+	BuildName string
+	Err       error
 }
 
-// Error says that current names the release and that Gophenberg must restart to start it, with the failure.
+// Error says that current names the build and that Gophenberg must restart to start it, with the failure.
 func (e SwitchedError) Error() string {
-	return fmt.Sprintf("updater: current names Gophenberg %s, so restart Gophenberg to start it: %v", e.Release, e.Err)
+	return fmt.Sprintf("updater: current names Gophenberg %s, so restart Gophenberg to start it: %v", e.BuildName, e.Err)
 }
 
 // Unwrap returns the failure after the switch.
@@ -103,24 +108,24 @@ func (e SwitchedError) Unwrap() error {
 	return e.Err
 }
 
-// Planned is a job whose checks before the download passed, holding the update lock until the rest of it ends.
-type Planned struct {
+// PlannedJob is a job whose checks before its first step passed, holding the update lock until the rest of it ends.
+type PlannedJob struct {
 	run     *run
 	release func()
 }
 
-// Apply locks, checks, plans, downloads, stages, backs up and switches, returning the state the job ends at.
+// Apply locks, checks, plans, writes the new build, backs up and switches, returning the state the job ends at.
 func (j Job) Apply(ctx context.Context) (State, error) {
-	planned, err := j.Plan(ctx)
+	plannedJob, err := j.Plan(ctx)
 	if err != nil {
 		return State{}, err
 	}
-	return planned.Apply(ctx)
+	return plannedJob.Apply(ctx)
 }
 
-// Plan reads the database server, takes the update lock and runs every check that needs no download.
-func (j Job) Plan(ctx context.Context) (*Planned, error) {
-	facts, err := serverOf(ctx, j.DB)
+// Plan reads the database server, takes the update lock and runs every check that comes before the first step.
+func (j Job) Plan(ctx context.Context) (*PlannedJob, error) {
+	databaseServer, err := serverOf(ctx, j.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -128,41 +133,39 @@ func (j Job) Plan(ctx context.Context) (*Planned, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := j.planned(ctx, facts)
+	r, err := j.plannedRun(ctx, databaseServer)
 	if err != nil {
 		release()
 		return nil, err
 	}
-	return &Planned{run: r, release: release}, nil
+	return &PlannedJob{run: r, release: release}, nil
 }
 
-// Apply downloads, stages, backs up and switches, then lets go of the update lock, returning the state the job ends at.
-func (p *Planned) Apply(ctx context.Context) (State, error) {
+// Apply writes the new build, backs up and switches, then lets go of the update lock, returning the state it ends at.
+func (p *PlannedJob) Apply(ctx context.Context) (State, error) {
 	defer p.release()
 	return p.run.apply(ctx)
 }
 
 // serverOf reads the PostgreSQL major of the server db connects to and the size of its database.
 func serverOf(ctx context.Context, db *sql.DB) (server, error) {
-	var facts server
-	if err := db.QueryRowContext(ctx, serverLookup).Scan(&facts.major, &facts.size); err != nil {
+	var databaseServer server
+	if err := db.QueryRowContext(ctx, serverLookup).Scan(&databaseServer.major, &databaseServer.size); err != nil {
 		return server{}, fmt.Errorf("updater: read the database server: %w", err)
 	}
-	return facts, nil
+	return databaseServer, nil
 }
 
-// planned reads the state, chooses the update and returns the run once no check of the plan refuses it.
-func (j Job) planned(ctx context.Context, facts server) (*run, error) {
-	r := &run{job: j, layout: j.Settings.Layout(), server: facts}
+// plannedRun reads the state, chooses the update and returns the run once no check of the plan rejects it.
+func (j Job) plannedRun(ctx context.Context, databaseServer server) (*run, error) {
+	r := &run{job: j, layout: j.Settings.Layout(), server: databaseServer}
 	if err := r.readState(); err != nil {
 		return nil, err
 	}
-	chosen, err := update.Choose(ctx, r.checkConfig(), j.Store, j.To)
-	if err != nil {
-		return nil, retryHint(err)
+	if err := r.chooseUpdate(ctx); err != nil {
+		return nil, err
 	}
-	r.chosen = chosen
-	return r, r.plan(ctx)
+	return r, r.checkJob(ctx)
 }
 
 // readState reads the state the install root holds, none for an install with no install root.
@@ -170,16 +173,29 @@ func (r *run) readState() error {
 	if r.layout.Root == "" {
 		return nil
 	}
-	held, err := r.layout.ReadState()
-	r.held, r.onDisk = held, held
+	state, err := r.layout.ReadState()
+	r.foundState, r.stateOnDisk = state, state
 	return err
 }
 
-// checkConfig returns the check of the update site for this server, refusing the versions the state refuses.
-func (r *run) checkConfig() update.Config {
+// chooseUpdate picks the release the update site offers this server, none for a job to a site build.
+func (r *run) chooseUpdate(ctx context.Context) error {
+	if r.job.SiteBuild != nil {
+		return nil
+	}
+	chosenUpdate, err := update.Choose(ctx, r.updateCheckConfig(), r.job.Store, r.job.To)
+	if err != nil {
+		return retryHint(err)
+	}
+	r.chosenUpdate = chosenUpdate
+	return nil
+}
+
+// updateCheckConfig returns the config of the update check for this server, with the versions listed as refused.
+func (r *run) updateCheckConfig() update.Config {
 	cfg := r.job.Check
 	cfg.Site.ServerMajor = r.server.major
-	cfg.Site.Refused = r.held.Refused
+	cfg.Site.Refused = r.foundState.Refused
 	if r.job.Retry {
 		cfg.Site = cfg.Site.Lift(r.job.To)
 	}
@@ -198,26 +214,41 @@ func retryHint(err error) error {
 	return refusedError{err: err}
 }
 
-// running returns the version of the binary that runs the job.
-func (r *run) running() string {
+// runningVersion returns the version of the binary that runs the job.
+func (r *run) runningVersion() string {
 	return r.job.Check.Site.Running
 }
 
-// to returns the version the job updates to.
-func (r *run) to() string {
-	return r.chosen.Found.Version
+// runningBuild returns the name of the build that runs the job.
+func (r *run) runningBuild() string {
+	return r.job.RunningBuild
+}
+
+// targetBuild returns the name of the build the job switches to.
+func (r *run) targetBuild() string {
+	if r.job.SiteBuild != nil {
+		return r.job.SiteBuild.Name
+	}
+	return r.chosenUpdate.Found.Version
 }
 
 // backsUp reports whether the job takes a backup: always for a long jump, otherwise unless a person skipped it.
 func (r *run) backsUp() bool {
-	return r.chosen.Found.LongJump || !r.job.SkipBackup
+	return r.chosenUpdate.Found.LongJump || !r.job.SkipBackup
+}
+
+// writesProgram reports whether the job may write a program, false only for a build the site must hold already.
+func (r *run) writesProgram() bool {
+	return r.job.SiteBuild == nil || r.job.SiteBuild.WriteProgram != nil
 }
 
 // apply clears what a stopped job left, then runs each step and the switch, putting the install root back on failure.
 func (r *run) apply(ctx context.Context) (State, error) {
-	r.clearInterrupted()
-	r.previous, _ = r.layout.Named(Previous)
-	state := State{From: r.running(), To: r.to(), LongJump: r.chosen.Found.LongJump, Refused: r.held.Refused}
+	r.clearInterruptedJob()
+	r.previousBuild, _ = r.layout.Named(Previous)
+	state := State{
+		From: r.runningBuild(), To: r.targetBuild(), LongJump: r.chosenUpdate.Found.LongJump, Refused: r.foundState.Refused,
+	}
 	for _, s := range r.steps() {
 		state.Step = s.name
 		err := r.write(state)
@@ -228,7 +259,7 @@ func (r *run) apply(ctx context.Context) (State, error) {
 			return State{}, r.putBack(s.name, err)
 		}
 	}
-	state.Step, state.Refused = StepSwitched, lifting(r.held.Refused, r.to())
+	state.Step, state.Refused = StepSwitched, refusedBuildsWithout(r.foundState.Refused, r.targetBuild())
 	if err := r.switchBuilds(state); err != nil {
 		return State{}, r.putBack(StepSwitched, err)
 	}
@@ -237,26 +268,26 @@ func (r *run) apply(ctx context.Context) (State, error) {
 
 // write writes state over the state file, refusing when another command wrote it after the job last read or wrote it.
 func (r *run) write(state State) error {
-	return r.whileUnchanged(func() error { return r.save(state) })
+	return r.runIfStateUnchanged(func() error { return r.save(state) })
 }
 
 // save writes state over the state file as the job holds the state lock, keeping it as what the file now holds.
 func (r *run) save(state State) error {
 	err := r.layout.WriteState(state)
 	if err == nil {
-		r.onDisk = state
+		r.stateOnDisk = state
 	}
 	return err
 }
 
-// whileUnchanged runs change under the state lock once the state file still holds what the job last read or wrote.
-func (r *run) whileUnchanged(change func() error) error {
+// runIfStateUnchanged runs change under the state lock if the state file still holds what the job last read or wrote.
+func (r *run) runIfStateUnchanged(change func() error) error {
 	state, unlock, err := r.layout.lockedState()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if !sameState(state, r.onDisk) {
+	if !sameState(state, r.stateOnDisk) {
 		return errStateChanged
 	}
 	return change()
@@ -265,6 +296,9 @@ func (r *run) whileUnchanged(change func() error) error {
 // steps returns the steps of the job before its switch in order, the backup only when the job takes one.
 func (r *run) steps() []step {
 	steps := []step{{name: StepDownload, run: r.download}, {name: StepStage, run: r.stage}}
+	if r.job.SiteBuild != nil {
+		steps = []step{{name: StepStage, run: r.stageSiteBuild}}
+	}
 	if r.backsUp() {
 		steps = append(steps, step{name: StepBackup, run: r.backUp})
 	}
@@ -273,11 +307,11 @@ func (r *run) steps() []step {
 
 // download fetches the archive into the downloads folder and checks it, keeping it open for the stage.
 func (r *run) download(ctx context.Context, _ *State) error {
-	partial := r.layout.Download(r.to())
-	_ = os.MkdirAll(filepath.Dir(partial), 0o755)
+	partialArchive := r.layout.Download(r.targetBuild())
+	_ = os.MkdirAll(filepath.Dir(partialArchive), 0o755)
 	archive, err := Download{
-		Artifact: r.artifact, Signers: r.chosen.Signers, Partial: partial, Cap: r.job.Settings.DownloadCap,
-		Client: NewClient(r.job.Settings.DownloadTimeout),
+		Artifact: r.artifact, Signers: r.chosenUpdate.Signers, Partial: partialArchive,
+		Cap: r.job.Settings.DownloadCap, Client: NewClient(r.job.Settings.DownloadTimeout),
 	}.Fetch(ctx)
 	r.archive = archive
 	return err
@@ -286,13 +320,13 @@ func (r *run) download(ctx context.Context, _ *State) error {
 // stage unpacks the archive into a new build folder and checks the build, deleting the download either way.
 func (r *run) stage(ctx context.Context, _ *State) error {
 	defer r.dropArchive()
-	build := r.layout.Build(r.to())
-	_ = os.MkdirAll(filepath.Dir(build), 0o755)
-	_ = os.RemoveAll(build)
-	if err := Unpack(r.archive, build); err != nil {
+	buildFolder := r.layout.Build(r.targetBuild())
+	_ = os.MkdirAll(filepath.Dir(buildFolder), 0o755)
+	_ = r.layout.deleteBuild(r.targetBuild())
+	if err := Unpack(r.archive, buildFolder); err != nil {
 		return err
 	}
-	return checkBuild(ctx, r.layout.Binary(r.to()), r.to())
+	return checkBuild(ctx, r.layout.Binary(r.targetBuild()), r.targetBuild())
 }
 
 // dropArchive closes the downloaded archive and deletes it.
@@ -304,7 +338,9 @@ func (r *run) dropArchive() {
 // aboutJSON returns what binary answers to about -json.
 func aboutJSON(ctx context.Context, binary string) ([]byte, error) {
 	for try := 1; ; try++ {
-		out, err := exec.CommandContext(ctx, binary, "about", "-json").Output()
+		cmd := exec.CommandContext(ctx, binary, "about", "-json")
+		cmd.WaitDelay = outputWait
+		out, err := cmd.Output()
 		if !errors.Is(err, syscall.ETXTBSY) || try == busyTries {
 			return out, err
 		}
@@ -312,37 +348,46 @@ func aboutJSON(ctx context.Context, binary string) ([]byte, error) {
 	}
 }
 
-// checkBuild runs about -json of the staged binary, refusing one that is not the official build of release.
-func checkBuild(ctx context.Context, binary, release string) error {
+// aboutFacts is what about -json of a binary says it is, its build name empty before builds had one.
+type aboutFacts struct {
+	Version   string `json:"version"`
+	BuildName string `json:"build_name"`
+	Stamp     string `json:"stamp"`
+}
+
+// checkBuild runs about -json of the staged binary, rejecting one that is not the build called name.
+func checkBuild(ctx context.Context, binary, name string) error {
 	out, err := aboutJSON(ctx, binary)
 	if err != nil {
-		return fmt.Errorf("updater: refused the build of Gophenberg %s, its about -json failed: %w", release, err)
+		return fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json failed: %w", name, err)
 	}
-	var about struct {
-		Version string `json:"version"`
-		Stamp   string `json:"stamp"`
-	}
-	_ = json.Unmarshal(out, &about)
-	if about.Version != release || about.Stamp != officialStamp {
-		return fmt.Errorf("updater: refused the build of Gophenberg %s, its about -json names version %q and stamp %q",
-			release, about.Version, about.Stamp)
+	var facts aboutFacts
+	_ = json.Unmarshal(out, &facts)
+	facts.BuildName = cmp.Or(facts.BuildName, facts.Version)
+	if facts != (aboutFacts{Version: version.CoreVersionOf(name), BuildName: name, Stamp: stampOf(name)}) {
+		return fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json names version %q, build %q and "+
+			"stamp %q", name, facts.Version, facts.BuildName, facts.Stamp)
 	}
 	return nil
 }
 
 // backUp takes the backup the switch needs, naming it in state and sparing the backup the state found names.
 func (r *run) backUp(ctx context.Context, state *State) error {
-	name := backupName(r.running(), r.job.Check.Now())
+	label := r.runningVersion()
+	if isSwitchWithinVersion(r.runningBuild(), r.targetBuild()) {
+		label += pluginSwitchSuffix
+	}
+	name := backupName(label, r.job.Check.Now())
 	state.Backup = filepath.Join(backupsFolder, name)
 	return Backup{
 		PgDump: r.job.Settings.PgDump, DatabaseURL: r.job.DatabaseURL, Folder: r.layout.Backups(), Name: name,
-		Held: filepath.Base(r.held.Backup), Keep: r.job.Settings.BackupsKept,
+		SparedName: filepath.Base(r.foundState.Backup), Keep: r.job.Settings.BackupsKept,
 	}.Take(ctx)
 }
 
 // switchBuilds writes state, then points previous at the running build and current at the new one, in one lock hold.
 func (r *run) switchBuilds(state State) error {
-	return r.whileUnchanged(func() error {
+	return r.runIfStateUnchanged(func() error {
 		if err := r.save(state); err != nil {
 			return err
 		}
@@ -353,71 +398,75 @@ func (r *run) switchBuilds(state State) error {
 	})
 }
 
-// putBack deletes what the job wrote, points previous back and writes back the state it found, unless current moved.
-func (r *run) putBack(at Step, err error) error {
-	if r.switched() {
-		return SwitchedError{Release: r.to(), Err: err}
+// putBack undoes what the job left half done and records its failure in the state it found, unless current moved.
+func (r *run) putBack(failedStep Step, err error) error {
+	if r.hasSwitched() {
+		return SwitchedError{BuildName: r.targetBuild(), Err: err}
 	}
-	r.removeFiles(r.to())
+	r.removeJobFiles(r.targetBuild())
 	if errors.Is(err, errStateChanged) {
 		return errors.Join(err, r.putPreviousBack())
 	}
-	return errors.Join(err, r.putPreviousBack(), r.write(r.failed(at, err)))
+	return errors.Join(err, r.putPreviousBack(), r.write(r.stateAfterFailure(failedStep, err)))
 }
 
-// failed returns the state the job found, recording the job's versions, the step at and err as its failure now.
-func (r *run) failed(at Step, err error) State {
-	state := r.held
+// stateAfterFailure returns the state the job found with the job's builds, failedStep and err as its failure now.
+func (r *run) stateAfterFailure(failedStep Step, err error) State {
+	state := r.foundState
 	state.Failure = &JobFailure{
-		At: r.job.Check.Now().UTC(), From: r.running(), To: r.to(), Step: at, Error: err.Error(),
+		At: r.job.Check.Now().UTC(), From: r.runningBuild(), To: r.targetBuild(), Step: failedStep, Error: err.Error(),
 	}
 	return state
 }
 
-// switched reports whether the current link already names the build the job switches to, so the switch stands.
-func (r *run) switched() bool {
+// hasSwitched reports whether the current link already names the build the job switches to, so the switch stands.
+func (r *run) hasSwitched() bool {
 	name, err := r.layout.Named(Current)
-	return err == nil && name == r.to()
+	return err == nil && name == r.targetBuild()
 }
 
 // putPreviousBack points previous back at the build it named before the job, or deletes the link the job made.
 func (r *run) putPreviousBack() error {
-	named, _ := r.layout.Named(Previous)
+	previousName, _ := r.layout.Named(Previous)
 	switch {
-	case named != r.running():
+	case previousName != r.runningBuild():
 		return nil
-	case r.previous == "":
+	case r.previousBuild == "":
 		return os.Remove(filepath.Join(r.layout.Root, Previous))
 	}
-	return r.layout.Point(Previous, r.previous)
+	return r.layout.Point(Previous, r.previousBuild)
 }
 
-// clearInterrupted deletes the files of an earlier job that stopped before its switch ended, keeping what it refused.
-func (r *run) clearInterrupted() {
-	if !r.interrupted() {
+// clearInterruptedJob deletes what an earlier job left half done before its switch ended, keeping the refused builds.
+func (r *run) clearInterruptedJob() {
+	if !r.hasInterruptedJob() {
 		return
 	}
-	r.removeFiles(r.held.To)
-	r.held = State{Refused: r.held.Refused}
+	r.removeJobFiles(r.foundState.To)
+	r.foundState = State{Refused: r.foundState.Refused}
 }
 
-// interrupted reports whether the state names an earlier job of this build that stopped before its switch ended.
-func (r *run) interrupted() bool {
+// hasInterruptedJob reports whether the state names an earlier job that stopped before its switch ended.
+func (r *run) hasInterruptedJob() bool {
 	switch {
-	case !version.Valid(r.held.To) || r.held.To == r.running():
+	case !version.Valid(r.foundState.To):
 		return false
-	case r.held.Step == StepSwitched:
-		return r.held.From == r.running()
+	case r.foundState.Step == StepSwitched:
+		return r.foundState.From == r.runningBuild()
 	}
-	return slices.Contains(StepsBeforeSwitch, r.held.Step)
+	return slices.Contains(StepsBeforeSwitch, r.foundState.Step)
 }
 
-// removeFiles deletes the download and the build of release and any partial dump, what a job that fails leaves.
-func (r *run) removeFiles(release string) {
-	_ = os.Remove(r.layout.Download(release))
-	_ = os.RemoveAll(r.layout.Build(release))
-	partials, _ := filepath.Glob(filepath.Join(r.layout.Backups(), "*"+backupSuffix+partialSuffix))
-	for _, partial := range partials {
-		_ = os.Remove(partial)
+// removeJobFiles deletes what a job to name left, but no linked build or running version, and restores its old folder.
+func (r *run) removeJobFiles(name string) {
+	_ = os.Remove(r.layout.Download(name))
+	_ = os.RemoveAll(r.layout.partialBuild(name))
+	r.layout.restoreOldBuild(name)
+	if !version.IsLinkedBuildName(name) && name != r.runningVersion() {
+		_ = r.layout.deleteBuild(name)
+	}
+	partialDumps, _ := filepath.Glob(filepath.Join(r.layout.Backups(), "*"+backupSuffix+partialSuffix))
+	for _, partialDump := range partialDumps {
+		_ = os.Remove(partialDump)
 	}
 }

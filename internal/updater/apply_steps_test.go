@@ -17,9 +17,9 @@ import (
 	"github.com/gopherium/gophenberg/internal/updater"
 )
 
-// stateChanged is what update:apply says once another command wrote the update state while it ran.
-const stateChanged = "updater: another command wrote the update state while update:apply ran, so update:apply " +
-	"stopped and left that state as it is"
+// stateChangedText is what a job says once another command wrote the update state while it ran.
+const stateChangedText = "updater: another command wrote the update state while this job ran, so it stopped and left " +
+	"that state as it is"
 
 // committed is the state an earlier update to 0.20.0 left once its first start passed its check.
 var committed = updater.State{Step: "committed", From: "0.19.0", To: running, Refused: []string{"0.19.5"}}
@@ -220,7 +220,7 @@ func TestApplyKeepsTheBackupTheStateNamesWhenItPutsTheStateBack(t *testing.T) {
 func TestApplyStopsWhenAnotherCommandWroteTheStateSinceItRead(t *testing.T) {
 	t.Parallel()
 
-	for name, meanwhile := range map[string]func(*jobFixture, *updater.Job){
+	for name, arrangeStateChange := range map[string]func(*jobFixture, *updater.Job){
 		"before the download": func(f *jobFixture, _ *updater.Job) {
 			f.site.onServe(func(string) {
 				if err := f.layout.WriteState(committedTakenBack); err != nil {
@@ -229,9 +229,9 @@ func TestApplyStopsWhenAnotherCommandWroteTheStateSinceItRead(t *testing.T) {
 			})
 		},
 		"before the switch": func(f *jobFixture, job *updater.Job) {
-			written := updater.Layout{Root: f.t.TempDir()}
-			writeState(f.t, written, committedTakenBack)
-			job.Settings.PgDump = scriptedDump(f.t, "pg_dump (PostgreSQL) 99.2", 0, stateCopy(f.t, written, f.layout)).bin
+			otherLayout := updater.Layout{Root: f.t.TempDir()}
+			writeState(f.t, otherLayout, committedTakenBack)
+			job.Settings.PgDump = scriptedDump(f.t, "pg_dump (PostgreSQL) 99.2", 0, stateCopy(f.t, otherLayout, f.layout)).bin
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -240,18 +240,18 @@ func TestApplyStopsWhenAnotherCommandWroteTheStateSinceItRead(t *testing.T) {
 			f := newJobFixture(t)
 			writeState(t, f.layout, committed)
 			job := f.job()
-			meanwhile(f, &job)
+			arrangeStateChange(f, &job)
 
 			_, err := job.Apply(t.Context())
 
-			wantRefused(t, err, stateChanged)
+			wantRefused(t, err, stateChangedText)
 			if strings.Count(fmt.Sprint(err), "another command wrote") != 1 {
 				t.Errorf("Apply() = %v, want the state that changed named once", err)
 			}
 			f.wantPutBack(committedTakenBack)
-			if held := readState(t, f.layout); held.Failure != nil {
+			if state := readState(t, f.layout); state.Failure != nil {
 				t.Errorf("the state holds the failure %+v, want the state the other command wrote left as it is",
-					held.Failure)
+					state.Failure)
 			}
 		})
 	}
@@ -298,22 +298,22 @@ func TestApplyStopsWhenItCannotReadTheStateBeforeAStep(t *testing.T) {
 func TestApplyCountsTheDatabaseInTheDiskItNeedsOnlyForABackup(t *testing.T) {
 	t.Parallel()
 
-	for name, skip := range map[string]bool{"with a backup": false, "without a backup": true} {
+	for name, isBackupSkipped := range map[string]bool{"with a backup": false, "without a backup": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			f := newJobFixture(t)
 			f.env["GOPHENBERG_UPDATE_DISK_MARGIN_MB"] = "1073741824"
 			job := f.job()
-			job.SkipBackup = skip
-			need := int64(1+1073741824) << 20
-			if !skip {
-				need += databaseSize(t, f.db)
+			job.SkipBackup = isBackupSkipped
+			bytesNeeded := int64(1+1073741824) << 20
+			if !isBackupSkipped {
+				bytesNeeded += databaseSize(t, f.db)
 			}
 
 			_, err := job.Apply(t.Context())
 
-			wantRefused(t, err, fmt.Sprintf("the update needs %d MB for the archive", (need+1<<20-1)>>20))
+			wantRefused(t, err, fmt.Sprintf("the switch needs %d MB for what it writes", (bytesNeeded+1<<20-1)>>20))
 		})
 	}
 }
@@ -356,15 +356,15 @@ func TestApplyWritesBackOnlyTheRefusedVersionsWhenItFailsAfterClearingAStop(t *t
 func TestApplyNamesTheCommandThatRetriesAVersionThatFailed(t *testing.T) {
 	t.Parallel()
 
-	for _, named := range []string{"", offered} {
+	for _, requestedVersion := range []string{"", offered} {
 		f := newJobFixture(t)
 		writeState(t, f.layout, updater.State{Refused: []string{offered}})
 		job := f.job()
-		job.To = named
+		job.To = requestedVersion
 
 		_, err := job.Apply(t.Context())
 
-		wantRefused(t, err, "updater: Gophenberg 0.21.0 failed its start check after an earlier update")
+		wantRefused(t, err, "updater: Gophenberg 0.21.0 failed its start check or was taken back after an earlier update")
 		wantRefused(t, err, "run update:apply -to 0.21.0 -retry to try it again")
 		if !errors.As(err, &update.RefusedError{}) {
 			t.Errorf("Apply() = %v, want it to carry the update.RefusedError of the check", err)
@@ -378,6 +378,7 @@ func TestApplyRetriesAVersionThatFailedWhenAPersonAsks(t *testing.T) {
 
 	f := newJobFixture(t)
 	writeState(t, f.layout, updater.State{Refused: []string{"0.20.5", offered}})
+	f.placeBuild(offered)
 	job := f.job()
 	job.To, job.Retry = offered, true
 
@@ -387,6 +388,7 @@ func TestApplyRetriesAVersionThatFailedWhenAPersonAsks(t *testing.T) {
 		t.Errorf("Apply() of a retry = %+v, want it switched and 0.21.0 no longer refused", state)
 	}
 	wantLink(t, filepath.Join(f.layout.Root, "current"), filepath.Join("versions", offered))
+	wantFile(t, f.layout.Binary(offered), aboutScript(offered, "official", 0))
 }
 
 func TestApplySkipsTheBackupWhenAskedForAReleaseThatKeepsTheMinimumVersion(t *testing.T) {
@@ -459,7 +461,17 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		text: `refused the build of Gophenberg 0.21.0, its about -json names version "0.21.1" and stamp "official"`,
+		text: `rejected the build of Gophenberg 0.21.0, its about -json names version "0.21.1", build "0.21.1" and ` +
+			`stamp "official"`,
+	},
+	"a build linked with plugins": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			body := releaseArchive(f.t, aboutScriptWithBuildName(offered, offered+"-plugins-3fa9c1d2e4b7", "official"))
+			f.artifact = f.site.archive(body, f.site.release)
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepStage,
+		text: `names version "0.21.0", build "0.21.0-plugins-3fa9c1d2e4b7" and stamp "official"`,
 	},
 	"a build that is not official": {
 		change: func(f *jobFixture, _ *updater.Job) {
@@ -468,7 +480,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		text: `its about -json names version "0.21.0" and stamp ""`,
+		text: `its about -json names version "0.21.0", build "0.21.0" and stamp ""`,
 	},
 	"a build that cannot run": {
 		change: func(f *jobFixture, _ *updater.Job) {
@@ -477,7 +489,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		text: "refused the build of Gophenberg 0.21.0, its about -json failed: exit status 3",
+		text: "rejected the build of Gophenberg 0.21.0, its about -json failed: exit status 3",
 	},
 	"a backup that fails": {
 		change: func(f *jobFixture, job *updater.Job) {
@@ -600,13 +612,43 @@ func TestApplyClearsAnUpdateThatStoppedBeforeItsSwitchEnded(t *testing.T) {
 	}
 }
 
+func TestApplyDeletesTheProgramOfAStoppedUpdateWhoseFolderItCannotDelete(t *testing.T) {
+	t.Parallel()
+
+	f := newJobFixture(t)
+	writeState(t, f.layout, updater.State{Step: updater.StepBackup, From: running, To: "0.20.5"})
+	f.placeBuild("0.20.5")
+	denied(t, f.layout.Build("0.20.5"), 0o300)
+
+	applied(t, f.job())
+
+	wantMissing(t, f.layout.Binary("0.20.5"))
+}
+
+func TestApplyPutsAReleaseInThePlaceOfALinkAndKeepsTheBuildTheLinkNames(t *testing.T) {
+	t.Parallel()
+
+	f := newJobFixture(t)
+	if err := os.Symlink(running, f.layout.Build(offered)); err != nil {
+		t.Fatalf("linking the folder of the release: %v", err)
+	}
+
+	applied(t, f.job())
+
+	wantFile(t, f.layout.Binary(running), "#!/bin/sh\n")
+	wantFile(t, f.layout.Binary(offered), aboutScript(offered, "official", 0))
+}
+
 func TestApplyLeavesAloneTheFilesOfAStateItCannotTrust(t *testing.T) {
 	t.Parallel()
 
-	for name, held := range map[string]updater.State{
-		"a version that is no version":    {Step: updater.StepStage, From: running, To: "../versions"},
-		"the version that runs":           {Step: updater.StepDownload, From: "0.19.0", To: running},
-		"a switch from another version":   {Step: updater.StepSwitched, From: "0.19.0", To: "0.20.5"},
+	for name, state := range map[string]updater.State{
+		"a version that is no version":  {Step: updater.StepStage, From: running, To: "../versions"},
+		"the version that runs":         {Step: updater.StepDownload, From: "0.19.0", To: running},
+		"a switch from another version": {Step: updater.StepSwitched, From: "0.19.0", To: "0.20.5"},
+		"a switch from another build of this version": {
+			Step: updater.StepSwitched, From: linkedBuild, To: "0.20.5",
+		},
 		"a step an update never writes":   {Step: "committed", From: running, To: "0.20.5"},
 		"a version an update never names": {Step: updater.StepStage, From: running},
 	} {
@@ -614,7 +656,7 @@ func TestApplyLeavesAloneTheFilesOfAStateItCannotTrust(t *testing.T) {
 			t.Parallel()
 
 			f := newJobFixture(t)
-			writeState(t, f.layout, held)
+			writeState(t, f.layout, state)
 			f.placeBuild("0.20.5")
 
 			applied(t, f.job())

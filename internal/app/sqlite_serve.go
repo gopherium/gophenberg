@@ -25,7 +25,7 @@ func (b boot) reachSQLite(ctx context.Context) error {
 	if err := b.siteStores.sqliteDB.PingContext(ctx); err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
-	if err := b.guard.ReachedDatabase(); err != nil {
+	if err := b.guard.MarkDatabaseReached(); err != nil {
 		return err
 	}
 	return applyMigrations(ctx, b.settings.databaseURL, b.siteStores.sqliteDB, sqliteMigrations(b.env))

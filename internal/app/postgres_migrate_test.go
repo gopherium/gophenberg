@@ -4,6 +4,7 @@ package app
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -150,6 +151,32 @@ func TestEachCommandThatMigratesMarksTheDatabaseReachedForTheUpdateThatSwitchedT
 				t.Errorf("%s left the update state %+v, want the database marked reached", name, state)
 			}
 		})
+	}
+}
+
+func TestALinkedProgramGoesByTheBuildNameAndTheStampItsLinkSet(t *testing.T) {
+	t.Parallel()
+
+	linkedBuild, root := buildNameOf("events"), t.TempDir()
+	binary := stampedBinary(t, map[string]string{"buildName": linkedBuild, "stamp": linkedStamp})
+	if err := switchedInstall(root, version.Version(), linkedBuild); err != nil {
+		t.Fatalf("making the install root: %v", err)
+	}
+	env := unsetEnv("GOPHENBERG_DATABASE_URL="+emptyDatabaseURL(t), installRootSetting+"="+root)
+
+	aboutResult := runBinary(t, binary, env, nil, "about", "-json")
+	migrateResult := runBinary(t, binary, env, nil, "migrate")
+
+	var facts buildFacts
+	err := json.Unmarshal([]byte(aboutResult.Stdout), &facts)
+	if err != nil || facts.Version != version.Version() || facts.BuildName != linkedBuild || facts.Stamp != linkedStamp {
+		t.Errorf("about -json of the linked program = %q (%v), want the version %s, the build %s and the stamp %s",
+			aboutResult.Stdout, err, version.Version(), linkedBuild, linkedStamp)
+	}
+	state, err := updater.Layout{Root: root}.ReadState()
+	if migrateResult.Code != gonsole.ExitDone || err != nil || !state.DatabaseReached {
+		t.Errorf("migrate of the linked program = %d with stderr %q and left the update state %+v (%v), want 0 and the "+
+			"database marked reached", migrateResult.Code, migrateResult.Stderr, state, err)
 	}
 }
 

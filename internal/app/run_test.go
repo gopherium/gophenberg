@@ -24,7 +24,6 @@ import (
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/sqlite"
 	"github.com/gopherium/gophenberg/internal/testdb"
-	"github.com/gopherium/gophenberg/internal/version"
 	"github.com/gopherium/gophenberg/sdk"
 )
 
@@ -153,7 +152,7 @@ func dropPluginSettings(t *testing.T, databaseURL string) {
 
 // run serves the site over the plugins as the serve command of this binary does, until ctx ends or serving fails.
 func run(ctx context.Context, getenv func(string) string, stderr io.Writer, plugins registrations) error {
-	return serveOnRunHandle(ctx, getenv, stderr, binary{plugins: plugins, stamp: version.Stamp()})
+	return serveOnRunHandle(ctx, getenv, stderr, binaryOf(plugins, nil))
 }
 
 // runHandle holds the SQLite handle a test's serve opened through handleOpener, closed once serve returns.
@@ -259,7 +258,7 @@ func itemsIndex(t *testing.T, id string) []byte {
 	})
 }
 
-// serveIndexedUntilListening serves the site over the plugins and their index until it listens, logging to logOutput.
+// serveIndexedUntilListening serves the site of thisBinary until it listens, logging to logOutput.
 func serveIndexedUntilListening(
 	t *testing.T, env map[string]string, thisBinary binary, logOutput *strings.Builder,
 ) error {
@@ -267,7 +266,6 @@ func serveIndexedUntilListening(
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	env["GOPHENBERG_ADDR"] = "localhost:0"
-	thisBinary.stamp = version.Stamp()
 	return serveOnRunHandle(ctx, testkit.Getenv(env), listenRecorder{cancel: cancel, logged: logOutput}, thisBinary)
 }
 
@@ -278,27 +276,28 @@ func TestRunHandsEachPluginTheSettingsItsManifestDeclares(t *testing.T) {
 		"GOPHENBERG_DATABASE_URL":       emptyDatabaseURL(t),
 		"GOPHENBERG_PLUGIN_FEED__ITEMS": "7",
 	}
-	var handed sdk.Deps
+	var feedDeps sdk.Deps
 	plugins := listedAs("feed", func(deps sdk.Deps) (sdk.Plugin, error) {
-		handed = deps
+		feedDeps = deps
 		deps.Settings.Count("pages")
 		return nil, errors.New("stopped after the registration")
 	})
-	logged := &strings.Builder{}
+	siteLog := &strings.Builder{}
 
-	err := serveIndexedUntilListening(t, env, binary{plugins: plugins, index: itemsIndex(t, "feed")}, logged)
+	err := serveIndexedUntilListening(t, env, binaryOf(plugins, itemsIndex(t, "feed")), siteLog)
 
 	if err != nil {
 		t.Fatalf("serveSite() error = %v, want the site served", err)
 	}
-	if handed.Settings == nil {
+	if feedDeps.Settings == nil {
 		t.Fatal("serveSite() handed the plugins no settings reader")
 	}
-	if items := handed.Settings.Count("items"); items != 7 {
+	if items := feedDeps.Settings.Count("items"); items != 7 {
 		t.Errorf("Settings reads items as %d, want the 7 GOPHENBERG_PLUGIN_FEED__ITEMS holds", items)
 	}
-	if line := `msg="plugin read an undeclared setting" plugin=feed key=pages`; !strings.Contains(logged.String(), line) {
-		t.Errorf("the site logged %q, want %q among it", logged.String(), line)
+	line := `msg="plugin read an undeclared setting" plugin=feed key=pages`
+	if !strings.Contains(siteLog.String(), line) {
+		t.Errorf("the site logged %q, want %q among it", siteLog.String(), line)
 	}
 }
 
@@ -307,14 +306,13 @@ func TestRunPausesAPluginWhoseSettingsAreRejectedAndServes(t *testing.T) {
 
 	databaseURL := emptyDatabaseURL(t)
 	env := map[string]string{"GOPHENBERG_DATABASE_URL": databaseURL, "GOPHENBERG_PLUGIN_FEED__ITEMS": "banana"}
-	registered := false
+	isRegistered := false
 	plugins := listedAs("feed", func(sdk.Deps) (sdk.Plugin, error) {
-		registered = true
+		isRegistered = true
 		return idle("feed"), nil
 	})
 
-	err := serveIndexedUntilListening(t, env, binary{plugins: plugins, index: itemsIndex(t, "feed")},
-		&strings.Builder{})
+	err := serveIndexedUntilListening(t, env, binaryOf(plugins, itemsIndex(t, "feed")), &strings.Builder{})
 
 	if err != nil {
 		t.Fatalf("serveSite() error = %v, want the site served with the plugin paused", err)
@@ -323,9 +321,9 @@ func TestRunPausesAPluginWhoseSettingsAreRejectedAndServes(t *testing.T) {
 		ID: "feed", State: pluginkit.PluginPaused, Step: pluginkit.StepRegister,
 		LastError: `GOPHENBERG_PLUGIN_FEED__ITEMS: must be a whole number, got "banana"`,
 	}
-	if got := recordsAt(t, databaseURL)["feed"]; got != want || registered {
+	if got := recordsAt(t, databaseURL)["feed"]; got != want || isRegistered {
 		t.Errorf("the feed record = %+v with its Register run %v, want %+v and the Register never run", got,
-			registered, want)
+			isRegistered, want)
 	}
 }
 
@@ -351,7 +349,7 @@ func TestRunHandsEachPluginTheValuesSavedBeforeItRegisters(t *testing.T) {
 				return idle("feed"), nil
 			})
 
-			err := serveIndexedUntilListening(t, siteSettings(t), binary{plugins: plugins, index: itemsIndex(t, "feed")},
+			err := serveIndexedUntilListening(t, siteSettings(t), binaryOf(plugins, itemsIndex(t, "feed")),
 				&strings.Builder{})
 
 			if err != nil {

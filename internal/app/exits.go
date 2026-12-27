@@ -25,12 +25,12 @@ type exitCodes struct {
 
 // restartError asks for a restart once a command pointed current at another build, which the restart starts.
 type restartError struct {
-	release string
+	buildName string
 }
 
-// Error says which version the restart starts.
+// Error says which build the restart starts.
 func (e restartError) Error() string {
-	return "restart Gophenberg to start " + e.release
+	return "restart Gophenberg to start " + e.buildName
 }
 
 // keep returns run, keeping the exit code the error it returns asks for.

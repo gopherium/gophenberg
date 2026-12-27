@@ -41,7 +41,7 @@ func seededSQLiteSettings(t *testing.T) map[string]string {
 // startSiteOverPlugins starts the site over plugins under settings, waits until it listens and stops it as t ends.
 func startSiteOverPlugins(t *testing.T, settings map[string]string, plugins registrations) *backgroundSite {
 	t.Helper()
-	runningSite := startBackgroundSite(t, settings, binary{plugins: plugins, stamp: version.Stamp()})
+	runningSite := startBackgroundSite(t, settings, binaryOf(plugins, nil))
 	t.Cleanup(func() { exitCodeAfterStop(runningSite) })
 	if err := awaitListening(runningSite); err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func sqliteBootWithGuard(t *testing.T, path, root string) boot {
 	if err != nil {
 		t.Fatalf("reading the install settings: %v", err)
 	}
-	guard, err := updater.Start(installSettings, version.Version(), testLogger(io.Discard))
+	guard, err := updater.Start(installSettings, version.BuildName(), testLogger(io.Discard))
 	if err != nil {
 		t.Fatalf("Start() = %v, want the start counted", err)
 	}

@@ -38,11 +38,12 @@ import (
 	"github.com/gopherium/gophenberg/internal/webui"
 )
 
-// binary is what a gophenberg binary is built with: the plugins compiled into it, their manifest index, its stamp.
+// binary is what a gophenberg binary is built with: its plugins, their manifest index, its stamp and its build name.
 type binary struct {
-	plugins registrations
-	index   []byte
-	stamp   string
+	plugins   registrations
+	index     []byte
+	stamp     string
+	buildName string
 }
 
 // serveSite serves thisBinary's site until ctx ends, serving fails or an update switched, on SQLite via openHandle.
@@ -56,7 +57,7 @@ func serveSite(
 	if err != nil {
 		return err
 	}
-	settings, guard, err := startRun(getenv, logger)
+	settings, guard, err := startRun(getenv, logger, thisBinary.buildName)
 	if err != nil {
 		return err
 	}
@@ -76,7 +77,7 @@ func serveSite(
 	defer siteStores.close()
 	siteBoot := boot{
 		settings: settings, guard: guard, siteStores: siteStores, logger: logger, stamp: thisBinary.stamp,
-		manifestHooks: index.hooks, manifests: index.manifests, env: settingsEnv(getenv),
+		buildName: thisBinary.buildName, manifestHooks: index.hooks, manifests: index.manifests, env: settingsEnv(getenv),
 	}
 	serveCtx, restart := context.WithCancelCause(ctx)
 	defer restart(nil)
@@ -114,8 +115,10 @@ func serveSite(
 	}))
 }
 
-// startRun reads the server settings, logs the runtime limits, then counts this start before the database opens.
-func startRun(getenv func(string) string, logger *slog.Logger) (runConfig, *updater.Guard, error) {
+// startRun reads the server settings, logs the runtime limits, then counts this start of the build called buildName.
+func startRun(
+	getenv func(string) string, logger *slog.Logger, buildName string,
+) (runConfig, *updater.Guard, error) {
 	settings, err := loadRunConfig(getenv)
 	if err != nil {
 		return runConfig{}, nil, err
@@ -123,16 +126,16 @@ func startRun(getenv func(string) string, logger *slog.Logger) (runConfig, *upda
 	if settings.inviteSender, err = inviteSenderFrom(settings, logger); err != nil {
 		return runConfig{}, nil, err
 	}
-	named, _ := settingsEnv(getenv).RuntimeLimits()
-	logRuntimeLimits(logger, named, runtime.GOMAXPROCS(0), debug.SetMemoryLimit(-1))
+	limits, _ := settingsEnv(getenv).RuntimeLimits()
+	logRuntimeLimits(logger, limits, runtime.GOMAXPROCS(0), debug.SetMemoryLimit(-1))
 	if err := settings.install.Layout().MakeData(); err != nil {
 		return runConfig{}, nil, err
 	}
-	guard, err := updater.Start(settings.install, version.Version(), logger)
+	guard, err := updater.Start(settings.install, buildName, logger)
 	return settings, guard, err
 }
 
-// boot is one start: its settings and reader, guard, stores, plugins, logger, stamp, admin updates, hooks, manifests.
+// boot is one start: settings, guard, stores, plugins, logger, stamp, build name, admin updates, hooks and manifests.
 type boot struct {
 	settings      runConfig
 	env           gonsole.Env
@@ -141,6 +144,7 @@ type boot struct {
 	host          *pluginkit.Host
 	logger        *slog.Logger
 	stamp         string
+	buildName     string
 	admin         *adminUpdates
 	manifestHooks listedHooks
 	manifests     []wire.Manifest
@@ -165,7 +169,7 @@ func (b boot) updatesFromAdmin(
 	if b.siteStores.pgHandle != nil {
 		admin.job = updater.Job{
 			Settings: b.settings.install, Check: b.settings.updates.config(0), Store: b.siteStores.settings,
-			DB: b.siteStores.pgHandle.DB, DatabaseURL: b.settings.databaseURL, Stamp: b.stamp,
+			DB: b.siteStores.pgHandle.DB, DatabaseURL: b.settings.databaseURL, Stamp: b.stamp, RunningBuild: b.buildName,
 		}
 	}
 	return admin
@@ -179,7 +183,7 @@ func (b boot) reachDatabase(ctx context.Context) error {
 	if err := b.settings.databaseWait.await(ctx, b.siteStores.pgHandle.Pool.Ping, b.logger); err != nil {
 		return err
 	}
-	if err := b.guard.ReachedDatabase(); err != nil {
+	if err := b.guard.MarkDatabaseReached(); err != nil {
 		return err
 	}
 	return prepareDatabase(ctx, b.settings, b.siteStores, b.logger)
