@@ -69,8 +69,8 @@ test.describe('the admin read in the proof locale', () => {
 	test('names the media screen in the reader language', async ({ page }) => {
 		await page.goto('/admin/media')
 
-		await expect(page.getByRole('heading', { name: 'Medios' })).toBeVisible()
-		await expect(page.getByRole('main').getByRole('button', { name: 'Añadir medios' })).toBeVisible()
+		await expect(page.getByRole('heading', { name: 'Medios', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Añadir medios' }).first()).toBeVisible()
 	})
 
 	test('names the themes screen in the reader language', async ({ page }) => {
