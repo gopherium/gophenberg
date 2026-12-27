@@ -111,7 +111,7 @@ function SQLiteBackupTable({ backupFiles, scrollBoxRef, onDeleteClick }: {
 		<div
 			ref={scrollBoxRef}
 			className="godmin-table-scroll"
-			role="region"
+			role="group"
 			aria-label={__('Backups', 'gophenberg')}
 			tabIndex={0}
 		>

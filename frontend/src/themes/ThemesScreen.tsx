@@ -190,7 +190,7 @@ function ThemesBody(props: {
 	return (
 		<div
 			className="godmin-table-scroll"
-			role="region"
+			role="group"
 			aria-label={__('Themes', 'gophenberg')}
 			tabIndex={0}
 		>

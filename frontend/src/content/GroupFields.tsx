@@ -171,7 +171,7 @@ function FieldList(props: Reporter & FieldsWork) {
 		<div
 			ref={scrollBoxRef}
 			className="godmin-table-scroll"
-			role="region"
+			role="group"
 			aria-label={__('Fields', 'gophenberg')}
 			tabIndex={hasNoFields ? -1 : 0}
 		>
@@ -707,7 +707,7 @@ function SubFieldList(props: Reporter & FieldsWork & Container & { sectionLabels
 		<div
 			ref={scrollBoxRef}
 			className="godmin-table-scroll"
-			role="region"
+			role="group"
 			aria-label={props.sectionLabels.tableName}
 			tabIndex={0}
 		>

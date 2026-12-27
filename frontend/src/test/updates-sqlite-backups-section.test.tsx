@@ -120,7 +120,7 @@ function cellTexts(row: HTMLElement): string[] {
  * @returns The rows.
  */
 async function backupTableRows(): Promise<HTMLElement[]> {
-	const table = await screen.findByRole('region', { name: 'Backups' })
+	const table = await screen.findByRole('group', { name: 'Backups' })
 	return within(table).getAllByRole('row')
 }
 
@@ -166,7 +166,7 @@ test('says the backups are loading while their list is on its way', async () => 
 	const status = await screen.findByText('Loading the backups.')
 
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
-	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+	expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 })
 
 test('gives each backup a link that downloads it, named for its file', async () => {
@@ -215,7 +215,7 @@ test('heads the backups part Backups, with the paragraph and then the table unde
 	serveBackupFiles(backupFileList)
 	await openUpdates(sqliteUpToDate)
 
-	const table = await screen.findByRole('region', { name: 'Backups' })
+	const table = await screen.findByRole('group', { name: 'Backups' })
 	const heading = screen.getByRole('heading', { name: 'Backups' })
 	const statusHeading = screen.getByRole('heading', { name: 'You have the latest version of Gophenberg.' })
 	const countParagraph = await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE)
@@ -231,7 +231,7 @@ test('shows no section while the backups folder holds none', async () => {
 	await screen.findByRole('heading', { name: 'You have the latest version of Gophenberg.' })
 
 	expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
-	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+	expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 	expect(screen.queryByText('Loading the backups.')).toBeNull()
 })
 
@@ -243,7 +243,7 @@ test('says the backups could not be read and keeps the rest of the screen', asyn
 	expect(screen.getByRole('heading', { name: 'You have the latest version of Gophenberg.' })).toBeVisible()
 	expect(screen.getByRole('heading', { name: 'Backups' })).toBeVisible()
 	expect(await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE)).toBeVisible()
-	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+	expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 	expect(screen.queryByText('Loading the backups.')).toBeNull()
 })
 
@@ -291,7 +291,7 @@ test.each(['es-ES', 'fr-FR'] as const)('names the list and its links in %s', asy
 	listGate.release()
 	const link = await screen.findByRole('link', { name: words.downloadName(backupFileList[0].name) })
 	expect(link).toHaveTextContent(words.downloadLabel)
-	expect(screen.getByRole('region', { name: words.heading })).toBeVisible()
+	expect(screen.getByRole('group', { name: words.heading })).toBeVisible()
 
 	serveBackupListFailure()
 	serveUpdates({ ...sqliteUpToDate, sqlite_backups: { ...sqliteUpToDate.sqlite_backups, manual_count: 3 } })
@@ -309,7 +309,7 @@ test(
 		expect(await screen.findByRole('heading', { name: 'Backups' })).toBeVisible()
 		expect(await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE)).toBeVisible()
 		await waitFor(() => expect(client.isFetching()).toBe(0))
-		expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+		expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 		expect(screen.queryByText('Loading the backups.')).toBeNull()
 		expect(backupListRequests.count).toBe(0)
 	},
@@ -323,6 +323,6 @@ test('asks nothing and shows no section on a PostgreSQL site', async () => {
 	await waitFor(() => expect(client.isFetching()).toBe(0))
 
 	expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
-	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+	expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 	expect(backupListRequests.count).toBe(0)
 })

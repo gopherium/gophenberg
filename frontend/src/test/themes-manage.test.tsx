@@ -173,8 +173,9 @@ test('phrases a rollback by where it returns to', () => {
 test('lists each installed theme with its own version and state', async () => {
 	renderAt('/themes')
 
-	const serving = await screen.findByRole('row', { name: /aurora/ })
-	const idle = await screen.findByRole('row', { name: /riverbed/ })
+	const list = within(await screen.findByRole('group', { name: 'Themes' }))
+	const serving = list.getByRole('row', { name: /aurora/ })
+	const idle = list.getByRole('row', { name: /riverbed/ })
 
 	expect(within(serving).getByText('1.0.0')).toBeTruthy()
 	expect(within(serving).getByText('Serving')).toBeTruthy()

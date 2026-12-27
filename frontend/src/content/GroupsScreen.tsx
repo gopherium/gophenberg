@@ -343,7 +343,7 @@ function GroupsBody(
 	return (
 		<div
 			className="godmin-table-scroll"
-			role="region"
+			role="group"
 			aria-label={__('Field Groups', 'gophenberg')}
 			tabIndex={0}
 		>

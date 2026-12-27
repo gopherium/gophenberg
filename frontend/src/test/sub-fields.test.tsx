@@ -43,23 +43,23 @@ const EMPTY_AUTHOR = { ...AUTHOR, fields: [] }
 serveFieldGroups()
 
 /**
- * Returns the region the sub fields of an open container scroll in.
+ * Returns the box the sub fields of an open container scroll in.
  * @param part - The row holding the container's open part.
  * @param label - The label of the container.
- * @returns The region.
+ * @returns The box.
  */
 function subFieldsOf(part: HTMLElement, label: string) {
-	return within(part).getByRole('region', { name: `Sub fields of ${label}` })
+	return within(part).getByRole('group', { name: `Sub fields of ${label}` })
 }
 
 /**
- * Returns the region the layouts of an open flexible content field scroll in.
+ * Returns the box the layouts of an open flexible content field scroll in.
  * @param part - The row holding the flexible content field's open part.
  * @param label - The label of the flexible content field.
- * @returns The region.
+ * @returns The box.
  */
 function layoutsOf(part: HTMLElement, label: string) {
-	return within(part).getByRole('region', { name: `Layouts of ${label}` })
+	return within(part).getByRole('group', { name: `Layouts of ${label}` })
 }
 
 /**
@@ -96,7 +96,7 @@ async function startAddWithTakenName() {
 	return { main, part, addForm, label, answerGate }
 }
 
-test('shows no sub field row while their container is closed, and a table of them in a region once open', async () => {
+test('shows no sub field row while their container is closed, and a table of them in a box once open', async () => {
 	listing([{ ...DETAILS, fields: [AUTHOR] }, EXTRAS])
 	renderAt('/field-groups')
 	const main = await openFields()
@@ -653,7 +653,7 @@ test('heads the layouts of an open flexible content field and, under them, the f
 	expect(within(titles[1]).getByText('Add a layout', { exact: true })).toHaveAttribute('aria-hidden', 'true')
 	expect(titles[0].parentElement).toContainElement(layoutsOf(part, 'Features'))
 	expect(titles[1].parentElement).toContainElement(addFormOf(part, 'Features', 'Add layout'))
-	expect(within(part).queryByRole('region', { name: 'Sub fields of Features' })).toBeNull()
+	expect(within(part).queryByRole('group', { name: 'Sub fields of Features' })).toBeNull()
 	expect(add.textContent).toBe('Add layout')
 })
 

@@ -105,19 +105,19 @@ export function listing(groups: unknown[]) {
  * @returns The main work of the page.
  */
 export async function openFields(title = 'Article details', listName = 'Field Groups') {
-	const table = await screen.findByRole('region', { name: listName })
+	const table = await screen.findByRole('group', { name: listName })
 	await userEvent.click(within(table).getByRole('link', { name: title }))
 	await screen.findByRole('heading', { name: title })
 	return adminCanvas()
 }
 
 /**
- * Returns the region the fields table of a group page scrolls in.
+ * Returns the box the fields table of a group page scrolls in.
  * @param main - The main work of the page.
- * @returns The region.
+ * @returns The box.
  */
 export function fieldsOf(main: HTMLElement) {
-	return within(main).getByRole('region', { name: 'Fields' })
+	return within(main).getByRole('group', { name: 'Fields' })
 }
 
 /**

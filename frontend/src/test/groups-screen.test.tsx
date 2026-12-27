@@ -105,7 +105,7 @@ beforeEach(() => {
 test('lists every group with where it appears and how many fields it holds', async () => {
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	const details = within(table).getByRole('row', { name: /Article details/ })
 	expect(within(details).getByText('Posts')).toBeInTheDocument()
@@ -120,7 +120,7 @@ test('writes how many fields a group holds in the site format', async () => {
 	)
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	const details = within(table).getByRole('row', { name: /Article details/ })
 	expect(within(details).getByText('१ field')).toBeInTheDocument()
@@ -162,7 +162,7 @@ test('says a group with no rules appears nowhere', async () => {
 	listing([{ ...DETAILS_GROUP, location: [] }])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	expect(within(table).getByText('Nowhere')).toBeInTheDocument()
 })
@@ -171,7 +171,7 @@ test('marks a group that is inactive', async () => {
 	listing([{ ...DETAILS_GROUP, active: false }])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	expect([...enclosingBadge(within(row).getByText('Inactive')).classList]).toEqual(badgeClasses('none'))
@@ -181,7 +181,7 @@ test('names the plugin that declared a group and keeps its shape out of reach', 
 	listing([{ ...DETAILS_GROUP, origin: 'events' }, EXTRAS_GROUP])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const declared = within(table).getByRole('row', { name: /Article details/ })
 	const site = within(table).getByRole('row', { name: /Extras/ })
 
@@ -196,7 +196,7 @@ test('offers no Rules button on any row, the rules of a site group living on its
 	listing([{ ...DETAILS_GROUP, origin: 'events' }, EXTRAS_GROUP])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	expect(within(table).queryByRole('button', { name: 'Rules' })).not.toBeInTheDocument()
 	expect(within(table).getByRole('link', { name: 'Extras' })).toBeInTheDocument()
@@ -206,7 +206,7 @@ test('links the title of a site group to its page and leaves the title of a plug
 	listing([{ ...DETAILS_GROUP, origin: 'events' }, EXTRAS_GROUP])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const declared = within(table).getByRole('row', { name: /Article details/ })
 	const site = within(table).getByRole('row', { name: /Extras/ })
 
@@ -219,7 +219,7 @@ test('links the title of a site group to its page and leaves the title of a plug
 
 test('opens the page of a site group from its title', async () => {
 	const { router } = renderWithRouterAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(within(table).getByRole('link', { name: 'Article details' }))
 
@@ -231,7 +231,7 @@ test('keeps the Fields button for a plugin group alone, a site group opening its
 	listing([{ ...DETAILS_GROUP, origin: 'events' }, EXTRAS_GROUP])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const declared = within(table).getByRole('row', { name: /Article details/ })
 	const site = within(table).getByRole('row', { name: /Extras/ })
 
@@ -242,7 +242,7 @@ test('keeps the Fields button for a plugin group alone, a site group opening its
 test('marks the Actions column as the actions of each row and keeps the words of its buttons whole', async () => {
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	expect(within(table).getByRole('columnheader', { name: 'Actions' })).toHaveClass('godmin-table__actions')
@@ -256,7 +256,7 @@ test('marks the Actions column as the actions of each row and keeps the words of
 test('keeps the field count of a group on one line', async () => {
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const [, , count] = cellBoxes(within(table).getByRole('row', { name: /Article details/ }))
 
 	expect(count).toHaveClass('gophenberg-groups__count')
@@ -266,7 +266,7 @@ test('keeps the field count of a group on one line', async () => {
 test('leaves the Status box empty for an active site group no other group shadows', async () => {
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const [, , , status] = cellBoxes(within(table).getByRole('row', { name: /Extras/ }))
 
 	expect(status).toBeEmptyDOMElement()
@@ -275,7 +275,7 @@ test('leaves the Status box empty for an active site group no other group shadow
 test('puts the first line of each cell of a group row in the cell box', async () => {
 	listing([{ ...DETAILS_GROUP, origin: 'events', active: false }, EXTRAS_GROUP])
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	const declared = within(table).getByRole('row', { name: /Article details/ })
 	const site = within(table).getByRole('row', { name: /Extras/ })
@@ -299,7 +299,7 @@ test('puts the first line of each cell of a group row in the cell box', async ()
 test('draws every button of a group row compact, as tall as the cell box', async () => {
 	listing([{ ...DETAILS_GROUP, origin: 'events' }, EXTRAS_GROUP])
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	const buttons = within(table).getAllByRole('button')
 
@@ -314,7 +314,7 @@ test('shows the fields a plugin declared without offering to change them', async
 	const details = { ...SUBTITLE, key: 'details', label: 'Details', kind: 'section', fields: [venue] }
 	listing([{ ...DETAILS_GROUP, origin: 'events', fields: [SUBTITLE, details] }])
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const declared = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(declared).getByRole('button', { name: 'Fields' }))
@@ -354,7 +354,7 @@ test('creates a group named after what the operator typed', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	await userEvent.type(await screen.findByLabelText('Title'), 'Extras')
@@ -372,7 +372,7 @@ test('opens the page of a new group once it is created, read again with the grou
 		}),
 	)
 	const { router } = renderWithRouterAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	await userEvent.type(await screen.findByLabelText('Title'), 'Extras')
@@ -400,7 +400,7 @@ test('opens the page of a new group as soon as the server stores it, while the g
 		}),
 	)
 	const { router } = renderWithRouterAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	await userEvent.type(await screen.findByLabelText('Title'), 'Extras')
@@ -420,7 +420,7 @@ test('seeds a new group with a rule so it is never born matching nowhere', async
 		}),
 	)
 	renderAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	await userEvent.type(await screen.findByLabelText('Title'), 'Extras')
@@ -438,7 +438,7 @@ test('deactivates a group so it stops appearing anywhere', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }))
@@ -456,7 +456,7 @@ test('sends the stamp the list read when a group is turned off', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }))
@@ -474,7 +474,7 @@ test('says the group was not saved when Activate comes back stale, and reads the
 		}),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }))
@@ -495,7 +495,7 @@ test('deletes a group once the warning is accepted', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Delete' }))
@@ -507,7 +507,7 @@ test('deletes a group once the warning is accepted', async () => {
 
 test('warns in a red confirm titled by the question that deleting a group takes its field values', async () => {
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Delete' }))
@@ -530,7 +530,7 @@ test('keeps a group when the warning is dismissed', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Delete' }))
@@ -550,7 +550,7 @@ test('moves a group up the order', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Extras/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Move Extras up' }))
@@ -567,7 +567,7 @@ test('moves a group down the order', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Move Article details down' }))
@@ -577,7 +577,7 @@ test('moves a group down the order', async () => {
 
 test('leaves the first group with no way up and the last with no way down', async () => {
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const first = within(table).getByRole('row', { name: /Article details/ })
 	const last = within(table).getByRole('row', { name: /Extras/ })
 
@@ -598,7 +598,7 @@ test('reports why a group write was turned away', async () => {
 		),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }))
@@ -610,7 +610,7 @@ test('reports why a group write was turned away', async () => {
 test('says the field groups could not be reached when the network drops a group write', async () => {
 	server.use(http.patch('/api/groups/3', () => HttpResponse.error()))
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }))
@@ -625,7 +625,7 @@ test('reports why the groups could not be reordered', async () => {
 		),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Extras/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Move Extras up' }))
@@ -640,7 +640,7 @@ test('closes the warning and reports why a group could not be deleted', async ()
 		),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: 'Delete' }))
@@ -660,7 +660,7 @@ test('keeps the form open with the typed title and says inside why a group could
 		),
 	)
 	renderAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	const dialog = await screen.findByRole('dialog', { name: 'Create a field group' })
@@ -683,7 +683,7 @@ test('keeps the title of a new group read only while it is created, then names t
 		}),
 	)
 	renderAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	const dialog = await screen.findByRole('dialog', { name: 'Create a field group' })
@@ -702,7 +702,7 @@ test('keeps the title of a new group read only while it is created, then names t
 test('says a new group starts on a content type when the types could not be read', async () => {
 	server.use(http.get('/api/types', () => new HttpResponse(null, { status: 500 })))
 	renderAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 
@@ -719,7 +719,7 @@ test('stores nothing when the create form is abandoned', async () => {
 		}),
 	)
 	renderAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	await userEvent.type(await screen.findByLabelText('Title'), 'Extras')
@@ -731,7 +731,7 @@ test('stores nothing when the create form is abandoned', async () => {
 
 test('starts the create form empty after an abandoned one', async () => {
 	renderAt('/field-groups')
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	await userEvent.click(screen.getByRole('button', { name: 'Add Field Group' }))
 	await userEvent.type(await screen.findByLabelText('Title'), 'Extras')
@@ -820,7 +820,7 @@ test.each([
 		),
 	)
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: reader.list })
+	const table = await screen.findByRole('group', { name: reader.list })
 	const row = within(table).getByRole('row', { name: /Article details/ })
 
 	await userEvent.click(within(row).getByRole('button', { name: reader.deactivate }))

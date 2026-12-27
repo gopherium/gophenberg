@@ -76,7 +76,7 @@ function listing(group: unknown) {
 
 /** Opens the page of the listed group by its title and answers with the details column holding its rules. */
 async function openRules() {
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	await userEvent.click(within(table).getByRole('link', { name: 'Article details' }))
 	return screen.findByRole('region', { name: 'Field group settings' })
 }
@@ -115,7 +115,7 @@ async function openSpanishValues() {
 	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Grupos de campos' })
+	const table = await screen.findByRole('group', { name: 'Grupos de campos' })
 	await userEvent.click(within(table).getByRole('link', { name: 'Article details' }))
 	const rule = await screen.findByRole('group', { name: 'Regla 1 del conjunto 1' })
 	await userEvent.click(within(rule).getByLabelText('Valor'))

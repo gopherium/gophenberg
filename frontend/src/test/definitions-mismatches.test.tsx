@@ -127,7 +127,7 @@ test('shows no mismatch when the site cannot be asked for it', async () => {
 
 	renderAt('/field-groups')
 
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 	expect(screen.queryByRole('button', { name: 'Adopt' })).not.toBeInTheDocument()
 })
 
@@ -136,6 +136,6 @@ test('shows nothing when every definition matches what the plugins declare', asy
 
 	renderAt('/field-groups')
 
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 	expect(screen.queryByRole('button', { name: 'Adopt' })).not.toBeInTheDocument()
 })

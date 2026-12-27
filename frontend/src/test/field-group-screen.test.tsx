@@ -199,7 +199,7 @@ test('leads back to the Field Groups list from the breadcrumb', async () => {
 
 	await userEvent.click(groupsListLink())
 
-	expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
+	expect(await screen.findByRole('group', { name: 'Field Groups' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups')
 })
 
@@ -626,7 +626,7 @@ test('asks before the breadcrumb leaves a draft, stays on Keep editing and leave
 	await userEvent.click(groupsListLink())
 	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }))
 
-	expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
+	expect(await screen.findByRole('group', { name: 'Field Groups' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups')
 })
 
@@ -636,7 +636,7 @@ test('leaves by the breadcrumb without asking while no draft is held', async () 
 
 	await userEvent.click(groupsListLink())
 
-	expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
+	expect(await screen.findByRole('group', { name: 'Field Groups' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups')
 	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 })
@@ -695,7 +695,7 @@ test(
 		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 		answer.release()
 
-		expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
+		expect(await screen.findByRole('group', { name: 'Field Groups' })).toBeInTheDocument()
 		expect(router.state.location.pathname).toBe('/field-groups')
 		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 	},
@@ -1227,7 +1227,7 @@ test('leaves a large gap between the fields table and the add field section unde
 
 	const main = await pageTitled('Article details')
 
-	const body = within(main).getByRole('region', { name: 'Fields' }).parentElement as HTMLElement
+	const body = within(main).getByRole('group', { name: 'Fields' }).parentElement as HTMLElement
 	expect(body).toContainElement(within(main).getByRole('heading', { name: 'Add a field' }))
 	expect(body.style.gap).toMatch(/^var\(--wpds-dimension-gap-lg[,)]/)
 })

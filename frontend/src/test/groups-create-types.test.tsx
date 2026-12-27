@@ -100,7 +100,7 @@ test('keeps Create on with the content types already read when a later read of t
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, GUIDE_TYPE] })))
 	const sent = recordCreates()
 	const client = renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	await within(table).findByText('Posts')
 	typesFailing()
 	await act(() => client.invalidateQueries({ queryKey: typesQueryKey }))

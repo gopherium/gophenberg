@@ -83,7 +83,7 @@ test('puts the error the server gave in code, in a paragraph of its own under th
 test('shows the failure under the count of the backups and above their table', async () => {
 	await openUpdates(sqliteOverviewWithFailedScheduledBackup)
 
-	const table = await screen.findByRole('region', { name: 'Backups' })
+	const table = await screen.findByRole('group', { name: 'Backups' })
 	const countParagraph = screen.getByText(/^Update and scheduled backups kept: 3 of 3/)
 	const notice = screen.getByText(FAILURE_NOTICE)
 
@@ -100,7 +100,7 @@ test('shows the Backups heading and the failure alone while the backups folder h
 	expect(heading.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	expect(screen.getByText(shortOfSpaceFailure.error)).toBeVisible()
 	expect(screen.queryByText(/backups kept|A copy on the server/)).toBeNull()
-	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+	expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 	expect(screen.queryByText('Loading the backups.')).toBeNull()
 })
 
@@ -139,7 +139,7 @@ test('tints the failure with the warning colour while no backup is kept', async 
 test('says nothing of a failure once the scheduled backup ran without an error', async () => {
 	await openUpdates(sqliteUpToDate)
 
-	expect(await screen.findByRole('region', { name: 'Backups' })).toBeVisible()
+	expect(await screen.findByRole('group', { name: 'Backups' })).toBeVisible()
 	expect(screen.queryByText(NOTICE_OPENING)).toBeNull()
 })
 
@@ -147,7 +147,7 @@ test('reads an overview with no scheduled_backup_failure, as an older server ans
 	const { scheduled_backup_failure: _scheduledBackupFailure, ...overviewOfOlderServer } = sqliteUpToDate
 	await openUpdates(overviewOfOlderServer)
 
-	expect(await screen.findByRole('region', { name: 'Backups' })).toBeVisible()
+	expect(await screen.findByRole('group', { name: 'Backups' })).toBeVisible()
 	expect(screen.queryByText(NOTICE_OPENING)).toBeNull()
 })
 
@@ -174,7 +174,7 @@ test('shows a role carrying update_core alone the failure and no table', async (
 	expect(await screen.findByText(FAILURE_NOTICE)).toBeVisible()
 	expect(screen.getByText(shortOfSpaceFailure.error)).toBeVisible()
 	await waitFor(() => expect(client.isFetching()).toBe(0))
-	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+	expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 })
 
 test('leaves the failure out of every live region, so a page load stays quiet', async () => {

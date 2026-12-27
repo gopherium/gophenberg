@@ -642,7 +642,7 @@ test.each([
 	await waitFor(() => expect(within(main).getByRole('button', { name: asked.focused })).toHaveFocus())
 })
 
-test('puts the focus on the Fields region once its last field is deleted', async () => {
+test('puts the focus on the Fields box once its last field is deleted', async () => {
 	listing([{ ...DETAILS, fields: [SUBTITLE] }, EXTRAS])
 	server.use(
 		http.delete('/api/groups/3/fields/subtitle', () => {
