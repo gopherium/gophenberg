@@ -68,6 +68,14 @@ The new type appears in the admin menu right away, with the same list
 screen and editor Posts have. To give its items typed fields of their
 own, place a field group on it, as [fields](/guides/fields/) explains.
 
+## Renaming a type
+
+**Rename** in a type's menu opens its singular and plural names so
+you can change them. **Save** stays off until both names are filled
+in. The type keeps its key and its route word, so no address moves. A
+type a plugin declared has no **Rename**, because it keeps the names
+its plugin gives it.
+
 ## Describing a type
 
 **Describe** in a type's menu opens its description so you can
@@ -81,8 +89,8 @@ keeps what you typed, so you can try again. A change that gets no
 answer within the site's
 [time limit](/self-hosting/configuration/#the-variables) fails the
 same way, saying `Could not get a valid response from the server.`,
-and you can close the dialog again. **Change address** works the same
-way.
+and you can close the dialog again. **Rename** and **Change address**
+work the same way.
 
 The description travels with its type in **Export definitions**. A
 file exported by an older release holds no descriptions, and
@@ -121,7 +129,9 @@ the label Page gives, when another type already uses it, or when the
 label of a type keyed `page` makes an invalid word. The message names
 the type and the word. It is also refused when it would move an item to
 a numbered page of the front page, like a page filed at
-`/pages/page/2`. Relabel the type or rename the item, then try again.
+`/pages/page/2`. For the first, **Rename** the type giving up the root
+so its plural name makes another word. For the second, give the item a
+different slug. Then try again.
 When an import brings a new default type and your site keeps its own
 root, the new type gets its route word the same way. The import is
 refused before it changes anything when that word is one Gophenberg
