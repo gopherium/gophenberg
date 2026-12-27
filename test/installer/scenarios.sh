@@ -545,7 +545,7 @@ pack_stub() {
 	local stub="$work/stub"
 	mkdir -p "$stub" "$work/dist-$c1"
 	tar -xzOf "$(archive "$b")" release.json |
-		jq --arg version "$c1" '.version = $version | .stamp = "official"' > "$stub/release.json"
+		jq --arg version "$c1" '.version = $version | .build_name = $version | .stamp = "official"' > "$stub/release.json"
 	printf '%s\n' '#!/bin/sh' "if [ \"\${1-}\" = about ]; then" "	exec cat \"\$(dirname \"\$0\")/release.json\"" \
 		'fi' 'exit 1' > "$stub/gophenberg"
 	chmod 0755 "$stub/gophenberg"
