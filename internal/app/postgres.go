@@ -56,10 +56,10 @@ func poolSettings(address string) []string {
 	return slices.DeleteFunc(keys, func(key string) bool { return !strings.HasPrefix(key, poolSettingPrefix) })
 }
 
-// checkedFirst returns step, run at an address once openPostgres takes it and admitted lets this binary on it.
-func checkedFirst(env gonsole.Env, step gonsole.Step) gonsole.Step {
+// stepAfterDatabaseCheck returns step, run at an address once openPostgres and checkAndMarkDatabase accept it.
+func stepAfterDatabaseCheck(env gonsole.Env, step gonsole.Step) gonsole.Step {
 	return gonsole.Step{Name: step.Name, Run: func(ctx context.Context, address string) error {
-		install, err := updater.SettingsFrom(env)
+		installSettings, err := updater.SettingsFrom(env)
 		if err != nil {
 			return err
 		}
@@ -67,19 +67,19 @@ func checkedFirst(env gonsole.Env, step gonsole.Step) gonsole.Step {
 		if err != nil {
 			return err
 		}
-		if err := admitted(ctx, handle.DB, install); err != nil {
+		if err := checkAndMarkDatabase(ctx, handle.DB, installSettings); err != nil {
 			return errors.Join(err, handle.Close())
 		}
 		return errors.Join(handle.Close(), step.Run(ctx, address))
 	}}
 }
 
-// admitted refuses a db that does not let this binary on, then marks it reached for an update that switched to it.
-func admitted(ctx context.Context, db *sql.DB, install updater.Settings) error {
+// checkAndMarkDatabase rejects a db this binary may not run on, then marks that the build of an update reached it.
+func checkAndMarkDatabase(ctx context.Context, db *sql.DB, installSettings updater.Settings) error {
 	if err := guardPostgres(ctx, db); err != nil {
 		return err
 	}
-	return updater.MarkDatabaseReached(install, version.Version())
+	return updater.MarkDatabaseReached(installSettings, version.BuildName())
 }
 
 // postgresCore returns the core schema step that opens a capped handle at the address, migrates on it, then closes it.

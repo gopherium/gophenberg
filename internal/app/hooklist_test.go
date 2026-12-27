@@ -13,8 +13,6 @@ import (
 	"github.com/gopherium/framework/gonsole/testkit"
 	"github.com/gopherium/framework/pluginkit/settings"
 	"github.com/gopherium/framework/pluginkit/wire"
-
-	"github.com/gopherium/gophenberg/internal/version"
 )
 
 func TestIndexOfReadsTheHooksAndTheSettingsOfEachPluginFromOneIndex(t *testing.T) {
@@ -89,9 +87,9 @@ func TestServeStopsOnAManifestIndexItCannotRead(t *testing.T) {
 	t.Parallel()
 
 	env := testkit.Getenv(map[string]string{"GOPHENBERG_DATABASE_URL": unreachableDatabaseURL})
-	compiled := binary{plugins: noPlugins, index: []byte(`{"id": "feed"`), stamp: version.Stamp()}
+	thisBinary := binaryOf(noPlugins, []byte(`{"id": "feed"`))
 
-	got := testkit.Run(t, commandLine(env, compiled, &exitCodes{}), "", "serve")
+	got := testkit.Run(t, commandLine(env, thisBinary, &exitCodes{}), "", "serve")
 
 	if got.Code != gonsole.ExitFailed || !strings.Contains(got.Stderr, "reading the plugin manifest index") {
 		t.Errorf("serve = %d with stderr %q, want 1 and the index named", got.Code, got.Stderr)

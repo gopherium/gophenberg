@@ -44,8 +44,7 @@ func triedThreeTimes(state *updater.State) {
 func runServe(t *testing.T, env map[string]string) testkit.Result {
 	t.Helper()
 	exits := &exitCodes{}
-	result := testkit.Run(t, commandLine(testkit.Getenv(env), binary{plugins: noPlugins, stamp: version.Stamp()}, exits),
-		"", "serve")
+	result := testkit.Run(t, commandLine(testkit.Getenv(env), binaryOf(noPlugins, nil), exits), "", "serve")
 	result.Code = exits.of(result.Code)
 	return result
 }
@@ -186,7 +185,7 @@ func guardedBoot(t *testing.T, databaseURL, root string) boot {
 	if err != nil {
 		t.Fatalf("reading the install settings: %v", err)
 	}
-	guard, err := updater.Start(settings.install, version.Version(), testLogger(io.Discard))
+	guard, err := updater.Start(settings.install, version.BuildName(), testLogger(io.Discard))
 	if err != nil {
 		t.Fatalf("Start() = %v, want the start counted", err)
 	}

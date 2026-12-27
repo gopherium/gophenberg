@@ -25,47 +25,53 @@ import (
 // updatesPage is the page of the manual that shows how a site updates, by hand or on its own.
 const updatesPage = "https://docs.gophenberg.org/self-hosting/updates-and-backups/"
 
-// updatePhases say where the last update stands at each step, after the versions it went from and to.
+// stoppedUpdateHint follows the text of each step before the switch, saying when the update stopped there.
+const stoppedUpdateHint = ". If no update runs now, this one stopped there, and the next update that passes its " +
+	"checks clears what it left half done"
+
+// updatePhases say where the last update stands at each step, after the builds it went from and to.
 var updatePhases = map[updater.Step]string{
-	updater.StepDownload:   "stopped while it downloaded the archive, and the next update:apply clears what it left",
-	updater.StepStage:      "stopped while it unpacked the new build, and the next update:apply clears what it left",
-	updater.StepBackup:     "stopped while it backed up the database, and the next update:apply clears what it left",
-	updater.StepSwitched:   "waits for the new build to start and pass its start check",
-	updater.StepCommitted:  "kept, since the new build passed its start check",
-	updater.StepFailed:     "the new build raised the minimum version and failed its start check, so the site stays down",
+	updater.StepDownload:  "got as far as downloading the archive" + stoppedUpdateHint,
+	updater.StepStage:     "got as far as preparing the new build" + stoppedUpdateHint,
+	updater.StepBackup:    "got as far as backing up the database" + stoppedUpdateHint,
+	updater.StepSwitched:  "waits for the new build to start and pass its start check",
+	updater.StepCommitted: "kept, since the new build passed its start check",
+	updater.StepFailed: "the new build raised the minimum version and failed its start check, so the site does not go " +
+		"back on its own",
 	updater.StepRolledBack: "taken back, so current names the build before it again",
 }
 
 // updateCommands returns the commands that check for, apply, take back and show the updates of the core.
-func updateCommands(getenv func(string) string, exits *exitCodes, stamp string) []gonsole.Command {
+func updateCommands(getenv func(string) string, exits *exitCodes, thisBinary binary) []gonsole.Command {
 	return []gonsole.Command{
-		updateCheckCommand(), updateApplyCommand(getenv, exits, stamp), updateRollbackCommand(exits),
+		updateCheckCommand(), updateApplyCommand(getenv, exits, thisBinary), updateRollbackCommand(exits),
 		updateStatusCommand(),
 	}
 }
 
 // updateApplyCommand returns the command that updates a server install to a newer Gophenberg and asks for a restart.
-func updateApplyCommand(getenv func(string) string, exits *exitCodes, stamp string) gonsole.Command {
+func updateApplyCommand(getenv func(string) string, exits *exitCodes, thisBinary binary) gonsole.Command {
 	return gonsole.Command{
 		Name: "update:apply", Summary: "update this server install to a newer Gophenberg, then ask for a restart",
-		Flags: applyFlags, JSON: true, Run: postgresOnly(getenv, "update:apply", exits.keep(applyUpdate(stamp))),
+		Flags: applyFlags, JSON: true, Run: postgresOnly(getenv, "update:apply", exits.keep(updateApplyRun(thisBinary))),
 	}
 }
 
 // applyFlags declares the flags of update:apply.
 func applyFlags(fs *flag.FlagSet) {
 	fs.String("to", "", "the `version` to update to, the newest one the update site offers this site when empty")
-	fs.Bool("retry", false, "take the version in -to again, although it failed its start check after an update")
+	fs.Bool("retry", false, "take the version in -to again, although it failed its start check or was taken back after "+
+		"an update")
 	fs.Bool("skip-backup", false, "switch with no database backup, for a release that keeps the minimum version")
 }
 
-// applyUpdate returns the run of update:apply by a binary of the build stamp given, asking for a restart once it ends.
-func applyUpdate(stamp string) func(context.Context, gonsole.Call) error {
+// updateApplyRun returns the run of update:apply by thisBinary, asking for a restart once it ends.
+func updateApplyRun(thisBinary binary) func(context.Context, gonsole.Call) error {
 	return func(ctx context.Context, call gonsole.Call) error {
 		if call.Flags["retry"] == "true" && call.Flags["to"] == "" {
 			return gonsole.Misuse(errors.New("update:apply -retry takes the version to try again in -to"))
 		}
-		job, release, err := applyJob(ctx, call, stamp)
+		job, release, err := applyJob(ctx, call, thisBinary)
 		if err != nil {
 			return err
 		}
@@ -75,16 +81,16 @@ func applyUpdate(stamp string) func(context.Context, gonsole.Call) error {
 			return err
 		}
 		summary := switchSummary(job.Settings.Layout().Kept(), state)
-		return errors.Join(printState(call, summary, state), restartError{release: state.To})
+		return errors.Join(printState(call, summary, state), restartError{buildName: state.To})
 	}
 }
 
-// applyJob returns the job update:apply runs over the settings and the database of call, and what closes its handle.
-func applyJob(ctx context.Context, call gonsole.Call, stamp string) (updater.Job, func(), error) {
-	install, installErr := updater.SettingsFrom(call.Env)
-	updates, updatesErr := updateSettingsFrom(call.Env)
+// applyJob returns the job thisBinary runs over the settings and the database of call, and what closes its handle.
+func applyJob(ctx context.Context, call gonsole.Call, thisBinary binary) (updater.Job, func(), error) {
+	installSettings, installErr := updater.SettingsFrom(call.Env)
+	siteUpdateSettings, siteUpdateErr := updateSettingsFrom(call.Env)
 	address, addressErr := call.DatabaseURL()
-	if err := errors.Join(installErr, updatesErr, addressErr); err != nil {
+	if err := errors.Join(installErr, siteUpdateErr, addressErr); err != nil {
 		return updater.Job{}, nil, err
 	}
 	handle, err := openPostgres(call.Env, address)
@@ -92,9 +98,9 @@ func applyJob(ctx context.Context, call gonsole.Call, stamp string) (updater.Job
 		return updater.Job{}, nil, err
 	}
 	job, err := withTheme(ctx, call.Env, updater.Job{
-		Settings: install, Check: updates.config(0), Store: postgres.NewSettingStore(handle.Pool), DB: handle.DB,
-		DatabaseURL: address, Stamp: stamp, To: call.Flags["to"], Retry: call.Flags["retry"] == "true",
-		SkipBackup: call.Flags["skip-backup"] == "true",
+		Settings: installSettings, Check: siteUpdateSettings.config(0), Store: postgres.NewSettingStore(handle.Pool),
+		DB: handle.DB, DatabaseURL: address, Stamp: thisBinary.stamp, RunningBuild: thisBinary.buildName,
+		To: call.Flags["to"], Retry: call.Flags["retry"] == "true", SkipBackup: call.Flags["skip-backup"] == "true",
 	})
 	if err != nil {
 		return updater.Job{}, nil, errors.Join(err, handle.Close())
@@ -162,23 +168,23 @@ func runRollback(_ context.Context, call gonsole.Call) error {
 	if err != nil {
 		return err
 	}
-	afterFailure := call.Flags["after-failure"] == "true"
-	state, err := rolledBack(settings, call.Env, afterFailure)
+	isAfterFailure := call.Flags["after-failure"] == "true"
+	state, err := rollback(settings, call.Env, isAfterFailure)
 	if err != nil {
 		return err
 	}
 	summary := "took back the update from Gophenberg " + state.From + " to " + state.To + ", so current names " +
 		state.From + " again"
-	printed := printState(call, summary, state)
-	if afterFailure {
-		return printed
+	printErr := printState(call, summary, state)
+	if isAfterFailure {
+		return printErr
 	}
-	return errors.Join(printed, restartError{release: state.From})
+	return errors.Join(printErr, restartError{buildName: state.From})
 }
 
-// rolledBack takes back the last update, after a failed start only when the service manager says one failed.
-func rolledBack(settings updater.Settings, env gonsole.Env, afterFailure bool) (updater.State, error) {
-	if !afterFailure {
+// rollback takes back the last update, for isAfterFailure only when the service manager says a start failed.
+func rollback(settings updater.Settings, env gonsole.Env, isAfterFailure bool) (updater.State, error) {
+	if !isAfterFailure {
 		return updater.Rollback(settings)
 	}
 	return updater.RollbackAfterFailure(settings, updater.Failure{ServiceResult: env.Getenv("MONITOR_SERVICE_RESULT")})

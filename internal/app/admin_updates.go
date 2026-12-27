@@ -78,7 +78,7 @@ func (a *adminUpdates) markUpdateDone() {
 }
 
 // plan returns the update asked for once every check that needs no download passed, marking what a check refused.
-func (a *adminUpdates) plan(ctx context.Context, request server.UpdateStart) (*updater.Planned, error) {
+func (a *adminUpdates) plan(ctx context.Context, request server.UpdateStart) (*updater.PlannedJob, error) {
 	job := a.job
 	job.To, job.Retry = request.Version, request.Retry
 	job, err := withTheme(ctx, a.env, job)
@@ -103,24 +103,24 @@ func startRejection(reason updater.Reason, message string) error {
 }
 
 // finish runs the rest of updatePlan on the serve run's context, ending the run once it switched builds.
-func (a *adminUpdates) finish(updatePlan *updater.Planned) {
+func (a *adminUpdates) finish(updatePlan *updater.PlannedJob) {
 	defer a.markUpdateDone()
 	a.settle(updatePlan.Apply(a.serveCtx))
 }
 
 // settle ends the serve run to start the new build once the switch stands, logging a failure before it otherwise.
 func (a *adminUpdates) settle(state updater.State, err error) {
-	var stands updater.SwitchedError
+	var switchedErr updater.SwitchedError
 	switch {
-	case errors.As(err, &stands):
+	case errors.As(err, &switchedErr):
 		a.logger.Warn("switched builds but a step after failed, so the server stops to start the new one", "to",
-			stands.Release, "error", err)
-		a.restart(restartError{release: stands.Release})
+			switchedErr.BuildName, "error", err)
+		a.restart(restartError{buildName: switchedErr.BuildName})
 	case err != nil:
 		a.logger.Warn("the update an administrator started failed", "error", err)
 	default:
 		a.logger.Info("switched builds, so the server stops to start the new one", "from", state.From, "to", state.To)
-		a.restart(restartError{release: state.To})
+		a.restart(restartError{buildName: state.To})
 	}
 }
 

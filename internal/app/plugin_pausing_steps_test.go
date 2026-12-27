@@ -290,7 +290,7 @@ func (p *pausingScenario) holdRecord(ctx context.Context, record pluginkit.Plugi
 
 // serve serves the site in the background over the compiled plugins until it listens.
 func (p *pausingScenario) serve() error {
-	p.backgroundSite = startBackgroundSite(p.t, p.env, p.built())
+	p.backgroundSite = startBackgroundSite(p.t, p.env, p.thisBinary())
 	return awaitListening(p.backgroundSite)
 }
 

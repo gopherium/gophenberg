@@ -4,7 +4,9 @@ package app
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/gopherium/framework/gonsole/testkit"
@@ -31,12 +33,31 @@ func TestAboutPrintsTheBuildFactsAsOneDocument(t *testing.T) {
 		t.Fatalf("reading the build facts: %v", err)
 	}
 	want := buildFacts{
-		Schema: 1, Name: "gophenberg", Version: version.Version(), MinimumVersion: version.Minimum(),
-		PostgreSQL: postgres.OldestMajor, Node: themehost.OldestNodeMajor, Kits: themehost.ServedKits(),
+		Schema: 1, Name: "gophenberg", Version: version.Version(), BuildName: version.Version(),
+		MinimumVersion: version.Minimum(), PostgreSQL: postgres.OldestMajor, Node: themehost.OldestNodeMajor,
+		Kits: themehost.ServedKits(),
 	}
-	if len(fields) != 9 || !facts.equal(want) {
-		t.Errorf("about -json = %s, want exactly schema, name, version, commit, stamp, minimum_version, postgresql, "+
-			"node and kits as %+v", got.Stdout, want)
+	wantFields := []string{
+		"build_name", "commit", "kits", "minimum_version", "name", "node", "postgresql", "schema", "stamp", "version",
+	}
+	if fieldNames := slices.Sorted(maps.Keys(fields)); !slices.Equal(fieldNames, wantFields) || !facts.equal(want) {
+		t.Errorf("about -json = %s, want exactly the fields %v as %+v", got.Stdout, wantFields, want)
+	}
+}
+
+func TestAboutNamesTheStampAndTheBuildOfTheBinaryThatRunsIt(t *testing.T) {
+	t.Parallel()
+
+	linkedBinary := binary{stamp: linkedStamp, buildName: buildNameOf("events")}
+	program := commandLine(testkit.Getenv(map[string]string{}), linkedBinary, &exitCodes{})
+
+	got := testkit.Run(t, program, "", "about", "-json")
+
+	var facts buildFacts
+	err := json.Unmarshal([]byte(got.Stdout), &facts)
+	if err != nil || facts.Stamp != linkedBinary.stamp || facts.BuildName != linkedBinary.buildName {
+		t.Errorf("about -json = %s (%v), want the stamp %s and the build %s", got.Stdout, err, linkedBinary.stamp,
+			linkedBinary.buildName)
 	}
 }
 

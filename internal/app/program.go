@@ -20,8 +20,7 @@ import (
 // Main runs the gophenberg command line of the compiled plugins and their manifest index, answering its exit code.
 func Main(getenv func(string) string, plugins []pluginkit.Registration[sdk.Deps, sdk.Plugin], index []byte) int {
 	exits := &exitCodes{}
-	compiled := binary{plugins: plugins, index: index, stamp: version.Stamp()}
-	return exits.of(gonsole.Main(commandLine(getenv, compiled, exits)))
+	return exits.of(gonsole.Main(commandLine(getenv, binaryOf(plugins, index), exits)))
 }
 
 // Program returns the gophenberg command line over getenv and the compiled plugins, with no manifest index.
@@ -33,7 +32,12 @@ func Program(getenv func(string) string, plugins []pluginkit.Registration[sdk.De
 func ProgramWithIndex(
 	getenv func(string) string, plugins []pluginkit.Registration[sdk.Deps, sdk.Plugin], index []byte,
 ) gonsole.Program {
-	return commandLine(getenv, binary{plugins: plugins, index: index, stamp: version.Stamp()}, &exitCodes{})
+	return commandLine(getenv, binaryOf(plugins, index), &exitCodes{})
+}
+
+// binaryOf returns this binary: the compiled plugins, their manifest index, and the stamp and name of its build.
+func binaryOf(plugins registrations, index []byte) binary {
+	return binary{plugins: plugins, index: index, stamp: version.Stamp(), buildName: version.BuildName()}
 }
 
 // commandLine returns the command line of thisBinary, keeping in exits the code a run asks for.
@@ -42,7 +46,7 @@ func commandLine(getenv func(string) string, thisBinary binary, exits *exitCodes
 	accountCommandsConfig := accountConfig(roles, getenv)
 	siteHolder := &siteStoresHolder{}
 	operatorCommands := append(
-		updateCommands(getenv, exits, thisBinary.stamp), serverCommands(installer.RealMachine())...,
+		updateCommands(getenv, exits, thisBinary), serverCommands(installer.RealMachine())...,
 	)
 	operatorCommands = append(operatorCommands, databaseBackupCommand(), databaseOwnerCommand(getenv))
 	return gonsole.Program{
@@ -57,16 +61,16 @@ func commandLine(getenv func(string) string, thisBinary binary, exits *exitCodes
 		Validate:   validate(accountCommandsConfig),
 		Migrations: migrations(getenv),
 		Seed:       siteHolder.seed,
-		Commands:   coreCommands(accountCommandsConfig, operatorCommands...),
+		Commands:   coreCommands(accountCommandsConfig, thisBinary, operatorCommands...),
 		Plugins:    pluginLoaderOf(thisBinary, roles, siteHolder),
 		Authorize:  accounts.Authorize(accountCommandsConfig),
 		Record:     accounts.Record(accountCommandsConfig),
 	}
 }
 
-// coreCommands returns the commands the core offers beside the plugins' own, the update and server commands given last.
-func coreCommands(cfg accounts.Config, last ...gonsole.Command) []gonsole.Command {
-	return append(append(accounts.Commands(cfg), accounts.Records(cfg), aboutCommand()), last...)
+// coreCommands returns the core's own commands: the account ones, about for thisBinary, then operatorCommands.
+func coreCommands(cfg accounts.Config, thisBinary binary, operatorCommands ...gonsole.Command) []gonsole.Command {
+	return append(append(accounts.Commands(cfg), accounts.Records(cfg), aboutCommand(thisBinary)), operatorCommands...)
 }
 
 // serveCommand returns the command that serves the site of thisBinary on the run's one handle.
