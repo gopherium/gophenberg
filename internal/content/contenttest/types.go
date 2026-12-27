@@ -206,6 +206,9 @@ func updateReportsATakenRouteWord(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrRouteWordTaken) {
 		t.Errorf("Update() error = %v, want %v", err, content.ErrRouteWordTaken)
 	}
+	if code, hasCode := content.CodeOf(err); hasCode {
+		t.Errorf("Update() code = %q, want none for a route word the edit states", code)
+	}
 }
 
 // deleteReportsAMissingType answers type not found for a removal of a type nothing holds.
@@ -392,7 +395,7 @@ func updateRefusesToHandTheRootToAReservedAddress(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrRouteWordReserved) {
 		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordReserved)
 	}
-	derivedWordReserved(t, err, content.TypePost, "Media", "media")
+	checkDerivedWord(t, err, derivedWordReserved, content.TypePost, "Media", "media")
 	if got := AddressOf(t, s.Content, about.ID); got != "pages/about" {
 		t.Errorf("page address = %q, want the refused hand over to have moved nothing", got)
 	}
@@ -418,6 +421,7 @@ func updateRefusesToHandTheRootOntoATakenRouteWord(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrRouteWordTaken) {
 		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordTaken)
 	}
+	checkDerivedWord(t, err, derivedWordTaken, content.TypePost, "Posts", "posts")
 	if post, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || !post.Default {
 		t.Errorf("post = %+v, %v, want it still holding the root", post, err)
 	}

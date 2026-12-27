@@ -73,6 +73,25 @@ func TestImportRefusesADerivedRouteWordAnotherTypeHolds(t *testing.T) {
 	}
 }
 
+func TestImportNamesTheTypeWhoseLabelGivesAMalformedWord(t *testing.T) {
+	t.Parallel()
+
+	page := declaredType(content.PageWord, "3D Pages", "", true)
+	err := validateTypes([]TypeDefinition{page}, []content.Type{wordlessRoot})
+
+	if !errors.Is(err, content.ErrInvalidRouteWord) {
+		t.Fatalf("validateTypes() error = %v, want %v", err, content.ErrInvalidRouteWord)
+	}
+	if code, _ := content.CodeOf(err); code != derivedWordMalformed {
+		t.Errorf("code = %q, want %s", code, derivedWordMalformed)
+	}
+	const word = "3d-pages"
+	details, _ := content.DetailsOf(err)
+	if details["type"] != page.Key || details["name"] != page.PluralLabel || details["word"] != word {
+		t.Errorf("details = %v, want type %q, name %q, word %q", details, page.Key, page.PluralLabel, word)
+	}
+}
+
 func TestImportAllowsADerivedWordTheKeptRootDoesNotUse(t *testing.T) {
 	t.Parallel()
 

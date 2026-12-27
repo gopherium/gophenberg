@@ -98,7 +98,8 @@ func updateRefusesToHandTheRootOntoATakenKey(t *testing.T, s Stores) {
 		t.Fatalf("Create(van) error = %v, want nil", err)
 	}
 	RegisterPageType(t, s.Types)
-	relabelPost(t, s.Types, "3D Model", "3D Models")
+	const plural = "3D Models"
+	relabelPost(t, s.Types, "3D Model", plural)
 	about := MustNest(t, s.Content, nil, "About", author)
 
 	_, err = rootPage(t, s.Types)
@@ -106,6 +107,7 @@ func updateRefusesToHandTheRootOntoATakenKey(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrRouteWordTaken) {
 		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordTaken)
 	}
+	checkDerivedWord(t, err, derivedWordTaken, content.TypePost, plural, content.TypePost)
 	if held, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || !held.Default || held.RouteWord != "" {
 		t.Errorf("post = %+v, %v, want it still holding the root", held, err)
 	}
@@ -139,6 +141,7 @@ func updateKeepsAPageKeyedRootOffThePageWord(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrInvalidRouteWord) {
 		t.Fatalf("Update() error = %v, want %v", err, content.ErrInvalidRouteWord)
 	}
+	checkDerivedWord(t, err, derivedWordMalformed, rooted.Key, rooted.PluralLabel, "3d-pages")
 	if held, err := s.Types.ByKey(t.Context(), "page"); err != nil || !held.Default || held.RouteWord != "" {
 		t.Errorf("page = %+v, %v, want it still holding the root", held, err)
 	}
@@ -171,7 +174,7 @@ func updateRefusesAHandOverWhoseOldRootKeyIsReserved(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrRouteWordReserved) {
 		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordReserved)
 	}
-	derivedWordReserved(t, err, "media", "3D Files", "media")
+	checkDerivedWord(t, err, derivedWordReserved, "media", "3D Files", "media")
 	if held, err := s.Types.ByKey(t.Context(), "media"); err != nil || !held.Default || held.RouteWord != "" {
 		t.Errorf("media = %+v, %v, want it still holding the root", held, err)
 	}

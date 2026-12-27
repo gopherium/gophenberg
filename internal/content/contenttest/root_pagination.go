@@ -39,14 +39,23 @@ func nestingPosts(t *testing.T, types content.TypeStore) content.Type {
 	return stored
 }
 
-// derivedWordReserved fails the case unless the error carries derived_route_word_reserved, the type and the word.
-func derivedWordReserved(t *testing.T, err error, key, name, word string) {
+// The codes a refused hand over carries for the old default type's derived route word.
+const (
+	derivedWordReserved  = "derived_route_word_reserved"
+	derivedWordTaken     = "derived_route_word_taken"
+	derivedWordMalformed = "derived_route_word_malformed"
+)
+
+// checkDerivedWord fails the case unless Update returns the refusal unchanged with the type, plural name and word.
+func checkDerivedWord(t *testing.T, err error, wantCode, key, name, word string) {
 	t.Helper()
-	if code, _ := content.CodeOf(err); code != "derived_route_word_reserved" {
-		t.Errorf("code = %q, want derived_route_word_reserved", code)
+	var refusal *content.Error
+	if !errors.As(err, &refusal) || err != error(refusal) || refusal.Code != wantCode {
+		t.Errorf("Update() error = %#v, want the bare %s refusal", err, wantCode)
 	}
-	if held, _ := content.DetailsOf(err); held["type"] != key || held["name"] != name || held["word"] != word {
-		t.Errorf("details = %v, want the type %s named %q and the word %q", held, key, name, word)
+	details, _ := content.DetailsOf(err)
+	if details["type"] != key || details["name"] != name || details["word"] != word {
+		t.Errorf("details = %v, want the type %s named %q and the word %q", details, key, name, word)
 	}
 }
 
@@ -274,7 +283,7 @@ func updateRefusesAHandOverWhoseOldRootLabelGivesPage(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrRouteWordReserved) {
 		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordReserved)
 	}
-	derivedWordReserved(t, err, content.TypePost, "Page", "page")
+	checkDerivedWord(t, err, derivedWordReserved, content.TypePost, "Page", content.PageWord)
 	if held, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || !held.Default || held.RouteWord != "" {
 		t.Errorf("post = %+v, %v, want it still holding the root", held, err)
 	}

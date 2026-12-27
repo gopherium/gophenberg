@@ -169,7 +169,7 @@ var checkUnderLock = append(slices.Clone(checkReads), step{name: checkEvent, arg
 
 // storeSentinels lists every sentinel a type store method answers with today.
 var storeSentinels = slices.Concat(everySentinel, []error{
-	content.ErrConflict, content.ErrGroupKeyTaken, content.ErrTypeTaken, content.ErrRouteWordTaken,
+	content.ErrConflict, content.ErrGroupKeyTaken, content.ErrTypeTaken,
 	content.ErrSlugTaken, content.ErrTypeInUse, content.ErrTypeTargeted, content.ErrTargetUnknown,
 })
 

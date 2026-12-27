@@ -64,6 +64,27 @@ func DerivedRouteWordReserved(t Type) error {
 		Details{"type": t.Key, "name": t.PluralLabel, "word": t.RouteWord})
 }
 
+// DerivedRouteWordMalformed returns the error naming the type and its malformed derived route word.
+func DerivedRouteWordMalformed(t Type) error {
+	return Refuse(ErrInvalidRouteWord, "derived_route_word_malformed",
+		fmt.Sprintf("%s: %q would answer under %q", ErrInvalidRouteWord, t.PluralLabel, t.RouteWord),
+		Details{"type": t.Key, "name": t.PluralLabel, "word": t.RouteWord})
+}
+
+// DerivedRouteWordError names the type and its derived route word when that word caused the failure.
+func DerivedRouteWordError(t Type, err error) error {
+	switch {
+	case errors.Is(err, ErrRouteWordReserved):
+		return DerivedRouteWordReserved(t)
+	case errors.Is(err, ErrRouteWordTaken):
+		return DerivedRouteWordTaken(t)
+	case errors.Is(err, ErrInvalidRouteWord):
+		return DerivedRouteWordMalformed(t)
+	default:
+		return err
+	}
+}
+
 // CodeOf returns the condition code an error names, reporting false when it names none.
 func CodeOf(err error) (string, bool) {
 	var named *Error

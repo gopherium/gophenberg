@@ -13,6 +13,9 @@ import (
 // derivedWordTaken is the code an answer carries when a new default type derives a held word.
 const derivedWordTaken = "derived_route_word_taken"
 
+// derivedWordMalformed is the code an answer carries when a new default type derives a malformed word.
+const derivedWordMalformed = "derived_route_word_malformed"
+
 // statedWordTaken is the code an answer carries when a type states a held word.
 const statedWordTaken = "stated_route_word_taken"
 
