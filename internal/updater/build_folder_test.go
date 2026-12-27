@@ -104,11 +104,13 @@ func TestApplyKeepsAnOldFolderItCannotGiveItsNameBack(t *testing.T) {
 
 	f := newJobFixture(t)
 	keepFile(t, f.layout, filepath.Join(oldBuildFolder, "gophenberg"), "the build before")
+	versionsFolder := filepath.Join(f.layout.Root, "versions")
+	modeRestored(t, versionsFolder)
 	plannedJob, err := f.linkedBuildJob(&programWriter{program: linkedProgram(linkedBuild)}).Plan(t.Context())
 	if err != nil {
 		t.Fatalf("Plan() = %v, want every check passed", err)
 	}
-	denied(t, filepath.Join(f.layout.Root, "versions"), 0o500)
+	denied(t, versionsFolder, 0o500)
 
 	_, err = plannedJob.Apply(t.Context())
 
