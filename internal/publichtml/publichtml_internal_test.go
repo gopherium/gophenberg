@@ -38,6 +38,8 @@ func FuzzSanitizeServesNothingThePolicyWouldRemove(f *testing.F) {
 			`<figcaption>x</figcaption></figure><!-- /wp:image -->`,
 		`<!-- wp:gallery {"captionPosition":"outside"} --><figure class="has-nested-images">` +
 			`<p>x</p></figure><!-- /wp:gallery -->`,
+		`<!-- wp:gallery {"layout":{"type":"grid","columnCount":2,"minimumColumnWidth":"9px"}} -->` +
+			`<figure class="has-nested-images" style="a:b"><p>x</p></figure><!-- /wp:gallery -->`,
 	} {
 		f.Add(seed)
 	}
