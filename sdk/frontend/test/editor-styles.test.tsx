@@ -63,14 +63,6 @@ test('holds the blocks of a constrained box in a readable column, as the WordPre
 	expect(css).not.toContain('.wp-block { max-width: 700px;')
 })
 
-test('shows the hint an empty block carries', () => {
-	const css = CANVAS_STYLES.map((entry) => entry.css).join('\n')
-
-	expect(css).toMatch(
-		/\[data-rich-text-placeholder\]::after\s*\{[^}]*content:\s*attr\(data-rich-text-placeholder\)/,
-	)
-})
-
 test('sets the root padding of the canvas as the WordPress theme sets it, 30px on a phone and 50px wide', () => {
 	const css = canvasCss()
 

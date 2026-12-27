@@ -26,6 +26,7 @@ const moduleStateFiles = [
 	'src/test/errors.test.ts',
 	'src/test/role-navigation.test.tsx',
 	'src/test/route-preload.test.tsx',
+	'../sdk/frontend/test/canvas-stylesheets.test.ts',
 ]
 
 // The workers @wordpress/upload-media reaches for, stubbed out until the media cycle ships.
