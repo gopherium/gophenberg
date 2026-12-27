@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,39 +142,4 @@ func (r *run) checkSiteBuild(ctx context.Context, binary string) error {
 			"time %s allows", r.targetBuild(), settings.VerifyTimeout, settings.names.Key("UPDATE_VERIFY_TIMEOUT"))
 	}
 	return err
-}
-
-// finishBuild saves the partial folder of the build called name to disk, then puts it in the place of its old folder.
-func (l Layout) finishBuild(name string) error {
-	err := syncTree(l.partialBuild(name))
-	if err == nil {
-		err = l.replaceBuild(name)
-	}
-	if err == nil {
-		err = syncFolder(filepath.Dir(l.Build(name)))
-	}
-	if err != nil {
-		return fmt.Errorf("updater: save the build of Gophenberg %s to disk: %w", name, err)
-	}
-	_ = os.RemoveAll(l.oldBuild(name))
-	return nil
-}
-
-// replaceBuild moves away an old folder of the build called name, then gives that name to its partial folder.
-func (l Layout) replaceBuild(name string) error {
-	err := os.RemoveAll(l.oldBuild(name))
-	if err == nil {
-		err = os.Rename(l.Build(name), l.oldBuild(name))
-	}
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
-		err = os.Rename(l.partialBuild(name), l.Build(name))
-	}
-	return err
-}
-
-// syncTree flushes every file and folder of the folder at root to disk.
-func syncTree(root string) error {
-	return filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
-		return errors.Join(err, syncAndClose(os.Open(path)))
-	})
 }

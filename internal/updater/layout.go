@@ -4,9 +4,7 @@ package updater
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -26,8 +24,6 @@ const (
 	stateFolder = "state"
 	// partialSuffix ends the name of a file or a folder a step is still writing.
 	partialSuffix = ".partial"
-	// oldSuffix ends the name of the folder of a build that a new folder replaced.
-	oldSuffix = ".old"
 )
 
 // Layout is an install root: one folder per build side by side, and the links naming the current and previous builds.
@@ -61,28 +57,6 @@ func (l Layout) Build(name string) string {
 // Binary returns the gophenberg binary of the build called name.
 func (l Layout) Binary(name string) string {
 	return filepath.Join(l.Build(name), binaryName)
-}
-
-// partialBuild returns the folder a job writes the site build called name into before it takes that name.
-func (l Layout) partialBuild(name string) string {
-	return l.Build("." + name + partialSuffix)
-}
-
-// oldBuild returns where a job moves the old folder of the build called name while a new one takes its place.
-func (l Layout) oldBuild(name string) string {
-	return l.Build("." + name + oldSuffix)
-}
-
-// deleteBuild deletes the program of the build called name, then the rest of its folder, or only the link at that name.
-func (l Layout) deleteBuild(name string) error {
-	info, err := os.Lstat(l.Build(name))
-	if err == nil && info.IsDir() {
-		err = os.Remove(l.Binary(name))
-	}
-	if errors.Is(err, fs.ErrPermission) {
-		return err
-	}
-	return os.RemoveAll(l.Build(name))
 }
 
 // Download returns the partial file the archive of release downloads into.
