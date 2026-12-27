@@ -206,6 +206,16 @@ block's **Settings** tab and look for **Image caption position**.
 the same. An Image starts with **Outside image**, and a Gallery
 starts with **Overlay**.
 
+A Gallery block shows its pictures in rows of three on a wide
+screen, and of two on a phone. Change **Columns** in its
+**Settings** tab for more or fewer on a wide screen. The public
+page shows the same rows.
+
+For a grid of even columns, press **Transform to Gallery Grid** at
+the top of the sidebar, and set **Max. columns** in the **Styles**
+tab. Without that number a grid takes as many columns as fit, so a
+page wider than the editor shows more of them.
+
 A picture placed in a post keeps pointing at the library. Deleting
 it from the library does not repair the post, so check where a
 file is used before removing it.

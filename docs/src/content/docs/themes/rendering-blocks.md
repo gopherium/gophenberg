@@ -68,3 +68,16 @@ Content is filtered before any theme sees it: scripts, event
 handlers, iframes, and forms are gone, block structure intact.
 `style` attributes survive the filter, and any markup your
 override adds is your own responsibility.
+
+The server adds the class of its layout to a Gallery block, and the
+stylesheets that `GophenbergHead` loads put the pictures in rows or
+in a grid. To change the space between the pictures, set one custom
+property in your theme's CSS:
+
+```css
+:root {
+	--wp--style--gallery-gap-default: 0.5rem;
+}
+```
+
+Give one length with its unit. For no space, write `0px`, not `0`.
