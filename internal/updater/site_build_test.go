@@ -343,6 +343,13 @@ var siteBuildRejections = map[string]siteBuildRejection{
 		},
 		text: "MB free and the switch needs",
 	},
+	"too little free disk for the program it writes": {
+		change: func(f *jobFixture, job *updater.Job) {
+			f.env["GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB"] = "1073741824"
+			job.Settings = settingsOf(f.t, f.env)
+		},
+		text: "MB free and the switch needs",
+	},
 }
 
 func TestApplyRejectsASiteBuildBeforeItChangesAnything(t *testing.T) {
@@ -391,6 +398,18 @@ func TestApplyRetriesASiteBuildThatFailedWhenAPersonAsks(t *testing.T) {
 
 	if state.To != linkedBuild || !slices.Equal(state.Refused, []string{"0.19.5"}) {
 		t.Errorf("Apply() of a retry = %+v, want %s switched to and no longer refused", state, linkedBuild)
+	}
+}
+
+func TestApplyAsksNoDiskSpaceOfAProgramForABuildTheSiteHolds(t *testing.T) {
+	t.Parallel()
+
+	f := newJobFixture(t)
+	f.runLinkedBuild(linkedBuild)
+	f.env["GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB"] = "1073741824"
+
+	if state := applied(t, f.officialBuildJob()); state.To != running {
+		t.Errorf("Apply() back to the official build = %+v, want %s switched to", state, running)
 	}
 }
 

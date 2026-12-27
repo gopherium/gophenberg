@@ -237,17 +237,20 @@ func (r *run) backupHint() string {
 	return ", or run update:apply -skip-backup to update without one"
 }
 
-// checkFreeDisk rejects an install root or data folder whose disk cannot hold the new build, the backup and the margin.
+// checkFreeDisk rejects an install root or data folder whose disk cannot hold what the job writes and the margin.
 func (r *run) checkFreeDisk() error {
 	settings := r.job.Settings
-	bytesNeeded := settings.DownloadCap + settings.DiskMargin
+	bytesNeeded := settings.DiskMargin
+	if r.writesProgram() {
+		bytesNeeded += settings.DownloadCap
+	}
 	if r.backsUp() {
 		bytesNeeded += r.server.size
 	}
 	for _, dir := range []string{r.layout.Root, r.layout.Kept()} {
 		if bytesFree := freeBytes(dir); bytesFree < bytesNeeded {
-			return fmt.Errorf("updater: %s has %d MB free and the switch needs %d MB for the new build, the backup and "+
-				"%s, so free some disk space first", dir, bytesFree>>20, (bytesNeeded+1<<20-1)>>20,
+			return fmt.Errorf("updater: %s has %d MB free and the switch needs %d MB for what it writes and %s, so free "+
+				"some disk space first", dir, bytesFree>>20, (bytesNeeded+1<<20-1)>>20,
 				settings.names.Key("UPDATE_DISK_MARGIN_MB"))
 		}
 	}

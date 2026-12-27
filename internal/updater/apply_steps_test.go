@@ -313,7 +313,7 @@ func TestApplyCountsTheDatabaseInTheDiskItNeedsOnlyForABackup(t *testing.T) {
 
 			_, err := job.Apply(t.Context())
 
-			wantRefused(t, err, fmt.Sprintf("the switch needs %d MB for the new build", (bytesNeeded+1<<20-1)>>20))
+			wantRefused(t, err, fmt.Sprintf("the switch needs %d MB for what it writes", (bytesNeeded+1<<20-1)>>20))
 		})
 	}
 }

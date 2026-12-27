@@ -237,6 +237,11 @@ func (r *run) backsUp() bool {
 	return r.chosenUpdate.Found.LongJump || !r.job.SkipBackup
 }
 
+// writesProgram reports whether the job may write a program, false only for a build the site must hold already.
+func (r *run) writesProgram() bool {
+	return r.job.SiteBuild == nil || r.job.SiteBuild.WriteProgram != nil
+}
+
 // apply clears what a stopped job left, then runs each step and the switch, putting the install root back on failure.
 func (r *run) apply(ctx context.Context) (State, error) {
 	r.clearInterruptedJob()
