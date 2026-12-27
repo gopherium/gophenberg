@@ -16,13 +16,17 @@ func TestReplaceBuildLosesNoFolderWhenTheNewOneCannotTakeItsName(t *testing.T) {
 	if err := os.MkdirAll(layout.Build(name), 0o755); err != nil {
 		t.Fatalf("making the build folder: %v", err)
 	}
+	if err := os.WriteFile(layout.Binary(name), []byte("the build before"), 0o600); err != nil {
+		t.Fatalf("writing the program of the build: %v", err)
+	}
 
 	if err := layout.replaceBuild(name); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("replaceBuild() with no partial folder = %v, want an error that is fs.ErrNotExist", err)
 	}
 	layout.restoreOldBuild(name)
 
-	if _, err := os.Stat(layout.Build(name)); err != nil {
-		t.Errorf("reading the build folder after a failed replacement = %v, want the old folder back", err)
+	program, err := os.ReadFile(layout.Binary(name))
+	if err != nil || string(program) != "the build before" {
+		t.Errorf("the program after a failed replacement = %q, %v, want the one of the old folder", program, err)
 	}
 }
