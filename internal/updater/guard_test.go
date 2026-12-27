@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -268,9 +269,15 @@ func TestStartLeavesAStateThatNamesNoStartOfThisBuildAlone(t *testing.T) {
 	for name, state := range map[string]updater.State{
 		"a kept update":             {Step: updater.StepCommitted, From: running, To: offered},
 		"a switch to another build": {Step: updater.StepSwitched, From: running, To: "0.22.0"},
-		"a job that stopped":        {Step: updater.StepBackup, From: running, To: offered},
+		"a switch to another build of this version": {
+			Step: updater.StepSwitched, From: offered, To: offered + "-plugins-3fa9c1d2e4b7",
+		},
+		"a job that stopped": {Step: updater.StepBackup, From: running, To: offered},
 		"an update between other builds that stays down": {
 			Step: updater.StepFailed, From: "0.19.0", To: "0.22.0", LongJump: true,
+		},
+		"an update from another build of this version that stays down": {
+			Step: updater.StepFailed, From: offered + "-plugins-3fa9c1d2e4b7", To: "0.22.0", LongJump: true,
 		},
 		"an install never updated": {},
 	} {
@@ -308,18 +315,53 @@ func TestStartCountsEachStartOfTheBuildAnUpdateSwitchedToUpToTheAttemptsTheSetti
 func TestStartGoesBackOnceTheBuildTriedToStartMoreTimesThanTheSettingAllows(t *testing.T) {
 	t.Parallel()
 
-	tried := switchedTo
-	tried.Attempts = 3
-	f := newGuardFixture(t, tried)
+	triedState := switchedTo
+	triedState.Attempts = 3
+	f := newGuardFixture(t, triedState)
 
 	_, err := f.start()
 
 	wantCheckFailed(t, err,
 		"updater: Gophenberg 0.21.0 failed its start check after the update from 0.20.0: it tried to start 4 times "+
 			"and GOPHENBERG_UPDATE_ATTEMPTS allows 3",
-		"updater: current names Gophenberg 0.20.0 again, which the next start runs, and update:apply never takes "+
-			"0.21.0 again on its own")
+		"updater: current names Gophenberg 0.20.0 again, which the next start runs, and no update takes 0.21.0 again "+
+			"on its own")
 	f.wentBack(4)
+}
+
+func TestStartGoesBackToTheLinkedBuildBeforeTheOneThatFailed(t *testing.T) {
+	t.Parallel()
+
+	nextStartText := "updater: current names Gophenberg " + linkedBuild + " again, which the next start runs"
+	for name, tc := range map[string]struct {
+		failedBuild string
+		errorEnd    string
+	}{
+		"from a build linked with other plugins": {
+			failedBuild: otherLinkedBuild,
+			errorEnd:    nextStartText + ", and no update takes " + otherLinkedBuild + " again on its own",
+		},
+		"from the official build, which needs no retry": {failedBuild: running, errorEnd: nextStartText},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			state := updater.State{Step: updater.StepSwitched, From: linkedBuild, To: tc.failedBuild, Attempts: 3}
+			f := newGuardFixture(t, state)
+			pointLink(t, f.layout, updater.Previous, linkedBuild)
+			pointLink(t, f.layout, updater.Current, tc.failedBuild)
+
+			_, err := f.startAs(tc.failedBuild)
+
+			wantCheckFailed(t, err, "it tried to start 4 times")
+			if !strings.HasSuffix(fmt.Sprint(err), tc.errorEnd) {
+				t.Errorf("Start() = %v, want it to end with %q", err, tc.errorEnd)
+			}
+			f.wantCurrent(linkedBuild)
+			state.Attempts, state.Refused = 4, []string{tc.failedBuild}
+			f.wantState(state)
+		})
+	}
 }
 
 func TestStartTakesTheAttemptsTheSettingNames(t *testing.T) {
@@ -458,7 +500,7 @@ func TestServeKeepsAnUpdateWhoseServerAnswersItsCheck(t *testing.T) {
 	}
 }
 
-func TestServeKeepsTheNewestBuildsAndTheLinkedOnes(t *testing.T) {
+func TestServeKeepsTheNewestBuildsAndTheOnesTheLinksName(t *testing.T) {
 	t.Parallel()
 
 	f := newGuardFixture(t, switchedTo)
@@ -466,31 +508,16 @@ func TestServeKeepsTheNewestBuildsAndTheLinkedOnes(t *testing.T) {
 		placeBuildIn(t, f.layout, name)
 	}
 	pointLink(t, f.layout, updater.Previous, "0.17.0")
-	notes := filepath.Join(f.layout.Root, "versions", "notes", "kept.txt")
-	stray := filepath.Join(f.layout.Root, "versions", "0.16.0")
-	for _, path := range []string{notes, stray} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("making the folder of %s: %v", path, err)
-		}
-		if err := os.WriteFile(path, []byte("a person's file"), 0o644); err != nil {
-			t.Fatalf("writing %s: %v", path, err)
-		}
-	}
+	keepFile(t, f.layout, filepath.Join("versions", "notes", "notes.txt"), "a person's file")
+	keepFile(t, f.layout, filepath.Join("versions", "0.16.0"), "a person's file")
 	f.env["GOPHENBERG_UPDATE_VERSIONS_KEEP"] = "3"
 
 	if err := keptServing(t, f, f.started(), newTestSite(nil)); err != nil {
 		t.Fatalf("Serve() = %v, want the update kept", err)
 	}
 
-	entries, err := os.ReadDir(filepath.Join(f.layout.Root, "versions"))
-	if err != nil {
-		t.Fatalf("listing the versions folder: %v", err)
-	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		names = append(names, entry.Name())
-	}
-	if want := []string{"0.16.0", "0.17.0", "0.19.5", running, offered, "notes"}; !slices.Equal(names, want) {
+	want := []string{"0.16.0", "0.17.0", "0.19.5", running, offered, "notes"}
+	if names := folderNames(t, filepath.Join(f.layout.Root, "versions")); !slices.Equal(names, want) {
 		t.Errorf("the versions folder holds %v, want %v", names, want)
 	}
 }
@@ -511,6 +538,59 @@ func TestServeKeepsTheBuildTheCurrentLinkNamesWhenANewerOneIsThere(t *testing.T)
 	wantMissing(t, f.layout.Build("0.19.0"))
 	for _, name := range []string{running, offered, "0.22.0"} {
 		wantFile(t, f.layout.Binary(name), "#!/bin/sh\n")
+	}
+}
+
+func TestServeDeletesTheProgramOfAnOldBuildWhoseFolderItCannotDelete(t *testing.T) {
+	t.Parallel()
+
+	f := newGuardFixture(t, switchedTo)
+	placeBuildIn(t, f.layout, "0.19.0")
+	keepFile(t, f.layout, filepath.Join("versions", "0.19.0", "LICENSE"), "a license")
+	denied(t, f.layout.Build("0.19.0"), 0o300)
+	f.env["GOPHENBERG_UPDATE_VERSIONS_KEEP"] = "1"
+
+	if err := keptServing(t, f, f.started(), newTestSite(nil)); err != nil {
+		t.Fatalf("Serve() = %v, want the update kept", err)
+	}
+
+	wantMissing(t, f.layout.Binary("0.19.0"))
+	wantFile(t, filepath.Join(f.layout.Build("0.19.0"), "LICENSE"), "a license")
+}
+
+func TestServeCountsOfficialAndLinkedBuildsApart(t *testing.T) {
+	t.Parallel()
+
+	const (
+		oldestBuild = offered + "-plugins-2a3b4c5d6e7f"
+		olderBuild  = offered + "-plugins-3a4b5c6d7e8f"
+		newerBuild  = offered + "-plugins-0a1b2c3d4e5f"
+		newestBuild = offered + "-plugins-1a2b3c4d5e6f"
+	)
+	f := newGuardFixture(t, updater.State{Step: updater.StepSwitched, From: newerBuild, To: oldestBuild})
+	ageInHours := map[string]int{
+		oldestBuild: 4, olderBuild: 3, newerBuild: 2, newestBuild: 1, running + "-plugins-4a5b6c7d8e9f": 0,
+		"0.22.0": 5, "0.19.0": 6,
+	}
+	for name, hours := range ageInHours {
+		placeBuildIn(t, f.layout, name)
+		modTime := time.Now().Add(-time.Duration(hours) * time.Hour)
+		if err := os.Chtimes(f.layout.Build(name), modTime, modTime); err != nil {
+			t.Fatalf("dating the build folder of %s: %v", name, err)
+		}
+	}
+	pointLink(t, f.layout, updater.Previous, newerBuild)
+	pointLink(t, f.layout, updater.Current, oldestBuild)
+	f.env["GOPHENBERG_UPDATE_VERSIONS_KEEP"] = "1"
+
+	if err := keptServing(t, f, f.startedAs(oldestBuild), newTestSite(nil)); err != nil {
+		t.Fatalf("Serve() = %v, want the switch kept", err)
+	}
+
+	want := []string{offered, newerBuild, newestBuild, oldestBuild, "0.22.0"}
+	if names := folderNames(t, filepath.Join(f.layout.Root, "versions")); !slices.Equal(names, want) {
+		t.Errorf("the versions folder holds %v, want the newest build of each kind, the ones current and previous name and "+
+			"the official build of the version that runs %v", names, want)
 	}
 }
 
@@ -721,6 +801,44 @@ func TestServeTakesBackAnUpdateThatStayedDownOnceTheBuildBeforeItPassesTheCheck(
 	if logs := f.logs.String(); !strings.Contains(logs, "took back the update after the build before it passed its "+
 		"start check") {
 		t.Errorf("the guard logged %q, want the update it took back named", logs)
+	}
+}
+
+func TestServeSettlesAFailedUpdateOfALinkedBuildByTheBuildThatPassesTheCheck(t *testing.T) {
+	t.Parallel()
+
+	newLinkedBuild := offered + "-plugins-b81d04c65e2f"
+	for name, tc := range map[string]struct {
+		startedBuild string
+		wantStep     updater.Step
+		wantRefused  []string
+	}{
+		"the new build": {
+			startedBuild: newLinkedBuild, wantStep: updater.StepCommitted, wantRefused: []string{offered},
+		},
+		"the build before it": {
+			startedBuild: linkedBuild, wantStep: updater.StepRolledBack, wantRefused: []string{offered, newLinkedBuild},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			state := updater.State{
+				Step: updater.StepFailed, From: linkedBuild, To: newLinkedBuild, LongJump: true, DatabaseReached: true,
+				Refused: []string{offered, newLinkedBuild},
+			}
+			f := newGuardFixture(t, state)
+			pointLink(t, f.layout, updater.Current, tc.startedBuild)
+
+			err := keptServing(t, f, f.startedAs(tc.startedBuild), newTestSite(nil))
+
+			if err != nil {
+				t.Fatalf("Serve() = %v, want the update settled", err)
+			}
+			state.Step, state.Refused = tc.wantStep, tc.wantRefused
+			f.wantState(state)
+			f.wantCurrent(tc.startedBuild)
+		})
 	}
 }
 

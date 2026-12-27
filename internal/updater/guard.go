@@ -3,15 +3,18 @@
 package updater
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/gopherium/gophenberg/internal/version"
 )
@@ -49,12 +52,12 @@ var settledLogs = map[Step]string{
 
 // Guard is the boot guard: the start check of a build the last update names, until that update is settled.
 type Guard struct {
-	settings Settings
-	layout   Layout
-	state    State
-	logger   *slog.Logger
-	running  string
-	settles  Step
+	settings     Settings
+	layout       Layout
+	state        State
+	logger       *slog.Logger
+	runningBuild string
+	settledStep  Step
 }
 
 // CheckError is the error of a start whose build failed its start check after an update, saying what happened next.
@@ -72,9 +75,9 @@ func (e CheckError) Unwrap() error {
 	return e.err
 }
 
-// Start counts a start of running after a switch under the state lock, failing past the attempts or once refused.
-func Start(settings Settings, running string, logger *slog.Logger) (*Guard, error) {
-	g := &Guard{settings: settings, layout: settings.Layout(), logger: logger, running: running}
+// Start counts a start of runningBuild after a switch under the state lock, failing past the attempts or once refused.
+func Start(settings Settings, runningBuild string, logger *slog.Logger) (*Guard, error) {
+	g := &Guard{settings: settings, layout: settings.Layout(), logger: logger, runningBuild: runningBuild}
 	if settings.Root == "" {
 		return g, nil
 	}
@@ -83,8 +86,8 @@ func Start(settings Settings, running string, logger *slog.Logger) (*Guard, erro
 		return nil, err
 	}
 	defer unlock()
-	g.state, g.settles = state, settledStep(state, running)
-	if g.settles == "" || state.Step != StepSwitched {
+	g.state, g.settledStep = state, settledStep(state, runningBuild)
+	if g.settledStep == "" || state.Step != StepSwitched {
 		return g, nil
 	}
 	if slices.Contains(state.Refused, state.To) {
@@ -93,12 +96,12 @@ func Start(settings Settings, running string, logger *slog.Logger) (*Guard, erro
 	return g, g.count()
 }
 
-// settledStep returns the step a start of running writes once it passes its check, empty for a start it does not check.
-func settledStep(state State, running string) Step {
+// settledStep returns the step a start of runningBuild writes once it passes its check, empty for one with no check.
+func settledStep(state State, runningBuild string) Step {
 	switch {
-	case running == state.To && slices.Contains(failedSteps, state.Step):
+	case runningBuild == state.To && slices.Contains(failedSteps, state.Step):
 		return StepCommitted
-	case running == state.From && state.Step == StepFailed:
+	case runningBuild == state.From && state.Step == StepFailed:
 		return StepRolledBack
 	}
 	return ""
@@ -114,9 +117,9 @@ func (g *Guard) count() error {
 	return g.layout.WriteState(g.state)
 }
 
-// ReachedDatabase writes under the state lock that the build of a start the guard checks reached the database.
-func (g *Guard) ReachedDatabase() error {
-	if g.settles == "" {
+// MarkDatabaseReached writes under the state lock that the build of a start the guard checks reached the database.
+func (g *Guard) MarkDatabaseReached() error {
+	if g.settledStep == "" {
 		return nil
 	}
 	state, unlock, err := g.layout.lockedState()
@@ -124,7 +127,7 @@ func (g *Guard) ReachedDatabase() error {
 		return err
 	}
 	defer unlock()
-	if !g.pending(state) {
+	if !g.isPending(state) {
 		return fmt.Errorf("updater: another command took back the update to Gophenberg %s while this start waited "+
 			"for the database, so it stops before it migrates", g.state.To)
 	}
@@ -132,8 +135,8 @@ func (g *Guard) ReachedDatabase() error {
 	return g.layout.WriteState(state)
 }
 
-// MarkDatabaseReached writes under the state lock that running, the build an update switched to, reached the database.
-func MarkDatabaseReached(settings Settings, running string) error {
+// MarkDatabaseReached writes under the state lock that runningBuild, which an update switched to, reached the database.
+func MarkDatabaseReached(settings Settings, runningBuild string) error {
 	if settings.Root == "" {
 		return nil
 	}
@@ -143,7 +146,7 @@ func MarkDatabaseReached(settings Settings, running string) error {
 		return err
 	}
 	defer unlock()
-	if running != state.To || !slices.Contains(failedSteps, state.Step) {
+	if runningBuild != state.To || !slices.Contains(failedSteps, state.Step) {
 		return nil
 	}
 	state.DatabaseReached = true
@@ -152,24 +155,24 @@ func MarkDatabaseReached(settings Settings, running string) error {
 
 // Serve runs serve with the start check once srv listens, ending it when a switched build fails it, or alone with none.
 func (g *Guard) Serve(
-	ctx context.Context, srv *http.Server, inside func(context.Context) error, serve func(context.Context) error,
+	ctx context.Context, srv *http.Server, checkInProcess, serve func(context.Context) error,
 ) error {
-	if g.settles == "" {
+	if g.settledStep == "" {
 		return serve(ctx)
 	}
-	serving, stop := context.WithCancel(ctx)
-	addresses := listening(serving, srv)
-	checked := make(chan error, 1)
+	serveCtx, stop := context.WithCancel(ctx)
+	addresses := listening(serveCtx, srv)
+	checkErrs := make(chan error, 1)
 	go func() {
-		err := g.check(serving, addresses, inside)
+		err := g.check(serveCtx, addresses, checkInProcess)
 		if err != nil {
 			stop()
 		}
-		checked <- err
+		checkErrs <- err
 	}()
-	served := serve(serving)
+	serveErr := serve(serveCtx)
 	stop()
-	return errors.Join(served, <-checked)
+	return errors.Join(serveErr, <-checkErrs)
 }
 
 // listening sets srv to hand the address it listens on to the channel it returns, as it begins to serve under ctx.
@@ -183,8 +186,10 @@ func listening(ctx context.Context, srv *http.Server) <-chan string {
 }
 
 // check runs the start check and settles the update with what it found, unless the serve ended first.
-func (g *Guard) check(ctx context.Context, addresses <-chan string, inside func(context.Context) error) error {
-	err := g.verify(ctx, addresses, inside)
+func (g *Guard) check(
+	ctx context.Context, addresses <-chan string, checkInProcess func(context.Context) error,
+) error {
+	err := g.verify(ctx, addresses, checkInProcess)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -192,53 +197,55 @@ func (g *Guard) check(ctx context.Context, addresses <-chan string, inside func(
 }
 
 // settle settles the update with the state on disk under the state lock, leaving one another command took back.
-func (g *Guard) settle(checked error) error {
+func (g *Guard) settle(checkErr error) error {
 	state, unlock, err := g.layout.lockedState()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if !g.pending(state) {
-		g.leftTakenBack(state, checked)
+	if !g.isPending(state) {
+		g.logUpdateTakenBack(state, checkErr)
 		return nil
 	}
 	g.state = state
 	switch {
-	case checked == nil:
+	case checkErr == nil:
 		return g.commit()
 	case state.Step == StepFailed:
-		g.logger.Warn("the start check failed and the update stays failed", "version", g.running, "reason", checked)
+		g.logger.Warn("the start check failed and the update stays failed", "version", g.runningBuild, "reason", checkErr)
 		return nil
 	}
-	return g.fail(checked)
+	return g.fail(checkErr)
 }
 
-// leftTakenBack logs that the guard left an update another command took back during its check, and why a check failed.
-func (g *Guard) leftTakenBack(state State, checked error) {
-	logged := []any{"version", g.running, "step", state.Step}
-	if checked != nil {
-		logged = append(logged, "reason", checked)
+// logUpdateTakenBack logs that the guard left an update another command took back meanwhile, and why a check failed.
+func (g *Guard) logUpdateTakenBack(state State, checkErr error) {
+	logFields := []any{"version", g.runningBuild, "step", state.Step}
+	if checkErr != nil {
+		logFields = append(logFields, "reason", checkErr)
 	}
 	g.logger.Warn("another command took back the update while its start check ran, so the guard left it as it is",
-		logged...)
+		logFields...)
 }
 
-// pending reports whether state still names the update the guard checks, at the same step and to the same version.
-func (g *Guard) pending(state State) bool {
+// isPending reports whether state still names the update the guard checks, at the same step and to the same build.
+func (g *Guard) isPending(state State) bool {
 	return state.Step == g.state.Step && state.To == g.state.To
 }
 
 // verify checks the build inside the process, then asks for each checked page once it listens, within the timeout.
-func (g *Guard) verify(ctx context.Context, addresses <-chan string, inside func(context.Context) error) error {
-	checking, cancel := context.WithTimeout(ctx, g.settings.VerifyTimeout)
+func (g *Guard) verify(
+	ctx context.Context, addresses <-chan string, checkInProcess func(context.Context) error,
+) error {
+	checkCtx, cancel := context.WithTimeout(ctx, g.settings.VerifyTimeout)
 	defer cancel()
-	if err := inside(checking); err != nil {
+	if err := checkInProcess(checkCtx); err != nil {
 		return err
 	}
 	select {
 	case address := <-addresses:
-		return CheckPages(checking, pageClient().Do, loopback(address))
-	case <-checking.Done():
+		return CheckPages(checkCtx, pageClient().Do, loopback(address))
+	case <-checkCtx.Done():
 		return fmt.Errorf("it did not listen within %v, the time %s allows", g.settings.VerifyTimeout,
 			g.settings.names.Key("UPDATE_VERIFY_TIMEOUT"))
 	}
@@ -286,38 +293,54 @@ func loopback(address string) string {
 
 // commit writes the step the passed start check settles the update at, then deletes the builds past the kept number.
 func (g *Guard) commit() error {
-	g.state.Step, g.state.Refused = g.settles, lifting(g.state.Refused, g.running)
+	g.state.Step, g.state.Refused = g.settledStep, refusedBuildsWithout(g.state.Refused, g.runningBuild)
 	if err := g.layout.WriteState(g.state); err != nil {
 		return err
 	}
 	g.layout.prune(g.settings.VersionsKept)
-	g.logger.Info(settledLogs[g.settles], "version", g.state.To, "from", g.state.From)
+	g.logger.Info(settledLogs[g.settledStep], "version", g.state.To, "from", g.state.From)
 	return nil
 }
 
-// prune deletes every build past the newest keep in the versions folder, except one the current or previous link names.
+// prune deletes the builds past the newest keep of each stamp, sparing current, previous and current's official build.
 func (l Layout) prune(keep int) {
 	current, _ := l.Named(Current)
 	previous, _ := l.Named(Previous)
-	linked := []string{current, previous}
-	for i, name := range l.builds() {
-		if i >= keep && !slices.Contains(linked, name) {
-			_ = os.RemoveAll(l.Build(name))
+	sparedNames := []string{current, previous, version.CoreVersionOf(current)}
+	countsByStamp := map[string]int{}
+	for _, name := range l.builds() {
+		stamp := stampOf(name)
+		countsByStamp[stamp]++
+		if countsByStamp[stamp] > keep && !slices.Contains(sparedNames, name) {
+			_ = l.deleteBuild(name)
 		}
 	}
 }
 
-// builds returns the name of each folder of the versions folder that names a version, the newest first.
+// builds returns the name of each build folder, the highest version first and the last written first within a version.
 func (l Layout) builds() []string {
 	entries, _ := os.ReadDir(filepath.Join(l.Root, versionsFolder))
-	builds := make([]string, 0, len(entries))
+	entries = slices.DeleteFunc(entries, func(entry fs.DirEntry) bool {
+		return !entry.IsDir() || !version.Valid(entry.Name())
+	})
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int {
+		return cmp.Or(version.Compare(version.CoreVersionOf(b.Name()), version.CoreVersionOf(a.Name())),
+			modTimeOf(b).Compare(modTimeOf(a)))
+	})
+	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() && version.Valid(entry.Name()) {
-			builds = append(builds, entry.Name())
-		}
+		names = append(names, entry.Name())
 	}
-	slices.SortFunc(builds, func(a, b string) int { return version.Compare(b, a) })
-	return builds
+	return names
+}
+
+// modTimeOf returns when the folder of entry was last written to, the zero time for one deleted since it was listed.
+func modTimeOf(entry fs.DirEntry) time.Time {
+	info, err := entry.Info()
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 // fail refuses the build that failed its start check, then goes back or stays down, and returns what it did.
@@ -330,22 +353,22 @@ func (g *Guard) fail(reason error) error {
 	return CheckError{err: errors.Join(failed, g.goBack(g.state))}
 }
 
-// refusing returns the versions refused with release among them, once, leaving refused as it is.
-func refusing(refused []string, release string) []string {
-	if slices.Contains(refused, release) {
-		return refused
+// refusedBuildsWith returns refusedBuilds with the build called name among them, once, leaving refusedBuilds as it is.
+func refusedBuildsWith(refusedBuilds []string, name string) []string {
+	if slices.Contains(refusedBuilds, name) {
+		return refusedBuilds
 	}
-	return append(slices.Clone(refused), release)
+	return append(slices.Clone(refusedBuilds), name)
 }
 
-// lifting returns the versions refused without release, leaving refused as it is.
-func lifting(refused []string, release string) []string {
-	return slices.DeleteFunc(slices.Clone(refused), func(version string) bool { return version == release })
+// refusedBuildsWithout returns refusedBuilds without the build called name, leaving refusedBuilds as it is.
+func refusedBuildsWithout(refusedBuilds []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(refusedBuilds), func(build string) bool { return build == name })
 }
 
-// goBack writes state refusing its version and points current at the build before the update, saying what starts next.
+// goBack lists the new build of state as refused and points current at the build before it, saying what starts next.
 func (g *Guard) goBack(state State) error {
-	state.Refused = refusing(state.Refused, state.To)
+	state.Refused = refusedBuildsWith(state.Refused, state.To)
 	err := g.layout.WriteState(state)
 	if err == nil {
 		err = g.layout.Point(Current, state.From)
@@ -353,13 +376,16 @@ func (g *Guard) goBack(state State) error {
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("updater: current names Gophenberg %s again, which the next start runs, and update:apply never "+
-		"takes %s again on its own", state.From, state.To)
+	nextStartText := fmt.Sprintf("updater: current names Gophenberg %s again, which the next start runs", state.From)
+	if state.To == version.CoreVersionOf(state.From) {
+		return errors.New(nextStartText)
+	}
+	return fmt.Errorf("%s, and no update takes %s again on its own", nextStartText, state.To)
 }
 
-// stayDown writes that the update failed, refusing its version and keeping current, and returns the restore steps.
+// stayDown writes that the update failed and its build is refused, keeping current, and returns the restore steps.
 func (l Layout) stayDown(state State) error {
-	state.Step, state.Refused = StepFailed, refusing(state.Refused, state.To)
+	state.Step, state.Refused = StepFailed, refusedBuildsWith(state.Refused, state.To)
 	return errors.Join(
 		l.WriteState(state),
 		fmt.Errorf("updater: %s and the site stays down", raisedPast(state)),

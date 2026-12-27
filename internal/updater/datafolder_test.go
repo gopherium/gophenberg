@@ -115,7 +115,7 @@ func TestReadOverviewCountsTheBackupsOfTheDataFolder(t *testing.T) {
 	f := newDataFixture(t, updater.State{})
 	keepFile(t, updater.Layout{Root: f.layout.Data}, "backups/0.20.0-20261020T120000Z.dump", "a dump")
 
-	overview, err := updater.ReadOverview(f.settings)
+	overview, err := updater.ReadOverview(f.settings, running)
 
 	if err != nil || overview.Backups.Kept != 1 {
 		t.Errorf("ReadOverview() = %+v, %v, want the backup of the data folder counted", overview, err)

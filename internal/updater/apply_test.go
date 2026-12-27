@@ -29,16 +29,18 @@ const (
 
 // jobFixture is one job test: an install root running 0.20.0, an update site offering 0.21.0, a database and a pg_dump.
 type jobFixture struct {
-	t        *testing.T
-	layout   updater.Layout
-	site     *updateSite
-	artifact update.Artifact
-	dump     fakeDump
-	env      map[string]string
-	address  string
-	db       *sql.DB
-	store    *memoryStore
-	now      time.Time
+	t            *testing.T
+	layout       updater.Layout
+	site         *updateSite
+	artifact     update.Artifact
+	dump         fakeDump
+	env          map[string]string
+	address      string
+	db           *sql.DB
+	store        *memoryStore
+	now          time.Time
+	stamp        string
+	runningBuild string
 }
 
 // newJobFixture returns a job test whose update site offers the official 0.21.0 under the minimum version 0.20.0.
@@ -48,7 +50,7 @@ func newJobFixture(t *testing.T) *jobFixture {
 	f := &jobFixture{
 		t: t, layout: updater.Layout{Root: t.TempDir()}, site: newUpdateSite(t), dump: pgDumpOf(t, 99),
 		address: address, db: testdb.Open(t, address), store: &memoryStore{values: map[string]string{}},
-		now: time.Now().UTC().Truncate(time.Second),
+		now: time.Now().UTC().Truncate(time.Second), stamp: "official", runningBuild: running,
 	}
 	f.env = map[string]string{
 		"GOPHENBERG_INSTALL_ROOT": f.layout.Root, "GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB": "1",
@@ -75,10 +77,16 @@ func (f *jobFixture) offer(minimum string, edit func(*update.Offer)) {
 // placeBuild writes a stand-in gophenberg of the build called name into the versions folder.
 func (f *jobFixture) placeBuild(name string) {
 	f.t.Helper()
+	f.placeProgram(name, "#!/bin/sh\n")
+}
+
+// placeProgram writes script as the gophenberg of the build called name into the versions folder.
+func (f *jobFixture) placeProgram(name, script string) {
+	f.t.Helper()
 	if err := os.MkdirAll(f.layout.Build(name), 0o755); err != nil {
 		f.t.Fatalf("making the build folder of %s: %v", name, err)
 	}
-	if err := os.WriteFile(f.layout.Binary(name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := writeScript(f.layout.Binary(name), script); err != nil {
 		f.t.Fatalf("writing the build of %s: %v", name, err)
 	}
 }
@@ -91,12 +99,12 @@ func (f *jobFixture) point(link, name string) {
 	}
 }
 
-// job returns the job of the fixture as it stands: an official build taking the newest offer.
+// job returns the job of the fixture as it stands: the build that runs taking the newest offer.
 func (f *jobFixture) job() updater.Job {
 	f.t.Helper()
 	return updater.Job{
 		Settings: settingsOf(f.t, f.env), Check: f.site.config(running, f.now), Store: f.store, DB: f.db,
-		DatabaseURL: f.address, Stamp: "official",
+		DatabaseURL: f.address, Stamp: f.stamp, RunningBuild: f.runningBuild,
 	}
 }
 
@@ -151,17 +159,23 @@ func (f *jobFixture) wantPutBack(held updater.State) {
 // wantFailure fails t unless the state file of f records the job from 0.20.0 to 0.21.0 failing now at step with text.
 func (f *jobFixture) wantFailure(step updater.Step, text string) {
 	f.t.Helper()
+	f.wantFailureOn(offered, step, text)
+}
+
+// wantFailureOn fails t unless the state of f records the job to the build called name failing now at step with text.
+func (f *jobFixture) wantFailureOn(name string, step updater.Step, text string) {
+	f.t.Helper()
 	failure := readState(f.t, f.layout).Failure
 	if failure == nil || !failure.At.Equal(f.now) {
 		f.t.Errorf("the state after a failed job records the failure %+v, want one at %v", failure, f.now)
 		return
 	}
-	named := *failure
-	named.At, named.Error = time.Time{}, ""
-	want := updater.JobFailure{From: running, To: offered, Step: step}
-	if named != want || !strings.Contains(failure.Error, text) {
+	got := *failure
+	got.At, got.Error = time.Time{}, ""
+	want := updater.JobFailure{From: f.runningBuild, To: name, Step: step}
+	if got != want || !strings.Contains(failure.Error, text) {
 		f.t.Errorf("the state after a failed job records the failure %+v, want the job from %s to %s at the step %s "+
-			"saying %q", failure, running, offered, step, text)
+			"saying %q", failure, f.runningBuild, name, step, text)
 	}
 }
 
@@ -318,7 +332,7 @@ var planCases = map[string]planCase{
 		},
 		texts: []string{
 			"updater: the active theme does not load, so the start check of Gophenberg 0.21.0 could not tell it from " +
-				"a theme the update broke, fix the theme or deactivate it first",
+				"a theme the new build broke, fix the theme or deactivate it first",
 			"themehost: theme not installed: vanished declares no theme.json",
 		},
 	},
@@ -326,7 +340,7 @@ var planCases = map[string]planCase{
 		change: func(f *jobFixture, _ *updater.Job) { f.point(updater.Current, "0.19.0") },
 		texts: []string{
 			"does not name the build of Gophenberg 0.20.0 that runs this command",
-			"so run update:apply as /", filepath.Join("current", "gophenberg"),
+			"so run it as /", filepath.Join("current", "gophenberg"),
 		},
 	},
 	"an install root with no current link": {
@@ -345,14 +359,17 @@ var planCases = map[string]planCase{
 		change: func(f *jobFixture, _ *updater.Job) {
 			writeState(f.t, f.layout, updater.State{Step: updater.StepSwitched, From: "0.19.0", To: running})
 		},
-		texts: []string{"the update to Gophenberg 0.20.0 waits for its first start"},
+		texts: []string{
+			"the switch to Gophenberg 0.20.0 waits for its first start, so restart Gophenberg and let that start check it " +
+				"first",
+		},
 	},
 	"too little free disk": {
 		change: func(f *jobFixture, job *updater.Job) {
 			f.env["GOPHENBERG_UPDATE_DISK_MARGIN_MB"] = "1073741824"
 			job.Settings = settingsOf(f.t, f.env)
 		},
-		texts: []string{"MB free and the update needs", "GOPHENBERG_UPDATE_DISK_MARGIN_MB", "free some disk space"},
+		texts: []string{"MB free and the switch needs", "GOPHENBERG_UPDATE_DISK_MARGIN_MB", "free some disk space"},
 	},
 	"no pg_dump": {
 		change: func(f *jobFixture, job *updater.Job) {

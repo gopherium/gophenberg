@@ -14,13 +14,13 @@ import (
 	"github.com/gopherium/gophenberg/internal/updater"
 )
 
-func TestReachedDatabaseMarksAStartOfTheBuildAnUpdateSwitchedTo(t *testing.T) {
+func TestGuardMarkDatabaseReachedMarksAStartOfTheBuildAnUpdateSwitchedTo(t *testing.T) {
 	t.Parallel()
 
 	f := newGuardFixture(t, switchedTo)
 
-	if err := f.started().ReachedDatabase(); err != nil {
-		t.Fatalf("ReachedDatabase() = %v, want the start marked", err)
+	if err := f.started().MarkDatabaseReached(); err != nil {
+		t.Fatalf("MarkDatabaseReached() = %v, want the start marked", err)
 	}
 
 	want := switchedTo
@@ -28,7 +28,7 @@ func TestReachedDatabaseMarksAStartOfTheBuildAnUpdateSwitchedTo(t *testing.T) {
 	f.wantState(want)
 }
 
-func TestReachedDatabaseLeavesAStateThatNamesNoStartOfThisBuildAlone(t *testing.T) {
+func TestGuardMarkDatabaseReachedLeavesAStateThatNamesNoStartOfThisBuildAlone(t *testing.T) {
 	t.Parallel()
 
 	for name, state := range map[string]updater.State{
@@ -42,8 +42,8 @@ func TestReachedDatabaseLeavesAStateThatNamesNoStartOfThisBuildAlone(t *testing.
 
 			f := newGuardFixture(t, state)
 
-			if err := f.started().ReachedDatabase(); err != nil {
-				t.Fatalf("ReachedDatabase() = %v, want nil", err)
+			if err := f.started().MarkDatabaseReached(); err != nil {
+				t.Fatalf("MarkDatabaseReached() = %v, want nil", err)
 			}
 
 			f.wantState(state)
@@ -51,7 +51,7 @@ func TestReachedDatabaseLeavesAStateThatNamesNoStartOfThisBuildAlone(t *testing.
 	}
 }
 
-func TestReachedDatabaseMarksNothingOnAnInstallWithNoRoot(t *testing.T) {
+func TestGuardMarkDatabaseReachedMarksNothingOnAnInstallWithNoRoot(t *testing.T) {
 	t.Parallel()
 
 	guard, err := updater.Start(settingsOf(t, map[string]string{}), offered, slog.New(slog.DiscardHandler))
@@ -59,8 +59,8 @@ func TestReachedDatabaseMarksNothingOnAnInstallWithNoRoot(t *testing.T) {
 		t.Fatalf("Start() with no install root = %v, want nil", err)
 	}
 
-	if err := guard.ReachedDatabase(); err != nil {
-		t.Errorf("ReachedDatabase() with no install root = %v, want nil", err)
+	if err := guard.MarkDatabaseReached(); err != nil {
+		t.Errorf("MarkDatabaseReached() with no install root = %v, want nil", err)
 	}
 }
 
@@ -97,7 +97,7 @@ var spoiledStates = map[string]spoiledState{
 	},
 }
 
-func TestReachedDatabaseRefusesAStateItCannotLockReadOrWrite(t *testing.T) {
+func TestGuardMarkDatabaseReachedRejectsAStateItCannotLockReadOrWrite(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range spoiledStates {
@@ -108,7 +108,7 @@ func TestReachedDatabaseRefusesAStateItCannotLockReadOrWrite(t *testing.T) {
 			guard := f.started()
 			tc.spoil(t, f.layout)
 
-			err := guard.ReachedDatabase()
+			err := guard.MarkDatabaseReached()
 
 			wantRefused(t, err, tc.says)
 		})
@@ -120,6 +120,7 @@ func TestMarkDatabaseReachedMarksTheUpdateThatSwitchedToTheBuildThatRuns(t *test
 
 	for name, state := range map[string]updater.State{
 		"a switch that waits for its check": switchedTo,
+		"a switch to a linked build":        {Step: updater.StepSwitched, From: running, To: linkedBuild},
 		"an update that failed":             {Step: updater.StepFailed, From: running, To: offered, LongJump: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -127,7 +128,7 @@ func TestMarkDatabaseReachedMarksTheUpdateThatSwitchedToTheBuildThatRuns(t *test
 
 			f := newGuardFixture(t, state)
 
-			if err := updater.MarkDatabaseReached(settingsOf(t, f.env), offered); err != nil {
+			if err := updater.MarkDatabaseReached(settingsOf(t, f.env), state.To); err != nil {
 				t.Fatalf("MarkDatabaseReached() = %v, want the update marked", err)
 			}
 
@@ -157,22 +158,26 @@ func TestMarkDatabaseReachedLeavesAStateThatNamesNoSwitchToTheBuildThatRunsAlone
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
-		state   updater.State
-		running string
+		state        updater.State
+		runningBuild string
 	}{
-		"an install never updated":  {running: offered},
+		"an install never updated":  {runningBuild: offered},
 		"a kept update":             {state: updater.State{Step: updater.StepCommitted, From: running, To: offered}},
 		"an update taken back":      {state: takenBack},
 		"a job that stopped":        {state: updater.State{Step: updater.StepBackup, From: running, To: offered}},
-		"a switch to another build": {state: switchedTo, running: "0.22.0"},
-		"the build before a switch": {state: switchedTo, running: running},
+		"a switch to another build": {state: switchedTo, runningBuild: "0.22.0"},
+		"the build before a switch": {state: switchedTo, runningBuild: running},
+		"the official build after a switch to a linked one": {
+			state: updater.State{Step: updater.StepSwitched, From: running, To: linkedBuild}, runningBuild: running,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			f := newGuardFixture(t, tc.state)
+			runningBuild := cmp.Or(tc.runningBuild, offered)
 
-			if err := updater.MarkDatabaseReached(settingsOf(t, f.env), cmp.Or(tc.running, offered)); err != nil {
+			if err := updater.MarkDatabaseReached(settingsOf(t, f.env), runningBuild); err != nil {
 				t.Fatalf("MarkDatabaseReached() = %v, want nil", err)
 			}
 
@@ -195,7 +200,7 @@ func TestMarkDatabaseReachedMarksNothingOnAnInstallWithNoRoot(t *testing.T) {
 	}
 }
 
-func TestMarkDatabaseReachedRefusesAStateItCannotLockReadOrWrite(t *testing.T) {
+func TestMarkDatabaseReachedRejectsAStateItCannotLockReadOrWrite(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range spoiledStates {
@@ -234,12 +239,12 @@ func TestStartGoesBackWhenALongJumpFailsBeforeItsBuildReachedTheDatabase(t *test
 func TestServeKeepsTheSiteDownWhenTheBuildOfALongJumpReachedTheDatabaseAndFailsItsCheck(t *testing.T) {
 	t.Parallel()
 
-	long := switchedTo
-	long.LongJump, long.Backup = true, longJumpBackup
-	f := newGuardFixture(t, long)
+	longJumpState := switchedTo
+	longJumpState.LongJump, longJumpState.Backup = true, longJumpBackup
+	f := newGuardFixture(t, longJumpState)
 	guard := f.started()
-	if err := guard.ReachedDatabase(); err != nil {
-		t.Fatalf("ReachedDatabase() = %v, want the start marked", err)
+	if err := guard.MarkDatabaseReached(); err != nil {
+		t.Fatalf("MarkDatabaseReached() = %v, want the start marked", err)
 	}
 
 	err := served(t, guard, newTestSite(map[string]int{"/admin/": http.StatusInternalServerError}), passes)
@@ -248,7 +253,7 @@ func TestServeKeepsTheSiteDownWhenTheBuildOfALongJumpReachedTheDatabaseAndFailsI
 		"updater: Gophenberg 0.21.0 failed its start check after the update from 0.20.0: /admin/ answered 500, want 200",
 		"so 0.20.0 cannot open the database and the site stays down")
 	f.wantCurrent(offered)
-	want := long
+	want := longJumpState
 	want.Step, want.Attempts, want.Refused, want.DatabaseReached = updater.StepFailed, 1, []string{"0.19.5", offered}, true
 	f.wantState(want)
 }

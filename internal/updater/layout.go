@@ -4,7 +4,9 @@ package updater
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -22,7 +24,7 @@ const (
 	backupsFolder = "backups"
 	// stateFolder holds the state file.
 	stateFolder = "state"
-	// partialSuffix ends the name of a file a step is still writing.
+	// partialSuffix ends the name of a file or a folder a step is still writing.
 	partialSuffix = ".partial"
 )
 
@@ -57,6 +59,23 @@ func (l Layout) Build(name string) string {
 // Binary returns the gophenberg binary of the build called name.
 func (l Layout) Binary(name string) string {
 	return filepath.Join(l.Build(name), binaryName)
+}
+
+// partialBuild returns the folder a job writes the site build called name into before it takes that name.
+func (l Layout) partialBuild(name string) string {
+	return l.Build("." + name + partialSuffix)
+}
+
+// deleteBuild deletes the program of the build called name, then the rest of its folder, or only the link at that name.
+func (l Layout) deleteBuild(name string) error {
+	info, err := os.Lstat(l.Build(name))
+	if err == nil && info.IsDir() {
+		err = os.Remove(l.Binary(name))
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	return os.RemoveAll(l.Build(name))
 }
 
 // Download returns the partial file the archive of release downloads into.

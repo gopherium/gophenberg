@@ -25,6 +25,8 @@ const (
 	backupTime = "20060102T150405Z"
 	// backupSuffix ends the name of every dump.
 	backupSuffix = ".dump"
+	// pluginSwitchSuffix follows the version in the name of a dump taken before a switch between two builds of it.
+	pluginSwitchSuffix = "-plugins"
 )
 
 // dumpVersion finds the major in what pg_dump --version prints, like 17 in pg_dump (PostgreSQL) 17.2.
@@ -33,18 +35,18 @@ var dumpVersion = regexp.MustCompile(`\(PostgreSQL\) (\d+)`)
 // errNotURL refuses a database address a backup cannot hand pg_dump without its password.
 var errNotURL = errors.New("updater: the backup reads the database address only as a postgres:// URL")
 
-// Backup is one pg_dump of the database into the backups folder, which keeps it, the one Held names and the newest.
+// Backup is one pg_dump of the database into the backups folder, which keeps it, SparedName and the newest up to Keep.
 type Backup struct {
 	PgDump      string
 	DatabaseURL string
 	Folder      string
 	Name        string
-	Held        string
+	SparedName  string
 	Keep        int
 }
 
-// dated is one backup of the backups folder and the time its name says it was taken at.
-type dated struct {
+// datedBackup is one backup of the backups folder and the time its name says it was taken at.
+type datedBackup struct {
 	name string
 	at   time.Time
 }
@@ -55,9 +57,9 @@ type connection struct {
 	env    []string
 }
 
-// backupName returns the name of a backup of the database release ran on, taken at at.
-func backupName(release string, at time.Time) string {
-	return release + "-" + at.UTC().Format(backupTime) + backupSuffix
+// backupName returns the name of a dump taken at the time at, starting with label.
+func backupName(label string, at time.Time) string {
+	return label + "-" + at.UTC().Format(backupTime) + backupSuffix
 }
 
 // DumpMajor returns the PostgreSQL major of the pg_dump at bin, refusing one that cannot run or names no version.
@@ -156,28 +158,28 @@ func postgresURL(parsed *url.URL) bool {
 // prune keeps the spared dumps and the newest others up to Keep in all, leaving alone each file that is no dump.
 func (b Backup) prune() {
 	backups := datedBackups(b.Folder)
-	others := slices.DeleteFunc(slices.Clone(backups), b.spared)
-	room := max(b.Keep-(len(backups)-len(others)), 0)
-	for _, old := range others[min(room, len(others)):] {
-		_ = os.Remove(filepath.Join(b.Folder, old.name))
+	others := slices.DeleteFunc(slices.Clone(backups), b.isSpared)
+	othersToKeep := max(b.Keep-(len(backups)-len(others)), 0)
+	for _, backup := range others[min(othersToKeep, len(others)):] {
+		_ = os.Remove(filepath.Join(b.Folder, backup.name))
 	}
 }
 
-// spared reports whether old is a backup pruning never deletes: the one just taken or the one Held names.
-func (b Backup) spared(old dated) bool {
-	return old.name == b.Name || old.name == b.Held
+// isSpared reports whether backup is one pruning never deletes: the one just taken or the one SparedName names.
+func (b Backup) isSpared(backup datedBackup) bool {
+	return backup.name == b.Name || backup.name == b.SparedName
 }
 
 // datedBackups returns each dump folder holds with the time it was taken at, the newest first.
-func datedBackups(folder string) []dated {
+func datedBackups(folder string) []datedBackup {
 	entries, _ := os.ReadDir(folder)
-	var backups []dated
+	var backups []datedBackup
 	for _, entry := range entries {
 		if at, isBackup := takenAt(entry); isBackup {
-			backups = append(backups, dated{name: entry.Name(), at: at})
+			backups = append(backups, datedBackup{name: entry.Name(), at: at})
 		}
 	}
-	slices.SortFunc(backups, func(older, newer dated) int { return newer.at.Compare(older.at) })
+	slices.SortFunc(backups, func(a, b datedBackup) int { return b.at.Compare(a.at) })
 	return backups
 }
 

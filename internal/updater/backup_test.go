@@ -310,10 +310,10 @@ func TestTakeBacksUpTheTestDatabaseWithARealPgDump(t *testing.T) {
 		t.Fatalf("Take() with the real pg_dump = %v, want nil", err)
 	}
 
-	listed, err := exec.CommandContext(t.Context(), pgRestore, "--list", filepath.Join(backup.Folder, backup.Name)).
+	out, err := exec.CommandContext(t.Context(), pgRestore, "--list", filepath.Join(backup.Folder, backup.Name)).
 		CombinedOutput()
 	if err != nil {
-		t.Errorf("pg_restore --list of the backup = %v: %s, want the backup read", err, listed)
+		t.Errorf("pg_restore --list of the backup = %v: %s, want the backup read", err, out)
 	}
 }
 
@@ -405,14 +405,14 @@ func TestTakeKeepsTheBackupTheStateNamesPastTheNumberItKeeps(t *testing.T) {
 	t.Parallel()
 
 	backup := backupInto(t, pgDumpOf(t, 18), "postgres://db.example.com/site")
-	backup.Keep, backup.Held = 1, "0.19.0-20261001T000000Z.dump"
-	placeBackups(t, backup, backup.Held, "0.19.5-20261010T000000Z.dump")
+	backup.Keep, backup.SparedName = 1, "0.19.0-20261001T000000Z.dump"
+	placeBackups(t, backup, backup.SparedName, "0.19.5-20261010T000000Z.dump")
 
 	if err := backup.Take(t.Context()); err != nil {
 		t.Fatalf("Take() = %v, want nil", err)
 	}
 
-	want := []string{backup.Held, backup.Name}
+	want := []string{backup.SparedName, backup.Name}
 	if names := folderNames(t, backup.Folder); !slices.Equal(names, want) {
 		t.Errorf("the backups folder holds %v, want the backup the state names and the one just taken %v", names, want)
 	}
@@ -423,17 +423,17 @@ func TestTakeLeavesTheSQLiteBackupsWhenItPrunes(t *testing.T) {
 
 	backup := backupInto(t, pgDumpOf(t, 18), "postgres://db.example.com/site")
 	backup.Keep = 1
-	copies := []string{
+	sqliteBackups := []string{
 		"0.19.0-20261002T000000Z-update.sqlite", "0.19.0-20261003T000000Z-scheduled.sqlite",
 		"0.19.0-20261004T000000Z-manual.sqlite",
 	}
-	placeBackups(t, backup, append([]string{"0.19.0-20261001T000000Z.dump"}, copies...)...)
+	placeBackups(t, backup, append([]string{"0.19.0-20261001T000000Z.dump"}, sqliteBackups...)...)
 
 	if err := backup.Take(t.Context()); err != nil {
 		t.Fatalf("Take() = %v, want nil", err)
 	}
 
-	want := append(slices.Clone(copies), backup.Name)
+	want := append(slices.Clone(sqliteBackups), backup.Name)
 	if names := folderNames(t, backup.Folder); !slices.Equal(names, want) {
 		t.Errorf("the backups folder holds %v, want every SQLite backup beside the dump just taken %v", names, want)
 	}
