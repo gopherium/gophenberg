@@ -12,6 +12,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { adminBasepath } from '../basepath'
 import { catalogFor } from '../i18n/catalog'
 import { startingRole } from '../users/roles'
+import { findAdminMenu, screenHeadingTexts } from './adminFrame'
 import { listenAt } from './announcements'
 import { gate } from './gate'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
@@ -171,9 +172,9 @@ function holdRejection(status: number, body: object): () => void {
 
 /** Leaves Add User for the Settings screen through the admin's menu. */
 async function leaveForSettings() {
-	const menu = screen.getByRole('region', { name: 'Navigation' })
+	const menu = await findAdminMenu()
 	await userEvent.click(within(menu).getByRole('link', { name: 'Settings' }))
-	await screen.findByRole('heading', { level: 2, name: 'Settings' })
+	await screen.findByRole('heading', { name: 'Settings' })
 }
 
 /**
@@ -224,19 +225,20 @@ function toastNow(text: string): HTMLElement | null {
 }
 
 /**
- * Notes the second level heading of the page as the first toast appears.
- * @returns The headings noted, none until a toast appears.
+ * Reads the headings on screen at the moment the first toast appears.
+ * @returns The words of the headings, none until a toast appears.
  */
-function headingAtFirstToast(): string[] {
-	const noted: string[] = []
-	const watch = new MutationObserver(() => {
-		if (noted.length === 0 && document.querySelector('.godmin-toast') !== null) {
-			noted.push(document.querySelector('main h2')?.textContent ?? '')
+function headingsAtFirstToast(): string[] {
+	const headings: string[] = []
+	const observer = new MutationObserver(() => {
+		if (document.querySelector('.godmin-toast') !== null) {
+			observer.disconnect()
+			headings.push(...screenHeadingTexts())
 		}
 	})
-	watch.observe(document.body, { childList: true, subtree: true })
-	onTestFinished(() => watch.disconnect())
-	return noted
+	observer.observe(document.body, { childList: true, subtree: true })
+	onTestFinished(() => observer.disconnect())
+	return headings
 }
 
 /** Loads the Spanish catalogue of the account screens until the test ends. */
@@ -258,14 +260,13 @@ async function readIn(locale: string) {
 	})
 }
 
-test('names the add user screen with its only second level heading and WordPress s line under it', async () => {
+test('names the add user screen with its only heading and WordPress s line under it', async () => {
 	renderAt('/users/new')
 
-	const main = within(await screen.findByRole('main'))
+	await screen.findByRole('heading', { name: 'Add User' })
 
-	expect(await main.findByRole('heading', { level: 2 })).toHaveTextContent('Add User')
-	expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(1)
-	expect(main.getByText('Create a brand new user and add them to this site.')).toBeInTheDocument()
+	expect(screenHeadingTexts()).toEqual(['Add User'])
+	expect(screen.getByText('Create a brand new user and add them to this site.')).toBeInTheDocument()
 })
 
 test('names the add user screen as WordPress es_ES does for a Spanish reader', async () => {
@@ -273,7 +274,7 @@ test('names the add user screen as WordPress es_ES does for a Spanish reader', a
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/users/new')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Añadir usuario' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Añadir usuario' })).toBeInTheDocument()
 })
 
 test('leads Add User back to the users list, never as the current page', async () => {
@@ -333,7 +334,7 @@ test('puts Send invitation in the page header, naming the invitation form', asyn
 	renderAt('/users/new')
 
 	const button = (await screen.findByRole('button', { name: 'Send invitation' })) as HTMLButtonElement
-	const title = within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Add User' })
+	const title = screen.getByRole('heading', { name: 'Add User' })
 	const form = screen.getByLabelText('Email (Required)').closest('form') as HTMLFormElement
 
 	expect(title.closest('header')).toContainElement(button)
@@ -427,13 +428,13 @@ test('reads the list again once the invitation went out and goes back to it', as
 
 test('moves to the list first, then says in a toast that the invitation went out', async () => {
 	server.use(inviteDelivered())
-	const noted = headingAtFirstToast()
+	const headings = headingsAtFirstToast()
 	await fillIn()
 
 	await send()
 
 	expect(await toast('Invitation sent.')).toBeInTheDocument()
-	expect(noted).toEqual(['Users'])
+	expect(headings).toEqual(['Users'])
 })
 
 test('sends the invitation once while the first send is on its way', async () => {
@@ -517,9 +518,8 @@ test('keeps the title, the line under it and the breadcrumb beside the activatio
 	await send()
 	await screen.findByLabelText('Activation link')
 
-	const main = within(screen.getByRole('main'))
-	expect(main.getByRole('heading', { level: 2 })).toHaveTextContent('Add User')
-	expect(main.getByText('Create a brand new user and add them to this site.')).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Add User' })).toBeInTheDocument()
+	expect(screen.getByText('Create a brand new user and add them to this site.')).toBeInTheDocument()
 	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
 	expect(within(breadcrumbs).getByRole('link', { name: 'Users' })).toHaveAttribute('href', `${adminBasepath}/users`)
 })
@@ -548,7 +548,7 @@ test('goes back to the list with Done, the invited account listed and no toast',
 	await userEvent.click(screen.getByRole('button', { name: 'Done' }))
 
 	expect(await rowOf(INVITED.name)).toBeDefined()
-	expect(screen.getByRole('heading', { level: 2, name: 'Users' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Users' })).toBeInTheDocument()
 	expect(toastNow('Invitation sent.')).toBeNull()
 })
 
@@ -651,7 +651,7 @@ test('says in a toast why the server rejected the name once the reader left the 
 	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
 
 	await userEvent.click(within(breadcrumbs).getByRole('link', { name: 'Users' }))
-	await screen.findByRole('heading', { level: 2, name: 'Users' })
+	await screen.findByRole('heading', { name: 'Users' })
 	release()
 
 	expect(await toast(`${FAILED} ${NAME_TOO_LONG_WORDS}`)).toBeInTheDocument()
@@ -666,7 +666,7 @@ test('says in a toast that the invitation went out after the reader left, keepin
 	release()
 
 	expect(await toast('Invitation sent.')).toBeInTheDocument()
-	expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 })
 
 test('says in a toast where to get an activation link once the reader left before the answer came', async () => {
@@ -678,7 +678,7 @@ test('says in a toast where to get an activation link once the reader left befor
 	release()
 
 	expect(await toast(LINK_WAITS)).toBeInTheDocument()
-	expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 })
 
 test('shows in the reader s language why the server rejected the email', async () => {

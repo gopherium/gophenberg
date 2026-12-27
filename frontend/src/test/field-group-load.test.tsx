@@ -5,6 +5,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
+import { adminCanvas } from './adminFrame'
 import { DETAILS, EXTRAS, listing, POST_TYPE } from './groupFieldsFixtures'
 import { renderAt } from './render'
 
@@ -15,7 +16,7 @@ const READ_FAILURE = 'The field groups could not be loaded.'
 const OTHER_SAVE_STAMP = '2026-08-02T09:30:00Z'
 
 /** Saves a title and active edit on the group's page after another save, which leaves the groups unreadable. */
-async function draftBeatenByAnotherSave() {
+async function saveDraftAfterAnotherSave() {
 	server.use(
 		http.patch('/api/groups/3', () => {
 			server.use(http.get('/api/groups', () => new HttpResponse(null, { status: 500 })))
@@ -23,13 +24,13 @@ async function draftBeatenByAnotherSave() {
 		}),
 	)
 	renderAt('/field-groups/3')
-	const main = await screen.findByRole('main')
-	const details = await within(main).findByRole('region', { name: 'Field group settings' })
+	const details = await screen.findByRole('region', { name: 'Field group settings' })
 	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(within(details).getByRole('checkbox', { name: 'Active' }))
-	await userEvent.click(within(main).getByRole('button', { name: 'Save changes' }))
-	await within(main).findByText(STALE)
-	return { main, details }
+	await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+	const canvas = adminCanvas()
+	await within(canvas).findByText(STALE)
+	return { canvas, details }
 }
 
 /** Expects the details column to hold the title and the active flag as the draft edited them. */
@@ -44,14 +45,14 @@ beforeEach(() => {
 })
 
 test('loads the saved version on a second try once the groups can be read again, the draft on top', async () => {
-	const { main, details } = await draftBeatenByAnotherSave()
-	await userEvent.click(within(main).getByRole('button', { name: 'Load saved version' }))
-	await within(main).findByText(READ_FAILURE)
+	const { canvas, details } = await saveDraftAfterAnotherSave()
+	await userEvent.click(within(canvas).getByRole('button', { name: 'Load saved version' }))
+	await within(canvas).findByText(READ_FAILURE)
 	listing([{ ...DETAILS, updated_at: OTHER_SAVE_STAMP }, EXTRAS])
 
-	await userEvent.click(within(main).getByRole('button', { name: 'Load saved version' }))
+	await userEvent.click(within(canvas).getByRole('button', { name: 'Load saved version' }))
 
-	await waitFor(() => expect(within(main).queryByText(STALE)).not.toBeInTheDocument())
-	expect(within(main).queryByText(READ_FAILURE)).not.toBeInTheDocument()
+	await waitFor(() => expect(within(canvas).queryByText(STALE)).not.toBeInTheDocument())
+	expect(within(canvas).queryByText(READ_FAILURE)).not.toBeInTheDocument()
 	expectDraftKept(details)
 })

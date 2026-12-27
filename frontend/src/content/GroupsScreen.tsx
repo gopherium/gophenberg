@@ -315,7 +315,7 @@ export function GroupsScreen() {
 
 /** What a row reports back when a write finishes. */
 interface Reporter {
-	onDone: (said: string) => void
+	onDone: (message: string) => void
 	onRefused: (cause: unknown) => void
 }
 
@@ -343,7 +343,7 @@ function GroupsBody(
 	return (
 		<div
 			className="godmin-table-scroll"
-			role="region"
+			role="group"
 			aria-label={__('Field Groups', 'gophenberg')}
 			tabIndex={0}
 		>

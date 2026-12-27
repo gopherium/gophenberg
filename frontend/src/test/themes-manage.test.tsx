@@ -123,10 +123,8 @@ test('keeps the Themes title and shows a spinner under it while the themes are o
 	server.use(http.get('/api/themes', () => new Promise(() => {})))
 	renderAt('/themes')
 
-	const main = await screen.findByRole('main')
-
-	expect(await within(main).findByRole('heading', { level: 2 })).toHaveTextContent('Themes')
-	const status = await within(main).findByRole('status')
+	expect(await screen.findByRole('heading', { name: 'Themes' })).toBeInTheDocument()
+	const status = await screen.findByRole('status')
 	expect(status).toHaveTextContent('Loading themes.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
 })
@@ -175,13 +173,14 @@ test('phrases a rollback by where it returns to', () => {
 test('lists each installed theme with its own version and state', async () => {
 	renderAt('/themes')
 
-	const serving = await screen.findByRole('row', { name: /aurora/ })
-	const idle = await screen.findByRole('row', { name: /riverbed/ })
+	const list = within(await screen.findByRole('group', { name: 'Themes' }))
+	const auroraRow = list.getByRole('row', { name: /aurora/ })
+	const riverbedRow = list.getByRole('row', { name: /riverbed/ })
 
-	expect(within(serving).getByText('1.0.0')).toBeTruthy()
-	expect(within(serving).getByText('Serving')).toBeTruthy()
-	expect(within(idle).getByText('0.9.0')).toBeTruthy()
-	expect(within(idle).getByText('Installed')).toBeTruthy()
+	expect(within(auroraRow).getByText('1.0.0')).toBeTruthy()
+	expect(within(auroraRow).getByText('Serving')).toBeTruthy()
+	expect(within(riverbedRow).getByText('0.9.0')).toBeTruthy()
+	expect(within(riverbedRow).getByText('Installed')).toBeTruthy()
 })
 
 test('draws an installed theme as an outline badge, the WordPress badge for an inactive state', async () => {
@@ -246,7 +245,7 @@ test('keeps the themes heading when the themes cannot be listed', async () => {
 	renderAt('/themes')
 
 	expect(await screen.findByRole('alert')).toHaveTextContent('Themes could not be loaded.')
-	expect(screen.getByRole('heading', { level: 2, name: 'Themes' })).toBeTruthy()
+	expect(screen.getByRole('heading', { name: 'Themes' })).toBeTruthy()
 })
 
 test('serves the public site through a theme at the reader s request', async () => {
@@ -413,7 +412,7 @@ test('shows the reason a rollback was refused', async () => {
 test('offers Upload theme as the compact solid header button, drawn with the upload icon', async () => {
 	renderAt('/themes')
 
-	const button = await within(await screen.findByRole('main')).findByRole('button', { name: 'Upload theme' })
+	const button = await screen.findByRole('button', { name: 'Upload theme' })
 
 	expect([...button.classList]).toEqual(buttonClasses('solid', 'compact'))
 	expect(button.querySelector('svg')).not.toBeNull()

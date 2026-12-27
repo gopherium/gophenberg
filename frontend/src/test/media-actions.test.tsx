@@ -13,6 +13,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { holdWrite, writesSettled } from '../content/postWrites'
 import { catalogFor } from '../i18n/catalog'
 import { fileDeleteDescription } from '../media/format'
+import { screenList } from './adminFrame'
 import { bulkBar } from './bulkBar'
 import { gate } from './gate'
 import { expectUnmarked, holdReads, waitMarked } from './reloads'
@@ -1040,7 +1041,7 @@ test('lands the focus on the list once the file a save went to left it, as a del
 	await save(dialog)
 
 	await findToast('Name updated.')
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Media' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Media')).toHaveFocus())
 })
 
 test('holds a save of Edit as a write to the file until it answers', async () => {

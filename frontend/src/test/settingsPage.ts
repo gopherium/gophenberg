@@ -5,6 +5,8 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onTestFinished } from 'vitest'
 
+import { findAdminMenu } from './adminFrame'
+
 /** Takes the browser offline, back online at the latest when the test ends. */
 export function goOffline() {
 	onlineManager.setOnline(false)
@@ -31,6 +33,6 @@ export async function pressEnter() {
 
 /** Follows the Media link of the sidebar, a move away from the page. */
 export async function followMediaLink() {
-	const sidebar = screen.getByRole('region', { name: 'Navigation' })
+	const sidebar = await findAdminMenu()
 	await userEvent.click(within(sidebar).getByRole('link', { name: 'Media' }))
 }

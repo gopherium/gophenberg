@@ -5,6 +5,8 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect } from 'vitest'
 
+import { adminCanvas } from './adminFrame'
+
 /** The title a group holding no fields shows where its fields table would be. */
 export const NO_FIELDS = 'No fields yet'
 
@@ -98,25 +100,24 @@ export function listing(groups: unknown[]) {
 
 /**
  * Opens the page of the named group from its title on the list.
- * @param named - The group whose page to open.
- * @param list - The name the list region carries.
+ * @param title - The title of the group.
+ * @param listName - The name the list of groups carries.
  * @returns The main work of the page.
  */
-export async function openFields(named = 'Article details', list = 'Field Groups') {
-	const table = await screen.findByRole('region', { name: list })
-	await userEvent.click(within(table).getByRole('link', { name: named }))
-	const main = screen.getByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: named })
-	return main
+export async function openFields(title = 'Article details', listName = 'Field Groups') {
+	const table = await screen.findByRole('group', { name: listName })
+	await userEvent.click(within(table).getByRole('link', { name: title }))
+	await screen.findByRole('heading', { name: title })
+	return adminCanvas()
 }
 
 /**
- * Returns the region the fields table of a group page scrolls in.
+ * Returns the box the fields table of a group page scrolls in.
  * @param main - The main work of the page.
- * @returns The region.
+ * @returns The box.
  */
 export function fieldsOf(main: HTMLElement) {
-	return within(main).getByRole('region', { name: 'Fields' })
+	return within(main).getByRole('group', { name: 'Fields' })
 }
 
 /**
@@ -199,15 +200,6 @@ export async function showTab(part: HTMLElement, name: string) {
  */
 export function addFormOf(part: HTMLElement, label: string, words = 'Add field') {
 	return within(part).getByRole('form', { name: `${words} to ${label}` }) as HTMLFormElement
-}
-
-/**
- * Returns the Save changes button in the header of a group's page.
- * @param main - The main work of the page.
- * @returns The Save changes button.
- */
-export function saveOf(main: HTMLElement) {
-	return within(main).getByRole('button', { name: 'Save changes' })
 }
 
 /** Serves the post type and the article details and extras groups before each test of the calling file. */

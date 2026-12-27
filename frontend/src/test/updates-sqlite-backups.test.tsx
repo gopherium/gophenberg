@@ -56,7 +56,7 @@ function paragraphHolding(words: string): Promise<HTMLElement> {
 async function openUpdates(overview: object) {
 	serveUpdates(overview)
 	renderAt('/update-core')
-	await screen.findByRole('heading', { level: 2, name: 'Gophenberg Updates' })
+	await screen.findByRole('heading', { name: 'Gophenberg Updates' })
 }
 
 /**
@@ -163,7 +163,7 @@ test('says nothing of SQLite backups while a SQLite site keeps none', async () =
 		}),
 	)
 
-	await screen.findByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' })
+	await screen.findByRole('heading', { name: 'You have the latest version of Gophenberg.' })
 
 	expect(screen.queryByText(ENGLISH_SENTENCE_OPENINGS)).toBeNull()
 })

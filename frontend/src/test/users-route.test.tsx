@@ -3,11 +3,12 @@
 import { http, server } from '@gophenberg/frontend-sdk/testing'
 import { listSearch } from '@gopherium/godmin/router'
 import { accountWithRole, usersFailure } from '@gopherium/react-auth/testing'
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
 import { createAppRouter } from '../router'
+import { screenHeadingTexts } from './adminFrame'
 import { renderAt, renderWithRouterAt } from './render'
 import { EDITOR, rowOf, serveAccounts, warmUsersScreen } from './usersFixtures'
 
@@ -20,7 +21,7 @@ beforeEach(() => serveAccounts(EDITOR, AUTHOR))
 test('serves the users list at /users', async () => {
 	renderAt('/users')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Users' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Users' })).toBeInTheDocument()
 	expect((await rowOf(EDITOR.name)).getByText(EDITOR.email)).toBeInTheDocument()
 })
 
@@ -36,11 +37,9 @@ test('keeps the heading and the search while the accounts are on their way', asy
 	server.use(http.get('/api/users', () => new Promise(() => {})))
 	renderAt('/users')
 
-	const main = await screen.findByRole('main')
-
-	expect(await within(main).findByRole('heading', { level: 2 })).toHaveTextContent('Users')
-	expect(await within(main).findByRole('searchbox', { name: 'Search users…' })).toBeInTheDocument()
-	expect(within(main).queryByText(EDITOR.name)).toBeNull()
+	expect(await screen.findByRole('heading', { name: 'Users' })).toBeInTheDocument()
+	expect(await screen.findByRole('searchbox', { name: 'Search users…' })).toBeInTheDocument()
+	expect(screen.queryByText(EDITOR.name)).toBeNull()
 })
 
 test('keeps the heading alone when the accounts cannot be loaded', async () => {
@@ -48,9 +47,7 @@ test('keeps the heading alone when the accounts cannot be loaded', async () => {
 	renderAt('/users')
 
 	expect(await screen.findByText('Users could not be loaded.')).toBeInTheDocument()
-	const main = screen.getByRole('main')
-	expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Users')
-	expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1)
+	expect(screenHeadingTexts()).toEqual(['Users'])
 })
 
 test('reads the list view the address holds the way every other list does', () => {

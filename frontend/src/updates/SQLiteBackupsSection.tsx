@@ -38,7 +38,7 @@ export function SQLiteBackupsSection({ sqliteBackups, scheduledBackupFailure }: 
 	sqliteBackups: SQLiteBackupCount | null
 	scheduledBackupFailure: ScheduledBackupFailure | null
 }) {
-	const backupFiles = useSQLiteBackupFiles(sqliteBackups)
+	const backupFilesQuery = useSQLiteBackupFiles(sqliteBackups)
 	const sectionTitleId = useId()
 	const hasBackups = hasSQLiteBackups(sqliteBackups)
 	if (!hasBackups && scheduledBackupFailure === null) {
@@ -51,8 +51,8 @@ export function SQLiteBackupsSection({ sqliteBackups, scheduledBackupFailure }: 
 			</SectionTitle>
 			{hasBackups && <SQLiteBackupsLine sqliteBackups={sqliteBackups} />}
 			<ScheduledBackupFailureLine scheduledBackupFailure={scheduledBackupFailure} hasBackups={hasBackups} />
-			{backupFiles !== undefined && (
-				<SQLiteBackupList backupFiles={backupFiles} hasBackups={hasBackups} sectionTitleId={sectionTitleId} />
+			{backupFilesQuery !== undefined && (
+				<SQLiteBackupList backupFilesQuery={backupFilesQuery} hasBackups={hasBackups} sectionTitleId={sectionTitleId} />
 			)}
 		</Stack>
 	)
@@ -63,20 +63,20 @@ export function SQLiteBackupsSection({ sqliteBackups, scheduledBackupFailure }: 
  * @param props - The query of the backup files, whether any is kept, and the id of the title the focus falls back to.
  * @returns The table, the error notice or the loading screen while a backup is kept, and the confirm while it is open.
  */
-function SQLiteBackupList({ backupFiles, hasBackups, sectionTitleId }: {
-	backupFiles: UseQueryResult<SQLiteBackupFile[]>
+function SQLiteBackupList({ backupFilesQuery, hasBackups, sectionTitleId }: {
+	backupFilesQuery: UseQueryResult<SQLiteBackupFile[]>
 	hasBackups: boolean
 	sectionTitleId: string
 }) {
 	const [backupToDelete, setBackupToDelete] = useState<SQLiteBackupFile | null>(null)
-	const tableRegion = useRef<HTMLDivElement>(null)
+	const scrollBoxRef = useRef<HTMLDivElement>(null)
 
-	/** Takes the confirm away, then focuses the table's region, or the section title with no table, if its row left. */
+	/** Takes the confirm away, then focuses the table's box, or the section title with no table, if its row left. */
 	function closeConfirm() {
-		const isBackupListed = backupFiles.data?.some((file) => file.name === backupToDelete?.name) === true
+		const isBackupListed = backupFilesQuery.data?.some((file) => file.name === backupToDelete?.name) === true
 		setBackupToDelete(null)
-		if (!isBackupListed || tableRegion.current === null) {
-			const focusTarget = tableRegion.current ?? document.getElementById(sectionTitleId)
+		if (!isBackupListed || scrollBoxRef.current === null) {
+			const focusTarget = scrollBoxRef.current ?? document.getElementById(sectionTitleId)
 			focusTarget?.focus({ preventScroll: true })
 		}
 	}
@@ -84,7 +84,11 @@ function SQLiteBackupList({ backupFiles, hasBackups, sectionTitleId }: {
 	return (
 		<>
 			{hasBackups && (
-				<SQLiteBackupTable backupFiles={backupFiles} tableRegion={tableRegion} onDeleteClick={setBackupToDelete} />
+				<SQLiteBackupTable
+					backupFilesQuery={backupFilesQuery}
+					scrollBoxRef={scrollBoxRef}
+					onDeleteClick={setBackupToDelete}
+				/>
 			)}
 			{backupToDelete !== null && <DeleteBackupConfirm file={backupToDelete} onClose={closeConfirm} />}
 		</>
@@ -93,25 +97,25 @@ function SQLiteBackupList({ backupFiles, hasBackups, sectionTitleId }: {
 
 /**
  * Renders the table of the backup files of a SQLite site, or the error notice or the loading screen in its place.
- * @param props - The query of the backup files, the ref of the table's region and what opens the confirm deleting one.
+ * @param props - The query of the backup files, the ref of the table's box and what opens the confirm deleting one.
  * @returns The table element, the error notice when the list could not be read, or the loading screen.
  */
-function SQLiteBackupTable({ backupFiles, tableRegion, onDeleteClick }: {
-	backupFiles: UseQueryResult<SQLiteBackupFile[]>
-	tableRegion: RefObject<HTMLDivElement | null>
+function SQLiteBackupTable({ backupFilesQuery, scrollBoxRef, onDeleteClick }: {
+	backupFilesQuery: UseQueryResult<SQLiteBackupFile[]>
+	scrollBoxRef: RefObject<HTMLDivElement | null>
 	onDeleteClick: (file: SQLiteBackupFile) => void
 }) {
-	if (backupFiles.isError) {
+	if (backupFilesQuery.isError) {
 		return <ErrorNotice>{__('The backups could not be read.', 'gophenberg')}</ErrorNotice>
 	}
-	if (backupFiles.data === undefined) {
+	if (backupFilesQuery.data === undefined) {
 		return <LoadingScreen label={__('Loading the backups.', 'gophenberg')} />
 	}
 	return (
 		<div
-			ref={tableRegion}
+			ref={scrollBoxRef}
 			className="godmin-table-scroll"
-			role="region"
+			role="group"
 			aria-label={__('Backups', 'gophenberg')}
 			tabIndex={0}
 		>
@@ -131,7 +135,7 @@ function SQLiteBackupTable({ backupFiles, tableRegion, onDeleteClick }: {
 					</tr>
 				</thead>
 				<tbody>
-					{backupFiles.data.map((file) => (
+					{backupFilesQuery.data.map((file) => (
 						<SQLiteBackupRow key={file.name} file={file} onDeleteClick={onDeleteClick} />
 					))}
 				</tbody>

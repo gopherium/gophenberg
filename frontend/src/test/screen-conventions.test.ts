@@ -38,7 +38,11 @@ test('leaves the drill-down heading to the kit', () => {
 	expect(offenders(/<h2[\s>]|render=\{<h2/)).toEqual([])
 })
 
-test('gives every kit table a scroll region to live in', () => {
+test('leaves the landmark regions to the kit', () => {
+	expect(offenders(/role="region"/)).toEqual([])
+})
+
+test('gives every kit table a box to scroll in', () => {
 	const tables = screens().filter(([, text]) => text.includes('godmin-table"'))
 
 	expect(tables.length).toBeGreaterThan(0)

@@ -10,11 +10,13 @@ import { groupsQueryKey } from '../content/groups'
 import { operatorLabel } from '../content/RuleSets'
 import type { FieldGroup } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
+import { adminCanvas } from './adminFrame'
 import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
 import { openField } from './groupFieldsFixtures'
 import { renderAt } from './render'
 import { expectRuleSets } from './ruleSets'
+import { saveChangesButton } from './settingsPage'
 import { waitBusy } from './typeFixtures'
 
 const POST_TYPE = {
@@ -74,25 +76,20 @@ function listing(group: unknown) {
 
 /** Opens the page of the listed group by its title and answers with the details column holding its rules. */
 async function openRules() {
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	await userEvent.click(within(table).getByRole('link', { name: 'Article details' }))
 	return screen.findByRole('region', { name: 'Field group settings' })
 }
 
-/** Returns the Save changes button in the header of the group's page. */
-function saveButton() {
-	return within(screen.getByRole('main')).getByRole('button', { name: 'Save changes' })
-}
-
 /** Presses the Save button in the header of the group's page. */
 async function save() {
-	await userEvent.click(saveButton())
+	await userEvent.click(saveChangesButton())
 }
 
 /** Leaves the group's page by its breadcrumb and drops the draft when asked. */
 async function leaveDiscarding() {
-	const trail = within(screen.getByRole('main')).getByRole('navigation', { name: 'Breadcrumbs' })
-	await userEvent.click(within(trail).getByRole('link', { name: 'Field Groups' }))
+	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
+	await userEvent.click(within(breadcrumbs).getByRole('link', { name: 'Field Groups' }))
 	const discardDialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
 	await userEvent.click(within(discardDialog).getByRole('button', { name: 'Discard changes' }))
 }
@@ -118,7 +115,7 @@ async function openSpanishValues() {
 	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Grupos de campos' })
+	const table = await screen.findByRole('group', { name: 'Grupos de campos' })
 	await userEvent.click(within(table).getByRole('link', { name: 'Article details' }))
 	const rule = await screen.findByRole('group', { name: 'Regla 1 del conjunto 1' })
 	await userEvent.click(within(rule).getByLabelText('Valor'))
@@ -448,7 +445,7 @@ test('reports why the rules were turned away and keeps them on screen', async ()
 	await save()
 
 	const words = 'Could not save the field group. content: another group already claims those items'
-	expect(await findSaveFailedNotice(screen.getByRole('main'), words)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), words)).toBeInTheDocument()
 	expect(within(details).getByRole('group', { name: 'Rule set 2' })).toBeInTheDocument()
 	expect(screen.queryByText(words, { selector: '.godmin-toast' })).toBeNull()
 })
@@ -561,7 +558,7 @@ test('adds nothing while the server offers no source to build a rule from', asyn
 
 	expect(within(details).getByRole('button', { name: 'Add rule set' })).toHaveAttribute('aria-disabled', 'true')
 	expect(within(details).queryByRole('group', { name: 'Rule set 2' })).not.toBeInTheDocument()
-	expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('adds nothing from a source that offers no value to match', async () => {
@@ -576,7 +573,7 @@ test('adds nothing from a source that offers no value to match', async () => {
 	await userEvent.click(within(details).getByRole('button', { name: 'Add rule set' }))
 
 	expect(within(details).queryByRole('group', { name: 'Rule set 2' })).not.toBeInTheDocument()
-	expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('edits only the set the rule belongs to', async () => {
@@ -707,7 +704,7 @@ test('leaves the rule untouched when the source picked offers no value', async (
 	await userEvent.click(await screen.findByRole('option', { name: 'Content type' }))
 
 	expect(within(rule).getByLabelText('Value')).toHaveTextContent('post')
-	expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('names every condition an operator stands for', () => {
@@ -817,7 +814,7 @@ test('keeps every rule, Linked from picker, the title and Active editable while 
 
 	await userEvent.click(within(details).getByRole('button', { name: 'Add rule set' }))
 	await save()
-	await waitBusy(screen.getByRole('main'), 'Save changes')
+	await waitBusy(document.body, 'Save changes')
 
 	expect(within(details).getByRole('textbox', { name: 'Title (Required)' })).not.toHaveAttribute('readonly')
 	expect(within(details).getByRole('checkbox', { name: 'Active' })).not.toHaveAttribute('aria-readonly', 'true')
@@ -831,7 +828,7 @@ test('keeps every rule, Linked from picker, the title and Active editable while 
 		}
 	}
 	answer.release()
-	await waitFor(() => expect(saveButton()).toHaveAttribute('aria-disabled', 'true'))
+	await waitFor(() => expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true'))
 })
 
 test('keeps a Linked from pick turned back to its first relation during the header Save as unsaved', async () => {
@@ -850,19 +847,19 @@ test('keeps a Linked from pick turned back to its first relation during the head
 	)
 	renderAt('/field-groups')
 	const details = await openRules()
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
-	await waitBusy(screen.getByRole('main'), 'Save changes')
+	await waitBusy(document.body, 'Save changes')
 
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Maker' }))
 	answer.release()
-	await waitFor(() => expect(saveButton()).not.toHaveClass(/__is-loading\b/))
+	await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 
-	expect(within(reading).getByRole('combobox', { name: 'Through' })).toHaveTextContent('Maker')
-	expect(saveButton()).not.toHaveAttribute('aria-disabled', 'true')
+	expect(within(linkedFromSource).getByRole('combobox', { name: 'Through' })).toHaveTextContent('Maker')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 test('points a Linked from field at the relation picked as the group moves', async () => {
@@ -914,16 +911,15 @@ test('sends a label typed while a save points its Linked from field elsewhere on
 	)
 	renderAt('/field-groups')
 	const details = await openRules()
-	const main = screen.getByRole('main')
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
-	await waitBusy(main, 'Save changes')
-	const part = await openField(main, 'Linked from')
+	await waitBusy(document.body, 'Save changes')
+	const part = await openField(adminCanvas(), 'Linked from')
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' cars')
 	answer.release()
-	await waitFor(() => expect(saveButton()).not.toHaveClass(/__is-loading\b/))
+	await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 
 	await save()
 
@@ -958,13 +954,13 @@ test('points a Linked from field anew on the stamp the save stored while the gro
 	)
 	renderAt('/field-groups')
 	const details = await openRules()
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
-	await waitFor(() => expect(saveButton()).not.toHaveClass(/__is-loading\b/))
+	await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Maker' }))
 	await save()
 
@@ -1046,13 +1042,14 @@ test('shows a Linked from reading inside a container without pickers and leaves 
 })
 
 test('keeps the draft on a save someone else beat, then takes the rules and sources they stored', async () => {
-	let listed = [READING, CARS, VANS]
-	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listed })))
+	let listedGroups = [READING, CARS, VANS]
+	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })))
 	server.use(
 		http.patch('/api/groups/3', () => {
-			const moved = { ...READING.fields[0], settings: { source_group: 'vans', source_field: ['driver'] } }
+			const otherVersion = { ...READING.fields[0], settings: { source_group: 'vans', source_field: ['driver'] } }
 			const recipes = [[{ source: 'content_type', operator: '==', value: 'recipe' }]]
-			listed = [{ ...READING, location: recipes, fields: [moved], updated_at: '2026-08-02T09:30:00Z' }, CARS, VANS]
+			const otherGroup = { ...READING, location: recipes, fields: [otherVersion], updated_at: '2026-08-02T09:30:00Z' }
+			listedGroups = [otherGroup, CARS, VANS]
 			return HttpResponse.json(
 				{ error: 'content: conflicting update', code: 'content_stale_update' },
 				{ status: 409 },
@@ -1065,20 +1062,20 @@ test('keeps the draft on a save someone else beat, then takes the rules and sour
 	const rule = within(details).getByRole('group', { name: 'Rule 1 of set 1' })
 	await userEvent.click(within(rule).getByLabelText('Value'))
 	await userEvent.click(await screen.findByRole('option', { name: 'Any content type' }))
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
 
-	const main = screen.getByRole('main')
-	expect(await within(main).findByText('Someone saved Article details after you opened it.')).toBeInTheDocument()
+	const canvas = adminCanvas()
+	expect(await within(canvas).findByText('Someone saved Article details after you opened it.')).toBeInTheDocument()
 	expect(within(rule).getByLabelText('Value')).toHaveTextContent('Any content type')
-	await userEvent.click(within(main).getByRole('button', { name: 'Load saved version' }))
+	await userEvent.click(within(canvas).getByRole('button', { name: 'Load saved version' }))
 
 	await waitFor(() => expect(within(rule).getByLabelText('Value')).toHaveTextContent('Recipes'))
-	expect(within(reading).getByRole('combobox', { name: 'Reads from' })).toHaveTextContent('Vans')
+	expect(within(linkedFromSource).getByRole('combobox', { name: 'Reads from' })).toHaveTextContent('Vans')
 	expect(within(details).getAllByText('Changed elsewhere too. Your edit was not kept.')).toHaveLength(2)
-	expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('forgets a Linked from pick when the page is left and the pick is discarded', async () => {

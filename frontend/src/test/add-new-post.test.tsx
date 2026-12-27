@@ -44,62 +44,62 @@ function captureCreate(): { bodies: unknown[] } {
 }
 
 /**
- * Returns the add button the list header holds, apart from the sidebar's.
+ * Returns the add button the list header holds, the first of that name on the page.
  * @param name - The words the button shows, Add Post unless a test names others.
  * @returns The header's add button.
  */
-async function headerAddNew(name = 'Add Post'): Promise<HTMLElement> {
-	const [header] = await within(await screen.findByRole('main')).findAllByRole('button', { name })
-	return header
+async function headerAddButton(name = 'Add Post'): Promise<HTMLElement> {
+	const [headerButton] = await screen.findAllByRole('button', { name })
+	return headerButton
 }
 
 test('the add button of an empty list creates a draft and opens it in the editor', async () => {
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt('/content/post')
-	const empty = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
+	const emptyStateElement = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
 
-	await userEvent.click(within(empty).getByRole('button', { name: 'Add Post' }))
+	await userEvent.click(within(emptyStateElement).getByRole('button', { name: 'Add Post' }))
 
 	await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`))
-	expect(recorded.bodies).toHaveLength(1)
+	expect(createRequests.bodies).toHaveLength(1)
 })
 
 test('holds both add buttons of an empty list while one creates the draft, so only one draft is made', async () => {
 	const answer = gate()
-	const created: unknown[] = []
+	const createdDrafts: unknown[] = []
 	const draft = { id: NEW_POST_ID, type: 'post', slug: 'untitled', title: '', status: 'draft' }
 	server.use(
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 		http.post('/api/content', async () => {
-			created.push(draft)
+			createdDrafts.push(draft)
 			await answer.held
 			return HttpResponse.json(draft, { status: 201 })
 		}),
 	)
 	const { router } = renderWithRouterAt('/content/post')
-	const empty = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
-	await userEvent.click(within(empty).getByRole('button', { name: 'Add Post' }))
-	const header = await headerAddNew()
-	await vi.waitFor(() => expect(header).toHaveAttribute('aria-disabled', 'true'))
+	const emptyStateElement = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
+	await userEvent.click(within(emptyStateElement).getByRole('button', { name: 'Add Post' }))
+	const headerButton = await headerAddButton()
+	await vi.waitFor(() => expect(headerButton).toHaveAttribute('aria-disabled', 'true'))
 
-	await userEvent.click(header)
+	await userEvent.click(headerButton)
 	answer.release()
 
 	await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`))
-	expect(created).toHaveLength(1)
+	expect(createdDrafts).toHaveLength(1)
 })
 
 test('the add button of the list header creates a draft and opens it in the editor', async () => {
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt('/content/post')
 
-	await userEvent.click(await headerAddNew())
+	await userEvent.click(await headerAddButton())
 
 	expect(await screen.findByTitle('Editor canvas')).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`)
-	expect(recorded.bodies).toEqual([{ type: 'post', title: '', fields: {} }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: {} }])
 })
 
 test('the add button of the list header reports a failure in a toast without navigating away', async () => {
@@ -110,12 +110,12 @@ test('the add button of the list header reports a failure in a toast without nav
 	)
 	renderAt('/content/post')
 
-	await userEvent.click(await headerAddNew())
+	await userEvent.click(await headerAddButton())
 
 	expect(await screen.findByText('The draft could not be created.', { selector: '.godmin-toast' })).toBeInTheDocument()
 	expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 	expect(screen.queryByTitle('Editor canvas')).not.toBeInTheDocument()
-	expect(await headerAddNew()).toHaveFocus()
+	expect(await headerAddButton()).toHaveFocus()
 })
 
 test('the add button of the list header reports the reason the server gave in a toast', async () => {
@@ -128,7 +128,7 @@ test('the add button of the list header reports the reason the server gave in a 
 	)
 	renderAt('/content/post')
 
-	await userEvent.click(await headerAddNew())
+	await userEvent.click(await headerAddButton())
 
 	expect(
 		await screen.findByText(
@@ -177,36 +177,35 @@ test('add new starts a draft on the defaults its fields name', async () => {
 		http.get('/api/types', () => HttpResponse.json({ items: [RATED_TYPE] })),
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 	)
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	renderAt('/content/post')
 
-	await userEvent.click(await headerAddNew())
+	await userEvent.click(await headerAddButton())
 	await screen.findByTitle('Editor canvas')
 
-	expect(recorded.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
 })
 
 test('draws no add button until the type registry answers, then drafts on its defaults', async () => {
-	const registry = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await registry.held
+			await answer.held
 			return HttpResponse.json({ items: [RATED_TYPE] })
 		}),
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 	)
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	renderAt('/content/post')
-	const main = await screen.findByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: 'Content' })
+	await screen.findByRole('heading', { name: 'Content' })
 
-	expect(within(main).queryByRole('button', { name: 'Add Content' })).not.toBeInTheDocument()
-	expect(within(main).queryByRole('button', { name: 'Add Post' })).not.toBeInTheDocument()
+	expect(screen.queryByRole('button', { name: 'Add Content' })).not.toBeInTheDocument()
+	expect(screen.queryByRole('button', { name: 'Add Post' })).not.toBeInTheDocument()
 
-	registry.release()
-	await userEvent.click(await headerAddNew())
+	answer.release()
+	await userEvent.click(await headerAddButton())
 	await screen.findByTitle('Editor canvas')
-	expect(recorded.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
 })
 
 test.each([
@@ -226,10 +225,9 @@ test.each([
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 	)
 	renderAt(path)
-	const main = await screen.findByRole('main')
-	await within(main).findByText('No items yet')
+	await screen.findByText('No items yet')
 
-	expect(within(main).queryByRole('button', { name: 'Add Content' })).not.toBeInTheDocument()
+	expect(screen.queryByRole('button', { name: 'Add Content' })).not.toBeInTheDocument()
 })
 
 /**
@@ -266,7 +264,7 @@ test('names the header button of a type a person registered after its singular n
 	serveTypes(registeredType('book', 'Book', 'Books'))
 	renderAt('/content/book')
 
-	expect(await headerAddNew('Add Book')).toBeInTheDocument()
+	expect(await headerAddButton('Add Book')).toBeInTheDocument()
 })
 
 test('names the header button of the posts list as WordPress es_ES does for a Spanish reader', async () => {
@@ -275,7 +273,7 @@ test('names the header button of the posts list as WordPress es_ES does for a Sp
 	serveTypes(registeredType('book', 'Libro', 'Libros'))
 	renderAt('/content/post')
 
-	expect(await headerAddNew('Añadir entrada')).toBeInTheDocument()
+	expect(await headerAddButton('Añadir entrada')).toBeInTheDocument()
 })
 
 test('names the header button of a registered type with its name as typed for a Spanish reader', async () => {
@@ -284,5 +282,5 @@ test('names the header button of a registered type with its name as typed for a 
 	serveTypes(registeredType('book', 'Libro', 'Libros'))
 	renderAt('/content/book')
 
-	expect(await headerAddNew('Añadir Libro')).toBeInTheDocument()
+	expect(await headerAddButton('Añadir Libro')).toBeInTheDocument()
 })

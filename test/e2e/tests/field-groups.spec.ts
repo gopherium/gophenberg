@@ -215,7 +215,7 @@ async function fitOf(row: Locator) {
  * @returns The row.
  */
 function fieldRow(page: Page, label: string): Locator {
-	const fields = page.getByRole('main').getByRole('region', { name: 'Fields' })
+	const fields = page.getByRole('group', { name: 'Fields', exact: true })
 	return fields.getByRole('row').filter({ has: page.getByText(label, { exact: true }) })
 }
 
@@ -237,7 +237,7 @@ async function openField(page: Page, label: string): Promise<Locator> {
  * @param main - The main work of the page.
  * @returns The breadcrumb link.
  */
-function backToList(main: Locator): Locator {
+function groupsListLink(main: Locator): Locator {
 	return main.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Field Groups' })
 }
 
@@ -257,7 +257,7 @@ test('walks from the list to a group page by its title, adds a field there and c
 	const group = await createIsolatedGroup(page, 'Lesson')
 	await page.goto('/admin/field-groups')
 
-	const list = page.getByRole('region', { name: 'Field Groups' })
+	const list = page.getByRole('group', { name: 'Field Groups' })
 	await list.getByRole('link', { name: group.title, exact: true }).click()
 
 	await expect(page).toHaveURL(new RegExp(`/admin/field-groups/${group.id}$`))
@@ -269,7 +269,7 @@ test('walks from the list to a group page by its title, adds a field there and c
 	await expect(page.locator('.godmin-toast', { hasText: 'Duration declared.' })).toBeVisible()
 	await expect(fieldRow(page, 'Duration')).toBeVisible()
 
-	await backToList(main).click()
+	await groupsListLink(main).click()
 
 	await expect(page).toHaveURL(/\/admin\/field-groups$/)
 	const row = list.getByRole('row', { name: new RegExp(group.title) })
@@ -282,7 +282,7 @@ test('opens a group page from its typed address and names an address no group ho
 	await page.goto(`/admin/field-groups/${group.id}`)
 	const main = page.getByRole('main')
 	await expect(main.getByRole('heading', { level: 2, name: group.title })).toBeVisible()
-	await expect(backToList(main)).toHaveAttribute('href', '/admin/field-groups')
+	await expect(groupsListLink(main)).toHaveAttribute('href', '/admin/field-groups')
 
 	await page.goto('/admin/field-groups/2147483647')
 	await expect(main.getByRole('heading', { level: 2, name: 'Field Group', exact: true })).toBeVisible()
@@ -320,18 +320,18 @@ test('asks before a draft leaves by the breadcrumb, stays on Keep editing and le
 	const titleInput = main.getByRole('region', { name: 'Field group settings' }).getByRole('textbox', { name: 'Title' })
 	await titleInput.fill(draftTitle)
 
-	await backToList(main).click()
+	await groupsListLink(main).click()
 	const discardDialog = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
 	await discardDialog.getByRole('button', { name: 'Keep editing', exact: true }).click()
 	await expect(discardDialog).toBeHidden()
 	await expect(page).toHaveURL(new RegExp(`/admin/field-groups/${group.id}$`))
 	await expect(titleInput).toHaveValue(draftTitle)
 
-	await backToList(main).click()
+	await groupsListLink(main).click()
 	await discardDialog.getByRole('button', { name: 'Discard changes', exact: true }).click()
 
 	await expect(page).toHaveURL(/\/admin\/field-groups$/)
-	const list = page.getByRole('region', { name: 'Field Groups' })
+	const list = page.getByRole('group', { name: 'Field Groups' })
 	await expect(list.getByRole('link', { name: group.title, exact: true })).toBeVisible()
 })
 
@@ -350,8 +350,8 @@ test('moves a field at once and stores the newest order once the order on its wa
 		await route.continue()
 	})
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const fieldsRegion = page.getByRole('main').getByRole('region', { name: 'Fields' })
-	const deleteButtons = fieldsRegion.getByRole('button', { name: /^Delete / })
+	const fields = page.getByRole('group', { name: 'Fields', exact: true })
+	const deleteButtons = fields.getByRole('button', { name: /^Delete / })
 	await expect(deleteButtons).toHaveCount(2)
 
 	const moveDownButton = fieldRow(page, 'Duration').getByRole('button', { name: 'Move Duration down' })
@@ -468,7 +468,7 @@ test('adds Name and Role inside an open repeater from its own form, each row clo
 	await labelInput.fill('Name')
 	await labelInput.press('Enter')
 	await expect(page.locator('.godmin-toast', { hasText: 'Name declared.' })).toBeVisible()
-	const subFields = team.getByRole('region', { name: 'Sub fields of Team' })
+	const subFields = team.getByRole('group', { name: 'Sub fields of Team' })
 	await expect(subFields.getByRole('button', { name: 'Name', exact: true })).toHaveAttribute('aria-expanded', 'false')
 	await expect(labelInput).toHaveValue('')
 	await expect(labelInput).toBeFocused()
@@ -482,7 +482,7 @@ test('adds Name and Role inside an open repeater from its own form, each row clo
 	await expect(page.getByRole('dialog')).toHaveCount(0)
 	await page.reload()
 
-	const reloadedSubFields = (await openField(page, 'Team')).getByRole('region', { name: 'Sub fields of Team' })
+	const reloadedSubFields = (await openField(page, 'Team')).getByRole('group', { name: 'Sub fields of Team' })
 	const deleteButtons = reloadedSubFields.getByRole('button', { name: /^Delete / })
 	await expect(deleteButtons).toHaveCount(2)
 	await expect(deleteButtons.first()).toHaveAccessibleName('Delete Name')
@@ -506,7 +506,7 @@ test('adds a Hero layout from the form of an open flexible field, then a Title f
 	await layoutForm.getByRole('textbox', { name: 'Label', exact: true }).fill('Hero')
 	await addLayoutButton.click()
 	await expect(page.locator('.godmin-toast', { hasText: 'Hero declared.' })).toBeVisible()
-	const layouts = features.getByRole('region', { name: 'Layouts of Features' })
+	const layouts = features.getByRole('group', { name: 'Layouts of Features' })
 	const toggle = layouts.getByRole('button', { name: 'Hero', exact: true })
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
@@ -526,7 +526,7 @@ test('adds a Hero layout from the form of an open flexible field, then a Title f
 	await labelInput.fill('Title')
 	await labelInput.press('Enter')
 	await expect(page.locator('.godmin-toast', { hasText: 'Title declared.' })).toBeVisible()
-	const heroSubFields = hero.getByRole('region', { name: 'Sub fields of Hero' })
+	const heroSubFields = hero.getByRole('group', { name: 'Sub fields of Hero' })
 	await expect(heroSubFields.getByRole('button', { name: 'Title', exact: true })).toHaveAttribute(
 		'aria-expanded',
 		'false',
@@ -534,9 +534,9 @@ test('adds a Hero layout from the form of an open flexible field, then a Title f
 	await page.reload()
 
 	const reloadedFeatures = await openField(page, 'Features')
-	const reloadedLayouts = reloadedFeatures.getByRole('region', { name: 'Layouts of Features' })
+	const reloadedLayouts = reloadedFeatures.getByRole('group', { name: 'Layouts of Features' })
 	await reloadedLayouts.getByRole('button', { name: 'Hero', exact: true }).click()
-	const reloadedHeroSubFields = reloadedFeatures.getByRole('region', { name: 'Sub fields of Hero' })
+	const reloadedHeroSubFields = reloadedFeatures.getByRole('group', { name: 'Sub fields of Hero' })
 	await expect(reloadedHeroSubFields.getByRole('button', { name: 'Title', exact: true })).toBeVisible()
 })
 
@@ -551,8 +551,7 @@ test('holds the columns of the fields table still on a wide screen while a field
 	await expect(fieldRow(page, 'Fax')).toBeVisible()
 	const headerEdges = () =>
 		page
-			.getByRole('main')
-			.getByRole('region', { name: 'Fields' })
+			.getByRole('group', { name: 'Fields', exact: true })
 			.locator('table')
 			.first()
 			.locator(':scope > thead th')
@@ -574,7 +573,7 @@ test('wraps a long one word label and API name inside their columns when the fie
 	await textFieldIn(page, group, longWord)
 	await page.setViewportSize({ width: 1500, height: 900 })
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const fields = page.getByRole('main').getByRole('region', { name: 'Fields' })
+	const fields = page.getByRole('group', { name: 'Fields', exact: true })
 	await expect(fields.getByRole('columnheader', { name: 'Kind' })).toBeVisible()
 	const row = fieldRow(page, longWord)
 	const rightEdgeOf = async (target: Locator) => {
@@ -596,7 +595,7 @@ test('wraps a long one word label and API name inside their columns when the fie
 	)
 })
 
-test('keeps an open field inside its region on a phone, its open part padded 16px', async ({ page }) => {
+test('keeps an open field inside the box of its table on a phone, its open part padded 16px', async ({ page }) => {
 	const group = await createIsolatedGroup(page, 'Clinic')
 	await textFieldIn(page, group, 'Phone')
 	await page.setViewportSize(PHONE)
@@ -610,18 +609,18 @@ test('keeps an open field inside its region on a phone, its open part padded 16p
 		.poll(
 			() =>
 				detailBody.evaluate((node) => {
-					const regionRect = (node.closest('[role="region"]') as HTMLElement).getBoundingClientRect()
+					const boxRect = (node.closest('.godmin-table-scroll') as HTMLElement).getBoundingClientRect()
 					const bodyRect = node.getBoundingClientRect()
 					const style = getComputedStyle(node)
 					return {
 						isInside:
-							Math.round(bodyRect.left) >= Math.round(regionRect.left) &&
-							Math.round(bodyRect.right) <= Math.round(regionRect.right),
+							Math.round(bodyRect.left) >= Math.round(boxRect.left) &&
+							Math.round(bodyRect.right) <= Math.round(boxRect.right),
 						padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
 						pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 					}
 				}),
-			{ message: 'the open part fits its region' },
+			{ message: 'the open part fits the box of its table' },
 		)
 		.toEqual({ isInside: true, padding: ['16px', '16px', '16px', '16px'], pageOverflow: 0 })
 })
@@ -633,7 +632,7 @@ test('keeps each button and badge beside a label on one line, in a container too
 	await sectionIn(page, group, 'Author', 'Byline')
 	await page.goto(`/admin/field-groups/${group.id}`)
 	await openField(page, 'Author')
-	const authorSubFields = page.getByRole('region', { name: 'Sub fields of Author' })
+	const authorSubFields = page.getByRole('group', { name: 'Sub fields of Author' })
 	const byline = authorSubFields.getByRole('row').filter({ has: page.getByText('Byline', { exact: true }) })
 	const toggle = byline.getByRole('button', { name: 'Byline', exact: true })
 	await toggle.click()

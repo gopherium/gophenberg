@@ -9,6 +9,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
 import { updatesQueryKey } from '../updates/api'
+import { adminCanvas, findAdminMenu, screenHeadingTexts } from './adminFrame'
 import { listenAt } from './announcements'
 import { classesOf } from './classes'
 import { renderAt } from './render'
@@ -246,7 +247,7 @@ test('drops the heading saying an update is available while it runs, as WordPres
 
 	await underWay('Downloading Gophenberg 0.20.1…')
 
-	expect(screen.queryByRole('heading', { level: 3, name: 'An updated version of Gophenberg is available.' })).toBeNull()
+	expect(screen.queryByRole('heading', { name: 'An updated version of Gophenberg is available.' })).toBeNull()
 })
 
 test('follows the update one step at a time, marking the step under way', async () => {
@@ -307,7 +308,7 @@ test('marks the step under way by its colour and its spinner alone', () => {
 })
 
 test('says the update succeeded once the new version runs and offers to reload the admin', async () => {
-	const polite = listenAt('polite')
+	const politeMessages = listenAt('polite')
 	const site = await updateToPatch()
 
 	site('down')
@@ -319,8 +320,8 @@ test('says the update succeeded once the new version runs and offers to reload t
 	expect(reload).toHaveAttribute('href', '/admin/update-core')
 	expect(reload.className).toBe(classesOf(<Notice.ActionLink href="/">Reload</Notice.ActionLink>))
 	expect(screen.getByText('Current version: 0.20.1')).toBeInTheDocument()
-	expect(within(screen.getByRole('main')).queryByRole('list')).toBeNull()
-	await waitFor(() => expect(polite()).toContain('Gophenberg updated successfully.'))
+	expect(within(adminCanvas()).queryByRole('list')).toBeNull()
+	await waitFor(() => expect(politeMessages()).toContain('Gophenberg updated successfully.'))
 })
 
 test('says the update succeeded once the new version runs while another session holds the update lock', async () => {
@@ -417,7 +418,7 @@ test('says a retry of a version the rollback unit took back failed before anythi
 })
 
 test('says the update stays failed once a release past the minimum version fails its start check', async () => {
-	const assertive = listenAt('assertive')
+	const assertiveMessages = listenAt('assertive')
 	const site = await startUpdate(longJumpWaiting, { ...longJumpWaiting, updating: true, job: patchAt('download').job })
 
 	site('down')
@@ -433,12 +434,12 @@ test('says the update stays failed once a release past the minimum version fails
 		`${UPDATING_PAGE}#restoring-on-a-server-install`,
 	)
 	expect(screen.queryByText('Checking the new version…')).toBeNull()
-	expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
-	await waitFor(() => expect(assertive()).toContain(STAYS_FAILED))
+	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
+	await waitFor(() => expect(assertiveMessages()).toContain(STAYS_FAILED))
 })
 
 test('says an update stays failed, speaking nothing, when the screen opens after its start check failed', async () => {
-	const assertive = listenAt('assertive')
+	const assertiveMessages = listenAt('assertive')
 	siteAnswering(patchStaysFailed)
 	renderAt('/update-core')
 
@@ -447,8 +448,8 @@ test('says an update stays failed, speaking nothing, when the screen opens after
 		'href',
 		`${UPDATING_PAGE}#restoring-on-a-server-install`,
 	)
-	expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
-	expect(assertive()).toEqual([])
+	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
+	expect(assertiveMessages()).toEqual([])
 })
 
 test('says the update failed before anything changed, with the reason the server gave', async () => {
@@ -737,13 +738,13 @@ test('says an update already under way when the screen opens went back once the 
 test.each([
 	['succeeded once it passes', patchRunning('committed'), 'Gophenberg updated successfully.'],
 	['went back once it fails', patchWentBack, 'Gophenberg went back to 0.20.0 and is running normally.'],
-])('says an update the screen opens on while the new version checks itself %s', async (_ending, ended, words) => {
+])('says an update the screen opens on while the new version checks itself %s', async (_ending, overview, words) => {
 	const site = siteAnswering(patchRunning('switched'))
 	renderAt('/update-core')
 
 	await underWay('Checking the new version…')
-	expect(screen.queryByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' })).toBeNull()
-	site(ended)
+	expect(screen.queryByRole('heading', { name: 'You have the latest version of Gophenberg.' })).toBeNull()
+	site(overview)
 
 	expect(await screen.findByText(words)).toBeInTheDocument()
 })
@@ -752,7 +753,7 @@ test('leaves the focus on the menu when Updates opens on an update under way', a
 	siteAnswering(patchAt('stage'))
 	renderAt('/content/post')
 
-	const nav = await screen.findByRole('region', { name: 'Navigation' })
+	const nav = await findAdminMenu()
 	const updates = await within(nav).findByRole('link', { name: 'Updates 1 update available' })
 	await userEvent.click(updates)
 

@@ -17,6 +17,7 @@ import { expect, test } from 'vitest'
 
 import '../index.css'
 import { Layout } from '../Layout'
+import { adminCanvas } from './adminFrame'
 
 const BLEED = 'godmin-layout__canvas--bleed'
 
@@ -58,14 +59,6 @@ function renderCanvas(sectionMode?: CanvasMode, outerMode?: CanvasMode) {
 }
 
 /**
- * Returns the canvas element the layout rendered.
- * @returns The canvas element.
- */
-function canvas(): HTMLElement {
-	return document.querySelector('.godmin-layout__canvas') as HTMLElement
-}
-
-/**
  * Returns the value one design token takes on the nearest theme around an element.
  * @param element - The element the theme wraps.
  * @param token - The custom property name.
@@ -82,7 +75,7 @@ function tokenAround(element: Element, token: string): string {
 function frameColours(): { sidebar: string, line: string } {
 	return {
 		sidebar: tokenAround(document.querySelector('.godmin-layout') as Element, SIDEBAR_TOKEN),
-		line: tokenAround(canvas(), LINE_TOKEN),
+		line: tokenAround(adminCanvas(), LINE_TOKEN),
 	}
 }
 
@@ -90,35 +83,35 @@ test('pads the canvas of a route that asks for nothing', async () => {
 	renderCanvas()
 
 	expect(await screen.findByText('section canvas')).toBeInTheDocument()
-	expect(canvas()).not.toHaveClass(BLEED)
+	expect(adminCanvas()).not.toHaveClass(BLEED)
 })
 
 test('bleeds the canvas where the route asks for it', async () => {
 	renderCanvas('bleed')
 
 	expect(await screen.findByText('section canvas')).toBeInTheDocument()
-	expect(canvas()).toHaveClass(BLEED)
+	expect(adminCanvas()).toHaveClass(BLEED)
 })
 
 test('pads the canvas where the route asks for it', async () => {
 	renderCanvas('padded')
 
 	expect(await screen.findByText('section canvas')).toBeInTheDocument()
-	expect(canvas()).not.toHaveClass(BLEED)
+	expect(adminCanvas()).not.toHaveClass(BLEED)
 })
 
 test('takes the canvas mode from the nearest route that declares one', async () => {
 	renderCanvas('padded', 'bleed')
 
 	expect(await screen.findByText('section canvas')).toBeInTheDocument()
-	expect(canvas()).not.toHaveClass(BLEED)
+	expect(adminCanvas()).not.toHaveClass(BLEED)
 })
 
 test('inherits the canvas mode when the route declares none', async () => {
 	renderCanvas(undefined, 'bleed')
 
 	expect(await screen.findByText('section canvas')).toBeInTheDocument()
-	expect(canvas()).toHaveClass(BLEED)
+	expect(adminCanvas()).toHaveClass(BLEED)
 })
 
 test('paints the frame in the colours the admin kit picks', async () => {

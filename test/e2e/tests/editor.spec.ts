@@ -161,7 +161,7 @@ test('publishes what was written without a draft save first', async ({ page }) =
 })
 
 test('keeps an edit made to an already published post', async ({ page }) => {
-	const added = `The words the update added ${RUN}.`
+	const addedText = `The words the update added ${RUN}.`
 	await openNewDraft(page)
 	await writeThePost(page)
 	await page.getByRole('button', { name: 'Publish', exact: true }).click()
@@ -170,13 +170,18 @@ test('keeps an edit made to an already published post', async ({ page }) => {
 	await clickAtEnd(canvas(page).getByText(PARAGRAPH))
 	await page.keyboard.press('End')
 	await page.keyboard.press('Enter')
-	await page.keyboard.type(added)
-	await expect(canvas(page).getByText(added)).toBeVisible()
-	await page.getByRole('button', { name: 'Update' }).click()
-	await expect(shown(page, 'Post published.')).toBeVisible()
+	await page.keyboard.type(addedText)
+	await expect(canvas(page).getByText(addedText)).toBeVisible()
+	const [updateResponse] = await Promise.all([
+		page.waitForResponse(
+			(response) => response.request().method() === 'PATCH' && response.url().includes('/api/content/'),
+		),
+		page.getByRole('button', { name: 'Update' }).click(),
+	])
+	expect(updateResponse.ok()).toBe(true)
 
 	await page.reload()
-	await expect(canvas(page).getByText(added)).toBeVisible()
+	await expect(canvas(page).getByText(addedText)).toBeVisible()
 })
 
 test('round-trips every field of the editor without a full reload', async ({ page }) => {

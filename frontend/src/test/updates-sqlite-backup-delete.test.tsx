@@ -124,7 +124,7 @@ function renderSQLiteUpdates(user: User = adminUser) {
  */
 async function openBackupRows(): Promise<HTMLElement[]> {
 	renderSQLiteUpdates()
-	const table = await screen.findByRole('region', { name: 'Backups' })
+	const table = await screen.findByRole('group', { name: 'Backups' })
 	return within(table).getAllByRole('row').slice(1)
 }
 
@@ -200,7 +200,7 @@ async function openDeleteConfirmUnderShortLimit(): Promise<HTMLElement> {
 	serveBackupFiles(backupFileList)
 	serveUpdates(sqliteUpToDate)
 	renderWithRouterAt('/update-core', adminUser, AdminHost)
-	await screen.findByRole('region', { name: 'Backups' })
+	await screen.findByRole('group', { name: 'Backups' })
 	return openDeleteConfirm(updateKindBackup.name)
 }
 
@@ -264,7 +264,7 @@ test('gives the focus to the Backups heading when the reader cancels once the li
 	serveBackupFiles(backupFileList)
 	serveUpdates(sqliteUpToDate)
 	const client = renderAt('/update-core', adminUser)
-	await screen.findByRole('region', { name: 'Backups' })
+	await screen.findByRole('group', { name: 'Backups' })
 	const dialog = await openDeleteConfirm(updateKindBackup.name)
 	serveBackupListFailureOnce()
 	await client.invalidateQueries({ queryKey: ['sqlite-backups'] })
@@ -290,7 +290,7 @@ test(
 		expect(backupRequests).toEqual([`DELETE /api/sqlite-backups/${updateKindBackup.name}`])
 		expect(screen.queryByText(updateKindBackup.name)).toBeNull()
 		expect(await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE_AFTER_DELETE)).toBeVisible()
-		await waitFor(() => expect(screen.getByRole('region', { name: 'Backups' })).toHaveFocus())
+		await waitFor(() => expect(screen.getByRole('group', { name: 'Backups' })).toHaveFocus())
 	},
 )
 
@@ -319,7 +319,7 @@ test(
 
 		expect(await findToast(`Could not delete the backup. ${NOT_FOUND_WORDS}`)).toBeInTheDocument()
 		expect(screen.queryByText(updateKindBackup.name)).toBeNull()
-		await waitFor(() => expect(screen.getByRole('region', { name: 'Backups' })).toHaveFocus())
+		await waitFor(() => expect(screen.getByRole('group', { name: 'Backups' })).toHaveFocus())
 	},
 )
 
@@ -328,7 +328,7 @@ test('says the last backup was deleted, takes the Backups section away and leave
 	serveBackupFiles([updateKindBackup])
 	serveUpdates(sqliteWithUpdateKindBackupAlone)
 	renderAt('/update-core', adminUser)
-	await screen.findByRole('region', { name: 'Backups' })
+	await screen.findByRole('group', { name: 'Backups' })
 	const consoleErrorSpy = vi.spyOn(console, 'error')
 	onTestFinished(() => consoleErrorSpy.mockRestore())
 	const dialog = await openDeleteConfirm(updateKindBackup.name)
@@ -341,7 +341,7 @@ test('says the last backup was deleted, takes the Backups section away and leave
 	expect(backupRequests).toEqual([`DELETE /api/sqlite-backups/${updateKindBackup.name}`])
 	await waitForConfirmToLeave()
 	expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
-	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+	expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 	expect(document.body).toHaveFocus()
 	expect(consoleErrorSpy).not.toHaveBeenCalled()
 })
@@ -353,7 +353,7 @@ test(
 		serveBackupFiles([updateKindBackup])
 		serveUpdates({ ...sqliteWithUpdateKindBackupAlone, scheduled_backup_failure: shortOfSpaceFailure })
 		renderAt('/update-core', adminUser)
-		await screen.findByRole('region', { name: 'Backups' })
+		await screen.findByRole('group', { name: 'Backups' })
 		const dialog = await openDeleteConfirm(updateKindBackup.name)
 		serveBackupFiles([])
 		serveUpdates(sqliteOverviewWithFailedScheduledBackupAndNoBackup)
@@ -362,9 +362,9 @@ test(
 
 		expect(await findToast('Backup permanently deleted.')).toBeInTheDocument()
 		await waitForConfirmToLeave()
-		expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
+		expect(screen.queryByRole('group', { name: 'Backups' })).toBeNull()
 		expect(screen.getByText(shortOfSpaceFailure.error)).toBeVisible()
-		await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: 'Backups' })).toHaveFocus())
+		await waitFor(() => expect(screen.getByRole('heading', { name: 'Backups' })).toHaveFocus())
 	},
 )
 
@@ -476,7 +476,7 @@ test.each(['es-ES', 'fr-FR'] as const)('names the delete and its confirm in %s',
 test('shows no Delete button to a session carrying download_backups alone', async () => {
 	renderSQLiteUpdates({ ...defaultUser, role: 'maintainer', capabilities: [UPDATE_CORE, DOWNLOAD_BACKUPS] })
 
-	const table = await screen.findByRole('region', { name: 'Backups' })
+	const table = await screen.findByRole('group', { name: 'Backups' })
 
 	expect(within(table).getAllByRole('link')).toHaveLength(backupFileList.length)
 	expect(within(table).queryAllByRole('button')).toEqual([])

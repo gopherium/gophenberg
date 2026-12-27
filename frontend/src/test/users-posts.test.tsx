@@ -8,6 +8,7 @@ import { beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { adminBasepath } from '../basepath'
 import { catalogFor } from '../i18n/catalog'
+import { findAdminMenu } from './adminFrame'
 import { classesOf } from './classes'
 import { renderAt } from './render'
 import { POST_TYPE, PAGE_TYPE, serveTypes } from './typeFixtures'
@@ -112,7 +113,7 @@ test.each([
 	renderAt('/users')
 
 	await rowOf(EDITOR.name)
-	await within(await screen.findByRole('region', { name: 'Navigation' })).findByRole('link', { name: 'Pages' })
+	await within(await findAdminMenu()).findByRole('link', { name: 'Pages' })
 
 	const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
 

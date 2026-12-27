@@ -8,6 +8,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { shadowings } from '../content/GroupsScreen'
 import { typesQueryKey } from '../content/nav'
 import { catalogFor } from '../i18n/catalog'
+import { adminCanvas } from './adminFrame'
 import { listenAt } from './announcements'
 import { fieldRow } from './groupFieldsFixtures'
 import { renderAt } from './render'
@@ -83,7 +84,7 @@ test('warns which group serves a key another group also holds', async () => {
 	listing([DETAILS, EXTRAS])
 	renderAt('/field-groups')
 
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	expect(
 		screen.getByText('subtitle is served by Article details, so Extras does not show it on Posts.'),
@@ -106,12 +107,12 @@ test('marks the losing group and leaves the winning one alone', async () => {
 	listing([DETAILS, EXTRAS])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
-	const losing = within(table).getByRole('row', { name: /Extras/ })
-	expect(within(losing).getByText('Shadowed')).toBeInTheDocument()
-	const winning = within(table).getByRole('row', { name: /Article details/ })
-	expect(within(winning).queryByText('Shadowed')).not.toBeInTheDocument()
+	const losingRow = within(table).getByRole('row', { name: /Extras/ })
+	expect(within(losingRow).getByText('Shadowed')).toBeInTheDocument()
+	const winningRow = within(table).getByRole('row', { name: /Article details/ })
+	expect(within(winningRow).queryByText('Shadowed')).not.toBeInTheDocument()
 })
 
 test('stays quiet while the groups reach different content', async () => {
@@ -121,7 +122,7 @@ test('stays quiet while the groups reach different content', async () => {
 	])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	expect(screen.queryByText(/is served by/)).not.toBeInTheDocument()
 	expect(within(table).queryByText('Shadowed')).not.toBeInTheDocument()
@@ -131,7 +132,7 @@ test('stays quiet while the losing group is inactive', async () => {
 	listing([DETAILS, { ...EXTRAS, active: false }])
 	renderAt('/field-groups')
 
-	await screen.findByRole('region', { name: 'Field Groups' })
+	await screen.findByRole('group', { name: 'Field Groups' })
 
 	expect(screen.queryByText(/is served by/)).not.toBeInTheDocument()
 })
@@ -142,7 +143,7 @@ test('says the overlaps are unknown while the content types are out of reach', a
 	listing([DETAILS, EXTRAS])
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
 	expect(
 		screen.getByText(
@@ -156,7 +157,7 @@ test('says the overlaps may be out of date when the types cannot be refreshed', 
 	vi.spyOn(console, 'error').mockImplementation(() => {})
 	listing([DETAILS, EXTRAS])
 	const client = renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	expect(within(table).getByText('Shadowed')).toBeInTheDocument()
 
 	server.use(http.get('/api/types', () => new HttpResponse(null, { status: 500 })))
@@ -176,12 +177,11 @@ test('says the overlaps may be out of date when the types cannot be refreshed', 
 /**
  * Returns the main work of the page of a group once it carries the group's title.
  * @param title - The title of the group.
- * @returns The main region.
+ * @returns The canvas element.
  */
 async function groupPage(title: string) {
-	const main = await screen.findByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: title })
-	return main
+	await screen.findByRole('heading', { name: title })
+	return adminCanvas()
 }
 
 const MORE = { ...EXTRAS, id: 5, key: 'more', title: 'More', position: 3 }

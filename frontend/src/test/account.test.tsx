@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
 import { sessionQueryKey } from '@gopherium/react-auth'
+import { findAdminMenu } from './adminFrame'
 import { renderAt } from './render'
 
 beforeEach(() => {
@@ -70,7 +71,7 @@ test('shows no version line in the menu and asks the server for no version', asy
 	expect(await screen.findByText('Grace Hopper')).toBeInTheDocument()
 	await waitFor(() => expect(client.isFetching()).toBe(0))
 
-	const sidebar = screen.getByRole('region', { name: 'Navigation' })
+	const sidebar = await findAdminMenu()
 	expect(sidebar.querySelector('.godmin-sidebar__footer-note')).toBeNull()
 	expect(versionRequestCount).toBe(0)
 })

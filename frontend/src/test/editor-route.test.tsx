@@ -5,6 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
+import { adminCanvas, findAdminMenu, queryAdminMenu, screenHeadingTexts } from './adminFrame'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { storedPost, storedPostWithId } from './postFixture'
 import { PAGE_TYPE, POST_TYPE, serveTypes } from './typeFixtures'
@@ -28,7 +29,7 @@ test('the editor route carries none of the admin chrome', async () => {
 
 	await screen.findByTitle('Editor canvas')
 
-	expect(screen.queryByRole('region', { name: 'Navigation' })).not.toBeInTheDocument()
+	expect(queryAdminMenu()).not.toBeInTheDocument()
 	expect(screen.queryByRole('heading', { name: 'Gophenberg' })).not.toBeInTheDocument()
 	expect(document.querySelector('.godmin-layout')).toBeNull()
 	expect(document.querySelector('.godmin-layout__canvas')).toBeNull()
@@ -37,16 +38,16 @@ test('the editor route carries none of the admin chrome', async () => {
 test('framed routes still render the admin chrome', async () => {
 	renderAt('/')
 
-	expect(await screen.findByRole('region', { name: 'Navigation' })).toBeInTheDocument()
+	expect(await findAdminMenu()).toBeInTheDocument()
 	expect(document.querySelector('.godmin-layout')).not.toBeNull()
 })
 
 /**
  * Returns the menu row the admin sidebar draws for posts, once the registry answers.
- * @returns The Posts link in the Navigation region.
+ * @returns The Posts link in the menu.
  */
 async function postsMenuRow(): Promise<HTMLElement> {
-	const menu = await screen.findByRole('region', { name: 'Navigation' })
+	const menu = await findAdminMenu()
 	return within(menu).findByRole('link', { name: 'Posts' })
 }
 
@@ -57,7 +58,7 @@ test('draws the reading view of a trashed post in the admin frame, beside the me
 	const words = await screen.findByText(/This item is in the trash/)
 
 	expect(await postsMenuRow()).toHaveAttribute('aria-current', 'page')
-	expect(screen.getByRole('main')).toContainElement(words)
+	expect(adminCanvas()).toContainElement(words)
 })
 
 test('draws the reading view of a post another account wrote in the admin frame', async () => {
@@ -66,16 +67,15 @@ test('draws the reading view of a post another account wrote in the admin frame'
 	const words = await screen.findByText(/another account wrote this/i)
 
 	expect(await postsMenuRow()).toHaveAttribute('aria-current', 'page')
-	expect(screen.getByRole('main')).toContainElement(words)
+	expect(adminCanvas()).toContainElement(words)
 })
 
-test('names a reading view with its only second level heading, beside the sidebar', async () => {
+test('names a reading view after the post, its only heading', async () => {
 	renderAt(EDITOR_PATH, author)
 
-	const main = await screen.findByRole('main')
+	await screen.findByRole('heading', { name: storedPost.title })
 
-	expect(await within(main).findByRole('heading', { level: 2 })).toHaveTextContent(storedPost.title)
-	expect(within(main).queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+	expect(screenHeadingTexts()).toEqual([storedPost.title])
 })
 
 test('reports a post that could not load in the admin frame', async () => {
@@ -85,7 +85,7 @@ test('reports a post that could not load in the admin frame', async () => {
 	const words = await screen.findByText('Could not load that post.')
 
 	expect(await postsMenuRow()).toBeInTheDocument()
-	expect(screen.getByRole('main')).toContainElement(words)
+	expect(adminCanvas()).toContainElement(words)
 })
 
 /**

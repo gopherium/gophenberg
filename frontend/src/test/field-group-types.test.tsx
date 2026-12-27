@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest'
 
 import { groupsQueryKey } from '../content/groups'
 import { typesQueryKey } from '../content/nav'
+import { adminCanvas } from './adminFrame'
 import { findVisibleAlert, visibleAlerts } from './announcements'
 import { DETAILS, EXTRAS, fieldRow, listing, SUBTITLE } from './groupFieldsFixtures'
 import { renderAt } from './render'
@@ -25,9 +26,8 @@ const PLUGIN_GROUP = { ...EXTRAS, id: 5, key: 'event-details', title: 'Event det
 
 /** Returns the main work of the page once it carries the title. */
 async function pageTitled(title: string) {
-	const main = await screen.findByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: title })
-	return main
+	await screen.findByRole('heading', { name: title })
+	return adminCanvas()
 }
 
 /** Answers every later read of each address with a server error, keeping the console quiet about it. */

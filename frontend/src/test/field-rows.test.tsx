@@ -24,12 +24,12 @@ import {
 	openFields,
 	partOf,
 	READING_TIME,
-	saveOf,
 	serveFieldGroups,
 	SUBTITLE,
 	toggleOf,
 } from './groupFieldsFixtures'
 import { renderAt } from './render'
+import { saveChangesButton } from './settingsPage'
 import { declarations } from './stylesheet'
 import { cellBoxes } from './tableCells'
 
@@ -406,12 +406,12 @@ test('shows what a field save stored though the groups could not be read again',
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	expect(await within(main).findByText('The field groups could not be loaded.')).toBeInTheDocument()
 
 	const reopenedPart = await openField(main, 'Subtitle line')
 	await userEvent.type(within(reopenedPart).getByRole('textbox', { name: 'Label' }), ' again')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sentBodies).toHaveLength(2))
 	expect(sentBodies[1]).toEqual({
@@ -612,13 +612,13 @@ test('drops the draft of a deleted field, so a field added later under its key s
 	await userEvent.click(within(warning).getByRole('button', { name: 'Delete the field' }))
 	await waitFor(() => expect(within(fieldsOf(main)).queryByText('Summary')).toBeNull())
 
-	const adding = within(main).getAllByRole('textbox', { name: 'Label' }).at(-1) as HTMLElement
-	await userEvent.type(adding, 'Summary')
+	const labelInput = within(main).getAllByRole('textbox', { name: 'Label' }).at(-1) as HTMLElement
+	await userEvent.type(labelInput, 'Summary')
 	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
 
 	const row = await fieldRow(main, 'Summary')
 	expect(within(labelCell(row)).queryByText('Unsaved changes')).toBeNull()
-	expect(within(main).getByRole('button', { name: 'Save changes' })).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 	expect(toggleOf(row, 'Summary')).toHaveAttribute('aria-expanded', 'false')
 })
 
@@ -642,7 +642,7 @@ test.each([
 	await waitFor(() => expect(within(main).getByRole('button', { name: asked.focused })).toHaveFocus())
 })
 
-test('puts the focus on the Fields region once its last field is deleted', async () => {
+test('puts the focus on the Fields box once its last field is deleted', async () => {
 	listing([{ ...DETAILS, fields: [SUBTITLE] }, EXTRAS])
 	server.use(
 		http.delete('/api/groups/3/fields/subtitle', () => {

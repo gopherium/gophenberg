@@ -4,6 +4,7 @@ import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, expect } from 'vitest'
+import { findScreenList } from './adminFrame'
 
 /** The built-in type a new site opens on, as the registry answers it. */
 export const POST_TYPE = {
@@ -73,23 +74,23 @@ export function serveTypes(...rows: Record<string, unknown>[]) {
 
 /** What a reader of one language finds the list under. */
 export interface Reader {
-	/** The name the list region is known by. */
-	region: string
+	/** The name the list carries. */
+	listName: string
 }
 
 /** How an English reader finds the list. */
-const ENGLISH: Reader = { region: 'Content Types' }
+const ENGLISH: Reader = { listName: 'Content Types' }
 
 /** How a Spanish reader finds the list. */
-export const SPANISH: Reader = { region: 'Tipos de contenido' }
+export const SPANISH: Reader = { listName: 'Tipos de contenido' }
 
 /**
- * Returns the queries of the list region once it shows.
+ * Returns the queries of the list once it shows.
  * @param reader - How the reader finds the list, an English one unless a test names another.
- * @returns The queries bound to the region.
+ * @returns The queries bound to the list.
  */
 export async function typesList(reader = ENGLISH) {
-	return within(await screen.findByRole('region', { name: reader.region }))
+	return within(await findScreenList(reader.listName))
 }
 
 /**

@@ -216,14 +216,14 @@ async function noteLinePlacementOf(element: Locator) {
 }
 
 /**
- * Returns how far the table region holding an element scrolls sideways.
- * @param element - The element inside a godmin table region.
- * @returns The overflow of the region in pixels.
+ * Returns how far the box of the table holding an element scrolls sideways.
+ * @param element - The box itself or an element inside it.
+ * @returns The overflow of the box in pixels.
  */
-async function sidewaysOf(element: Locator) {
+async function sidewaysOverflowOf(element: Locator) {
 	return element.evaluate((node) => {
-		const region = node.closest('.godmin-table-scroll') as HTMLElement
-		return region.scrollWidth - region.clientWidth
+		const scrollBox = node.closest('.godmin-table-scroll') as HTMLElement
+		return scrollBox.scrollWidth - scrollBox.clientWidth
 	})
 }
 
@@ -254,9 +254,9 @@ async function footerOf(close: Locator) {
 /**
  * Returns how far the document and the canvas overflow the screen.
  * @param page - The page to measure.
- * @returns The overflow of each region in pixels.
+ * @returns The overflow of each in pixels.
  */
-async function spills(page: Page) {
+async function pageOverflow(page: Page) {
 	return page.evaluate(() => {
 		const canvas = document.querySelector('.godmin-layout__canvas')
 		const width = document.documentElement.clientWidth
@@ -312,10 +312,10 @@ test.afterEach(async ({ page }) => {
 })
 
 test('seeds a hostile post and fits every screen to a phone', async ({ page }) => {
-	const created = await page.request.post('/api/content', {
+	const createResponse = await page.request.post('/api/content', {
 		data: { type: 'post', title: `${LONG_TITLE} ${UNBREAKABLE}` },
 	})
-	expect(created.status()).toBe(201)
+	expect(createResponse.status()).toBe(201)
 	const group = await groupOfItsOwn(page)
 
 	const screens = [
@@ -334,39 +334,39 @@ test('seeds a hostile post and fits every screen to a phone', async ({ page }) =
 		await page.goto(path)
 		await expect(page.getByRole('main')).toBeVisible()
 
-		const overflow = await spills(page)
+		const overflow = await pageOverflow(page)
 		expect(overflow.document, `${path} spills the document`).toBeLessThanOrEqual(0)
 		expect(overflow.canvas, `${path} spills the canvas`).toBeLessThanOrEqual(0)
 	}
 	await page.goto(`/admin/field-groups/${group}`)
-	const fields = page.getByRole('main').getByRole('region', { name: 'Fields' })
+	const fields = page.getByRole('group', { name: 'Fields', exact: true })
 	await expect(fields.getByRole('row').filter({ has: page.getByText('Measure', { exact: true }) })).toBeVisible()
-	const grouped = await spills(page)
-	expect(grouped.document, 'the page of a group spills the document').toBeLessThanOrEqual(0)
-	expect(grouped.canvas, 'the page of a group spills the canvas').toBeLessThanOrEqual(0)
+	const overflow = await pageOverflow(page)
+	expect(overflow.document, 'the page of a group spills the document').toBeLessThanOrEqual(0)
+	expect(overflow.canvas, 'the page of a group spills the canvas').toBeLessThanOrEqual(0)
 })
 
 test('sets the field count of a group level with its Move up button in the field groups table at 1280', async ({
 	page,
 }) => {
 	const group = await groupOfItsOwn(page)
-	const second = await page.request.post(`/api/groups/${group}/fields`, {
+	const declareResponse = await page.request.post(`/api/groups/${group}/fields`, {
 		data: { key: 'width', label: 'Width', kind: 'text', many: false, required: false },
 	})
-	expect(second.status()).toBe(201)
+	expect(declareResponse.status()).toBe(201)
 	const title = `${LONG_TITLE} ${RUN}`
 	await page.setViewportSize(LAPTOP)
 
 	await page.goto('/admin/field-groups')
-	const listed = page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) })
-	const up = listed.getByRole('button', { name: `Move ${title} up`, exact: true })
-	await expect(up).toBeVisible()
+	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) })
+	const moveUpButton = row.getByRole('button', { name: `Move ${title} up`, exact: true })
+	await expect(moveUpButton).toBeVisible()
 
-	const written = listed.getByText('2 fields', { exact: true })
-	const count = Math.abs((await lineMiddleOf(written)) - (await middleOf(up)))
-	expect(count, 'the field count sits level with Move up at 1280').toBeLessThanOrEqual(LEVEL_SLACK)
-	expect(await linesOf(written), 'the field count takes one line at 1280').toBe(1)
-	expect(await sidewaysOf(listed), 'the field groups table scrolls sideways at 1280').toBe(0)
+	const fieldCount = row.getByText('2 fields', { exact: true })
+	const fieldCountDistance = Math.abs((await lineMiddleOf(fieldCount)) - (await middleOf(moveUpButton)))
+	expect(fieldCountDistance, 'the field count sits level with Move up at 1280').toBeLessThanOrEqual(LEVEL_SLACK)
+	expect(await linesOf(fieldCount), 'the field count takes one line at 1280').toBe(1)
+	expect(await sidewaysOverflowOf(row), 'the field groups table scrolls sideways at 1280').toBe(0)
 })
 
 test('lists the field groups at 390 with the count under the title, the header hidden and nothing scrolling sideways', async ({
@@ -376,51 +376,53 @@ test('lists the field groups at 390 with the count under the title, the header h
 	const title = `${LONG_TITLE} ${RUN}`
 
 	await page.goto('/admin/field-groups')
-	const listed = page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) })
-	const link = listed.getByRole('link', { name: title, exact: true })
-	await expect(listed.getByRole('button', { name: `Move ${title} up`, exact: true })).toBeVisible()
+	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) })
+	const link = row.getByRole('link', { name: title, exact: true })
+	await expect(row.getByRole('button', { name: `Move ${title} up`, exact: true })).toBeVisible()
 
-	const count = await listed.getByText('1 field', { exact: true }).boundingBox()
-	const named = await link.boundingBox()
-	expect(count?.y ?? 0, 'the field count sits under the title at 390').toBeGreaterThanOrEqual(
-		(named?.y ?? 0) + (named?.height ?? 0),
+	const fieldCountBounds = await row.getByText('1 field', { exact: true }).boundingBox()
+	const titleBounds = await link.boundingBox()
+	expect(fieldCountBounds?.y ?? 0, 'the field count sits under the title at 390').toBeGreaterThanOrEqual(
+		(titleBounds?.y ?? 0) + (titleBounds?.height ?? 0),
 	)
-	expect(await sidewaysOf(listed), 'the field groups list scrolls sideways at 390').toBe(0)
-	const header = await listed.evaluate((node) => {
+	expect(await sidewaysOverflowOf(row), 'the field groups list scrolls sideways at 390').toBe(0)
+	const header = await row.evaluate((node) => {
 		const box = (node.closest('table') as HTMLTableElement).tHead?.getBoundingClientRect()
 		return { width: box?.width, height: box?.height }
 	})
 	expect(header, 'the column headers hide from sight at 390').toEqual({ width: 1, height: 1 })
 })
 
-test('scrolls the field groups table sideways in its region at 1024 beside the sidebar, every Delete in reach and nothing past the page', async ({
+test('scrolls the field groups table sideways in its box at 1024 beside the sidebar, every Delete in reach and nothing past the page', async ({
 	page,
 }) => {
 	await groupOfItsOwn(page)
-	const idle = await page.request.post('/api/groups', {
+	const createResponse = await page.request.post('/api/groups', {
 		data: { title: `Apprenticeshipcoordination ${RUN}`, location: [[{ source: 'content_type', operator: '==', value: 'post' }]] },
 	})
-	expect(idle.status()).toBe(201)
-	const made = (await idle.json()) as { id: number; updated_at: string }
-	madeGroups.push(made.id)
-	const paused = await page.request.patch(`/api/groups/${made.id}`, { data: { updated_at: made.updated_at, active: false } })
-	expect(paused.status()).toBe(200)
+	expect(createResponse.status()).toBe(201)
+	const group = (await createResponse.json()) as { id: number; updated_at: string }
+	madeGroups.push(group.id)
+	const deactivateResponse = await page.request.patch(`/api/groups/${group.id}`, {
+		data: { updated_at: group.updated_at, active: false },
+	})
+	expect(deactivateResponse.status()).toBe(200)
 	await page.setViewportSize(SMALL_LAPTOP)
 
 	await page.goto('/admin/field-groups')
-	const region = page.getByRole('region', { name: 'Field Groups' })
-	await expect(region.getByText('Inactive', { exact: true })).toBeVisible()
+	const groupsBox = page.getByRole('group', { name: 'Field Groups' })
+	await expect(groupsBox.getByText('Inactive', { exact: true })).toBeVisible()
 
-	expect(await spills(page), 'the field groups table spills past the page at 1024').toEqual({ document: 0, canvas: 0 })
-	expect(await sidewaysOf(region), 'the field groups region scrolls sideways at 1024').toBeGreaterThan(0)
-	const reached: { button: { left: number; right: number }; region: { left: number; right: number } }[] = []
-	for (const button of await region.getByRole('button', { name: 'Delete', exact: true }).all()) {
+	expect(await pageOverflow(page), 'the field groups table spills past the page at 1024').toEqual({ document: 0, canvas: 0 })
+	expect(await sidewaysOverflowOf(groupsBox), 'the box of the field groups scrolls sideways at 1024').toBeGreaterThan(0)
+	const scrolledEdges: { button: { left: number; right: number }; box: { left: number; right: number } }[] = []
+	for (const button of await groupsBox.getByRole('button', { name: 'Delete', exact: true }).all()) {
 		await button.scrollIntoViewIfNeeded()
-		reached.push({ button: await edgesOf(button), region: await edgesOf(region) })
+		scrolledEdges.push({ button: await edgesOf(button), box: await edgesOf(groupsBox) })
 	}
 	expect(
-		reached.filter((at) => at.button.left < at.region.left || at.button.right > at.region.right),
-		'a Delete button stays outside the field groups region once scrolled to at 1024',
+		scrolledEdges.filter(({ button, box }) => button.left < box.left || button.right > box.right),
+		'a Delete button stays outside the box of the field groups once scrolled to at 1024',
 	).toEqual([])
 })
 
@@ -432,19 +434,20 @@ test('lists the fields of a group page at 1280 and 390, the label level with the
 	for (const size of [LAPTOP, PHONE]) {
 		await page.setViewportSize(size)
 		await page.goto(`/admin/field-groups/${group}`)
-		const fields = page.getByRole('main').getByRole('region', { name: 'Fields' })
+		const fields = page.getByRole('group', { name: 'Fields', exact: true })
 		const row = fields.getByRole('row').filter({ has: page.getByText('Measure', { exact: true }) })
-		const trash = row.getByRole('button', { name: 'Delete Measure', exact: true })
-		await expect(trash).toBeVisible()
+		const deleteButton = row.getByRole('button', { name: 'Delete Measure', exact: true })
+		await expect(deleteButton).toBeVisible()
 
-		const label = Math.abs((await lineMiddleOf(row.getByText('Measure', { exact: true }))) - (await middleOf(trash)))
-		expect(label, `the label sits level with the trash at ${size.width}`).toBeLessThanOrEqual(LEVEL_SLACK)
-		const key = await row.getByText('measure', { exact: true }).boundingBox()
-		const bin = await trash.boundingBox()
-		expect(key?.y ?? 0, `the API name sits under the trash at ${size.width}`).toBeGreaterThanOrEqual(
-			(bin?.y ?? 0) + (bin?.height ?? 0),
+		const labelMiddle = await lineMiddleOf(row.getByText('Measure', { exact: true }))
+		const labelDistance = Math.abs(labelMiddle - (await middleOf(deleteButton)))
+		expect(labelDistance, `the label sits level with the trash at ${size.width}`).toBeLessThanOrEqual(LEVEL_SLACK)
+		const keyBounds = await row.getByText('measure', { exact: true }).boundingBox()
+		const deleteButtonBounds = await deleteButton.boundingBox()
+		expect(keyBounds?.y ?? 0, `the API name sits under the trash at ${size.width}`).toBeGreaterThanOrEqual(
+			(deleteButtonBounds?.y ?? 0) + (deleteButtonBounds?.height ?? 0),
 		)
-		expect(await sidewaysOf(row), `the fields table scrolls sideways at ${size.width}`).toBe(0)
+		expect(await sidewaysOverflowOf(row), `the fields table scrolls sideways at ${size.width}`).toBe(0)
 	}
 })
 
@@ -468,7 +471,7 @@ test("lists a closed container's labels on their own line under its kind and a l
 	for (const size of [LAPTOP, PHONE]) {
 		await page.setViewportSize(size)
 		await page.goto(`/admin/field-groups/${group}`)
-		const fields = page.getByRole('main').getByRole('region', { name: 'Fields', exact: true })
+		const fields = page.getByRole('group', { name: 'Fields', exact: true })
 		const row = fields.getByRole('row').filter({ has: page.getByRole('button', { name: 'Team', exact: true }) })
 		const labels = row.getByText('Name, Role', { exact: true })
 		await expect(labels, `the labels Team holds show at ${size.width}`).toBeVisible()
@@ -480,8 +483,8 @@ test("lists a closed container's labels on their own line under its kind and a l
 			fontSize: '12px',
 		})
 		expect(await linesOf(labels), `the labels take one line at ${size.width}`).toBe(1)
-		expect(await sidewaysOf(row), `the fields table scrolls sideways at ${size.width}`).toBe(0)
-		const overflow = await spills(page)
+		expect(await sidewaysOverflowOf(row), `the fields table scrolls sideways at ${size.width}`).toBe(0)
+		const overflow = await pageOverflow(page)
 		expect(overflow.document, `the labels spill the document at ${size.width}`).toBeLessThanOrEqual(0)
 		expect(overflow.canvas, `the labels spill the canvas at ${size.width}`).toBeLessThanOrEqual(0)
 	}
@@ -491,15 +494,15 @@ test('keeps the form adding a field inside an open container in the page at 1280
 	page,
 }) => {
 	const group = await groupOfItsOwn(page)
-	const team = await page.request.post(`/api/groups/${group}/fields`, {
+	const declareResponse = await page.request.post(`/api/groups/${group}/fields`, {
 		data: { key: 'team', label: 'Team', kind: 'repeater', many: false, required: false },
 	})
-	expect(team.status()).toBe(201)
+	expect(declareResponse.status()).toBe(201)
 
 	for (const size of [LAPTOP, PHONE]) {
 		await page.setViewportSize(size)
 		await page.goto(`/admin/field-groups/${group}`)
-		const fields = page.getByRole('main').getByRole('region', { name: 'Fields', exact: true })
+		const fields = page.getByRole('group', { name: 'Fields', exact: true })
 		const toggle = fields.getByRole('button', { name: 'Team', exact: true })
 		await toggle.click()
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -507,7 +510,7 @@ test('keeps the form adding a field inside an open container in the page at 1280
 		await expect(form, `the form adding a field to Team shows at ${size.width}`).toBeVisible()
 
 		const add = form.getByRole('button', { name: 'Add field to Team', exact: true })
-		const region = await edgesOf(fields)
+		const fieldsEdges = await edgesOf(fields)
 		const controls = [
 			{ name: 'the form', control: form },
 			{ name: 'Label', control: form.getByRole('textbox', { name: 'Label', exact: true }) },
@@ -516,17 +519,15 @@ test('keeps the form adding a field inside an open container in the page at 1280
 		]
 		for (const { name, control } of controls) {
 			const edges = await edgesOf(control)
-			expect(edges.left, `${name} starts inside the fields region at ${size.width}`).toBeGreaterThanOrEqual(
-				region.left,
+			expect(edges.left, `${name} starts inside the fields box at ${size.width}`).toBeGreaterThanOrEqual(
+				fieldsEdges.left,
 			)
-			expect(edges.right, `${name} ends inside the fields region at ${size.width}`).toBeLessThanOrEqual(
-				region.right,
-			)
+			expect(edges.right, `${name} ends inside the fields box at ${size.width}`).toBeLessThanOrEqual(fieldsEdges.right)
 		}
-		expect(region.right, `the fields region ends inside the page at ${size.width}`).toBeLessThanOrEqual(size.width)
+		expect(fieldsEdges.right, `the fields box ends inside the page at ${size.width}`).toBeLessThanOrEqual(size.width)
 		expect(await linesOf(add), `Add field takes one line at ${size.width}`).toBe(1)
-		expect(await sidewaysOf(form), `the fields region scrolls sideways at ${size.width}`).toBe(0)
-		const overflow = await spills(page)
+		expect(await sidewaysOverflowOf(form), `the fields box scrolls sideways at ${size.width}`).toBe(0)
+		const overflow = await pageOverflow(page)
 		expect(overflow.document, `the open container spills the document at ${size.width}`).toBeLessThanOrEqual(0)
 		expect(overflow.canvas, `the open container spills the canvas at ${size.width}`).toBeLessThanOrEqual(0)
 	}
@@ -536,25 +537,25 @@ test('ends every open field with Close field in a band under a line across the f
 	page,
 }) => {
 	const group = await groupOfItsOwn(page)
-	const team = await page.request.post(`/api/groups/${group}/fields`, {
+	const declareResponse = await page.request.post(`/api/groups/${group}/fields`, {
 		data: { key: 'team', label: 'Team', kind: 'repeater', many: false, required: false },
 	})
-	expect(team.status()).toBe(201)
+	expect(declareResponse.status()).toBe(201)
 
 	for (const size of [LAPTOP, PHONE]) {
 		await page.setViewportSize(size)
 		await page.goto(`/admin/field-groups/${group}`)
-		const fields = page.getByRole('main').getByRole('region', { name: 'Fields', exact: true })
+		const fields = page.getByRole('group', { name: 'Fields', exact: true })
 		for (const label of ['Measure', 'Team']) {
 			const toggle = fields.getByRole('button', { name: label, exact: true })
 			await toggle.click()
 			await expect(toggle).toHaveAttribute('aria-expanded', 'true')
 		}
-		const closes = fields.getByRole('button', { name: 'Close field', exact: true })
-		await expect(closes).toHaveCount(2)
+		const closeButtons = fields.getByRole('button', { name: 'Close field', exact: true })
+		await expect(closeButtons).toHaveCount(2)
 
-		for (const close of await closes.all()) {
-			expect(await footerOf(close), `the band of Close field at ${size.width}`).toEqual({
+		for (const closeButton of await closeButtons.all()) {
+			expect(await footerOf(closeButton), `the band of Close field at ${size.width}`).toEqual({
 				line: '1px solid',
 				height: 72,
 				centred: true,
@@ -563,7 +564,9 @@ test('ends every open field with Close field in a band under a line across the f
 			})
 		}
 		const form = await fields.getByRole('form', { name: 'Add field to Team', exact: true }).boundingBox()
-		const line = await closes.last().evaluate((node) => (node.parentElement as HTMLElement).getBoundingClientRect().top)
+		const line = await closeButtons
+			.last()
+			.evaluate((node) => (node.parentElement as HTMLElement).getBoundingClientRect().top)
 		expect(line, `the line over Close field sits under the form adding a field at ${size.width}`).toBeGreaterThanOrEqual(
 			(form?.y ?? 0) + (form?.height ?? 0),
 		)
@@ -574,7 +577,7 @@ test('keeps the tab row of an open field inside its panel at 390, its last tab w
 	page,
 }) => {
 	const group = await groupOfItsOwn(page)
-	const shade = await page.request.post(`/api/groups/${group}/fields`, {
+	const declareResponse = await page.request.post(`/api/groups/${group}/fields`, {
 		data: {
 			key: 'shade',
 			label: 'Shade',
@@ -584,10 +587,10 @@ test('keeps the tab row of an open field inside its panel at 390, its last tab w
 			settings: { conditions: [[{ source: 'measure', operator: '==', value: 'Wide' }]] },
 		},
 	})
-	expect(shade.status()).toBe(201)
+	expect(declareResponse.status()).toBe(201)
 	await page.setViewportSize(PHONE)
 	await page.goto(`/admin/field-groups/${group}`)
-	const fields = page.getByRole('main').getByRole('region', { name: 'Fields', exact: true })
+	const fields = page.getByRole('group', { name: 'Fields', exact: true })
 	const toggle = fields.getByRole('button', { name: 'Shade', exact: true })
 	await toggle.click()
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -612,20 +615,20 @@ test('keeps every level of a field three deep inside a flexible field in the pag
 }) => {
 	const group = await groupOfItsOwn(page)
 	const levels = [
-		{ above: '', key: 'features', label: 'Features', kind: 'flexible' },
-		{ above: '/features', key: 'hero', label: 'Hero', kind: 'layout' },
-		{ above: '/features.hero', key: 'box', label: 'Box', kind: 'section' },
-		{ above: '/features.hero.box', key: 'caption', label: 'Caption', kind: 'text' },
+		{ parentPath: '', key: 'features', label: 'Features', kind: 'flexible' },
+		{ parentPath: '/features', key: 'hero', label: 'Hero', kind: 'layout' },
+		{ parentPath: '/features.hero', key: 'box', label: 'Box', kind: 'section' },
+		{ parentPath: '/features.hero.box', key: 'caption', label: 'Caption', kind: 'text' },
 	]
-	for (const { above, key, label, kind } of levels) {
-		const made = await page.request.post(`/api/groups/${group}/fields${above}`, {
+	for (const { parentPath, key, label, kind } of levels) {
+		const declareResponse = await page.request.post(`/api/groups/${group}/fields${parentPath}`, {
 			data: { key, label, kind, many: false, required: false },
 		})
-		expect(made.status(), `${label} is declared`).toBe(201)
+		expect(declareResponse.status(), `${label} is declared`).toBe(201)
 	}
 
 	await page.goto(`/admin/field-groups/${group}`)
-	const fields = page.getByRole('main').getByRole('region', { name: 'Fields', exact: true })
+	const fields = page.getByRole('group', { name: 'Fields', exact: true })
 	for (const { label } of levels) {
 		const toggle = fields.getByRole('button', { name: label, exact: true })
 		await toggle.click()
@@ -638,16 +641,16 @@ test('keeps every level of a field three deep inside a flexible field in the pag
 	const label = caption.getByRole('textbox', { name: 'Label', exact: true })
 	await expect(label).toHaveValue('Caption')
 
-	const adds = ['Add field to Box', 'Add field to Hero', 'Add layout to Features']
-	for (const name of adds) {
+	const addFormNames = ['Add field to Box', 'Add field to Hero', 'Add layout to Features']
+	for (const name of addFormNames) {
 		await expect(fields.getByRole('form', { name, exact: true }), `the form ${name} shows at 390`).toBeVisible()
 	}
-	const region = await edgesOf(fields)
+	const fieldsEdges = await edgesOf(fields)
 	const controls = [
 		{ name: 'the Label box of Caption', control: label },
 		{ name: 'the tabs of Caption', control: caption.getByRole('tablist') },
 		{ name: 'Close field of Caption', control: caption.getByRole('button', { name: 'Close field', exact: true }) },
-		...adds.flatMap((name) => {
+		...addFormNames.flatMap((name) => {
 			const form = fields.getByRole('form', { name, exact: true })
 			const box = form.getByRole('textbox', { name: 'Label', exact: true })
 			return [
@@ -658,14 +661,14 @@ test('keeps every level of a field three deep inside a flexible field in the pag
 	]
 	for (const { name, control } of controls) {
 		const edges = await edgesOf(control)
-		expect(edges.left, `${name} starts inside the fields region at 390`).toBeGreaterThanOrEqual(region.left)
-		expect(edges.right, `${name} ends inside the fields region at 390`).toBeLessThanOrEqual(region.right)
+		expect(edges.left, `${name} starts inside the fields box at 390`).toBeGreaterThanOrEqual(fieldsEdges.left)
+		expect(edges.right, `${name} ends inside the fields box at 390`).toBeLessThanOrEqual(fieldsEdges.right)
 	}
 	for (const name of ['Fields', 'Layouts of Features', 'Sub fields of Hero', 'Sub fields of Box']) {
-		const held = page.getByRole('main').getByRole('region', { name, exact: true })
-		expect(await sidewaysOf(held), `${name} scrolls sideways at 390`).toBe(0)
+		const tableBox = page.getByRole('group', { name, exact: true })
+		expect(await sidewaysOverflowOf(tableBox), `${name} scrolls sideways at 390`).toBe(0)
 	}
-	const overflow = await spills(page)
+	const overflow = await pageOverflow(page)
 	expect(overflow.document, 'the open levels spill the document at 390').toBeLessThanOrEqual(0)
 	expect(overflow.canvas, 'the open levels spill the canvas at 390').toBeLessThanOrEqual(0)
 })
@@ -674,9 +677,9 @@ test('keeps the posts table in its card at 1280 beside a long title and the wide
 	page,
 }) => {
 	const title = `${LONG_TITLE} ${RUN}`
-	const created = await page.request.post('/api/content', { data: { type: 'post', title } })
-	expect(created.status()).toBe(201)
-	const { id } = (await created.json()) as { id: string }
+	const createResponse = await page.request.post('/api/content', { data: { type: 'post', title } })
+	expect(createResponse.status()).toBe(201)
+	const { id } = (await createResponse.json()) as { id: string }
 	await listedAtWidestMoment(page)
 	await page.setViewportSize(LAPTOP)
 
@@ -686,16 +689,16 @@ test('keeps the posts table in its card at 1280 beside a long title and the wide
 	await expect(link).toBeVisible()
 	await expect(table.getByText(WIDEST_MOMENT.reads, { exact: true })).toBeVisible()
 
-	const overflow = await spills(page)
+	const overflow = await pageOverflow(page)
 	expect(overflow.document, 'the table spills the document').toBeLessThanOrEqual(0)
 	expect(overflow.canvas, 'the table spills the canvas').toBeLessThanOrEqual(0)
 	expect(await endsInsideCell(link), 'the title ends in its cell').toBe(true)
 	const row = table.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) })
 	const actions = row.locator('.dataviews-view-table__actions-column')
 	expect(await insideScroller(actions), 'the actions stay in view').toBe(true)
-	const featured = page.getByRole('columnheader', { name: 'Featured' })
-	await featured.scrollIntoViewIfNeeded()
-	expect(await insideScroller(featured), 'the listed field scrolls into view').toBe(true)
+	const featuredHeader = page.getByRole('columnheader', { name: 'Featured' })
+	await featuredHeader.scrollIntoViewIfNeeded()
+	expect(await insideScroller(featuredHeader), 'the listed field scrolls into view').toBe(true)
 	await page.getByRole('button', { name: 'View options' }).click()
 	await expect(page.locator('.dataviews-field-control').getByRole('button', { name: 'Featured' })).toBeVisible()
 	await page.request.delete(`/api/content/${id}?force=true`)
@@ -790,16 +793,16 @@ for (const { reads, condition, name } of LONG_NAMES) {
 		playwright,
 	}) => {
 		const besideTitle = `A post signed with a short name beside the ${condition} one ${RUN}`
-		const created = await page.request.post('/api/content', { data: { type: 'post', title: besideTitle } })
-		expect(created.status()).toBe(201)
-		const beside = (await created.json()) as { id: string }
+		const createResponse = await page.request.post('/api/content', { data: { type: 'post', title: besideTitle } })
+		expect(createResponse.status()).toBe(201)
+		const besidePost = (await createResponse.json()) as { id: string }
 		const post = await postWrittenBy(page, playwright.request, condition, name)
 		await listedAtWidestMoment(page)
 		await page.setViewportSize(LAPTOP)
 
 		for (const { tab, narrowing } of POST_TABS) {
-			const short = await postsTableFor(page, narrowing, besideTitle)
-			const long = await postsTableFor(page, narrowing, post.title)
+			const shortNameTable = await postsTableFor(page, narrowing, besideTitle)
+			const longNameTable = await postsTableFor(page, narrowing, post.title)
 			const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: post.title, exact: true }) })
 			const author = row.getByText(name, { exact: true })
 			await expect(author).toBeVisible()
@@ -810,14 +813,14 @@ for (const { reads, condition, name } of LONG_NAMES) {
 				clipped: true,
 				insideCell: true,
 			})
-			const overflow = await spills(page)
+			const overflow = await pageOverflow(page)
 			expect.soft(overflow.document, `${tab} spills the document`).toBeLessThanOrEqual(0)
 			expect.soft(overflow.canvas, `${tab} spills the canvas`).toBeLessThanOrEqual(0)
 			const actions = row.locator('.dataviews-view-table__actions-column')
 			expect.soft(await insideScroller(actions), `${tab} keeps the actions in view`).toBe(true)
-			expect.soft(long.title, `${tab} narrows the title`).toBeGreaterThanOrEqual(short.title)
+			expect.soft(longNameTable.title, `${tab} narrows the title`).toBeGreaterThanOrEqual(shortNameTable.title)
 		}
 		await page.request.delete(`/api/content/${post.id}?force=true`)
-		await page.request.delete(`/api/content/${beside.id}?force=true`)
+		await page.request.delete(`/api/content/${besidePost.id}?force=true`)
 	})
 }

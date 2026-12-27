@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { adminCanvas } from './adminFrame'
 import { findSaveFailedNotice } from './announcements'
 import {
 	DETAILS,
@@ -109,24 +110,23 @@ const READERS = [
 ]
 
 /**
- * Renders a group's page in the locale and returns the region its fields table scrolls in.
+ * Renders a group's page in the locale and returns the box its fields table scrolls in.
  * @param locale - The language to read in.
  * @param group - The group whose page to render.
- * @param fields - The name the region carries in the locale.
- * @returns The region.
+ * @param boxName - The name the box carries in the locale.
+ * @returns The box.
  */
-async function fieldsIn(locale: string, group: { id: number; title: string }, fields: string) {
+async function fieldsIn(locale: string, group: { id: number; title: string }, boxName: string) {
 	setLocaleData(await catalogFor(locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt(`/field-groups/${group.id}`)
-	const main = await screen.findByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: group.title })
-	return within(main).getByRole('region', { name: fields })
+	await screen.findByRole('heading', { name: group.title })
+	return screen.getByRole('group', { name: boxName })
 }
 
 /**
  * Opens a field from the label in its row and returns the row that opened under it.
- * @param fields - The region the fields table scrolls in.
+ * @param fields - The box the fields table scrolls in.
  * @param label - The label the field shows.
  * @returns The row holding the open part.
  */
@@ -151,7 +151,7 @@ test.each([
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/field-groups')
 
-	const table = await screen.findByRole('region', { name: texts.list })
+	const table = await screen.findByRole('group', { name: texts.list })
 
 	const fieldCounts = [SOLE, EXTRAS, DETAILS].map(
 		(group) =>
@@ -219,8 +219,8 @@ test.each(READERS)('names the sub fields of a container and the edits its delete
 	listing([{ ...DETAILS, fields: [SUBTITLE, AUTHOR] }, EXTRAS])
 	const fields = await fieldsIn(texts.locale, DETAILS, texts.fields)
 	const container = await openIn(fields, AUTHOR.label)
-	const subFieldRegion = within(container).getByRole('region', { name: texts.inside })
-	const part = await openIn(subFieldRegion, BYLINE.label)
+	const subFields = within(container).getByRole('group', { name: texts.inside })
+	const part = await openIn(subFields, BYLINE.label)
 	await userEvent.type(within(part).getByRole('textbox', { name: texts.label }), ' line')
 
 	await userEvent.click(within(fields).getByRole('button', { name: texts.remove }))
@@ -232,22 +232,22 @@ test.each(READERS)('names the sub fields of a container and the edits its delete
 const CONTAINER_HEADING_CASES = READERS.flatMap((texts) => [
 	{
 		locale: texts.locale,
-		fieldsRegionName: texts.fields,
+		fieldsTableName: texts.fields,
 		containerKind: 'section',
 		childrenName: 'sub fields',
 		containerField: AUTHOR,
 		visibleTitles: texts.subFields,
-		regionName: texts.inside,
+		childrenTableName: texts.inside,
 		addButton: texts.addField,
 	},
 	{
 		locale: texts.locale,
-		fieldsRegionName: texts.fields,
+		fieldsTableName: texts.fields,
 		containerKind: 'flexible content field',
 		childrenName: 'layouts',
 		containerField: { ...FEATURES, fields: [HERO] },
 		visibleTitles: texts.layouts,
-		regionName: texts.layoutsOf,
+		childrenTableName: texts.layoutsOf,
 		addButton: texts.addLayout,
 	},
 ])
@@ -256,17 +256,17 @@ test.each(CONTAINER_HEADING_CASES)(
 	'heads the $childrenName of an open $containerKind and the form adding one in $locale',
 	async (headingCase) => {
 		listing([{ ...DETAILS, fields: [SUBTITLE, headingCase.containerField] }, EXTRAS])
-		const fields = await fieldsIn(headingCase.locale, DETAILS, headingCase.fieldsRegionName)
+		const fields = await fieldsIn(headingCase.locale, DETAILS, headingCase.fieldsTableName)
 		const container = await openIn(fields, headingCase.containerField.label)
 
 		const titles = within(container).getAllByRole('heading')
 
 		expect(titles).toHaveLength(2)
 		expect(within(titles[0]).getByText(headingCase.visibleTitles[0])).toHaveAttribute('aria-hidden', 'true')
-		expect(titles[0]).toHaveAccessibleName(headingCase.regionName)
+		expect(titles[0]).toHaveAccessibleName(headingCase.childrenTableName)
 		expect(within(titles[1]).getByText(headingCase.visibleTitles[1])).toHaveAttribute('aria-hidden', 'true')
 		expect(titles[1]).toHaveAccessibleName(headingCase.addButton.name)
-		expect(within(container).getByRole('region', { name: headingCase.regionName })).toBeInTheDocument()
+		expect(within(container).getByRole('group', { name: headingCase.childrenTableName })).toBeInTheDocument()
 		expect(within(container).getByRole('button', { name: headingCase.addButton.name })).toHaveTextContent(
 			headingCase.addButton.text,
 		)
@@ -314,13 +314,12 @@ test.each(READERS)('counts what the header Save stored and names the field it co
 		http.patch('/api/groups/3/fields/reading-time', () => HttpResponse.json(READING_TIME)),
 	)
 	const fields = await fieldsIn(texts.locale, DETAILS, texts.fields)
-	const stale = await openIn(fields, SUBTITLE.label)
-	const saving = await openIn(fields, READING_TIME.label)
-	await userEvent.type(within(stale).getByRole('textbox', { name: texts.label }), ' line')
-	await userEvent.type(within(saving).getByRole('textbox', { name: texts.label }), ' in minutes')
+	const subtitlePart = await openIn(fields, SUBTITLE.label)
+	const readingTimePart = await openIn(fields, READING_TIME.label)
+	await userEvent.type(within(subtitlePart).getByRole('textbox', { name: texts.label }), ' line')
+	await userEvent.type(within(readingTimePart).getByRole('textbox', { name: texts.label }), ' in minutes')
 
-	const main = screen.getByRole('main')
-	await userEvent.click(within(main).getByRole('button', { name: texts.save }))
+	await userEvent.click(screen.getByRole('button', { name: texts.save }))
 
-	expect(await findSaveFailedNotice(main, texts.ran.join(' '))).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), texts.ran.join(' '))).toBeInTheDocument()
 })

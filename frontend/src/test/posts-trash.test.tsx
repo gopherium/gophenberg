@@ -12,6 +12,7 @@ import { deleteDescription, postName, restoreWords, trashWords } from '../conten
 import type { Post } from '../content/api'
 import { deleteTitle, deleteWords } from '../lists/itemWords'
 import { catalogFor } from '../i18n/catalog'
+import { screenList } from './adminFrame'
 import type { Router } from './anotherPost'
 import { bulkBar } from './bulkBar'
 import { gate } from './gate'
@@ -311,7 +312,7 @@ test('moves the focus to the list once a restore finishes', async () => {
 	await userEvent.click(await screen.findByRole('menuitem', { name: 'Restore' }))
 
 	await screen.findByText('"Old Notes" has been restored.', { selector: '.godmin-toast' })
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Posts')).toHaveFocus())
 })
 
 test('restores every ticked post at once and counts them', async () => {
@@ -441,7 +442,7 @@ test('keeps the focus where a newer run left it once a run from an earlier visit
 	await screen.findByText('2 posts have been restored.', { selector: '.godmin-toast' })
 	expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 	await waitFor(() => expect(screen.getAllByRole('button', { name: 'Actions' })[0]).toHaveFocus())
-	expect(screen.getByRole('region', { name: 'Posts' })).not.toHaveFocus()
+	expect(screenList('Posts')).not.toHaveFocus()
 })
 
 test('reports a run that settles after the list moved to another type in its toast, above no list', async () => {
@@ -456,7 +457,7 @@ test('reports a run that settles after the list moved to another type in its toa
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'page' } })
 	})
-	await screen.findByRole('heading', { name: 'Pages', level: 2 })
+	await screen.findByRole('heading', { name: 'Pages' })
 	answer.release()
 
 	expect(await screen.findByText('1 item could not be restored.', { selector: '.godmin-toast' })).toBeInTheDocument()
@@ -678,7 +679,7 @@ test('moves the focus to the list once a permanent delete finishes', async () =>
 	await confirmDelete()
 
 	await screen.findByText('"Old Notes" permanently deleted.', { selector: '.godmin-toast' })
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Posts')).toHaveFocus())
 })
 
 test('keeps the post when the permanent delete is dismissed', async () => {

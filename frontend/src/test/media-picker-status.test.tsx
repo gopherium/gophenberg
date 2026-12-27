@@ -237,7 +237,7 @@ test('opens its panel by itself on the first error, the focus on the panel, whos
 	const panel = await refusedPick()
 
 	await waitFor(() => expect(panel).toHaveFocus())
-	expect(within(panel).getByRole('heading', { level: 3, name: ERRORS.name })).toBeInTheDocument()
+	expect(within(panel).getByRole('heading', { name: ERRORS.name })).toBeInTheDocument()
 })
 
 test('reopens no closed panel on a later error', async () => {
@@ -261,7 +261,7 @@ test('lists a spinner while uploading and a check once stored, with the name, it
 
 	held.release()
 
-	expect(await within(panel).findByRole('heading', { level: 3, name: COMPLETE.name })).toBeInTheDocument()
+	expect(await within(panel).findByRole('heading', { name: COMPLETE.name })).toBeInTheDocument()
 	expect(rowOf(PHOTO).querySelector('svg')?.innerHTML).toBe(check)
 	expect(screen.getByText(PHOTO.name)).toHaveAttribute('title', PHOTO.name)
 })

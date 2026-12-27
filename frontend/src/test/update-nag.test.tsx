@@ -8,6 +8,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { adminCanvas } from './adminFrame'
 import { adminUser, renderAt } from './render'
 import { patchFailed, patchOffer, patchWaiting, serveUpdates, updatesAnswered } from './updatesOverview'
 import { warmPostsScreen } from './warm'
@@ -41,15 +42,13 @@ test('warns an update_core holder above the screen that the patch release is ava
 	renderAt('/content/post')
 
 	const band = await bandHolding('Please update now')
-	const heading = await screen.findByRole('heading', { level: 2, name: 'Posts' })
 
 	expect(band).toHaveTextContent('Gophenberg 0.20.1 is available! Please update now.')
 	expect(within(band).getByRole('link', { name: 'Gophenberg 0.20.1' })).toHaveAttribute(
 		'href',
 		'https://example.com/releases/0.20.1',
 	)
-	expect(screen.getByRole('main')).toContainElement(band)
-	expect(band.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+	expect(adminCanvas().firstElementChild).toBe(band)
 })
 
 test('names the update link by the words it shows, so a spoken command naming them reaches it', async () => {
@@ -81,7 +80,7 @@ test('keeps the nag off the Updates screen', async () => {
 	serveUpdates(patchWaiting)
 	const client = renderAt('/update-core')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Gophenberg Updates' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Gophenberg Updates' })).toBeInTheDocument()
 	await updatesAnswered(client)
 
 	expect(screen.queryByRole('link', { name: 'Please update now' })).toBeNull()
@@ -154,7 +153,7 @@ test('says the update failed once the failed version is no longer on offer', asy
 test('says nothing while no update waits', async () => {
 	const client = renderAt('/content/post')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Posts' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await updatesAnswered(client)
 
 	expect(filledBand()).toBeNull()
@@ -164,7 +163,7 @@ test('says nothing while the offer names a version this site refused', async () 
 	serveUpdates({ ...patchWaiting, refused: [patchOffer.version] })
 	const client = renderAt('/content/post')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Posts' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await updatesAnswered(client)
 
 	expect(filledBand()).toBeNull()
@@ -174,7 +173,7 @@ test('says nothing while the overview of the updates cannot be read', async () =
 	server.use(http.get('/api/updates', () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
 	const client = renderAt('/content/post')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Posts' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await updatesAnswered(client, 'error')
 
 	expect(filledBand()).toBeNull()
@@ -182,19 +181,19 @@ test('says nothing while the overview of the updates cannot be read', async () =
 })
 
 test('says nothing about updates to a reader without update_core', async () => {
-	let asked = false
+	let hasUpdatesReadStarted = false
 	server.use(
 		http.get('/api/updates', () => {
-			asked = true
+			hasUpdatesReadStarted = true
 			return HttpResponse.json(patchFailed)
 		}),
 	)
 	renderAt('/content/post', { ...defaultUser, role: 'editor', capabilities: [CHANGE_OTHERS_WORK] })
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Posts' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 
 	expect(filledBand()).toBeNull()
-	expect(asked).toBe(false)
+	expect(hasUpdatesReadStarted).toBe(false)
 })
 
 test('stops warning a reader whose role loses update_core while the admin stays open', async () => {

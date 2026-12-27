@@ -2,12 +2,13 @@
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
-import { screen, within } from '@testing-library/react'
+import { within } from '@testing-library/react'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { placeholderType } from '../content/useContentType'
 import { catalogFor } from '../i18n/catalog'
+import { findAdminMenu } from './adminFrame'
 import { renderAt } from './render'
 
 const POST_TYPE = {
@@ -57,7 +58,7 @@ beforeEach(() => {
 test('lists a navigation row for every active type', async () => {
 	renderAt('/')
 
-	const menu = await screen.findByRole('region', { name: 'Navigation' })
+	const menu = await findAdminMenu()
 
 	expect(await within(menu).findByRole('link', { name: 'Posts' })).toBeInTheDocument()
 	expect(await within(menu).findByRole('link', { name: 'Pages' })).toBeInTheDocument()
@@ -79,7 +80,7 @@ test('names the built-in types in the words of WordPress es_ES for a Spanish rea
 	await readSpanish()
 	renderAt('/')
 
-	const menu = await screen.findByRole('region', { name: 'Navegación' })
+	const menu = await findAdminMenu('Navegación')
 
 	expect(await within(menu).findByRole('link', { name: 'Entradas' })).toBeInTheDocument()
 	expect(within(menu).getByRole('link', { name: 'Páginas' })).toBeInTheDocument()
@@ -94,7 +95,7 @@ test('names a built-in type a person renamed as they typed it for a Spanish read
 	)
 	renderAt('/')
 
-	const menu = await screen.findByRole('region', { name: 'Navegación' })
+	const menu = await findAdminMenu('Navegación')
 
 	expect(await within(menu).findByRole('link', { name: 'Articles' })).toBeInTheDocument()
 	expect(within(menu).queryByRole('link', { name: 'Entradas' })).not.toBeInTheDocument()
@@ -106,7 +107,7 @@ test('puts the type that answers at the root first', async () => {
 	)
 	renderAt('/')
 
-	const menu = await screen.findByRole('region', { name: 'Navigation' })
+	const menu = await findAdminMenu()
 	await within(menu).findByRole('link', { name: 'Pages' })
 
 	const rows = within(menu)
@@ -118,7 +119,7 @@ test('puts the type that answers at the root first', async () => {
 test('leaves an inactive type out of the navigation', async () => {
 	renderAt('/')
 
-	const menu = await screen.findByRole('region', { name: 'Navigation' })
+	const menu = await findAdminMenu()
 	await within(menu).findByRole('link', { name: 'Pages' })
 
 	expect(within(menu).queryByRole('link', { name: 'Guides' })).not.toBeInTheDocument()
@@ -127,7 +128,7 @@ test('leaves an inactive type out of the navigation', async () => {
 test('keeps the sections that do not come from the registry', async () => {
 	renderAt('/')
 
-	const menu = await screen.findByRole('region', { name: 'Navigation' })
+	const menu = await findAdminMenu()
 	await within(menu).findByRole('link', { name: 'Pages' })
 
 	expect(within(menu).getByRole('link', { name: 'Media' })).toBeInTheDocument()

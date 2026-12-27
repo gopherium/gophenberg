@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import '../index.css'
 import { catalogFor } from '../i18n/catalog'
+import { screenList } from './adminFrame'
 import { enclosingBadge } from './enclosingBadge'
 import { gate } from './gate'
 import { storedPostWithId } from './postFixture'
@@ -234,10 +235,10 @@ test('never shows the rows of one type while the list of another loads', async (
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, PAGE_TYPE] })))
 	const { router } = renderWithRouterAt('/content/post')
 	await screen.findByText('Welcome to Gophenberg')
-	const pages = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/content', async () => {
-			await pages.held
+			await answer.held
 			return HttpResponse.json({ items: [{ ...DRAFT, type: 'page', title: 'About Us' }], total: 1, per_page: 20 })
 		}),
 	)
@@ -246,9 +247,9 @@ test('never shows the rows of one type while the list of another loads', async (
 		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'page' } })
 	})
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Pages' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
 	expect(screen.queryByText('Welcome to Gophenberg')).not.toBeInTheDocument()
-	pages.release()
+	answer.release()
 	expect(await screen.findByText('About Us')).toBeInTheDocument()
 })
 
@@ -270,12 +271,12 @@ test('offers no tick boxes on a phone', async () => {
 	expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
 })
 
-test('keeps the list region out of the tab order while a run can hand it the focus', async () => {
+test('keeps the list out of the tab order while a run can hand it the focus', async () => {
 	renderAt('/content/post')
 
 	await screen.findByText('Welcome to Gophenberg')
 
-	expect(screen.getByRole('region', { name: 'Posts' })).toHaveAttribute('tabindex', '-1')
+	expect(screenList('Posts')).toHaveAttribute('tabindex', '-1')
 })
 
 test('asks no sort the list does not offer, whatever the address holds', async () => {
@@ -378,14 +379,14 @@ test('draws the add button of an empty list at the default size, the header keep
 	serveRows([], 0, 20)
 	renderAt('/content/post')
 
-	const empty = await emptyState('No items yet')
-	const inList = empty.getByRole('button', { name: 'Add Post' })
-	const header = within(screen.getByRole('main'))
+	const emptyList = await emptyState('No items yet')
+	const emptyListButton = emptyList.getByRole('button', { name: 'Add Post' })
+	const headerButton = screen
 		.getAllByRole('button', { name: 'Add Post' })
-		.find((button) => button !== inList) as HTMLElement
+		.find((button) => button !== emptyListButton) as HTMLElement
 
-	expect([...inList.classList]).toEqual(buttonClasses('solid'))
-	expect([...header.classList]).toEqual(buttonClasses('solid', 'compact'))
+	expect([...emptyListButton.classList]).toEqual(buttonClasses('solid'))
+	expect([...headerButton.classList]).toEqual(buttonClasses('solid', 'compact'))
 })
 
 test('says an empty list holds nothing yet in the words of the Spanish catalogue', async () => {

@@ -98,9 +98,9 @@ test('says in the form, below the title, that the content types could not be loa
 
 test('keeps Create on with the content types already read when a later read of them fails', async () => {
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, GUIDE_TYPE] })))
-	const sent = recordCreates()
+	const sentBodies = recordCreates()
 	const client = renderAt('/field-groups')
-	const table = await screen.findByRole('region', { name: 'Field Groups' })
+	const table = await screen.findByRole('group', { name: 'Field Groups' })
 	await within(table).findByText('Posts')
 	typesFailing()
 	await act(() => client.invalidateQueries({ queryKey: typesQueryKey }))
@@ -110,5 +110,5 @@ test('keeps Create on with the content types already read when a later read of t
 	expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
 
-	await waitFor(() => expect(sent).toEqual([STARTED_ON_POSTS]))
+	await waitFor(() => expect(sentBodies).toEqual([STARTED_ON_POSTS]))
 })

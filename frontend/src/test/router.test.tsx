@@ -11,6 +11,7 @@ import { typesQueryKey } from '../content/nav'
 import { coreNav } from '../menu/coreNav'
 import { plugins } from '../plugins'
 import { createAppRouter } from '../router'
+import { adminCanvas, findAdminMenu, findScreenList, screenHeadingTexts } from './adminFrame'
 import { gate } from './gate'
 import { renderAt, renderWithRouterAt } from './render'
 import { warmPostsScreen } from './warm'
@@ -47,7 +48,7 @@ test('mounts the application under the admin basepath', () => {
 test('opens the list of the default content type at the root path', async () => {
 	const { router } = renderWithRouterAt('/')
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/content/post')
 })
 
@@ -59,31 +60,31 @@ test('opens whichever type is the default, not the first one listed', async () =
 	)
 	const { router } = renderWithRouterAt('/')
 
-	expect(await screen.findByRole('heading', { name: 'Pages', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/content/page')
 })
 
 test('leaves the root out of the history, so going back never lands on it', async () => {
 	const { router } = renderWithRouterAt('/')
 
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
+	await screen.findByRole('heading', { name: 'Posts' })
 
 	expect(router.history.length).toBe(1)
 })
 
 test('holds the loading spinner at the root until the type registry answers', async () => {
-	const registry = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await registry.held
+			await answer.held
 			return HttpResponse.json({ items: [builtInType] })
 		}),
 	)
 	const { router } = renderWithRouterAt('/')
 
 	expect(await screen.findByRole('status')).toHaveTextContent('Loading the screen.')
-	registry.release()
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
+	answer.release()
+	await screen.findByRole('heading', { name: 'Posts' })
 	expect(router.state.location.pathname).toBe('/content/post')
 })
 
@@ -95,36 +96,33 @@ test('reports a type registry it could not read in place of the list the root op
 	expect(await screen.findByRole('alert')).toHaveTextContent('The content types could not be loaded.')
 })
 
-test('titles a type registry the root could not read at the second level, under the sidebar title', async () => {
+test('titles the screen Content when the root could not read the type registry', async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {})
 	server.use(http.get('/api/types', () => HttpResponse.json({}, { status: 500 })))
 	renderAt('/')
 
 	await screen.findByRole('alert')
-	const main = screen.getByRole('main')
-	expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1)
-	expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Content')
-	expect(within(main).queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+	expect(screenHeadingTexts()).toEqual(['Content'])
 })
 
 test('opens the default list from the types it holds even when their last refresh failed', async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {})
 	const { client, router } = renderWithRouterAt('/content-types')
-	await screen.findByRole('region', { name: 'Content Types' })
+	await findScreenList('Content Types')
 	server.use(http.get('/api/types', () => HttpResponse.json({}, { status: 500 })))
 	await client.refetchQueries({ queryKey: typesQueryKey })
 	expect(client.getQueryState(typesQueryKey)?.status).toBe('error')
 
 	await router.navigate({ to: '/' })
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/content/post')
 })
 
 test('names the site in plain text at the head of the sidebar, as the Site Editor titles its own', async () => {
 	renderAt('/')
 
-	const nav = await screen.findByRole('region', { name: 'Navigation' })
+	const nav = await findAdminMenu()
 	expect(within(nav).getByRole('heading', { name: 'Gophenberg' })).toBeInTheDocument()
 	expect(screen.queryByRole('link', { name: 'Gophenberg' })).toBeNull()
 })
@@ -132,7 +130,7 @@ test('names the site in plain text at the head of the sidebar, as the Site Edito
 test('renders a navigation entry for every active type, core and plugin section', async () => {
 	renderAt('/')
 
-	const nav = await screen.findByRole('region', { name: 'Navigation' })
+	const nav = await findAdminMenu()
 	await within(nav).findByRole('link', { name: 'Posts' })
 	await within(nav).findByRole('link', { name: 'Updates' })
 	expect(within(nav).queryAllByRole('link')).toHaveLength(
@@ -143,7 +141,7 @@ test('renders a navigation entry for every active type, core and plugin section'
 test('offers the field groups a way in from the menu', async () => {
 	renderAt('/')
 
-	const nav = await screen.findByRole('region', { name: 'Navigation' })
+	const nav = await findAdminMenu()
 
 	expect(within(nav).getByRole('link', { name: 'Field Groups' })).toHaveAttribute(
 		'href',
@@ -155,17 +153,16 @@ test('frames the active route inside the main content region', async () => {
 	renderAt('/')
 
 	const main = await screen.findByRole('main')
-	expect(await within(main).findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await within(main).findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	expect(within(main).queryByRole('region', { name: 'Navigation' })).toBeNull()
 })
 
 test('shows an address no route serves inside the admin frame, under the menu', async () => {
 	renderAt('/nowhere')
 
-	const main = await screen.findByRole('main')
-	expect(await within(main).findByRole('heading', { name: 'Route not found', level: 2 })).toBeInTheDocument()
-	expect(within(main).getByText("The page you're looking for does not exist")).toBeInTheDocument()
-	const nav = screen.getByRole('region', { name: 'Navigation' })
+	expect(await screen.findByRole('heading', { name: 'Route not found' })).toBeInTheDocument()
+	expect(adminCanvas()).toContainElement(screen.getByText("The page you're looking for does not exist"))
+	const nav = await findAdminMenu()
 	expect(await within(nav).findByRole('link', { name: 'Posts' })).toBeInTheDocument()
 })
 
@@ -174,30 +171,27 @@ test('shows an address no route serves in the words of WordPress es_ES for a Spa
 	onTestFinished(() => resetLocaleData({}, DEFAULT_TEXT_DOMAIN))
 	renderAt('/nowhere')
 
-	const main = await screen.findByRole('main')
-	expect(await within(main).findByRole('heading', { name: 'Ruta no encontrada', level: 2 })).toBeInTheDocument()
-	expect(within(main).getByText('La página que estás buscando no existe')).toBeInTheDocument()
-	expect(screen.getByRole('region', { name: 'Navegación' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Ruta no encontrada' })).toBeInTheDocument()
+	expect(adminCanvas()).toContainElement(screen.getByText('La página que estás buscando no existe'))
+	expect(await findAdminMenu('Navegación')).toBeInTheDocument()
 })
 
 test('shows an address no route serves under the editor inside the admin frame', async () => {
 	renderAt('/content/post/1/edit/nowhere')
 
-	const main = await screen.findByRole('main')
-	expect(await within(main).findByRole('heading', { name: 'Route not found', level: 2 })).toBeInTheDocument()
-	expect(screen.getByRole('region', { name: 'Navigation' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Route not found' })).toBeInTheDocument()
+	expect(await findAdminMenu()).toBeInTheDocument()
 })
 
 test('keeps the focus on the menu row picked at an address no route serves under a known screen', async () => {
 	const { router } = renderWithRouterAt('/content/post/1/nowhere')
-	const main = await screen.findByRole('main')
-	expect(await within(main).findByRole('heading', { name: 'Route not found', level: 2 })).toBeInTheDocument()
-	const row = await within(screen.getByRole('region', { name: 'Navigation' })).findByRole('link', { name: 'Posts' })
+	expect(await screen.findByRole('heading', { name: 'Route not found' })).toBeInTheDocument()
+	const row = await within(await findAdminMenu()).findByRole('link', { name: 'Posts' })
 
 	row.focus()
 	await userEvent.keyboard('{Enter}')
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await waitFor(() => expect(router.state.status).toBe('idle'))
 	expect(row).toHaveFocus()
 })

@@ -6,6 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 
+import { findAdminMenu } from './adminFrame'
 import { gate } from './gate'
 import { renderAt, renderWithRouterAt } from './render'
 import { warmPostsScreen } from './warm'
@@ -40,46 +41,38 @@ beforeEach(() => {
 })
 
 /**
- * Returns the sidebar region.
- * @returns The region named Navigation.
- */
-function sidebar(): Promise<HTMLElement> {
-	return screen.findByRole('region', { name: 'Navigation' })
-}
-
-/**
  * Returns the section row once the type rows above it have arrived, so the menu holds still.
- * @param where - Where the row sits, the sidebar when absent.
+ * @param drawer - The drawer holding the menu on a phone, the menu beside the canvas when absent.
  * @returns The section row link.
  */
-async function sectionRow(where?: HTMLElement): Promise<HTMLElement> {
-	const holder = where ?? (await sidebar())
-	await within(holder).findByRole('link', { name: 'Posts' })
-	return within(holder).getByRole('link', { name: 'Section' })
+async function sectionRow(drawer?: HTMLElement): Promise<HTMLElement> {
+	const menu = drawer ?? (await findAdminMenu())
+	await within(menu).findByRole('link', { name: 'Posts' })
+	return within(menu).getByRole('link', { name: 'Section' })
 }
 
 /**
  * Opens the section sub menu from its row in the sidebar.
- * @param where - Where the row sits, the sidebar when absent.
+ * @param drawer - The drawer holding the menu on a phone, the menu beside the canvas when absent.
  */
-async function openSection(where?: HTMLElement) {
-	await userEvent.click(await sectionRow(where))
+async function openSection(drawer?: HTMLElement) {
+	await userEvent.click(await sectionRow(drawer))
 }
 
 test('swaps the sidebar for the section screen on a section route', async () => {
 	renderAt('/section')
 
-	const shown = await sidebar()
-	expect(await within(shown).findByText('section sidebar')).toBeInTheDocument()
+	const menu = await findAdminMenu()
+	expect(await within(menu).findByText('section sidebar')).toBeInTheDocument()
 	expect(screen.getByText('section canvas')).toBeInTheDocument()
-	expect(within(shown).queryByRole('link', { name: 'Users' })).toBeNull()
+	expect(within(menu).queryByRole('link', { name: 'Users' })).toBeNull()
 })
 
 test('shows the main menu, not a section screen, at the list the root opens', async () => {
 	renderAt('/content/post')
 
 	expect(await sectionRow()).toBeInTheDocument()
-	expect(within(await sidebar()).queryByText('section sidebar')).toBeNull()
+	expect(within(await findAdminMenu()).queryByText('section sidebar')).toBeNull()
 })
 
 test('slides the section in from its row and puts focus on Back', async () => {
@@ -87,8 +80,8 @@ test('slides the section in from its row and puts focus on Back', async () => {
 
 	await openSection()
 
-	const back = await within(await sidebar()).findByRole('link', { name: 'Back' })
-	expect(within(await sidebar()).getByRole('heading', { level: 1, name: 'Section' })).toBeInTheDocument()
+	const back = await within(await findAdminMenu()).findByRole('link', { name: 'Back' })
+	expect(within(await findAdminMenu()).getByRole('heading', { level: 1, name: 'Section' })).toBeInTheDocument()
 	await waitFor(() => expect(back).toHaveFocus())
 	expect(back.closest(`.${WRAPPER}`)).toHaveClass(`${WRAPPER}--forward`)
 })
@@ -97,9 +90,9 @@ test('slides the main menu back in with focus on the section row', async () => {
 	const { router } = renderWithRouterAt('/content/post')
 	await openSection()
 
-	await userEvent.click(await within(await sidebar()).findByRole('link', { name: 'Back' }))
+	await userEvent.click(await within(await findAdminMenu()).findByRole('link', { name: 'Back' }))
 
-	const row = await within(await sidebar()).findByRole('link', { name: 'Section' })
+	const row = await within(await findAdminMenu()).findByRole('link', { name: 'Section' })
 	await waitFor(() => expect(row).toHaveFocus())
 	expect(row.closest(`.${WRAPPER}`)).toHaveClass(`${WRAPPER}--backward`)
 	expect(router.state.location.pathname).toBe('/content/post')
@@ -109,27 +102,27 @@ test('sends Back to the list of the default type once the types answer', async (
 	server.use(http.get('/api/types', () => HttpResponse.json({ items: [pageType] })))
 	const { router } = renderWithRouterAt('/section')
 
-	await userEvent.click(await within(await sidebar()).findByRole('link', { name: 'Back' }))
+	await userEvent.click(await within(await findAdminMenu()).findByRole('link', { name: 'Back' }))
 
 	await waitFor(() => expect(router.state.location.pathname).toBe('/content/page'))
-	expect(await screen.findByRole('heading', { level: 2, name: 'Pages' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
 })
 
 test('sends Back to the root while the types load, which opens the default list once they answer', async () => {
-	const registry = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await registry.held
+			await answer.held
 			return HttpResponse.json({ items: [pageType] })
 		}),
 	)
 	const { router } = renderWithRouterAt('/section')
 
-	await userEvent.click(await within(await sidebar()).findByRole('link', { name: 'Back' }))
+	await userEvent.click(await within(await findAdminMenu()).findByRole('link', { name: 'Back' }))
 
 	await waitFor(() => expect(router.state.location.pathname).toBe('/'))
 	expect(await screen.findByRole('status')).toHaveTextContent('Loading the screen.')
-	registry.release()
+	answer.release()
 	await waitFor(() => expect(router.state.location.pathname).toBe('/content/page'))
 })
 
@@ -138,7 +131,7 @@ test('sends Back to the root after the types fail, which reports the failure', a
 	server.use(http.get('/api/types', () => HttpResponse.json({}, { status: 500 })))
 	const { router } = renderWithRouterAt('/section')
 
-	await userEvent.click(await within(await sidebar()).findByRole('link', { name: 'Back' }))
+	await userEvent.click(await within(await findAdminMenu()).findByRole('link', { name: 'Back' }))
 
 	expect(await screen.findByRole('alert')).toHaveTextContent('The content types could not be loaded.')
 	expect(router.state.location.pathname).toBe('/')

@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
+import { findScreenList } from './adminFrame'
 import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
 
@@ -173,22 +174,22 @@ test('says under the Media title what the library holds', async () => {
 	expect(await screen.findByText('Manage the images and files this site holds.')).toHaveClass('godmin-page__subtitle')
 })
 
-test('draws the library in the list region of the page, named Media', async () => {
+test('draws the library in the list of the page, named Media', async () => {
 	renderAt('/media')
 
-	const region = await screen.findByRole('region', { name: 'Media' })
+	const list = await findScreenList('Media')
 
-	expect(await within(region).findByText('Harbor at dawn')).toBeInTheDocument()
-	expect(region).toHaveClass('godmin-page__list')
-	expect(region.parentElement).toHaveClass('godmin-page')
-	expect(region).toHaveAttribute('tabindex', '-1')
+	expect(await within(list).findByText('Harbor at dawn')).toBeInTheDocument()
+	expect(list).toHaveClass('godmin-page__list')
+	expect(list.parentElement).toHaveClass('godmin-page')
+	expect(list).toHaveAttribute('tabindex', '-1')
 })
 
-test('lays a drop zone reading Drop files to upload over the list region', async () => {
+test('lays a drop zone reading Drop files to upload over the list', async () => {
 	renderAt('/media')
 
-	const region = await screen.findByRole('region', { name: 'Media' })
-	const zone = region.querySelector(':scope > .godmin-list-overlay') as HTMLElement
+	const list = await findScreenList('Media')
+	const zone = list.querySelector(':scope > .godmin-list-overlay') as HTMLElement
 
 	expect(zone).not.toBeNull()
 	expect(zone).toHaveTextContent('Drop files to upload')
@@ -202,9 +203,9 @@ test('words the drop zone through the admin catalogue', async () => {
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/media')
 
-	const region = await screen.findByRole('region', { name: 'Media' })
+	const list = await findScreenList('Media')
 
-	expect(region.querySelector(':scope > .godmin-list-overlay')).toHaveTextContent('Release files to upload')
+	expect(list.querySelector(':scope > .godmin-list-overlay')).toHaveTextContent('Release files to upload')
 })
 
 test('ignores a drop that carries no file, while the drop after it carrying one uploads it', async () => {
