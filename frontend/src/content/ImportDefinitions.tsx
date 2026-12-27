@@ -236,10 +236,10 @@ function OutcomeView(props: { outcome: ImportOutcome }) {
 }
 
 /**
- * Renders the control reading a definitions file and showing what it would change.
- * @returns The control and its dialog.
+ * Holds an import of definitions: its dialog, the plan of the chosen file, the losses confirmed and how it ended.
+ * @returns What the import holds beside what plans a file, applies its plan, and opens or closes the dialog.
  */
-export function ImportDefinitions() {
+export function useDefinitionsImport() {
 	const [isOpen, setIsOpen] = useState(false)
 	const [wasClosedWhileApplying, setWasClosedWhileApplying] = useState(false)
 	const [errorMessage, setErrorMessage] = useState('')
@@ -266,6 +266,26 @@ export function ImportDefinitions() {
 		},
 		onError: (cause) => setErrorMessage(cause.message),
 	})
+
+	/**
+	 * Asks the server what a definitions file would change, dropping the plan and the ending of the file before it.
+	 * @param definitionsFile - The file the admin chose.
+	 */
+	function requestPlan(definitionsFile: File) {
+		setPlan(null)
+		setOutcome(null)
+		setConfirmedRemovals([])
+		setErrorMessage('')
+		applyMutation.reset()
+		planMutation.mutate(definitionsFile, {
+			onSuccess: (fileAndPlan) => {
+				setErrorMessage('')
+				setFileText(fileAndPlan.fileText)
+				setPlan(fileAndPlan.plan)
+			},
+			onError: (cause) => setErrorMessage(cause.message),
+		})
+	}
 
 	/**
 	 * Records that the admin agreed to lose a change, or changed their mind.
@@ -297,79 +317,84 @@ export function ImportDefinitions() {
 		}
 		setIsOpen(isOpening)
 	}
+	return {
+		isOpen,
+		plan,
+		confirmedRemovals,
+		outcome,
+		errorMessage,
+		isApplying: applyMutation.isPending,
+		hasApplyFailed: applyMutation.isError,
+		openDialog: () => openOrCloseDialog(true),
+		openOrCloseDialog,
+		requestPlan,
+		updateConfirmedRemovals,
+		applyPlan: () => applyMutation.mutate({ fileText, confirmedRemovals }),
+	}
+}
+
+/**
+ * Renders the dialog reading a definitions file and showing what it would change.
+ * @param props - The import the dialog shows.
+ * @returns The dialog.
+ */
+export function ImportDefinitionsDialog({ definitionsImport }: {
+	definitionsImport: ReturnType<typeof useDefinitionsImport>
+}) {
+	const { plan, outcome, errorMessage, isApplying, openOrCloseDialog } = definitionsImport
 	return (
-		<>
-			<Button variant="outline" size="compact" onClick={() => openOrCloseDialog(true)}>
-				{__('Import definitions', 'gophenberg')}
-			</Button>
-			<Dialog.Root open={isOpen} onOpenChange={openOrCloseDialog}>
-				<Dialog.Popup>
-					<Dialog.Header>
-						<Dialog.Title>{__('Import definitions', 'gophenberg')}</Dialog.Title>
-						<Dialog.CloseIconButton />
-					</Dialog.Header>
-					<Dialog.Content>
-						<Stack direction="column" gap="md">
-							<label htmlFor="definitions-file">{__('Definitions file', 'gophenberg')}</label>
-							<input
-								id="definitions-file"
-								type="file"
-								accept=".json,application/json"
-								disabled={applyMutation.isPending}
-								onChange={(event) => {
-									const definitionsFile = chosenDefinitions(event.target.files)
-									event.target.value = ''
-									if (definitionsFile !== null) {
-										setPlan(null)
-										setOutcome(null)
-										setConfirmedRemovals([])
-										setErrorMessage('')
-										applyMutation.reset()
-										planMutation.mutate(definitionsFile, {
-											onSuccess: (fileAndPlan) => {
-												setErrorMessage('')
-												setFileText(fileAndPlan.fileText)
-												setPlan(fileAndPlan.plan)
-											},
-											onError: (cause) => setErrorMessage(cause.message),
-										})
-									}
-								}}
-							/>
-							{errorMessage !== '' && <ErrorNotice>{errorMessage}</ErrorNotice>}
-							{applyMutation.isError && (
-								<Text variant="body-sm">
-									{__(
-										'The site may already hold part of this file. Import it again to see what is left.',
-										'gophenberg',
-									)}
-								</Text>
-							)}
-							{plan !== null && (
-								<PlanView
-									plan={plan}
-									confirmedRemovals={confirmedRemovals}
-									onConfirmationChange={updateConfirmedRemovals}
-								/>
-							)}
-							{outcome !== null && <OutcomeView outcome={outcome} />}
-						</Stack>
-					</Dialog.Content>
-					<Dialog.Footer>
-						<Button variant="outline" tone="neutral" onClick={() => openOrCloseDialog(false)}>
-							{__('Close', 'gophenberg')}
-						</Button>
-						{plan !== null && (
-							<Button
-								loading={applyMutation.isPending}
-								onClick={() => applyMutation.mutate({ fileText, confirmedRemovals })}
-							>
-								{__('Apply', 'gophenberg')}
-							</Button>
+		<Dialog.Root open={definitionsImport.isOpen} onOpenChange={openOrCloseDialog}>
+			<Dialog.Popup>
+				<Dialog.Header>
+					<Dialog.Title>{__('Import definitions', 'gophenberg')}</Dialog.Title>
+					<Dialog.CloseIconButton />
+				</Dialog.Header>
+				<Dialog.Content>
+					<Stack direction="column" gap="md">
+						<label htmlFor="definitions-file">{__('Definitions file', 'gophenberg')}</label>
+						<input
+							id="definitions-file"
+							type="file"
+							accept=".json,application/json"
+							disabled={isApplying}
+							onChange={(event) => {
+								const definitionsFile = chosenDefinitions(event.target.files)
+								event.target.value = ''
+								if (definitionsFile !== null) {
+									definitionsImport.requestPlan(definitionsFile)
+								}
+							}}
+						/>
+						{errorMessage !== '' && <ErrorNotice>{errorMessage}</ErrorNotice>}
+						{definitionsImport.hasApplyFailed && (
+							<Text variant="body-sm">
+								{__(
+									'The site may already hold part of this file. Import it again to see what is left.',
+									'gophenberg',
+								)}
+							</Text>
 						)}
-					</Dialog.Footer>
-				</Dialog.Popup>
-			</Dialog.Root>
-		</>
+						{plan !== null && (
+							<PlanView
+								plan={plan}
+								confirmedRemovals={definitionsImport.confirmedRemovals}
+								onConfirmationChange={definitionsImport.updateConfirmedRemovals}
+							/>
+						)}
+						{outcome !== null && <OutcomeView outcome={outcome} />}
+					</Stack>
+				</Dialog.Content>
+				<Dialog.Footer>
+					<Button variant="outline" tone="neutral" onClick={() => openOrCloseDialog(false)}>
+						{__('Close', 'gophenberg')}
+					</Button>
+					{plan !== null && (
+						<Button loading={isApplying} onClick={definitionsImport.applyPlan}>
+							{__('Apply', 'gophenberg')}
+						</Button>
+					)}
+				</Dialog.Footer>
+			</Dialog.Popup>
+		</Dialog.Root>
 	)
 }

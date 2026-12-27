@@ -10,6 +10,7 @@ import { expect, onTestFinished, test } from 'vitest'
 import { chosenDefinitions } from '../content/ImportDefinitions'
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
+import { pressMoreOptionsItem } from './moreOptions'
 import { renderAt } from './render'
 
 const PLAN = {
@@ -65,7 +66,7 @@ function planning(answer: Parameters<typeof http.post>[1]) {
  */
 async function importing(text: string) {
 	const client = renderAt('/field-groups')
-	await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+	await pressMoreOptionsItem('Import definitions')
 	await userEvent.upload(
 		screen.getByLabelText('Definitions file'),
 		new File([text], 'definitions.json', { type: 'application/json' }),
@@ -249,7 +250,7 @@ test('keeps the file field locked when the dialog is opened again while an impor
 	await requested.held
 	const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 	await userEvent.click(footerClose as HTMLElement)
-	await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+	await pressMoreOptionsItem('Import definitions')
 
 	expect(await screen.findByLabelText('Definitions file')).toBeDisabled()
 	applying.release()
@@ -259,7 +260,7 @@ test('keeps the file field locked when the dialog is opened again while an impor
 
 test('draws Close of the import as a neutral outline, as a form dialog draws its Cancel', async () => {
 	renderAt('/field-groups')
-	await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+	await pressMoreOptionsItem('Import definitions')
 
 	const dialog = await screen.findByRole('dialog', { name: 'Import definitions' })
 	const [, footerClose] = within(dialog).getAllByRole('button', { name: 'Close' })
@@ -323,7 +324,7 @@ test.each([
 	await importing('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('checkbox', { name: /Remove Cook time/ }))
 	await close()
-	await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+	await pressMoreOptionsItem('Import definitions')
 	await screen.findByRole('dialog', { name: 'Import definitions' })
 
 	expect(screen.queryByText('Add Event details')).not.toBeInTheDocument()
@@ -346,7 +347,7 @@ test('shows no plan that answers after the admin closed the dialog', async () =>
 	await userEvent.click(footerClose as HTMLElement)
 	answer.release()
 	await waitFor(() => expect(client.isMutating()).toBe(0))
-	await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+	await pressMoreOptionsItem('Import definitions')
 	await screen.findByRole('dialog', { name: 'Import definitions' })
 
 	expect(screen.queryByText('Add Event details')).not.toBeInTheDocument()
@@ -367,7 +368,7 @@ test('shows no plan that answers after the dialog is opened again', async () => 
 	await requested.held
 	const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 	await userEvent.click(footerClose as HTMLElement)
-	await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+	await pressMoreOptionsItem('Import definitions')
 	await screen.findByRole('dialog', { name: 'Import definitions' })
 	answer.release()
 	await waitFor(() => expect(client.isMutating()).toBe(0))
@@ -396,7 +397,7 @@ test.each([
 		await screen.findByText(said)
 		const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 		await userEvent.click(footerClose as HTMLElement)
-		await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+		await pressMoreOptionsItem('Import definitions')
 		await screen.findByRole('dialog', { name: 'Import definitions' })
 
 		expect(screen.queryByText(said)).not.toBeInTheDocument()
@@ -431,7 +432,7 @@ test.each([
 		await userEvent.click(footerClose as HTMLElement)
 		applying.release()
 		await waitFor(() => expect(client.isMutating()).toBe(0))
-		await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+		await pressMoreOptionsItem('Import definitions')
 
 		expect(await screen.findByText(said)).toBeInTheDocument()
 	},
@@ -476,7 +477,7 @@ test('names a built-in type in the plan in the words of WordPress es_ES for a Sp
 		}),
 	)
 	renderAt('/field-groups')
-	await userEvent.click(await screen.findByRole('button', { name: 'Importar definiciones' }))
+	await pressMoreOptionsItem('Importar definiciones')
 
 	await userEvent.upload(
 		screen.getByLabelText('Archivo de definiciones'),
@@ -494,12 +495,12 @@ test('holds no definitions file when the field holds none at all', () => {
 
 test('leaves the plan alone when the admin picks no file', async () => {
 	planning(() => HttpResponse.json(PLAN))
-	renderAt('/field-groups')
-	await userEvent.click(await screen.findByRole('button', { name: 'Import definitions' }))
+	await importing('{"format":"1.0.0"}')
+	await screen.findByText('Add Event details')
 
 	fireEvent.change(screen.getByLabelText('Definitions file'), { target: { files: [] } })
 
-	expect(screen.queryByText('Add Event details')).not.toBeInTheDocument()
+	expect(screen.getByText('Add Event details')).toBeInTheDocument()
 })
 
 test('applies a plan, carrying only the losses the admin confirmed', async () => {
@@ -640,12 +641,11 @@ test('names what an import left alone', async () => {
 	expect(screen.getByText('Its items sit inside one another, so it keeps nesting.')).toBeInTheDocument()
 })
 
-test('drops the plan and the ticks the moment another file is chosen', async () => {
+test('drops the plan the moment another file is chosen', async () => {
 	planning(() => HttpResponse.json(PLAN))
 
 	await importing('{"format":"1.0.0"}')
 	await screen.findByText('Add Event details')
-	await userEvent.click(screen.getByRole('checkbox', { name: /Remove Cook time/ }))
 	server.use(http.post('/api/definitions/plan', () => new Promise(() => {})))
 	await userEvent.upload(
 		screen.getByLabelText('Definitions file'),
@@ -654,6 +654,37 @@ test('drops the plan and the ticks the moment another file is chosen', async () 
 
 	expect(screen.queryByText('Add Event details')).not.toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+})
+
+test('ticks no loss of another file for a loss the admin confirmed before', async () => {
+	planning(() => HttpResponse.json(PLAN))
+	await importing('{"format":"1.0.0"}')
+	const firstCheckbox = await screen.findByRole('checkbox', { name: /Remove Cook time/ })
+	await userEvent.click(firstCheckbox)
+
+	await userEvent.upload(
+		screen.getByLabelText('Definitions file'),
+		new File(['{"format":"1.0.0","groups":[]}'], 'other.json', { type: 'application/json' }),
+	)
+
+	await waitFor(() => expect(firstCheckbox).not.toBeInTheDocument())
+	expect(await screen.findByRole('checkbox', { name: /Remove Cook time/ })).not.toBeChecked()
+})
+
+test('drops how the last import ended when another file is chosen', async () => {
+	planning(() => HttpResponse.json(PLAN))
+	server.use(http.post('/api/definitions/apply', () => HttpResponse.json({ applied: [], skipped: [] })))
+	await importing('{"format":"1.0.0"}')
+	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+	const endingText = await screen.findByText('Done. The site now holds what the file describes.')
+
+	await userEvent.upload(
+		screen.getByLabelText('Definitions file'),
+		new File(['{"format":"1.0.0"}'], 'definitions.json', { type: 'application/json' }),
+	)
+
+	expect(await screen.findByText('Add Event details')).toBeInTheDocument()
+	expect(endingText).not.toBeInTheDocument()
 })
 
 test('puts the plan away when the admin closes it', async () => {

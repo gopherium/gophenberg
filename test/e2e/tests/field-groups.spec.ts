@@ -241,14 +241,39 @@ function groupsListLink(main: Locator): Locator {
 	return main.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Field Groups' })
 }
 
-test('draws Export definitions as an outline button that looks like Import definitions beside it', async ({ page }) => {
+test('draws Export definitions in More options like Import definitions below it', async ({ page }) => {
 	await page.goto('/admin/field-groups')
-	const importButton = page.getByRole('button', { name: 'Import definitions' })
-	await expect(importButton).toBeVisible()
+	await page.getByRole('button', { name: 'More options' }).click()
+	const importItem = page.getByRole('menuitem', { name: 'Import definitions' })
+	await expect(importItem).toBeVisible()
 
-	const exportStyle = await controlStyle(page.getByRole('link', { name: 'Export definitions' }))
+	const exportStyle = await controlStyle(page.getByRole('menuitem', { name: 'Export definitions' }))
 
-	expect(exportStyle).toEqual(await controlStyle(importButton))
+	expect(exportStyle).toEqual(await controlStyle(importItem))
+})
+
+test('downloads the definitions from More options, which closes', async ({ page }) => {
+	await page.goto('/admin/field-groups')
+	await page.getByRole('button', { name: 'More options' }).click()
+	const downloadPromise = page.waitForEvent('download')
+
+	await page.getByRole('menuitem', { name: 'Export definitions' }).click()
+
+	expect((await downloadPromise).suggestedFilename()).toBe('definitions.json')
+	await expect(page.getByRole('menu')).toHaveCount(0)
+})
+
+test('puts the focus back on More options once the import closes', async ({ page }) => {
+	await page.goto('/admin/field-groups')
+	const moreOptionsButton = page.getByRole('button', { name: 'More options' })
+	await moreOptionsButton.click()
+	await page.getByRole('menuitem', { name: 'Import definitions' }).click()
+	await expect(page.getByLabel('Definitions file')).toBeFocused()
+
+	await page.keyboard.press('Escape')
+
+	await expect(page.getByRole('dialog')).toHaveCount(0)
+	await expect(moreOptionsButton).toBeFocused()
 })
 
 test('walks from the list to a group page by its title, adds a field there and comes back by the breadcrumb', async ({

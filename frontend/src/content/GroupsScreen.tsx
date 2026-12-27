@@ -5,13 +5,13 @@ import {
 	Button,
 	IconButton,
 	InputControl,
+	Menu,
 	Notice,
 	Stack,
 	chevronDown,
 	chevronUp,
 } from '@gophenberg/frontend-sdk'
 import { __, _n, _x, sprintf } from '@wordpress/i18n'
-import { ButtonLink } from '@wordpress/ui'
 import { ConfirmDialog, ErrorNotice, FormDialog, LoadingScreen, Page, useToaster } from '@gopherium/godmin'
 import { formatNumber } from '@gopherium/gottext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,6 +20,7 @@ import { useState } from 'react'
 
 import { unlessTimedOut } from '../dialogAnswer'
 import { irreversible } from '../lists/itemWords'
+import { MoreOptionsMenu } from '../MoreOptionsMenu'
 import {
 	anyType,
 	createGroup,
@@ -36,7 +37,7 @@ import {
 import { definitionsDownloadPath } from './definitions'
 import { MismatchNotices } from './MismatchNotices'
 import { typesQueryKey } from './nav'
-import { ImportDefinitions } from './ImportDefinitions'
+import { ImportDefinitionsDialog, useDefinitionsImport } from './ImportDefinitions'
 import { PluginFieldsDialog } from './PluginFieldsDialog'
 import { pluralOf } from './typeText'
 import { listTypes } from './types'
@@ -228,6 +229,7 @@ export function GroupsScreen() {
 	const toaster = useToaster()
 	const groupsQuery = useQuery({ queryKey: groupsQueryKey, queryFn: listGroups })
 	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const definitionsImport = useDefinitionsImport()
 	const overlaps = shadowings(groupsQuery.data ?? [], typesQuery.data ?? [])
 	const typesLoadErrorText = __(
 		'The content types could not be loaded, so where these groups appear and which fields they shadow are not shown.',
@@ -276,13 +278,19 @@ export function GroupsScreen() {
 			subtitle={__('Bundles of fields, shown where their rules place them.', 'gophenberg')}
 			actions={
 				<>
-					<ExportDefinitions />
-					<ImportDefinitions />
 					<AddGroup
 						types={typesQuery.data}
 						hasTypesLoadFailed={typesQuery.isError && typesQuery.data === undefined}
 						onCreated={openGroupPage}
 					/>
+					<MoreOptionsMenu>
+						<Menu.LinkItem href={definitionsDownloadPath} download closeOnClick>
+							<Menu.ItemLabel>{__('Export definitions', 'gophenberg')}</Menu.ItemLabel>
+						</Menu.LinkItem>
+						<Menu.Item onClick={definitionsImport.openDialog}>
+							<Menu.ItemLabel>{__('Import definitions', 'gophenberg')}</Menu.ItemLabel>
+						</Menu.Item>
+					</MoreOptionsMenu>
 				</>
 			}
 		>
@@ -309,6 +317,7 @@ export function GroupsScreen() {
 					onRefused={reportWriteError}
 				/>
 			</Stack>
+			<ImportDefinitionsDialog definitionsImport={definitionsImport} />
 		</Page>
 	)
 }
@@ -574,18 +583,6 @@ function RemoveGroup(props: Reporter & { group: FieldGroup }) {
 				/>
 			) : null}
 		</>
-	)
-}
-
-/**
- * Renders the link downloading the site's content definitions as a file.
- * @returns The download link, drawn as a button.
- */
-function ExportDefinitions() {
-	return (
-		<ButtonLink variant="outline" size="compact" href={definitionsDownloadPath} download>
-			{__('Export definitions', 'gophenberg')}
-		</ButtonLink>
 	)
 }
 

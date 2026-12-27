@@ -8,6 +8,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
 import { gate } from './gate'
+import { findMoreOptionsButton, queryMoreOptionsButton } from './moreOptions'
 import { renderAt, renderWithRouterAt } from './render'
 import { sortBy } from './sortBy'
 import { warmPostsScreen } from './warm'
@@ -273,7 +274,7 @@ test('offers no Empty Trash from the rows of All while an empty trash loads', as
 	await userEvent.click(tab('Trash'))
 
 	await waitFor(() => expect(tab('Trash')).toHaveAttribute('aria-current', 'page'))
-	expect(screen.queryByRole('button', { name: 'Empty Trash' })).not.toBeInTheDocument()
+	expect(queryMoreOptionsButton()).not.toBeInTheDocument()
 	trash.release()
 	expect(await screen.findByText('Trash is empty')).toBeInTheDocument()
 })
@@ -281,13 +282,13 @@ test('offers no Empty Trash from the rows of All while an empty trash loads', as
 test('keeps Empty Trash while the next page of the trash loads', async () => {
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [TRASHED], total: 45, per_page: 20 })))
 	renderAt('/content/post?status=trash')
-	await screen.findByRole('button', { name: 'Empty Trash' })
+	await findMoreOptionsButton()
 	const older = { ...TRASHED, id: '019fb000-0000-7000-8000-000000000009', title: 'Older Notes' }
 	const next = holdNextListing([older], 45)
 
 	await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
 
-	expect(screen.getByRole('button', { name: 'Empty Trash' })).toBeInTheDocument()
+	expect(queryMoreOptionsButton()).toBeInTheDocument()
 	next.release()
 	expect(await screen.findByText('Older Notes')).toBeInTheDocument()
 })
@@ -303,7 +304,7 @@ test('offers no Empty Trash from the trash of another type while an empty trash 
 		),
 	)
 	const { router } = renderWithRouterAt('/content/post?status=trash')
-	await screen.findByRole('button', { name: 'Empty Trash' })
+	await findMoreOptionsButton()
 	const pages = holdNextListing([], 0)
 
 	await act(async () => {
@@ -311,7 +312,7 @@ test('offers no Empty Trash from the trash of another type while an empty trash 
 	})
 
 	expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
-	expect(screen.queryByRole('button', { name: 'Empty Trash' })).not.toBeInTheDocument()
+	expect(queryMoreOptionsButton()).not.toBeInTheDocument()
 	pages.release()
 	expect(await screen.findByText('Trash is empty')).toBeInTheDocument()
 })

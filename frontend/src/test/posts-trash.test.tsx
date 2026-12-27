@@ -16,6 +16,7 @@ import { screenList } from './adminFrame'
 import type { Router } from './anotherPost'
 import { bulkBar } from './bulkBar'
 import { gate } from './gate'
+import { pressMoreOptionsItem } from './moreOptions'
 import { renderAt, renderWithRouterAt } from './render'
 import { storedPost } from './postFixture'
 import { findActionToast } from './typeFixtures'
@@ -560,7 +561,7 @@ test('opens a post removed by emptying the trash as a missing post', async () =>
 	await screen.findByText(/This item is in the trash/)
 	await goToList(router)
 	await userEvent.click(await tab('Trash'))
-	await userEvent.click(await screen.findByRole('button', { name: 'Empty Trash' }))
+	await pressMoreOptionsItem('Empty Trash')
 	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Empty trash' }))
 	await waitFor(() => expect(emptied).toBe(true))
 
