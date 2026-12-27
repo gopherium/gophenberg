@@ -179,7 +179,7 @@ test('names a plugin the site does not hold', () => {
 		meta: { plugin: 'drafts' },
 	})
 
-	expect(message).toBe('No plugin called drafts is part of this site. Reload the page to see the plugins it has.')
+	expect(message).toBe('No plugin called drafts is part of this site. Go back to Plugins to see the ones it has.')
 })
 
 test('names the plugin paused by its settings and the reason they were rejected', () => {

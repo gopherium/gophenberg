@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { plugins as pluginsIcon } from '@gophenberg/frontend-sdk'
-import type { View } from '@gophenberg/frontend-sdk/dataviews'
+import { MANAGE_SETTINGS, can, plugins as pluginsIcon, useSession } from '@gophenberg/frontend-sdk'
+import type { Action, View } from '@gophenberg/frontend-sdk/dataviews'
 import { PageTab, PageTabs, offeredSize } from '@gopherium/godmin'
 import { useListView } from '@gopherium/godmin/router'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { __ } from '@wordpress/i18n'
 import { useMemo } from 'react'
 
 import { tabSearch } from '../content/StatusTabs'
@@ -50,12 +51,42 @@ function PluginsTabs({ current }: { current: PluginTab | undefined }) {
 
 /**
  * Reads the plugins the site holds, their names and descriptions in the reader's language.
- * @returns The plugins, none before the server answers, and whether the read is pending or failed.
+ * @returns The plugins, none before the server answers, and whether the read runs or failed.
  */
 function useInstalledPlugins() {
-	const listed = useQuery({ queryKey: pluginsQueryKey, queryFn: ({ signal }) => listPlugins(signal) })
-	const plugins = useMemo(() => (listed.data ?? NO_PLUGINS).map(translatedPlugin), [listed.data])
-	return { plugins, loading: listed.isPending, failed: listed.isError }
+	const pluginsQuery = useQuery({ queryKey: pluginsQueryKey, queryFn: ({ signal }) => listPlugins(signal) })
+	const plugins = useMemo(() => (pluginsQuery.data ?? NO_PLUGINS).map(translatedPlugin), [pluginsQuery.data])
+	return { plugins, isLoading: pluginsQuery.isPending, hasReadFailed: pluginsQuery.isError }
+}
+
+/**
+ * Reports whether a plugin has a settings page: one that declares a setting and is not inactive.
+ * @param plugin - The plugin.
+ * @returns Whether the page exists.
+ */
+function hasSettingsPage(plugin: InstalledPlugin): boolean {
+	return plugin.has_settings && plugin.status !== 'inactive'
+}
+
+/**
+ * Returns the row actions the reader may use: Settings, which opens the settings page of the plugin.
+ * @returns The actions, none for a reader who may not change settings.
+ */
+function usePluginActions(): Action<InstalledPlugin>[] {
+	const canManageSettings = can(useSession().data, MANAGE_SETTINGS)
+	const navigate = useNavigate()
+	return useMemo(() => {
+		const settingsAction: Action<InstalledPlugin> = {
+			id: 'settings',
+			label: __('Settings', 'gophenberg'),
+			isPrimary: true,
+			isEligible: hasSettingsPage,
+			callback: ([plugin]) => {
+				void navigate({ to: '/plugins/$pluginId/settings', params: { pluginId: plugin.id } })
+			},
+		}
+		return canManageSettings ? [settingsAction] : []
+	}, [canManageSettings, navigate])
 }
 
 /**
@@ -64,22 +95,24 @@ function useInstalledPlugins() {
  */
 export function PluginsScreen() {
 	const status = useSearch({ strict: false, select: (search) => pluginStatusSearch(search).status })
-	const settings = useListSettings()
-	const sizes = settings.data?.list_page_sizes
-	const size = settings.data?.list_page_size
-	const list = useListView<View>(pluginsListDefaults({ perPage: size }))
-	const view = { ...list.view, perPage: offeredSize(list.view.perPage, sizes, size) }
+	const listSettings = useListSettings().data
+	const pageSizes = listSettings?.list_page_sizes
+	const defaultPageSize = listSettings?.list_page_size
+	const listView = useListView<View>(pluginsListDefaults({ perPage: defaultPageSize }))
+	const view = { ...listView.view, perPage: offeredSize(listView.view.perPage, pageSizes, defaultPageSize) }
 	const words = useMemo(() => pluginsWords(), [])
-	const { plugins, loading, failed } = useInstalledPlugins()
+	const { plugins, isLoading, hasReadFailed } = useInstalledPlugins()
+	const actions = usePluginActions()
 	return (
 		<PluginsPage
-			list={{ ...list, view }}
+			list={{ ...listView, view }}
 			plugins={plugins}
-			loading={loading}
-			failed={failed}
+			loading={isLoading}
+			failed={hasReadFailed}
 			status={status}
 			tabs={<PluginsTabs current={status} />}
-			pageSizes={sizes}
+			pageSizes={pageSizes}
+			actions={actions}
 			words={words}
 			icon={pluginsIcon}
 			headingLevel={2}

@@ -41,15 +41,15 @@ types, a default. [The manifest](/extending/write-a-plugin/#1-the-manifest)
 shows the feed's two. `deps.Settings` reads each one back by its key,
 with the reader of its type:
 
-| Type | A value is | Default | Read with |
-| --- | --- | --- | --- |
-| `text` | Any text, the spaces around it trimmed | Optional, empty when left out | `Text` |
-| `count` | A whole number, at or above `min` and at or below `max` when the manifest gives them | Required, within the bounds | `Count` |
-| `flag` | `true` or `false`, or another word Go's `strconv.ParseBool` takes, such as `1` or `0` | Optional, `false` when left out | `Flag` |
-| `duration` | A Go duration above zero, such as `30s` or `720h` | Required | `Duration` |
-| `choice` | One of the setting's `options`, the spaces around it trimmed | Required, one of the options | `Text` |
-| `secret` | Any text, taken exactly as the environment holds it | None, see below | `Secret` |
-| `lines` | A comma list, such as `news, events`, each item trimmed and the empty items dropped | Optional, no items when left out | `Lines` |
+| Type | A value is | Default | Read with | In the admin |
+| --- | --- | --- | --- | --- |
+| `text` | Any text, the spaces around it trimmed | Optional, empty when left out | `Text` | A text box |
+| `count` | A whole number, at or above `min` and at or below `max` when the manifest gives them | Required, within the bounds | `Count` | A number box |
+| `flag` | `true` or `false`, or another word Go's `strconv.ParseBool` takes, such as `1` or `0` | Optional, `false` when left out | `Flag` | A checkbox |
+| `duration` | A Go duration above zero, such as `30s` or `720h` | Required | `Duration` | A text box, its `help` followed by a hint on how to write one |
+| `choice` | One of the setting's `options`, the spaces around it trimmed | Required, one of the options | `Text` | A menu of the options |
+| `secret` | Any text, taken exactly as the environment holds it | None, see below | `Secret` | A box that is always off |
+| `lines` | A comma list, such as `news, events`, each item trimmed and the empty items dropped | Optional, no items when left out | `Lines` | A box that adds an item at each comma or Enter. Its hint about that shows only without a `help`, so repeat it in yours |
 
 A default is written as text, such as `"20"` or `"720h"`, and a
 `lines` default as a comma list. A `count` with no `min` takes zero
@@ -57,10 +57,19 @@ and negative numbers too, so give it the floor it needs, as the feed
 gives `items` a `min` of 1. `Lines` answers a new slice on every call,
 so a plugin that changes one never changes the next read.
 
-The site works out every value when it starts, from the environment
-first and the manifest's default second. A read costs no query and
-returns no error, so read a setting where you use it, such as on each
-request, as the feed reads its title and its post count:
+The site takes each value from the first of these places that holds
+one:
+
+1. The variable of the setting in the environment.
+2. The value an administrator saved on
+   [the plugin's settings page](/guides/plugins/#the-settings-of-a-plugin).
+3. The default in the manifest.
+
+A saved change reaches the next read of your plugin, with no restart.
+A value your plugin keeps from `Register` or `Start` misses every
+later save. A read costs no query and returns no error, so read a
+setting where you use it, such as on each request, as the feed reads
+its title and its post count:
 
 ```go
 // seats returns how many seats one reservation may take.
@@ -69,10 +78,15 @@ func (p *plugin) seats() int {
 }
 ```
 
-A change to the environment applies at the next start. Each setting
-has one variable. Its name is `GOPHENBERG_PLUGIN_`, the plugin's id in
-capitals with each hyphen written as an underscore, two underscores,
-and the key in capitals:
+Only `serve` loads the saved values. Every other command, your
+plugin's own included, reads the environment and the defaults.
+
+A change to the environment applies at the next start, and a variable
+with a value locks its setting in the admin, see
+[plugin settings](/self-hosting/configuration/#plugin-settings). Each
+setting has one variable. Its name is `GOPHENBERG_PLUGIN_`, the
+plugin's id in capitals with each hyphen written as an underscore, two
+underscores, and the key in capitals:
 
 | Plugin id | Key | Variable |
 | --- | --- | --- |
@@ -80,8 +94,10 @@ and the key in capitals:
 | `events` | `max_seats` | `GOPHENBERG_PLUGIN_EVENTS__MAX_SEATS` |
 | `events-pro` | `max_seats` | `GOPHENBERG_PLUGIN_EVENTS_PRO__MAX_SEATS` |
 
-An empty variable counts as unset, so the setting takes its default,
-or reads empty when it has none.
+An empty variable counts as unset, so the setting takes the saved
+value or the default, or reads empty when it has neither. A saved
+`text` or `lines` can be empty itself. It then reads empty, whatever
+the default is.
 
 A key is lowercase words of letters and digits joined by one
 underscore, the first word starting with a letter, such as
@@ -89,26 +105,40 @@ underscore, the first word starting with a letter, such as
 declares each key once. The id of a plugin with settings must not hold
 two hyphens in a row or end with one.
 
-The site checks every declaration and every value when it starts.
-When one breaks a rule, `serve` pauses the plugin at the step
-`register` with the reason, and the rest of the site starts. On the
-command line the plugin shows under "Not loaded:" and `check` fails.
-A value's reason names its variable, such as
+The site checks every declaration and the value of every variable
+when it starts. When one breaks a rule, `serve` pauses the plugin at
+the step `register` with the reason, and the rest of the site starts.
+On the command line the plugin shows under "Not loaded:" and `check`
+fails. A value's reason names its variable, such as
 `GOPHENBERG_PLUGIN_FEED__ITEMS: must be a whole number, got "banana"`,
 and a declaration's reason names its place in the list, such as
 `settings[0] max_seats: a count needs a default`.
 
+The site checks a value from the admin by the same rules before it
+saves it, and it never pauses your plugin over a saved value. Your own
+`Register` or `Start` still can, when it returns an error over one.
+When a new `plugin.json` no longer takes a saved value, such as a 60
+once `max` is 50, the setting reads its default and the saved value
+stays in the database. `serve` then logs one warning with the plugin,
+the key and the reason:
+
+```text
+time=2026-11-08T09:30:12.345Z level=WARN msg="plugin setting stored value rejected, the default applies" plugin=events key=max_seats reason=above_max
+```
+
 A `secret`, such as an API key or a password, comes from the
 environment only. It takes no default, because `plugin.json` is public
 and ships inside the binary. The site never writes a secret's value in
-a log line or an error, and your plugin must never log one either. A
-secret is not trimmed, since a password may end in a space on purpose.
+a log line or an error, and your plugin must never log one either. The
+settings page never shows it. In place of the secret's `help`, it
+names the variable and says whether it is set. A secret is not
+trimmed, since a password may end in a space on purpose.
 
 No setting is required. A `text` or `lines` with no default, and a
-`secret`, read empty when the environment leaves them unset. When
-your plugin cannot run without a value, check it in your own
-`Register` and return an error naming the variable, so the site
-pauses the plugin with that reason:
+`secret`, read empty when nothing sets them. When your plugin cannot
+run without a secret, check it in your own `Register` and return an
+error naming the variable, so the site pauses the plugin with that
+reason:
 
 ```go
 // Register builds the events plugin, which cannot run without its API key.
@@ -119,6 +149,11 @@ func Register(deps sdk.Deps) (sdk.Plugin, error) {
 	return &plugin{settings: deps.Settings}, nil
 }
 ```
+
+Check only a secret this way. Any other setting can be saved in the
+admin, and `check`, `migrate` and `seed -yes` do not read saved
+values, so they would fail on a site that runs well. When another
+setting may be empty, handle that where you read it.
 
 A read of a key the manifest does not declare, or a read with another
 type's reader, such as `Count` on a text setting, answers the zero
@@ -403,7 +438,8 @@ text. `Stdout` takes the answer, `Stderr` takes progress and
 warnings, and `Stdin` holds any input. `call.JSON` reports whether
 `-json` was passed, and `call.Encode` writes one JSON document to
 `Stdout`. A command reads its settings and the database address
-from the `Deps` the plugin kept at `Register`. `Start` never ran,
+from the `Deps` the plugin kept at `Register`. No value saved in the
+admin is among them, see [settings](#settings). `Start` never ran,
 so a command opens what it needs inside `Run` and closes it before
 it returns.
 
@@ -1336,6 +1372,10 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
   `EngineMigrations` picks the ones one engine runs, `TablePrefix` and
   `MigrationVersionTable` name the plugin's tables, and
   `MigrationsFolder` and `SharedMigrationsFolder` name its folders.
+- New: an administrator can change a plugin's settings in the admin,
+  on a page that names each setting by its `label`. A setting can
+  change while the plugin runs, so read it where you use it. See
+  [settings](#settings).
 - `Migrator` is gone, a breaking change. The site pauses a plugin with
   a `Migrate` method of its own at the step `migrate`.
 - The id `migration` is now reserved, since a plugin under it would
@@ -1409,6 +1449,10 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
    `plugin.json`.
 7. If your plugin's id is `migration`, give it another one, as step 6
    of [v0.6.0](#v060) says for the ids reserved there.
+8. If your `Register` answers an error over a setting that is not a
+   secret, take that check out and handle the value where you read it.
+   `check` and `migrate` do not see a value saved in the admin, so
+   they would fail over it.
 
 ### v0.6.0
 
@@ -1455,8 +1499,8 @@ head of each page.
    `deps.Getenv`.
 3. Read `TRUSTED_PROXIES` with `deps.Settings.Core`, where you read
    `deps.Getenv`.
-4. Check in your own `Register` any value your plugin cannot run
-   without, and answer an error naming it.
+4. Check in your own `Register` a secret your plugin cannot run
+   without, and answer an error naming its variable.
 5. Rename the variables your operators set to
    `GOPHENBERG_PLUGIN_<ID>__<KEY>`.
 6. If your plugin's id is `db`, `query`, `tx`, `start`, `hook`,

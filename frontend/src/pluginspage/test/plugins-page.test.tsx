@@ -51,6 +51,7 @@ const FEED: InstalledPlugin = {
 	status: 'active',
 	paused_step: '',
 	paused_reason: '',
+	has_settings: true,
 }
 
 /** A plugin paused at the step a settings rejection stops it at. */
@@ -62,6 +63,7 @@ const NOTES: InstalledPlugin = {
 	status: 'paused',
 	paused_step: 'register',
 	paused_reason: NOTES_ERROR,
+	has_settings: true,
 }
 
 /** A plugin its record holds as inactive. */
@@ -73,6 +75,7 @@ const ARCHIVE: InstalledPlugin = {
 	status: 'inactive',
 	paused_step: '',
 	paused_reason: '',
+	has_settings: false,
 }
 
 /** What a case renders the page with beside the view, and the address it opens at. */
@@ -395,6 +398,24 @@ test('offers the row actions the app hands in on the rows they fit', async () =>
 
 	expect(callback).toHaveBeenCalledWith([FEED], expect.anything())
 	expect(within(await rowOf('Notes')).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+})
+
+test('shows a primary action the app hands in as a button on the rows it fits, and on no other', async () => {
+	const openSettings = vi.fn()
+	const settingsAction: Action<InstalledPlugin> = {
+		id: 'settings',
+		label: 'Settings',
+		isPrimary: true,
+		isEligible: (plugin) => plugin.has_settings,
+		callback: openSettings,
+	}
+	renderPlugins({ actions: [settingsAction] })
+
+	await userEvent.click(within(await rowOf('Notes')).getByRole('button', { name: 'Settings' }))
+
+	expect(openSettings).toHaveBeenCalledWith([NOTES], expect.anything())
+	expect(within(await rowOf('Feed')).getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+	expect(within(await rowOf('Archive')).queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
 })
 
 test('offers no row action when the app hands in none', async () => {

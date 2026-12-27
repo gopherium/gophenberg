@@ -17,7 +17,7 @@ internal/content      content domain package
 internal/postgres     data access (pgx + sqlc)
 internal/sqlite       data access on a sqlite: address (dbkit/sqlite + sqlc), the opener and its settings
 internal/contentbridge published content as the sdk ContentReader seam
-internal/pluginsettings plugin.json settings from the environment then the default, as the sdk Settings seam
+internal/pluginsettings plugin.json settings from the environment, the saved value, then the default, as the sdk Settings seam and for the admin
 internal/pluginmigrations versions each plugin's migration files and runs the new ones for the plugin host
 internal/cron         runs named jobs when due, under a lease, with no product words
 internal/publichtml   sanitizer for stored block markup on public surfaces

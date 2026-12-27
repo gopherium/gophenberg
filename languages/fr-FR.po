@@ -3063,8 +3063,8 @@ msgid "Feed title"
 msgstr "Titre du flux"
 
 #, fuzzy
-msgid "How many posts the feed carries"
-msgstr "Le nombre d'articles que contient le flux"
+msgid "How many posts the feed carries."
+msgstr "Le nombre d'articles que contient le flux."
 
 #, fuzzy
 msgid "It failed while it declared its content types. Error message: %s"
@@ -3123,16 +3123,16 @@ msgid "Serves your published posts as an RSS feed."
 msgstr "Diffuse vos articles publiés sous forme de flux RSS."
 
 #, fuzzy
-msgid "The channel title feed readers display"
-msgstr "Le titre du canal qu'affichent les lecteurs de flux"
+msgid "The channel title feed readers display."
+msgstr "Le titre du canal qu'affichent les lecteurs de flux."
 
 #, fuzzy
 msgid "The plugins could not be loaded."
 msgstr "Les extensions n'ont pas pu être chargées."
 
 #, fuzzy
-msgid "No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has."
-msgstr "Aucune extension appelée %(plugin)s ne fait partie de ce site. Rechargez la page pour voir les extensions qu'il possède."
+msgid "No plugin called %(plugin)s is part of this site. Go back to Plugins to see the ones it has."
+msgstr "Aucune extension appelée %(plugin)s ne fait partie de ce site. Revenez à Extensions pour voir celles qu'il possède."
 
 #, fuzzy
 msgid "The %(plugin)s plugin has no setting called %(key)s. Reload the page and try again."
@@ -3149,6 +3149,71 @@ msgstr "La valeur de %(key)s ne convient pas à ce réglage. Vérifiez ce qu'il 
 #, fuzzy
 msgid "Your server sets %(key)s with %(env)s, so it cannot be changed here. Ask whoever looks after your site to change it."
 msgstr "Votre serveur définit %(key)s avec %(env)s, il ne peut donc pas être modifié ici. Demandez à la personne qui s'occupe de votre site de le modifier."
+
+#, fuzzy
+msgid "Your server sets this with %s, so it cannot be changed here. Ask whoever looks after your site to change it."
+msgstr "Votre serveur définit ce réglage avec %s, il ne peut donc pas être modifié ici. Demandez à la personne qui s'occupe de votre site de le modifier."
+
+#, fuzzy
+msgid "Your server sets this secret with %s. Its value never shows here."
+msgstr "Votre serveur définit ce secret avec %s. Sa valeur ne s'affiche jamais ici."
+
+#, fuzzy
+msgid "Ask whoever looks after your site to set %s on the server."
+msgstr "Demandez à la personne qui s'occupe de votre site de définir %s sur le serveur."
+
+#, fuzzy
+msgctxt "secret"
+msgid "Not set"
+msgstr "Non défini"
+
+#, fuzzy
+msgid "Plugin settings"
+msgstr "Réglages de l'extension"
+
+#, fuzzy
+msgid "Choose how the %s plugin works."
+msgstr "Choisissez comment fonctionne l'extension %s."
+
+#, fuzzy
+msgid "The %s plugin has no settings."
+msgstr "L'extension %s n'a aucun réglage."
+
+#, fuzzy
+msgid "The %s plugin is paused."
+msgstr "L'extension %s est en pause."
+
+#, fuzzy
+msgid "Saved changes reach it when the site restarts."
+msgstr "Les modifications enregistrées lui parviennent au redémarrage du site."
+
+#, fuzzy
+msgid "Ask whoever looks after your site to fix it and restart the site."
+msgstr "Demandez à la personne qui s'occupe de votre site de corriger le problème et de redémarrer le site."
+
+#, fuzzy
+msgid "Enter %s or more."
+msgstr "Saisissez %s ou plus."
+
+#, fuzzy
+msgid "Enter %s or less."
+msgstr "Saisissez %s ou moins."
+
+#, fuzzy
+msgid "Enter a length of time above zero."
+msgstr "Saisissez une durée supérieure à zéro."
+
+#, fuzzy
+msgid "Choose one of the options."
+msgstr "Choisissez l'une des options."
+
+#, fuzzy
+msgid "Write a number and a unit, such as 30s, 15m or 2h."
+msgstr "Écrivez un nombre et une unité, comme 30s, 15m ou 2h."
+
+#, fuzzy
+msgid "Use s, m or h after the number, such as 30s, 15m or 2h."
+msgstr "Utilisez s, m ou h après le nombre, comme 30s, 15m ou 2h."
 
 #, fuzzy
 msgctxt "admin section"

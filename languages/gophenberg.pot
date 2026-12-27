@@ -520,6 +520,12 @@ msgstr ""
 msgid "April"
 msgstr ""
 
+msgid "Ask whoever looks after your site to fix it and restart the site."
+msgstr ""
+
+msgid "Ask whoever looks after your site to set %s on the server."
+msgstr ""
+
 msgid "Audio"
 msgstr ""
 
@@ -605,7 +611,13 @@ msgstr ""
 msgid "Choose %(field)s"
 msgstr ""
 
+msgid "Choose how the %s plugin works."
+msgstr ""
+
 msgid "Choose how the site serves its content."
+msgstr ""
+
+msgid "Choose one of the options."
 msgstr ""
 
 msgid "Choose the language the admin reads in."
@@ -873,6 +885,15 @@ msgstr ""
 msgid "Empty trash"
 msgstr ""
 
+msgid "Enter %s or less."
+msgstr ""
+
+msgid "Enter %s or more."
+msgstr ""
+
+msgid "Enter a length of time above zero."
+msgstr ""
+
 msgid "Every address of this type moves. Links kept elsewhere to the old addresses stop working."
 msgstr ""
 
@@ -1029,7 +1050,7 @@ msgid "Holds"
 msgstr ""
 
 #: plugins/feed/plugin.json
-msgid "How many posts the feed carries"
+msgid "How many posts the feed carries."
 msgstr ""
 
 msgid "If you leave, your changes will be lost."
@@ -1350,7 +1371,7 @@ msgstr ""
 msgid "No pending items"
 msgstr ""
 
-msgid "No plugin called %(plugin)s is part of this site. Reload the page to see the plugins it has."
+msgid "No plugin called %(plugin)s is part of this site. Go back to Plugins to see the ones it has."
 msgstr ""
 
 msgid "No plugins yet"
@@ -1476,6 +1497,9 @@ msgstr ""
 msgid "Plugin"
 msgstr ""
 
+msgid "Plugin settings"
+msgstr ""
+
 msgid "Plural name"
 msgstr ""
 
@@ -1589,6 +1613,9 @@ msgid "Saved %(done)s of %(asked)s change."
 msgid_plural "Saved %(done)s of %(asked)s changes."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Saved changes reach it when the site restarts."
+msgstr ""
 
 msgid "Saving"
 msgstr ""
@@ -1771,6 +1798,12 @@ msgid_plural "The %s items are deleted for good, with their revisions and autosa
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "The %s plugin has no settings."
+msgstr ""
+
+msgid "The %s plugin is paused."
+msgstr ""
+
 msgid "The %s type and its address are deleted, and its field groups stay."
 msgid_plural "The %s types and their addresses are deleted, and their field groups stay."
 msgstr[0] ""
@@ -1792,7 +1825,7 @@ msgid "The built-in renderer is serving the public site."
 msgstr ""
 
 #: plugins/feed/plugin.json
-msgid "The channel title feed readers display"
+msgid "The channel title feed readers display."
 msgstr ""
 
 msgid "The check on %(date)s at %(time)s failed: %(error)s"
@@ -2281,6 +2314,9 @@ msgid_plural "Uploading %s files"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Use s, m or h after the number, such as 30s, 15m or 2h."
+msgstr ""
+
 msgid "Validation"
 msgstr ""
 
@@ -2317,6 +2353,9 @@ msgstr ""
 msgid "Without a rule this group appears nowhere."
 msgstr ""
 
+msgid "Write a number and a unit, such as 30s, 15m or 2h."
+msgstr ""
+
 msgid "Yes"
 msgstr ""
 
@@ -2345,6 +2384,12 @@ msgid "Your server pins the site to the theme %(name)s, so themes cannot be chan
 msgstr ""
 
 msgid "Your server sets %(key)s with %(env)s, so it cannot be changed here. Ask whoever looks after your site to change it."
+msgstr ""
+
+msgid "Your server sets this secret with %s. Its value never shows here."
+msgstr ""
+
+msgid "Your server sets this with %s, so it cannot be changed here. Ask whoever looks after your site to change it."
 msgstr ""
 
 msgid "Your site always needs one default content type, so this one cannot be turned off or deleted. Make another type the default first."
@@ -2597,6 +2642,10 @@ msgstr ""
 
 msgctxt "role"
 msgid "Member"
+msgstr ""
+
+msgctxt "secret"
+msgid "Not set"
 msgstr ""
 
 msgctxt "status filter"

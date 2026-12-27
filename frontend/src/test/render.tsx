@@ -61,15 +61,17 @@ export function renderAt(
  * @param path - The address to render at.
  * @param user - The signed in user, none for a signed out admin.
  * @param Host - The component the admin renders inside, AdminHost for the dialog time limit the settings serve.
+ * @param staleTime - How long a read counts as current unless its screen says so, 0 as in the running admin.
  * @returns The query client and the router.
  */
 export function renderWithRouterAt(
 	path: string,
 	user: User | null = adminUser,
 	Host: (props: { children: ReactNode }) => ReactNode = Fragment,
+	staleTime = Infinity,
 ) {
 	const client = createAuthQueryClient({
-		queries: { retry: false, staleTime: Infinity },
+		queries: { retry: false, staleTime },
 	})
 	seedSession(client, user)
 	const router = createAppRouter(

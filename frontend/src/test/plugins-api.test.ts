@@ -14,6 +14,7 @@ const FEED = {
 	status: 'active',
 	paused_step: '',
 	paused_reason: '',
+	has_settings: true,
 }
 
 /** A plugin the server lists as paused at the step a settings rejection stops it at. */
@@ -25,9 +26,10 @@ const NOTES = {
 	status: 'paused',
 	paused_step: 'register',
 	paused_reason: 'GOPHENBERG_PLUGIN_NOTES__LIMIT: must be a whole number, got "banana"',
+	has_settings: false,
 }
 
-test('lists every installed plugin with its state and why it paused, in the order the server gives', async () => {
+test('lists every plugin with its state, why it paused and whether it has settings, in the order given', async () => {
 	server.use(http.get('/api/plugin-admin', () => HttpResponse.json({ plugins: [FEED, NOTES] })))
 
 	expect(await listPlugins()).toEqual([FEED, NOTES])
@@ -49,7 +51,7 @@ test('keeps a step it does not know as written, so a newer site never breaks the
 
 test('leaves out a key it does not know, so a later field never breaks the list', async () => {
 	server.use(
-		http.get('/api/plugin-admin', () => HttpResponse.json({ plugins: [{ ...FEED, has_settings: true }] })),
+		http.get('/api/plugin-admin', () => HttpResponse.json({ plugins: [{ ...FEED, homepage: 'example.com' }] })),
 	)
 
 	expect(await listPlugins()).toEqual([FEED])
@@ -61,6 +63,14 @@ test('lists a plugin its record holds as inactive', async () => {
 	)
 
 	expect((await listPlugins())[0].status).toBe('inactive')
+})
+
+test('rejects a list that does not say whether a plugin has settings', async () => {
+	server.use(
+		http.get('/api/plugin-admin', () => HttpResponse.json({ plugins: [{ ...FEED, has_settings: undefined }] })),
+	)
+
+	await expect(listPlugins()).rejects.toThrow()
 })
 
 test('rejects a list that names a state no plugin stands in', async () => {

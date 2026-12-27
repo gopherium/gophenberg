@@ -21,6 +21,8 @@ export interface InstalledPlugin extends PausedRecord {
 	version: string
 	/** The state the plugin stands in. */
 	status: PluginStatus
+	/** Whether the plugin's manifest declares a setting. */
+	has_settings: boolean
 }
 
 /** The id of each field the list offers. */

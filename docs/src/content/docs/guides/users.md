@@ -22,8 +22,10 @@ the admin at all.
 
 An **admin** runs the site. It manages accounts, installs and
 switches themes, reshapes the content model, writes the
-[site settings](/guides/settings/), checks for a newer Gophenberg
-with `update_core`, downloads the backups of a SQLite site with
+[site settings](/guides/settings/) and
+[the settings of each plugin](/guides/plugins/#the-settings-of-a-plugin)
+with `manage_settings`, checks for a newer Gophenberg with
+`update_core`, downloads the backups of a SQLite site with
 `download_backups` and deletes them with `delete_backups`, sees which
 [plugins](/guides/plugins/) run with `activate_plugins`, and changes
 anyone's work.

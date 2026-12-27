@@ -31,7 +31,7 @@ A plugin is a directory under `plugins/` with a `plugin.json`:
 | `engines` | The databases the plugin runs on, `postgres`, `sqlite` or both. Required for a plugin with [migration files](/extending/plugin-tables/). `serve` pauses a plugin whose list leaves out the site's database |
 | `hooks` | The [hooks](/extending/the-plugin-sdk/#hooks) the plugin joins, each listed once. A hook of the site needs its method. A plugin with that method must list the hook. Any other name needs no method, but a compiled plugin must define it. `serve` pauses a plugin whose list breaks these rules |
 | `defines` | The [hooks](/extending/the-plugin-sdk/#define-a-hook) the plugin offers to other plugins. Each one is a name, such as `shop.order-placed`, or an object whose `hook` holds the name. `make generate` stops on an entry with no name |
-| `settings` | The [settings](/extending/the-plugin-sdk/#settings) the plugin reads. Each has a `key`, a `type` and, for most types, a `default` written as text. A `count` may add `min` and `max`, a `choice` lists its `options`, and `label` and `help` describe it in plain words. `serve` pauses a plugin whose settings break the rules |
+| `settings` | The [settings](/extending/the-plugin-sdk/#settings) the plugin reads. Each has a `key`, a `type` and, for most types, a `default` written as text. A `count` may add `min` and `max`, and a `choice` lists its `options`. The [settings page](/guides/plugins/#the-settings-of-a-plugin) of the plugin shows `label` as the setting's name and `help` under its box. A line about the variable takes the place of `help` for a `secret` and for a setting its variable sets. End `help` with a full stop, since another sentence can follow it. A setting with no `label` shows its key. `serve` pauses a plugin whose settings break the rules |
 
 At least one of `backend` and `frontend` is required.
 
@@ -60,15 +60,16 @@ lists its two, after its description and its version:
   "backend": "github.com/gopherium/gophenberg/plugins/feed",
   "hooks": ["public.head-tags"],
   "settings": [
-    { "key": "title", "type": "text", "default": "Gophenberg", "label": "Feed title", "help": "The channel title feed readers display" },
-    { "key": "items", "type": "count", "default": "20", "min": 1, "label": "Posts in the feed", "help": "How many posts the feed carries" }
+    { "key": "title", "type": "text", "default": "Gophenberg", "label": "Feed title", "help": "The channel title feed readers display." },
+    { "key": "items", "type": "count", "default": "20", "min": 1, "label": "Posts in the feed", "help": "How many posts the feed carries." }
   ]
 }
 ```
 
 The site reads `title` from `GOPHENBERG_PLUGIN_FEED__TITLE` and
-`items` from `GOPHENBERG_PLUGIN_FEED__ITEMS`, and takes each default
-when the variable is unset.
+`items` from `GOPHENBERG_PLUGIN_FEED__ITEMS`. When a variable is
+unset, the site takes the value saved in the admin, or the default
+when nobody saved one.
 
 A few ids are refused because they would clash with names in the
 generated wiring, such as a Go keyword, `err` or `plugins`. The
@@ -129,7 +130,7 @@ func (p *Plugin) Routes() http.Handler {
 }
 ```
 
-`Register` reads settings and builds the plugin, nothing more.
+`Register` checks settings and builds the plugin, nothing more.
 Commands such as `list` and `check` register every plugin and stop
 it again without starting it, so open connections in `Start`, and
 make `Stop` work when `Start` never ran.
@@ -207,9 +208,8 @@ fakes the kit lends your other tests.
   shows how.
 - **Configuration** arrives through `deps.Settings`, which reads the
   settings the plugin lists in its `plugin.json`. The feed keeps it
-  and reads `Text("title")` and `Count("items")` on each request. An
-  operator sets them as `GOPHENBERG_PLUGIN_FEED__TITLE` and
-  `GOPHENBERG_PLUGIN_FEED__ITEMS`. The
+  and reads `Text("title")` and `Count("items")` on each request, so
+  a change saved in the admin shows in the next answer. The
   [plugin SDK](/extending/the-plugin-sdk/#settings) page lists the
   seven types and the rules.
 - **Commands**: implement `Commands() []sdk.Command` and the

@@ -5,6 +5,7 @@ import { screen, within } from '@testing-library/react'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
 import { createAppRouter } from '../router'
+import { serveNotesSettings } from './pluginSettingsFixtures'
 import { renderAt } from './render'
 import { storedPost } from './postFixture'
 import { siteSettings } from './siteSettings'
@@ -20,6 +21,7 @@ const TITLES: Record<string, string> = {
 	'/users/new': 'Add User',
 	'/themes': 'Themes',
 	'/plugins': 'Plugins',
+	'/plugins/$pluginId/settings': 'Notes',
 	'/language': 'Language',
 	'/settings': 'Settings',
 	'/update-core': 'Gophenberg Updates',
@@ -28,7 +30,7 @@ const TITLES: Record<string, string> = {
 const FRAMED = Object.keys(TITLES)
 
 const VISITABLE = Object.entries(TITLES).map(([path, title]) => [
-	path.replace('$typeKey', 'post').replace('$groupId', '3'),
+	path.replace('$typeKey', 'post').replace('$groupId', '3').replace('$pluginId', 'notes'),
 	title,
 ])
 
@@ -47,6 +49,7 @@ beforeAll(async () => {
 }, 120000)
 
 beforeEach(() => {
+	serveNotesSettings()
 	server.use(
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 		http.get('/api/users', () => HttpResponse.json([])),

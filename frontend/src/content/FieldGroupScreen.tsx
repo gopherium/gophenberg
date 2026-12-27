@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, Notice } from '@gophenberg/frontend-sdk'
+import { Notice } from '@gophenberg/frontend-sdk'
 import { ErrorNotice, LoadingScreen, Page, PageBreadcrumb, PageBreadcrumbs } from '@gopherium/godmin'
-import { UnsavedChangesDialog } from '@gopherium/godmin/router'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { __, sprintf } from '@wordpress/i18n'
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { DiscardChangesDialog } from '../DiscardChangesDialog'
+import { SaveChangesButton } from '../SaveChangesButton'
 import { SaveFailedNotice } from '../SaveFailedNotice'
 import { changedFieldParts, changedPaths, draftsAfterSave, isAtOrUnder } from './fieldDraft'
 import { notesAfterSave, notesAtSaveStart, openPathsAfterSave, withoutPaths } from './fieldNotes'
@@ -282,17 +283,12 @@ function SiteGroupPage(props: SiteGroupProps) {
 		<GroupPage
 			title={titleOf(details.draft.title)}
 			actions={
-				<Button
-					ref={saveButtonRef}
-					type="submit"
-					form={detailsFormId}
-					size="compact"
-					disabled={!canSave}
-					loading={groupSave.isSaving}
-					loadingAnnouncement={__('Saving changes', 'gophenberg')}
-				>
-					{__('Save changes', 'gophenberg')}
-				</Button>
+				<SaveChangesButton
+					buttonRef={saveButtonRef}
+					formId={detailsFormId}
+					hasChanges={groupSave.isDirty}
+					isSaving={groupSave.isSaving}
+				/>
 			}
 			aside={
 				<GroupDetails
@@ -321,14 +317,7 @@ function SiteGroupPage(props: SiteGroupProps) {
 				shadowedKeys={shadowedKeys}
 				work={work}
 			/>
-			<UnsavedChangesDialog
-				isDirty={groupSave.isDirty}
-				isSaving={groupSave.isSaving}
-				title={__('Discard unsaved changes?', 'gophenberg')}
-				description={__('If you leave, your changes will be lost.', 'gophenberg')}
-				discardLabel={__('Discard changes', 'gophenberg')}
-				keepLabel={__('Keep editing', 'gophenberg')}
-			/>
+			<DiscardChangesDialog isDirty={groupSave.isDirty} isSaving={groupSave.isSaving} />
 		</GroupPage>
 	)
 }

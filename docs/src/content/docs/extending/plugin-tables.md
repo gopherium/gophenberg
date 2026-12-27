@@ -259,10 +259,10 @@ curl 'http://localhost:8081/api/plugins/events/reservations?event=gophercon'
 ```
 
 The first answers 201, and the second `{"event":"gophercon","seats":3}`.
-A reservation of more seats than `max_seats`, 4 unless
-`GOPHENBERG_PLUGIN_EVENTS__MAX_SEATS` sets another, answers 400 with
-`seats must be from 1 to 4`. Stop the site and start it again. The
-total is still there, and the log shows no new run for `events`.
+A reservation of more seats than the setting `max_seats`, 4 by
+default, answers 400 with `seats must be from 1 to 4`. Stop the site
+and start it again. The total is still there, and the log shows no new
+run for `events`.
 
 :::caution
 The example's write route takes reservations with no sign-in, so it

@@ -21,6 +21,7 @@ const SPLIT_ROUTES = [
 	'/framed/admin/users',
 	'/framed/admin/users/new',
 	'/framed/admin/plugins',
+	'/framed/admin/plugins/$pluginId/settings',
 	'/content/$typeKey/$postId/edit',
 ]
 

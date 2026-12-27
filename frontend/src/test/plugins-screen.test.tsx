@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { MANAGE_SETTINGS } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { listSearch } from '@gopherium/godmin/router'
 import { screen, waitFor, within } from '@testing-library/react'
@@ -10,7 +11,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { pluginStatusSearch } from '../pluginsscreen/nav'
 import { pluginsWords } from '../pluginsscreen/words'
 import { createAppRouter } from '../router'
-import { renderAt, renderWithRouterAt } from './render'
+import { adminCapabilities, adminUser, renderAt, renderWithRouterAt } from './render'
 
 /** The error the paused plugin of these cases holds. */
 const NOTES_ERROR = 'GOPHENBERG_PLUGIN_NOTES__LIMIT: must be a whole number, got "banana"'
@@ -24,6 +25,7 @@ const FEED = {
 	status: 'active',
 	paused_step: '',
 	paused_reason: '',
+	has_settings: true,
 }
 
 /** A plugin the server lists as paused at the step a settings rejection stops it at. */
@@ -35,9 +37,10 @@ const NOTES = {
 	status: 'paused',
 	paused_step: 'register',
 	paused_reason: NOTES_ERROR,
+	has_settings: true,
 }
 
-/** A plugin the server lists as inactive. */
+/** A plugin the server lists as inactive, though its manifest declares a setting. */
 const ARCHIVE = {
 	id: 'archive',
 	name: 'Archive',
@@ -46,13 +49,26 @@ const ARCHIVE = {
 	status: 'inactive',
 	paused_step: '',
 	paused_reason: '',
+	has_settings: true,
+}
+
+/** A plugin the server lists as active with no setting in its manifest. */
+const GALLERY = {
+	id: 'gallery',
+	name: 'Gallery',
+	description: 'Shows the pictures of a post side by side.',
+	version: '0.0.4',
+	status: 'active',
+	paused_step: '',
+	paused_reason: '',
+	has_settings: false,
 }
 
 /**
  * Serves the plugins as the installed plugin list.
  * @param plugins - The plugins the list answers.
  */
-function servePlugins(...plugins: Record<string, string>[]) {
+function servePlugins(...plugins: (typeof FEED)[]) {
 	server.use(http.get('/api/plugin-admin', () => HttpResponse.json({ plugins })))
 }
 
@@ -291,6 +307,40 @@ test('shows the name and the description in the words of the catalogue, the erro
 
 	expect(notes.getByText('Holds one note for every post.')).toBeInTheDocument()
 	expect(notes.getByText(NOTES_ERROR, { selector: 'code' })).toBeInTheDocument()
+})
+
+test.each([
+	{ status: 'active', plugin: FEED },
+	{ status: 'paused', plugin: NOTES },
+])('opens the settings page of an installed plugin that is $status from Settings on its row', async ({ plugin }) => {
+	const { router } = renderWithRouterAt('/plugins')
+
+	await userEvent.click(within(await rowOf(plugin.name)).getByRole('button', { name: 'Settings' }))
+
+	await waitFor(() => expect(router.state.location.pathname).toBe(`/plugins/${plugin.id}/settings`))
+})
+
+test.each([
+	{ kind: 'an active plugin with no setting', plugin: GALLERY },
+	{ kind: 'an inactive plugin', plugin: ARCHIVE },
+])('shows no Settings on the row of $kind', async ({ plugin }) => {
+	servePlugins(FEED, plugin)
+	renderAt('/plugins')
+
+	const row = await rowOf(plugin.name)
+
+	expect(within(await rowOf('Feed')).getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+	expect(within(row).queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
+})
+
+test('shows no Settings and no Actions column to a reader who may not change settings', async () => {
+	const capabilities = adminCapabilities.filter((capability) => capability !== MANAGE_SETTINGS)
+	renderAt('/plugins', { ...adminUser, capabilities })
+
+	await rowOf('Feed')
+
+	expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
+	expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument()
 })
 
 test('never hands an empty description to the catalogue, where gettext keeps its header', async () => {
