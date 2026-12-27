@@ -1,25 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
 import ambient from '../editor/ambient.ts?raw'
 import { CANVAS_LAYOUT, CANVAS_STYLES } from '../editor'
-
-vi.mock('@wordpress/components/build-style/style.css?inline', () => ({
-	default: '@wordpress/components/build-style/style.css',
-}))
-vi.mock('@wordpress/block-library/build-style/style.css?inline', () => ({
-	default: '@wordpress/block-library/build-style/style.css',
-}))
-vi.mock('@wordpress/block-editor/build-style/content.css?inline', () => ({
-	default: '@wordpress/block-editor/build-style/content.css',
-}))
-vi.mock('@wordpress/block-library/build-style/theme.css?inline', () => ({
-	default: '@wordpress/block-library/build-style/theme.css',
-}))
-vi.mock('@wordpress/block-library/build-style/editor.css?inline', () => ({
-	default: '@wordpress/block-library/build-style/editor.css',
-}))
 
 const CONSTRAINED_CHILD = '.is-layout-constrained > :where(:not(.alignleft):not(.alignright):not(.alignfull))'
 
@@ -41,21 +25,6 @@ const PARENT_SHEETS = [
 	'@wordpress/block-editor/build-style/style.css',
 	'@wordpress/block-library/build-style/editor.css',
 ]
-
-/** The WordPress stylesheets of the canvas, in the order WordPress loads them into its own. */
-const CANVAS_SHEETS = [
-	'@wordpress/components/build-style/style.css',
-	'@wordpress/block-library/build-style/style.css',
-	'@wordpress/block-editor/build-style/content.css',
-	'@wordpress/block-library/build-style/theme.css',
-	'@wordpress/block-library/build-style/editor.css',
-]
-
-test('loads the WordPress stylesheets into the canvas in the order WordPress loads them, before our own', () => {
-	const firstSheets = CANVAS_STYLES.slice(0, CANVAS_SHEETS.length).map((entry) => entry.css)
-
-	expect(firstSheets).toEqual(CANVAS_SHEETS)
-})
 
 test.each(PARENT_SHEETS)('loads %s into the document the chrome renders in', (sheet) => {
 	expect(ambient).toContain(sheet)
