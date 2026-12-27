@@ -477,7 +477,7 @@ test('names a built-in type in the plan in the words of WordPress es_ES for a Sp
 		}),
 	)
 	renderAt('/field-groups')
-	await pressMoreOptionsItem('Importar definiciones')
+	await pressMoreOptionsItem('Importar definiciones', 'Más opciones')
 
 	await userEvent.upload(
 		screen.getByLabelText('Archivo de definiciones'),
