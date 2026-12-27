@@ -106,6 +106,25 @@ const CAPTIONED_BLOCKS = [
 	},
 ]
 
+/**
+ * Returns a Gallery block showing a stored picture four times, as the editor stores it.
+ * @param src - The address of the picture.
+ * @returns The block markup.
+ */
+function fourPictureGalleryBlock(src: string) {
+	const imageBlock = [
+		'<!-- wp:image {"sizeSlug":"full"} -->',
+		`<figure class="wp-block-image size-full"><img src="${src}" alt=""/></figure>`,
+		'<!-- /wp:image -->',
+	].join('\n')
+	return [
+		'<!-- wp:gallery {"linkTo":"none"} -->',
+		'<figure class="wp-block-gallery has-nested-images columns-default is-cropped">' +
+			`${Array(4).fill(imageBlock).join('\n\n')}</figure>`,
+		'<!-- /wp:gallery -->',
+	].join('\n')
+}
+
 const createdPosts: string[] = []
 
 test.afterEach(async ({ page }) => {
@@ -442,20 +461,73 @@ test('frames a selected empty Image block and draws its Upload button in the adm
 	await expect(block.getByRole('button', { name: 'Upload' })).toHaveCSS('background-color', ADMIN_ACCENT)
 })
 
+/**
+ * Selects the first block of the open post and shows its settings in the sidebar.
+ * @param page - The page holding the editor.
+ */
+async function openFirstBlockSettings(page: Page) {
+	await page.getByRole('button', { name: 'List View' }).click()
+	await page.getByRole('treegrid').getByRole('link').first().click()
+	await page.getByRole('tab', { name: 'Block' }).click()
+}
+
+/**
+ * Publishes the open post and visits its public page.
+ * @param page - The page holding the editor.
+ */
+async function publishAndVisit(page: Page) {
+	await page.getByRole('button', { name: 'Publish', exact: true }).click()
+	await expect(page.locator('#root').getByText('Post published.')).toBeVisible()
+	const post = (await (await page.request.get(`/api/content/${createdPosts.at(-1)}`)).json()) as { path: string }
+	await page.goto(`/${post.path}`)
+}
+
+/**
+ * Returns how many pictures of a gallery stand in each of its rows, the top row first.
+ * @param gallery - The gallery on the screen.
+ * @returns The number of pictures of each row.
+ */
+async function picturesPerRow(gallery: Locator): Promise<number[]> {
+	const pictureTops = await gallery
+		.locator('figure.wp-block-image')
+		.evaluateAll((pictures) => pictures.map((picture) => Math.round(picture.getBoundingClientRect().top)))
+	return [...new Set(pictureTops)].map((rowTop) => pictureTops.filter((pictureTop) => pictureTop === rowTop).length)
+}
+
+test('shows a gallery in rows of three pictures in the editor and on the public page', async ({ page }) => {
+	await openDraft(page, fourPictureGalleryBlock(await storedPictureAddress(page, `${PICTURE}-in-rows`)))
+	await expect.poll(() => picturesPerRow(canvas(page).locator('.wp-block-gallery'))).toEqual([3, 1])
+
+	await publishAndVisit(page)
+
+	const gallery = page.locator('.wp-block-gallery')
+	await expect(gallery).toHaveCSS('display', 'flex')
+	expect(await picturesPerRow(gallery)).toEqual([3, 1])
+})
+
+test('shows a gallery in the grid an author picks in the editor and on the public page', async ({ page }) => {
+	await openDraft(page, fourPictureGalleryBlock(await storedPictureAddress(page, `${PICTURE}-in-a-grid`)))
+	await openFirstBlockSettings(page)
+	await page.getByRole('radio', { name: 'Transform to Gallery Grid' }).click()
+	await page.getByRole('tab', { name: 'Styles' }).click()
+	await page.getByRole('spinbutton', { name: 'Columns' }).fill('2')
+	await expect.poll(() => picturesPerRow(canvas(page).locator('.wp-block-gallery'))).toEqual([2, 2])
+
+	await publishAndVisit(page)
+
+	const gallery = page.locator('.wp-block-gallery')
+	await expect(gallery).toHaveCSS('display', 'grid')
+	expect(await picturesPerRow(gallery)).toEqual([2, 2])
+})
+
 for (const { type, markup, position, isCaptionOnPicture } of CAPTIONED_BLOCKS) {
 	test(`draws the caption of a ${type} block on the public page where ${position} puts it`, async ({ page }) => {
 		await openDraft(page, markup(await storedPictureAddress(page, `${PICTURE}-captioned`)))
 
-		await page.getByRole('button', { name: 'List View' }).click()
-		await page.getByRole('treegrid').getByRole('link').first().click()
-		await page.getByRole('tab', { name: 'Block' }).click()
+		await openFirstBlockSettings(page)
 		await page.getByRole('tab', { name: 'Settings' }).click()
 		await page.getByRole('radio', { name: position }).click()
-		await page.getByRole('button', { name: 'Publish', exact: true }).click()
-		await expect(page.locator('#root').getByText('Post published.')).toBeVisible()
-
-		const post = (await (await page.request.get(`/api/content/${createdPosts.at(-1)}`)).json()) as { path: string }
-		await page.goto(`/${post.path}`)
+		await publishAndVisit(page)
 		const figure = page.locator('figure.wp-block-image')
 		const pictureBox = await boxOf(figure.locator('img'))
 		const captionBox = await boxOf(figure.locator('figcaption'))
