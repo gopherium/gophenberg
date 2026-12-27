@@ -14,7 +14,7 @@ var raw string
 //go:embed MINIMUM_VERSION
 var rawMinimumVersion string
 
-// stamp names who built the binary, official for the release workflow, set by -ldflags -X.
+// stamp names who built the binary, official for the release workflow and linked for a site, set by -ldflags -X.
 var stamp string
 
 // commit is the commit the binary was built from, set by -ldflags -X.
@@ -30,7 +30,7 @@ func Minimum() string {
 	return strings.TrimSpace(rawMinimumVersion)
 }
 
-// Stamp returns official for a binary the release workflow built, and an empty string for a custom build.
+// Stamp returns official for a build of the release workflow, linked for one a site linked, and empty for a custom one.
 func Stamp() string {
 	return stamp
 }
