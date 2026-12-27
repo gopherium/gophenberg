@@ -1038,13 +1038,14 @@ it, so a plugin imports an icon by the same name in both: `audio`,
 `backup`, `brush`, `category`, `check`, `chevronDown`, `chevronLeft`,
 `chevronUp`, `closeSmall`, `cloudUpload`, `commentAuthorAvatar`,
 `customPostType`, `drawerLeft`, `drawerRight`, `file`, `image`,
-`language`, `list`, `listView`, `media`, `notAllowed`, `page`,
-`plugins`, `post`, `redo`, `settings`, `trash`, `undo`, `update`,
-`upload` and `video`. `commentAuthorAvatar` is the one an
-author cell shows when the site shows no avatars, `post` the one
-an empty content list shows, `media` the one an empty media
+`language`, `list`, `listView`, `media`, `moreHorizontal`,
+`notAllowed`, `page`, `plugins`, `post`, `redo`, `settings`, `trash`,
+`undo`, `update`, `upload` and `video`. `commentAuthorAvatar` is the
+one an author cell shows when the site shows no avatars, `post` the
+one an empty content list shows, `media` the one an empty media
 library shows, `plugins` the one an empty Plugins list shows,
-and `upload` the one an upload button carries.
+`upload` the one an upload button carries, and `moreHorizontal` the
+one a **More options** button carries.
 `image`, `video`, `audio` and `file` are the ones a
 media card draws for a file that shows no picture, picked by its
 file type as WordPress picks them.
@@ -1148,6 +1149,41 @@ above a dialog. The `Popover` from `@gophenberg/frontend-sdk/editor`
 is a different one, from `@wordpress/components`. Reach for it inside
 the block editor, and for its `Popover.Slot`, which a dialog needs to
 show the controls a components overlay draws.
+
+`Menu` from `@gophenberg/frontend-sdk` is the one from
+`@wordpress/ui`. It lists actions behind a button and closes once the
+reader picks one. **Field Groups** and the Trash tab of a content list
+show one main button at the top and keep the other actions in a menu
+like this one:
+
+```tsx
+import { IconButton, Menu, moreHorizontal } from '@gophenberg/frontend-sdk'
+
+<Menu.Root>
+	<Menu.Trigger
+		render={
+			<IconButton
+				variant="minimal"
+				tone="neutral"
+				size="compact"
+				icon={moreHorizontal}
+				label="More options"
+			/>
+		}
+	/>
+	<Menu.Popup positioner={<Menu.Positioner align="end" />}>
+		<Menu.Item onClick={() => setIsImportOpen(true)}>
+			<Menu.ItemLabel>Import notes</Menu.ItemLabel>
+		</Menu.Item>
+	</Menu.Popup>
+</Menu.Root>
+```
+
+Draw a dialog that an item opens in your page, not inside the menu,
+since the menu leaves the page as it closes. A `Menu.LinkItem`, such as
+one for a download, closes the menu only with `closeOnClick`. While an
+action runs, set `disabled` on `Menu.Trigger` and `loading` on its
+`IconButton`. The button then shows a spinner and opens nothing.
 
 `Checkbox` from `@gophenberg/frontend-sdk` is the bare box from
 `@wordpress/ui`. It carries no words of its own, so wrap it and its
@@ -1399,6 +1435,9 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
 - The frontend SDK hands out each icon under the name
   `@wordpress/icons` gives it, such as `trash` for `trashIcon`. The
   names that end in `Icon` are gone, a breaking change. See
+  [admin screens for plugins](#admin-screens-for-plugins).
+- New: the frontend SDK hands out `Menu` and the `moreHorizontal`
+  icon, for a **More options** menu at the top of a screen. See
   [admin screens for plugins](#admin-screens-for-plugins).
 
 **To move:**

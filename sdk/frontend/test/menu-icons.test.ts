@@ -49,6 +49,7 @@ test('hands out exactly the icons it names, each under the name @wordpress/icons
 		'list',
 		'listView',
 		'media',
+		'moreHorizontal',
 		'notAllowed',
 		'page',
 		'plugins',
