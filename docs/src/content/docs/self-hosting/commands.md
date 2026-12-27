@@ -305,12 +305,15 @@ gophenberg about [flags]
 Prints what this binary is in one line, such as
 `Gophenberg %VERSION%, official build, commit 4c3ba60, theme kits 0.9.0 to %KIT_VERSION%`.
 With `-json` it answers one JSON document holding `schema`, `name`,
-`version`, `commit`, `stamp`, `minimum_version`, `postgresql`, `node`
-and `kits`. It needs no database.
+`version`, `build_name`, `commit`, `stamp`, `minimum_version`,
+`postgresql`, `node` and `kits`. It needs no database.
 
 - A binary from a release archive or the release image says
   `official build`, and names the commit it was built from.
 - A binary you build yourself says `custom build` and names no commit.
+- `build_name` is the name of the folder that holds this build in the
+  `versions` folder of an install root. Official and custom builds are
+  named after their version.
 - `kits` lists the [theme kit](/themes/how-theming-works/) versions
   this binary serves.
 - `minimum_version` is the oldest version allowed to run on a
@@ -1366,8 +1369,8 @@ gophenberg: restart Gophenberg to start 1.4.1
   It may take a version the rollout has not reached this site yet,
   but never one the update site holds back from every site.
 - `-retry` takes the version in `-to` again, although it failed its
-  start check after an earlier update. Without it, `update:apply`
-  never takes that version again on its own.
+  start check or was taken back after an earlier update. Without it,
+  `update:apply` never takes that version again on its own.
 - `-skip-backup` switches with no backup. For a release that raised
   the minimum version, `update:apply` takes the backup anyway, since
   only the backup can take the site back then.
