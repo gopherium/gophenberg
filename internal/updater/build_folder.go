@@ -63,6 +63,13 @@ func (l Layout) replaceBuild(name string) error {
 	return err
 }
 
+// restoreOldBuild gives the old folder of the build called name that name back, or deletes it when the name is taken.
+func (l Layout) restoreOldBuild(name string) {
+	if err := os.Rename(l.oldBuild(name), l.Build(name)); errors.Is(err, fs.ErrExist) {
+		_ = os.RemoveAll(l.oldBuild(name))
+	}
+}
+
 // syncTree flushes every file and folder of the folder at root to disk.
 func syncTree(root string) error {
 	return filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {

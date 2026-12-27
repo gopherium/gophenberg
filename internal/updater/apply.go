@@ -457,11 +457,11 @@ func (r *run) hasInterruptedJob() bool {
 	return slices.Contains(StepsBeforeSwitch, r.foundState.Step)
 }
 
-// removeJobFiles deletes the download, folder and partial dumps of a job to name, sparing a finished site build.
+// removeJobFiles deletes what a job to name left, but no linked build or running version, and restores its old folder.
 func (r *run) removeJobFiles(name string) {
 	_ = os.Remove(r.layout.Download(name))
 	_ = os.RemoveAll(r.layout.partialBuild(name))
-	_ = os.RemoveAll(r.layout.oldBuild(name))
+	r.layout.restoreOldBuild(name)
 	if !version.IsLinkedBuildName(name) && name != r.runningVersion() {
 		_ = r.layout.deleteBuild(name)
 	}

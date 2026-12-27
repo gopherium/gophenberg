@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package updater
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"testing"
+)
+
+func TestReplaceBuildLosesNoFolderWhenTheNewOneCannotTakeItsName(t *testing.T) {
+	t.Parallel()
+
+	layout, name := Layout{Root: t.TempDir()}, "0.20.0-plugins-3fa9c1d2e4b7"
+	if err := os.MkdirAll(layout.Build(name), 0o755); err != nil {
+		t.Fatalf("making the build folder: %v", err)
+	}
+
+	if err := layout.replaceBuild(name); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("replaceBuild() with no partial folder = %v, want an error that is fs.ErrNotExist", err)
+	}
+	layout.restoreOldBuild(name)
+
+	if _, err := os.Stat(layout.Build(name)); err != nil {
+		t.Errorf("reading the build folder after a failed replacement = %v, want the old folder back", err)
+	}
+}
