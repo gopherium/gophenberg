@@ -6,8 +6,9 @@ import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 
 import { gate } from './gate'
-import { DETAILS, listing, openField, openFields, saveOf, serveFieldGroups, SUBTITLE } from './groupFieldsFixtures'
+import { DETAILS, listing, openField, openFields, serveFieldGroups, SUBTITLE } from './groupFieldsFixtures'
 import { renderAt } from './render'
+import { saveChangesButton } from './settingsPage'
 import { waitBusy } from './typeFixtures'
 
 const STYLE = { ...SUBTITLE, key: 'style', label: 'Style', kind: 'choice' }
@@ -39,15 +40,13 @@ function recordingStyle(): { sent: unknown } {
 /**
  * Opens the style field of the article details group, carrying the given pairs.
  * @param pairs - The pairs the field carries, none when absent.
- * @returns The main work of the page and the row holding the open part.
+ * @returns The row holding the open part.
  */
 async function openStyle(pairs?: unknown[]) {
 	const style = pairs === undefined ? STYLE : { ...STYLE, settings: { choices: pairs } }
 	listing([{ ...DETAILS, fields: [style] }])
 	renderAt('/field-groups')
-	const main = await openFields()
-	const part = await openField(main, 'Style')
-	return { main, part }
+	return openField(await openFields(), 'Style')
 }
 
 /**
@@ -104,20 +103,20 @@ function savedWith(choices: unknown[]) {
 
 test('adds an empty pair from Add choice and stores it from the header Save', async () => {
 	const held = recordingStyle()
-	const { main, part } = await openStyle()
+	const part = await openStyle()
 
 	await userEvent.click(within(part).getByRole('button', { name: 'Add choice' }))
 	expect(boxOf(part, 1, 'Value')).toHaveValue('')
 	expect(boxOf(part, 1, 'Label')).toHaveValue('')
 	await userEvent.type(boxOf(part, 1, 'Value'), 'ipa')
 	await userEvent.type(boxOf(part, 1, 'Label'), 'IPA')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(held.sent).toEqual(savedWith([{ value: 'ipa', label: 'IPA' }])))
 })
 
 test('names each choice row as a group by its place, holding its value and label', async () => {
-	const { part } = await openStyle(STORED_PAIRS)
+	const part = await openStyle(STORED_PAIRS)
 
 	STORED_PAIRS.forEach((pair, at) => {
 		expect(boxOf(part, at + 1, 'Value')).toHaveValue(pair.value)
@@ -127,7 +126,7 @@ test('names each choice row as a group by its place, holding its value and label
 })
 
 test('holds every choice row and Add choice in one group named Choices', async () => {
-	const { part } = await openStyle(STORED_PAIRS)
+	const part = await openStyle(STORED_PAIRS)
 
 	const choices = within(part).getByRole('group', { name: 'Choices' })
 
@@ -138,7 +137,7 @@ test('holds every choice row and Add choice in one group named Choices', async (
 
 test('moves a pair down and up with its arrows and stores the new order', async () => {
 	const held = recordingStyle()
-	const { main, part } = await openStyle(STORED_PAIRS)
+	const part = await openStyle(STORED_PAIRS)
 	expect(buttonOf(part, 1, 'Move choice up')).toHaveAttribute('aria-disabled', 'true')
 	expect(buttonOf(part, 3, 'Move choice down')).toHaveAttribute('aria-disabled', 'true')
 
@@ -146,7 +145,7 @@ test('moves a pair down and up with its arrows and stores the new order', async 
 	expect(valuesOf(part)).toEqual(['stout', 'ipa', 'porter'])
 	await userEvent.click(buttonOf(part, 3, 'Move choice up'))
 	expect(valuesOf(part)).toEqual(['stout', 'porter', 'ipa'])
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(held.sent).toEqual(savedWith([STORED_PAIRS[1], STORED_PAIRS[2], STORED_PAIRS[0]])),
@@ -155,19 +154,19 @@ test('moves a pair down and up with its arrows and stores the new order', async 
 
 test('removes a pair with its trash and stores the edited pairs left', async () => {
 	const held = recordingStyle()
-	const { main, part } = await openStyle(STORED_PAIRS.slice(0, 2))
+	const part = await openStyle(STORED_PAIRS.slice(0, 2))
 
 	await userEvent.type(boxOf(part, 2, 'Label'), ' Beer')
 	await userEvent.type(boxOf(part, 2, 'Value'), 's')
 	await userEvent.click(buttonOf(part, 1, 'Remove choice'))
 	expect(valuesOf(part)).toEqual(['stouts'])
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(held.sent).toEqual(savedWith([{ value: 'stouts', label: 'Stout Beer' }])))
 })
 
 test('keeps the focus in a choice box once an edit brings it back to the stored text', async () => {
-	const { part } = await openStyle(STORED_PAIRS)
+	const part = await openStyle(STORED_PAIRS)
 
 	await userEvent.type(boxOf(part, 1, 'Label'), 'x')
 	await userEvent.keyboard('{Backspace}')
@@ -178,7 +177,7 @@ test('keeps the focus in a choice box once an edit brings it back to the stored 
 })
 
 test('moves the focus to the group of the row Add choice adds', async () => {
-	const { part } = await openStyle(STORED_PAIRS)
+	const part = await openStyle(STORED_PAIRS)
 
 	await userEvent.click(within(part).getByRole('button', { name: 'Add choice' }))
 
@@ -186,7 +185,7 @@ test('moves the focus to the group of the row Add choice adds', async () => {
 })
 
 test('moves the focus to the group of the row taking the place of the one its trash removed', async () => {
-	const { part } = await openStyle(STORED_PAIRS)
+	const part = await openStyle(STORED_PAIRS)
 
 	await userEvent.click(buttonOf(part, 1, 'Remove choice'))
 
@@ -195,7 +194,7 @@ test('moves the focus to the group of the row taking the place of the one its tr
 })
 
 test('says no choices are held while the field holds no pair, and again once the last one goes', async () => {
-	const { part } = await openStyle()
+	const part = await openStyle()
 	expect(within(part).getByText('No choices yet.')).toBeInTheDocument()
 
 	await userEvent.click(within(part).getByRole('button', { name: 'Add choice' }))
@@ -207,13 +206,13 @@ test('says no choices are held while the field holds no pair, and again once the
 
 test('drops a pair holding only a value or only a label on save and keeps the whole ones', async () => {
 	const held = recordingStyle()
-	const { main, part } = await openStyle(STORED_PAIRS.slice(0, 1))
+	const part = await openStyle(STORED_PAIRS.slice(0, 1))
 
 	await userEvent.click(within(part).getByRole('button', { name: 'Add choice' }))
 	await userEvent.type(boxOf(part, 2, 'Value'), 'stout')
 	await userEvent.click(within(part).getByRole('button', { name: 'Add choice' }))
 	await userEvent.type(boxOf(part, 3, 'Label'), 'Porter')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(held.sent).toEqual(savedWith([STORED_PAIRS[0]])))
 })
@@ -229,11 +228,11 @@ test(
 				return HttpResponse.json({ ...STYLE, settings: { choices: storedPairs } })
 			}),
 		)
-		const { main, part } = await openStyle(STORED_PAIRS)
+		const part = await openStyle(STORED_PAIRS)
 		await userEvent.type(boxOf(part, 1, 'Label'), ' Ale')
 
-		await userEvent.click(saveOf(main))
-		await waitBusy(main, 'Save changes')
+		await userEvent.click(saveChangesButton())
+		await waitBusy(document.body, 'Save changes')
 
 		STORED_PAIRS.forEach((_, index) => {
 			expect(boxOf(part, index + 1, 'Value')).not.toHaveAttribute('readonly')
@@ -243,15 +242,15 @@ test(
 		expect(within(part).getByRole('button', { name: 'Add choice' })).not.toHaveAttribute('aria-disabled', 'true')
 		await userEvent.click(buttonOf(part, 1, 'Move choice down'))
 		answer.release()
-		await waitFor(() => expect(saveOf(main).className).not.toMatch(/__is-loading\b/))
+		await waitFor(() => expect(saveChangesButton().className).not.toMatch(/__is-loading\b/))
 		expect(valuesOf(part)).toEqual(['stout', 'ipa', 'porter'])
 		expect(boxOf(part, 2, 'Label')).toHaveValue('IPA Ale')
-		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+		expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 	},
 )
 
 test('shows only the pairs a stray choices value actually holds', async () => {
-	const { part } = await openStyle([{ value: 'ipa', label: 'IPA' }, 'stray', { value: 1, label: 'One' }])
+	const part = await openStyle([{ value: 'ipa', label: 'IPA' }, 'stray', { value: 1, label: 'One' }])
 
 	expect(valuesOf(part)).toEqual(['ipa'])
 	expect(within(part).queryByRole('group', { name: 'Choice 2' })).not.toBeInTheDocument()

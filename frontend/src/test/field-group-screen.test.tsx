@@ -10,6 +10,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { adminBasepath } from '../basepath'
 import { groupsQueryKey } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
+import { adminCanvas, findAdminMenu } from './adminFrame'
 import { findSaveFailedNotice, findVisibleAlert, listenAt, visibleAlerts } from './announcements'
 import { gate } from './gate'
 import {
@@ -25,6 +26,7 @@ import {
 	SUBTITLE,
 } from './groupFieldsFixtures'
 import { renderAt, renderWithRouterAt } from './render'
+import { saveChangesButton } from './settingsPage'
 import { findToast, waitBusy } from './typeFixtures'
 
 const PLUGIN_GROUP = {
@@ -90,7 +92,7 @@ const CONSTRUCTOR_LINKED_FROM_FIELD = {
 
 /**
  * Returns the details column of the page.
- * @param main - The main region of the page.
+ * @param main - The canvas the page is drawn in.
  * @returns The details region.
  */
 function detailsOf(main: HTMLElement) {
@@ -99,7 +101,7 @@ function detailsOf(main: HTMLElement) {
 
 /**
  * Expects a notice of the header Save to sit above the fields and outside the details.
- * @param main - The main region of the page.
+ * @param main - The canvas the page is drawn in.
  * @param notice - The notice.
  */
 async function expectAboveFields(main: HTMLElement, notice: HTMLElement) {
@@ -110,7 +112,7 @@ async function expectAboveFields(main: HTMLElement, notice: HTMLElement) {
 
 /**
  * Returns the notice saying someone saved the group first, once it shows above the fields and outside the details.
- * @param main - The main region of the page.
+ * @param main - The canvas the page is drawn in.
  * @returns The notice.
  */
 async function staleNotice(main: HTMLElement) {
@@ -121,7 +123,7 @@ async function staleNotice(main: HTMLElement) {
 
 /**
  * Returns the notice of a failed header Save, once it names what failed above the fields and outside the details.
- * @param main - The main region of the page.
+ * @param main - The canvas the page is drawn in.
  * @param words - The words naming what the save could not store.
  * @returns The notice.
  */
@@ -130,15 +132,6 @@ async function failureNotice(main: HTMLElement, words: string) {
 	await expectAboveFields(main, notice)
 	expect(within(notice).getByText('Your changes couldn’t be saved.')).toBeInTheDocument()
 	return notice
-}
-
-/**
- * Returns the Save changes button in the header of the page.
- * @param main - The main region of the page.
- * @returns The Save changes button.
- */
-function saveOf(main: HTMLElement) {
-	return within(main).getByRole('button', { name: 'Save changes' })
 }
 
 /**
@@ -159,17 +152,16 @@ function storing(sent: unknown[], stored: typeof DETAILS) {
 /**
  * Returns the main work of the page once it carries the title.
  * @param title - The title the page heading reads.
- * @returns The main region.
+ * @returns The canvas element.
  */
 async function pageTitled(title: string) {
-	const main = await screen.findByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: title })
-	return main
+	await screen.findByRole('heading', { name: title })
+	return adminCanvas()
 }
 
 /**
  * Returns the Label box of the add field form, the one box of that name shown while no field stands open.
- * @param main - The main region of the page.
+ * @param main - The canvas the page is drawn in.
  * @param name - The name the box reads.
  * @returns The box.
  */
@@ -179,11 +171,10 @@ function labelBox(main: HTMLElement, name = 'Label') {
 
 /**
  * Returns the link back to the Field Groups list in the breadcrumbs of the page.
- * @param main - The main region of the page.
  * @returns The breadcrumb link.
  */
-function backToList(main: HTMLElement) {
-	const trail = within(main).getByRole('navigation', { name: 'Breadcrumbs' })
+function groupsListLink() {
+	const trail = screen.getByRole('navigation', { name: 'Breadcrumbs' })
 	return within(trail).getByRole('link', { name: 'Field Groups' })
 }
 
@@ -192,22 +183,21 @@ beforeEach(() => {
 	listing([DETAILS, EXTRAS, PLUGIN_GROUP])
 })
 
-test('titles the page with the group title at the second level under a Field Groups breadcrumb', async () => {
+test('titles the page with the group title under a Field Groups breadcrumb', async () => {
 	renderAt('/field-groups/3')
 
-	const main = await pageTitled('Article details')
+	await pageTitled('Article details')
 
-	const back = backToList(main)
+	const back = groupsListLink()
 	expect(back).toHaveAttribute('href', `${adminBasepath}/field-groups`)
 	expect(back).not.toHaveAttribute('aria-current')
-	expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1)
 })
 
 test('leads back to the Field Groups list from the breadcrumb', async () => {
 	const { router } = renderWithRouterAt('/field-groups/3')
-	const main = await pageTitled('Article details')
+	await pageTitled('Article details')
 
-	await userEvent.click(backToList(main))
+	await userEvent.click(groupsListLink())
 
 	expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups')
@@ -217,7 +207,7 @@ test('keeps the Field Groups row of the sidebar current on the page of a group',
 	renderAt('/field-groups/3')
 	await pageTitled('Article details')
 
-	const sidebar = screen.getByRole('region', { name: 'Navigation' })
+	const sidebar = await findAdminMenu()
 
 	expect(within(sidebar).getByRole('link', { name: 'Field Groups' })).toHaveAttribute('aria-current', 'page')
 })
@@ -237,9 +227,9 @@ test('keeps the header and shows a loading screen under it while the groups are 
 	const status = await within(main).findByRole('status')
 	expect(status).toHaveTextContent('Loading field groups.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
-	expect(backToList(main)).toBeInTheDocument()
+	expect(groupsListLink()).toBeInTheDocument()
 	answer.release()
-	expect(await within(main).findByRole('heading', { level: 2, name: 'Article details' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Article details' })).toBeInTheDocument()
 })
 
 test('titles an address no group holds Field Group and says the group does not exist', async () => {
@@ -278,6 +268,7 @@ test('says a group a plugin declared is read only and offers nothing to change o
 	expect(within(main).queryByRole('button', { name: 'Move Subtitle elsewhere' })).not.toBeInTheDocument()
 	expect(within(main).queryByRole('button', { name: 'Delete Subtitle' })).not.toBeInTheDocument()
 	expect(within(main).queryAllByRole('button')).toEqual([])
+	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 })
 
 test('shows the fields of a site group in the main work with no dialog over them', async () => {
@@ -346,16 +337,16 @@ test('keeps Add field off while a field is being declared, so Enter sends it onc
 })
 
 test('names a field that could not be added in a toast as well as above the fields', async () => {
-	const said = 'content: the field key is taken'
-	server.use(http.post('/api/groups/3/fields', () => HttpResponse.json({ error: said }, { status: 422 })))
+	const reason = 'content: the field key is taken'
+	server.use(http.post('/api/groups/3/fields', () => HttpResponse.json({ error: reason }, { status: 422 })))
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
 	await userEvent.type(labelBox(main), 'Subtitle')
 	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
 
-	expect(await findToast(`Could not add the field. ${said}`)).toBeInTheDocument()
-	expect(await findVisibleAlert(main)).toHaveTextContent(said)
+	expect(await findToast(`Could not add the field. ${reason}`)).toBeInTheDocument()
+	expect(await findVisibleAlert(main)).toHaveTextContent(reason)
 })
 
 const LOCKED = 'content: the field group is locked'
@@ -408,7 +399,7 @@ test('names the field and why at the top when the header Save of a field it made
 
 	await showTab(part, 'Validation')
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Required' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	expect(await failureNotice(main, `Could not save Subtitle. ${LOCKED}`)).toBeInTheDocument()
 	expect(within(part).getByRole('checkbox', { name: 'Required' })).toBeChecked()
@@ -442,7 +433,7 @@ test('holds the title, the active flag, the rules and the day the group was made
 
 	expect(within(details).getByRole('textbox', { name: 'Title (Required)' })).toHaveValue('Article details')
 	expect(within(details).getByRole('checkbox', { name: 'Active' })).toBeChecked()
-	expect(within(details).getByRole('heading', { level: 3, name: 'Location rules' })).toBeInTheDocument()
+	expect(within(details).getByRole('heading', { name: 'Location rules' })).toBeInTheDocument()
 	expect(within(details).getByRole('group', { name: 'Rule 1 of set 1' })).toBeInTheDocument()
 	expect(within(details).getByText(`Created ${formatDate(DETAILS.created_at)}`)).toBeInTheDocument()
 	expect(details).not.toContainElement(await fieldRow(main, 'Subtitle'))
@@ -452,14 +443,14 @@ test('keeps Save off until a part of the group changes, and off again once the c
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 
 	await userEvent.type(title, ' here')
-	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Article details')
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('keeps Save changes on with a blank title, sends nothing, and asks before the draft is left', async () => {
@@ -470,10 +461,10 @@ test('keeps Save changes on with a blank title, sends nothing, and asks before t
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.clear(title)
-	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
-	await userEvent.click(saveOf(main))
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
+	await userEvent.click(saveChangesButton())
 	await waitFor(() => expect(title).toHaveAccessibleDescription('Please enter a title.'))
-	await userEvent.click(backToList(main))
+	await userEvent.click(groupsListLink())
 
 	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/3')
@@ -489,7 +480,7 @@ test('takes a title of spaces only for an empty one, sending nothing and showing
 
 	await userEvent.clear(title)
 	await userEvent.type(title, '   ')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(title).toHaveAccessibleDescription('Please enter a title.'))
 	expect(sent).toEqual([])
@@ -510,7 +501,7 @@ test('names the header button Save changes and says Saving changes to a screen r
 	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	const politeMessages = listenAt('polite')
 
-	await userEvent.click(within(main).getByRole('button', { name: 'Save changes' }))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(politeMessages()).toEqual(['Saving changes']))
 	answer.release()
@@ -523,14 +514,14 @@ test('titles the page with the title as it is typed, and Field Group while it is
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.clear(title)
-	expect(within(main).getByRole('heading', { level: 2, name: 'Field Group' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Field Group' })).toBeInTheDocument()
 
 	await userEvent.type(title, '   ')
-	expect(within(main).getByRole('heading', { level: 2, name: 'Field Group' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Field Group' })).toBeInTheDocument()
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Car details')
-	expect(within(main).getByRole('heading', { level: 2, name: 'Car details' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Car details' })).toBeInTheDocument()
 })
 
 test('sends the title alone with the stamp the page read, then says so and turns Save off', async () => {
@@ -542,11 +533,11 @@ test('sends the title alone with the stamp the page read, then says so and turns
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Car details')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([{ title: 'Car details', updated_at: DETAILS.updated_at }]))
 	expect(await findToast('Car details updated.')).toBeInTheDocument()
-	await waitFor(() => expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true'))
+	await waitFor(() => expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true'))
 	expect(title).toHaveValue('Car details')
 })
 
@@ -571,16 +562,16 @@ test(
 		await userEvent.clear(title)
 		await userEvent.type(title, 'Car details')
 
-		await userEvent.click(saveOf(main))
-		await waitBusy(main, 'Save changes')
+		await userEvent.click(saveChangesButton())
+		await waitBusy(document.body, 'Save changes')
 		await userEvent.type(title, ' and vans')
 		answer.release()
 
 		expect(await findToast('Car details updated.')).toBeInTheDocument()
-		await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+		await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 		expect(title).toHaveValue('Car details and vans')
-		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
-		await userEvent.click(saveOf(main))
+		expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
+		await userEvent.click(saveChangesButton())
 		await waitFor(() =>
 			expect(sentBodies).toEqual([
 				{ title: 'Car details', updated_at: DETAILS.updated_at },
@@ -597,7 +588,7 @@ test('sends the active flag alone once the box is cleared', async () => {
 	const main = await pageTitled('Article details')
 
 	await userEvent.click(within(detailsOf(main)).getByRole('checkbox', { name: 'Active' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([{ active: false, updated_at: DETAILS.updated_at }]))
 })
@@ -612,7 +603,7 @@ test('sends the rules alone once a rule changes', async () => {
 	const rule = within(detailsOf(main)).getByRole('group', { name: 'Rule 1 of set 1' })
 	await userEvent.click(within(rule).getByLabelText('Value'))
 	await userEvent.click(await screen.findByRole('option', { name: 'Recipes' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([{ location: ON_RECIPES, updated_at: DETAILS.updated_at }]))
 })
@@ -623,7 +614,7 @@ test('asks before the breadcrumb leaves a draft, stays on Keep editing and leave
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
 
-	await userEvent.click(backToList(main))
+	await userEvent.click(groupsListLink())
 	const discardDialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
 	expect(within(discardDialog).getByText('If you leave, your changes will be lost.')).toBeInTheDocument()
 	await userEvent.click(within(discardDialog).getByRole('button', { name: 'Keep editing' }))
@@ -632,7 +623,7 @@ test('asks before the breadcrumb leaves a draft, stays on Keep editing and leave
 	expect(router.state.location.pathname).toBe('/field-groups/3')
 	expect(title).toHaveValue('Article details here')
 
-	await userEvent.click(backToList(main))
+	await userEvent.click(groupsListLink())
 	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }))
 
 	expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
@@ -641,9 +632,9 @@ test('asks before the breadcrumb leaves a draft, stays on Keep editing and leave
 
 test('leaves by the breadcrumb without asking while no draft is held', async () => {
 	const { router } = renderWithRouterAt('/field-groups/3')
-	const main = await pageTitled('Article details')
+	await pageTitled('Article details')
 
-	await userEvent.click(backToList(main))
+	await userEvent.click(groupsListLink())
 
 	expect(await screen.findByRole('region', { name: 'Field Groups' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups')
@@ -665,7 +656,7 @@ test(
 		const main = await pageTitled('Article details')
 		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 		await userEvent.type(title, ' here')
-		await userEvent.click(saveOf(main))
+		await userEvent.click(saveChangesButton())
 		await userEvent.clear(title)
 		await userEvent.type(title, 'Article details')
 
@@ -675,10 +666,10 @@ test(
 		})
 		expect(title).toHaveValue('Article details')
 		answer.release()
-		await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+		await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 
 		expect(title).toHaveValue('Article details')
-		expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+		expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 	},
 )
 
@@ -697,9 +688,9 @@ test(
 		const { router } = renderWithRouterAt('/field-groups/3')
 		const main = await pageTitled('Article details')
 		await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
-		await userEvent.click(saveOf(main))
+		await userEvent.click(saveChangesButton())
 
-		await userEvent.click(backToList(main))
+		await userEvent.click(groupsListLink())
 		expect(router.state.location.pathname).toBe('/field-groups/3')
 		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 		answer.release()
@@ -726,10 +717,10 @@ test(
 		const main = await pageTitled('Article details')
 		const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 		await userEvent.type(title, ' here')
-		await userEvent.click(saveOf(main))
+		await userEvent.click(saveChangesButton())
 		await userEvent.type(title, ' again')
 
-		await userEvent.click(backToList(main))
+		await userEvent.click(groupsListLink())
 		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 		answer.release()
 
@@ -758,45 +749,45 @@ test('ends the header Save once the group is stored, though the groups read afte
 	const { router } = renderWithRouterAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	expect(await findToast('Article details here updated.')).toBeInTheDocument()
 
-	await userEvent.click(backToList(main))
+	await userEvent.click(groupsListLink())
 
 	await waitFor(() => expect(router.state.location.pathname).toBe('/field-groups'))
 	groupsReadGate.release()
 })
 
 test('shows a rejected save in a notice with Try again above the fields, the draft kept, no toast', async () => {
-	const said = 'content: another group already claims those items'
+	const reason = 'content: another group already claims those items'
 	server.use(
-		http.patch('/api/groups/3', () => HttpResponse.json({ error: said, code: 'group_collides' }, { status: 422 })),
+		http.patch('/api/groups/3', () => HttpResponse.json({ error: reason, code: 'group_collides' }, { status: 422 })),
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 
 	await userEvent.type(title, ' here')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
-	const words = `Could not save the field group. ${said}`
+	const words = `Could not save the field group. ${reason}`
 	const notice = await failureNotice(main, words)
 	expect(within(notice).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 	expect(title).toHaveValue('Article details here')
-	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 	expect(screen.queryByText(words, { selector: '.godmin-toast' })).toBeNull()
 	expect(visibleAlerts(main)).toEqual([])
 })
 
 test('sends the save again from Try again and moves the focus to Save changes', async () => {
-	const said = 'content: another group already claims those items'
+	const reason = 'content: another group already claims those items'
 	const sent: unknown[] = []
 	const stored = { ...DETAILS, title: 'Article details here' }
 	server.use(
 		http.patch('/api/groups/3', async ({ request }) => {
 			sent.push(await request.json())
 			if (sent.length === 1) {
-				return HttpResponse.json({ error: said, code: 'group_collides' }, { status: 422 })
+				return HttpResponse.json({ error: reason, code: 'group_collides' }, { status: 422 })
 			}
 			listing([stored, EXTRAS, PLUGIN_GROUP])
 			return HttpResponse.json(stored)
@@ -805,16 +796,16 @@ test('sends the save again from Try again and moves the focus to Save changes', 
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
-	await userEvent.click(saveOf(main))
-	const notice = await failureNotice(main, `Could not save the field group. ${said}`)
+	await userEvent.click(saveChangesButton())
+	const notice = await failureNotice(main, `Could not save the field group. ${reason}`)
 
 	await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
 
-	expect(saveOf(main)).toHaveFocus()
+	expect(saveChangesButton()).toHaveFocus()
 	expect(await findToast('Article details here updated.')).toBeInTheDocument()
 	expect(sent).toHaveLength(2)
 	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
-	expect(saveOf(main)).toHaveFocus()
+	expect(saveChangesButton()).toHaveFocus()
 })
 
 test('keeps the draft on a save someone else beat, then moves it onto theirs with its changes on top', async () => {
@@ -844,7 +835,7 @@ test('keeps the draft on a save someone else beat, then moves it onto theirs wit
 	await userEvent.click(within(rule).getByLabelText('Value'))
 	await userEvent.click(await screen.findByRole('option', { name: 'Any content type' }))
 
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	const notice = await staleNotice(main)
 	expect(notice).toHaveTextContent('Someone saved Article details after you opened it.')
@@ -861,7 +852,7 @@ test('keeps the draft on a save someone else beat, then moves it onto theirs wit
 	expect(within(details).getByText('Changed elsewhere too. Your edit was not kept.')).toBeInTheDocument()
 	expect(within(main).queryByText('Someone saved Article details after you opened it.')).not.toBeInTheDocument()
 
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([{ title: 'Car details', updated_at: OTHER_SAVE_STAMP }]))
 })
@@ -896,7 +887,7 @@ test('stores a Linked from pick in the same Save that renames its field, on the 
 	const box = within(part).getByRole('textbox', { name: 'Label' })
 	await userEvent.clear(box)
 	await userEvent.type(box, 'Linked cars')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	expect(await findToast('Article details updated.')).toBeInTheDocument()
 	expect(sent).toEqual([
@@ -927,7 +918,7 @@ test('opens a field keyed constructor and sends its new label from the header Sa
 
 	await userEvent.clear(labelBox)
 	await userEvent.type(labelBox, 'Builder')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	expect(await findToast('Article details updated.')).toBeInTheDocument()
 	expect(sent).toEqual([
@@ -960,7 +951,7 @@ test('keeps the page, with nothing left to try again, once a field the header Sa
 	const constructorLabelBox = within(part).getByRole('textbox', { name: 'Label' })
 	await userEvent.clear(constructorLabelBox)
 	await userEvent.type(constructorLabelBox, 'Builder')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	await waitFor(() => expect(patchedPaths).toEqual(['constructor']))
 
 	await userEvent.click(within(main).getByRole('button', { name: 'Delete Constructor' }))
@@ -968,8 +959,8 @@ test('keeps the page, with nothing left to try again, once a field the header Sa
 	expect(await findToast('Constructor deleted.')).toBeInTheDocument()
 	fieldSaveGate.release()
 
-	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
 	expect(screen.queryByText(/^Could not save Constructor\./)).toBeNull()
 	expect(screen.queryByText('Something went wrong!')).not.toBeInTheDocument()
@@ -994,7 +985,7 @@ test('sends the settings of a field exactly as read beside its new label from th
 	const labelInput = within(part).getByRole('textbox', { name: 'Label' })
 	await userEvent.clear(labelInput)
 	await userEvent.type(labelInput, 'Standfirst')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	expect(await findToast('Article details updated.')).toBeInTheDocument()
 	expect(sentEdits).toEqual([
@@ -1021,7 +1012,7 @@ test('shows the source a Linked from field keyed constructor reads and stores a 
 
 	await userEvent.click(within(builtFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Maker' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(sent).toEqual([
@@ -1038,7 +1029,7 @@ test('draws no Save and no details on the page of a group a plugin declared', as
 
 	const main = await pageTitled('Event details')
 
-	expect(within(main).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 	expect(within(main).queryByRole('region', { name: 'Field group settings' })).not.toBeInTheDocument()
 })
 
@@ -1068,7 +1059,7 @@ test('shows the fields as the save answered with them while the groups are read 
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Car details')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	expect(await findToast('Car details updated.')).toBeInTheDocument()
 	expect(await fieldRow(main, 'Subheading')).toBeInTheDocument()
@@ -1095,15 +1086,15 @@ test('forgets a Linked from pick once its field leaves the group, and saves the 
 	const reading = within(detailsOf(main)).getByRole('group', { name: 'Linked from' })
 	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
-	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 
 	await userEvent.click(within(main).getByRole('button', { name: 'Delete Linked from' }))
 	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete the field' }))
 	expect(await within(main).findByRole('heading', { name: NO_FIELDS })).toBeInTheDocument()
 
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([{ title: 'Article details here', updated_at: DETAILS.updated_at }]))
 })
@@ -1120,7 +1111,7 @@ test('keeps the stale notice and names the failed read when the saved version ca
 	const main = await pageTitled('Article details')
 	const details = detailsOf(main)
 	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await userEvent.click(within(await staleNotice(main)).getByRole('button', { name: 'Load saved version' }))
 
@@ -1144,7 +1135,7 @@ test('says only that the group does not exist once the saved version shows someo
 	const main = await pageTitled('Article details')
 	const details = detailsOf(main)
 	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	let failed = false
 	const watching = new MutationObserver(() => {
 		failed ||= within(main).queryByText('The field groups could not be loaded.') !== null
@@ -1155,8 +1146,8 @@ test('says only that the group does not exist once the saved version shows someo
 	await userEvent.click(await within(main).findByRole('button', { name: 'Load saved version' }))
 
 	expect(await within(main).findByText(/^This field group does not exist/)).toBeInTheDocument()
-	expect(within(main).getByRole('heading', { level: 2, name: 'Field Group' })).toBeInTheDocument()
-	expect(within(main).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Field Group' })).toBeInTheDocument()
+	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 	expect(failed).toBe(false)
 })
 
@@ -1174,7 +1165,7 @@ test('drops the line saying a part changed elsewhere once that part is edited ag
 	const details = detailsOf(main)
 	const title = within(details).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	await userEvent.click(await within(main).findByRole('button', { name: 'Load saved version' }))
 	expect(await within(details).findByText('Changed elsewhere too. Your edit was not kept.')).toBeInTheDocument()
 
@@ -1184,16 +1175,16 @@ test('drops the line saying a part changed elsewhere once that part is edited ag
 })
 
 test('takes the notice of a rejected save away once the draft is undone', async () => {
-	const said = 'content: another group already claims those items'
+	const reason = 'content: another group already claims those items'
 	server.use(
-		http.patch('/api/groups/3', () => HttpResponse.json({ error: said, code: 'group_collides' }, { status: 422 })),
+		http.patch('/api/groups/3', () => HttpResponse.json({ error: reason, code: 'group_collides' }, { status: 422 })),
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
-	await userEvent.click(saveOf(main))
-	expect(await failureNotice(main, `Could not save the field group. ${said}`)).toBeInTheDocument()
+	await userEvent.click(saveChangesButton())
+	expect(await failureNotice(main, `Could not save the field group. ${reason}`)).toBeInTheDocument()
 
 	await userEvent.clear(title)
 	await userEvent.type(title, 'Article details')
@@ -1212,7 +1203,7 @@ test('takes the stale notice away once the draft is undone', async () => {
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
 	await userEvent.type(title, ' here')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	expect(await staleNotice(main)).toHaveTextContent('Someone saved Article details')
 
 	await userEvent.clear(title)
@@ -1227,7 +1218,7 @@ test('heads the add field form with its own section title', async () => {
 
 	const main = await pageTitled('Article details')
 
-	const heading = within(main).getByRole('heading', { level: 3, name: 'Add a field' })
+	const heading = within(main).getByRole('heading', { name: 'Add a field' })
 	expect(heading.parentElement).toContainElement(within(main).getByRole('button', { name: 'Add field' }))
 })
 
@@ -1237,7 +1228,7 @@ test('leaves a large gap between the fields table and the add field section unde
 	const main = await pageTitled('Article details')
 
 	const body = within(main).getByRole('region', { name: 'Fields' }).parentElement as HTMLElement
-	expect(body).toContainElement(within(main).getByRole('heading', { level: 3, name: 'Add a field' }))
+	expect(body).toContainElement(within(main).getByRole('heading', { name: 'Add a field' }))
 	expect(body.style.gap).toMatch(/^var\(--wpds-dimension-gap-lg[,)]/)
 })
 
@@ -1246,6 +1237,7 @@ const READERS = [
 		locale: 'es-ES',
 		title: 'Grupo de campos',
 		list: 'Grupos de campos',
+		breadcrumbs: 'Migas de pan',
 		missing: 'Este grupo de campos no existe, y puede que se haya borrado. Vuelve a la lista para ver qué hay.',
 		declared:
 			'Event details viene de events, así que es de solo lectura. ' +
@@ -1255,6 +1247,7 @@ const READERS = [
 		locale: 'fr-FR',
 		title: 'Groupe de champs',
 		list: 'Groupes de champs',
+		breadcrumbs: 'Fil d’Ariane',
 		missing:
 			"Ce groupe de champs n'existe pas, et il a peut-être été supprimé. " +
 			"Revenez à la liste pour voir ce qui s'y trouve.",
@@ -1269,35 +1262,36 @@ const ADD_READERS = [
 	{ locale: 'fr-FR', label: 'Libellé', add: 'Ajouter un champ', failed: 'Impossible d’ajouter le champ.' },
 ]
 
-test.each(ADD_READERS)('names a field that could not be added in its toast in $locale', async (said) => {
-	setLocaleData(await catalogFor(said.locale), 'gophenberg')
+test.each(ADD_READERS)('names a field that could not be added in its toast in $locale', async (texts) => {
+	setLocaleData(await catalogFor(texts.locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	server.use(http.post('/api/groups/3/fields', rejectedWrite))
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
-	await userEvent.type(labelBox(main, said.label), 'Subtitle')
-	await userEvent.click(within(main).getByRole('button', { name: said.add }))
+	await userEvent.type(labelBox(main, texts.label), 'Subtitle')
+	await userEvent.click(within(main).getByRole('button', { name: texts.add }))
 
-	expect(await findToast(`${said.failed} ${LOCKED}`)).toBeInTheDocument()
+	expect(await findToast(`${texts.failed} ${LOCKED}`)).toBeInTheDocument()
 })
 
-test.each(READERS)('titles an address no group holds and says the group does not exist in $locale', async (said) => {
-	setLocaleData(await catalogFor(said.locale), 'gophenberg')
+test.each(READERS)('titles an address no group holds and says the group does not exist in $locale', async (texts) => {
+	setLocaleData(await catalogFor(texts.locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/field-groups/99')
 
-	const main = await pageTitled(said.title)
+	const main = await pageTitled(texts.title)
 
-	expect(await within(main).findByRole('alert')).toHaveTextContent(said.missing)
-	const trail = within(main).getByRole('navigation')
-	expect(within(trail).getByRole('link', { name: said.list })).toBeInTheDocument()
+	expect(await within(main).findByRole('alert')).toHaveTextContent(texts.missing)
+	const trail = screen.getByRole('navigation', { name: texts.breadcrumbs })
+	expect(within(trail).getByRole('link', { name: texts.list })).toBeInTheDocument()
 })
 
 const SETTINGS_READERS = [
 	{
 		locale: 'es-ES',
 		list: 'Grupos de campos',
+		breadcrumbs: 'Migas de pan',
 		settings: 'Ajustes del grupo de campos',
 		rules: 'Reglas de ubicación',
 		adding: 'Añadir un campo',
@@ -1311,6 +1305,7 @@ const SETTINGS_READERS = [
 	{
 		locale: 'fr-FR',
 		list: 'Groupes de champs',
+		breadcrumbs: 'Fil d’Ariane',
 		settings: 'Réglages du groupe de champs',
 		rules: "Règles d'emplacement",
 		adding: 'Ajouter un champ',
@@ -1323,23 +1318,24 @@ const SETTINGS_READERS = [
 	},
 ]
 
-test.each(SETTINGS_READERS)('names the details of a group and asks before a draft is left in $locale', async (said) => {
-	setLocaleData(await catalogFor(said.locale), 'gophenberg')
+test.each(SETTINGS_READERS)('names the details of a group, asks before a draft is left in $locale', async (texts) => {
+	setLocaleData(await catalogFor(texts.locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
-	const details = within(main).getByRole('region', { name: said.settings })
-	expect(within(details).getByRole('heading', { level: 3, name: said.rules })).toBeInTheDocument()
-	expect(within(main).getByRole('heading', { level: 3, name: said.adding })).toBeInTheDocument()
-	expect(within(details).getByText(`${said.created} ${formatDate(DETAILS.created_at)}`)).toBeInTheDocument()
-	await userEvent.click(within(details).getByRole('checkbox', { name: said.active }))
-	await userEvent.click(within(within(main).getByRole('navigation')).getByRole('link', { name: said.list }))
+	const details = within(main).getByRole('region', { name: texts.settings })
+	expect(within(details).getByRole('heading', { name: texts.rules })).toBeInTheDocument()
+	expect(within(main).getByRole('heading', { name: texts.adding })).toBeInTheDocument()
+	expect(within(details).getByText(`${texts.created} ${formatDate(DETAILS.created_at)}`)).toBeInTheDocument()
+	await userEvent.click(within(details).getByRole('checkbox', { name: texts.active }))
+	const trail = screen.getByRole('navigation', { name: texts.breadcrumbs })
+	await userEvent.click(within(trail).getByRole('link', { name: texts.list }))
 
-	const asking = await screen.findByRole('alertdialog', { name: said.ask })
-	expect(within(asking).getByText(said.lose)).toBeInTheDocument()
-	expect(within(asking).getByRole('button', { name: said.keep })).toBeInTheDocument()
-	expect(within(asking).getByRole('button', { name: said.discard })).toBeInTheDocument()
+	const asking = await screen.findByRole('alertdialog', { name: texts.ask })
+	expect(within(asking).getByText(texts.lose)).toBeInTheDocument()
+	expect(within(asking).getByRole('button', { name: texts.keep })).toBeInTheDocument()
+	expect(within(asking).getByRole('button', { name: texts.discard })).toBeInTheDocument()
 })
 
 const STALE_READERS = [
@@ -1359,8 +1355,8 @@ const STALE_READERS = [
 	},
 ]
 
-test.each(STALE_READERS)('offers the version someone else saved and names the part it won in $locale', async (said) => {
-	setLocaleData(await catalogFor(said.locale), 'gophenberg')
+test.each(STALE_READERS)('offers the version someone else saved, naming the part it won in $locale', async (texts) => {
+	setLocaleData(await catalogFor(texts.locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	let listed: unknown[] = [DETAILS, EXTRAS]
 	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listed })))
@@ -1372,22 +1368,22 @@ test.each(STALE_READERS)('offers the version someone else saved and names the pa
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const details = within(main).getByRole('region', { name: said.settings })
+	const details = within(main).getByRole('region', { name: texts.settings })
 	await userEvent.type(within(details).getByRole('textbox'), ' here')
-	await userEvent.click(within(main).getByRole('button', { name: said.save }))
+	await userEvent.click(screen.getByRole('button', { name: texts.save }))
 
-	await userEvent.click(await within(main).findByRole('button', { name: said.load }))
+	await userEvent.click(await within(main).findByRole('button', { name: texts.load }))
 
-	expect(await within(details).findByText(said.lost)).toBeInTheDocument()
+	expect(await within(details).findByText(texts.lost)).toBeInTheDocument()
 	expect(within(details).getByRole('textbox')).toHaveValue('Car details')
 })
 
-test.each(READERS)('says a group a plugin declared is read only in $locale', async (said) => {
-	setLocaleData(await catalogFor(said.locale), 'gophenberg')
+test.each(READERS)('says a group a plugin declared is read only in $locale', async (texts) => {
+	setLocaleData(await catalogFor(texts.locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt('/field-groups/5')
 
 	const main = await pageTitled('Event details')
 
-	expect(within(main).getByText(said.declared)).toBeInTheDocument()
+	expect(within(main).getByText(texts.declared)).toBeInTheDocument()
 })

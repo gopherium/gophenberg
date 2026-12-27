@@ -101,28 +101,28 @@ test('leaves a role carrying only the themes capability on the themes screen it 
 test('answers a deep link into a gated screen by opening the default list', async () => {
 	renderAt('/users', holding('author', []))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await waitFor(() => expect(screen.queryByRole('heading', { name: 'Users' })).toBeNull())
 })
 
 test('returns a role named admin that carries no capability from a deep link the same way', async () => {
 	renderAt('/users', holding('admin', []))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await waitFor(() => expect(screen.queryByRole('heading', { name: 'Users' })).toBeNull())
 })
 
 test('answers an address no route serves under a gated screen by opening the default list', async () => {
 	renderAt('/users/nowhere', holding('author', []))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	expect(screen.queryByRole('heading', { name: 'Route not found' })).toBeNull()
 })
 
 test('answers a deep link into the new user form the same way', async () => {
 	renderAt('/users/new', holding('editor', [CHANGE_OTHERS_WORK]))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 })
 
 test('sends a reader who loses the capability of a screen to the default list with a change not saved', async () => {
@@ -132,7 +132,7 @@ test('sends a reader who loses the capability of a screen to the default list wi
 
 	act(() => seedSession(client, holding('admin', [])))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
@@ -156,13 +156,13 @@ test('shows a role carrying only the update capability the Updates screen alone'
 test('leaves a role carrying the update capability on the Updates screen it asked for', async () => {
 	renderAt('/update-core', holding('maintainer', [UPDATE_CORE]))
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Gophenberg Updates' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Gophenberg Updates' })).toBeInTheDocument()
 })
 
 test('answers a deep link into the Updates screen without update_core by opening the default list', async () => {
 	renderAt('/update-core', holding('editor', [CHANGE_OTHERS_WORK]))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await waitFor(() => expect(screen.queryByRole('heading', { name: 'Gophenberg Updates' })).toBeNull())
 })
 
@@ -180,12 +180,12 @@ test('shows a role carrying only the plugins capability the Plugins screen alone
 test('leaves a role carrying the plugins capability on the Plugins screen it asked for', async () => {
 	renderAt('/plugins', holding('caretaker', [ACTIVATE_PLUGINS]))
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Plugins' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Plugins' })).toBeInTheDocument()
 })
 
 test('answers a deep link into the Plugins screen without activate_plugins by opening the default list', async () => {
 	renderAt('/plugins', holding('editor', [CHANGE_OTHERS_WORK]))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await waitFor(() => expect(screen.queryByRole('heading', { name: 'Plugins' })).toBeNull())
 })

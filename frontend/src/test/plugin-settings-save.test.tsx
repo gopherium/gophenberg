@@ -10,6 +10,7 @@ import { Fragment } from 'react'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
 import type { PluginSettings } from '../pluginsettingsscreen/api'
+import { adminCanvas } from './adminFrame'
 import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
 import {
@@ -113,7 +114,7 @@ async function pressSaveChanges() {
  * @returns The notice.
  */
 function findFailureNotice(words: string) {
-	return findSaveFailedNotice(screen.getByRole('main'), words)
+	return findSaveFailedNotice(adminCanvas(), words)
 }
 
 /** Presses Try again in the notice of a save whose answer was lost. */
@@ -406,7 +407,7 @@ test('leaves the focus on the page after a click beside the boxes though the nex
 	const titleBox = await typeTitle('Site Notes')
 	const readGate = delayReads(notesWithSettings(LOCKED_TITLE_SETTING, PER_PAGE_SETTING))
 	await pressEnter()
-	await userEvent.click(screen.getByRole('heading', { level: 3, name: 'Settings' }))
+	await userEvent.click(screen.getByRole('heading', { name: 'Settings' }))
 	readGate.release()
 	await waitFor(() => expect(titleBox).toBeDisabled())
 

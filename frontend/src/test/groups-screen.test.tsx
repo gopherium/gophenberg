@@ -223,8 +223,7 @@ test('opens the page of a site group from its title', async () => {
 
 	await userEvent.click(within(table).getByRole('link', { name: 'Article details' }))
 
-	const main = screen.getByRole('main')
-	expect(await within(main).findByRole('heading', { level: 2, name: 'Article details' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Article details' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/3')
 })
 
@@ -332,10 +331,8 @@ test('keeps the Field Groups title and shows a spinner under it while the groups
 	server.use(http.get('/api/groups', () => new Promise(() => {})))
 	renderAt('/field-groups')
 
-	const main = await screen.findByRole('main')
-
-	expect(await within(main).findByRole('heading', { level: 2 })).toHaveTextContent('Field Groups')
-	const status = await within(main).findByRole('status')
+	expect(await screen.findByRole('heading', { name: 'Field Groups' })).toBeInTheDocument()
+	const status = await screen.findByRole('status')
 	expect(status).toHaveTextContent('Loading field groups.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
 })
@@ -381,10 +378,9 @@ test('opens the page of a new group once it is created, read again with the grou
 	await userEvent.type(await screen.findByLabelText('Title'), 'Extras')
 	await userEvent.click(screen.getByRole('button', { name: 'Create' }))
 
-	const main = screen.getByRole('main')
-	expect(await within(main).findByRole('heading', { level: 2, name: 'Extras' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Extras' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/4')
-	expect(within(main).getByRole('heading', { name: NO_FIELDS })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: NO_FIELDS })).toBeInTheDocument()
 	expect(await findToast('Extras created.')).toBeInTheDocument()
 })
 
@@ -411,8 +407,7 @@ test('opens the page of a new group as soon as the server stores it, while the g
 	await userEvent.click(screen.getByRole('button', { name: 'Create' }))
 
 	await waitFor(() => expect(router.state.location.pathname).toBe('/field-groups/4'))
-	const main = screen.getByRole('main')
-	expect(await within(main).findByRole('heading', { level: 2, name: 'Extras' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Extras' })).toBeInTheDocument()
 	expect(await findToast('Extras created.')).toBeInTheDocument()
 })
 

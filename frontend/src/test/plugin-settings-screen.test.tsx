@@ -10,6 +10,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { Fragment } from 'react'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
+import { adminCanvas } from './adminFrame'
 import { findSaveFailedNotice, listenAt } from './announcements'
 import { classesOf } from './classes'
 import { gate } from './gate'
@@ -110,7 +111,7 @@ beforeEach(() => serveNotesSettings())
 test('titles the page with the name of the plugin, a link back to Plugins before it, a sentence under it', async () => {
 	renderAt(PATH)
 
-	const title = await screen.findByRole('heading', { level: 2, name: 'Notes' })
+	const title = await screen.findByRole('heading', { name: 'Notes' })
 
 	const breadcrumbs = within(title.closest('header') as HTMLElement).getByRole('navigation', { name: 'Breadcrumbs' })
 	const pluginsLink = within(breadcrumbs).getByRole('link', { name: 'Plugins' })
@@ -122,7 +123,7 @@ test('titles the page with the name of the plugin, a link back to Plugins before
 test('shows no link back to Plugins to a reader who may not open Plugins', async () => {
 	renderAt(PATH, USER_WITHOUT_ACTIVATE_PLUGINS)
 
-	const title = await screen.findByRole('heading', { level: 2, name: 'Notes' })
+	const title = await screen.findByRole('heading', { name: 'Notes' })
 
 	const header = within(title.closest('header') as HTMLElement)
 	expect(header.queryByRole('navigation', { name: 'Breadcrumbs' })).not.toBeInTheDocument()
@@ -142,7 +143,7 @@ test('shows each setting with its value and its help in a card titled Settings',
 	expect(perPageBox).toHaveAccessibleDescription('How many notes a page holds.')
 	expect(perPageBox).toHaveAttribute('min', '1')
 	expect(perPageBox).toHaveAttribute('max', '50')
-	const cardTitle = screen.getByRole('heading', { level: 3, name: 'Settings' })
+	const cardTitle = screen.getByRole('heading', { name: 'Settings' })
 	expect(cardTitle.parentElement?.parentElement).toContainElement(titleBox)
 	expect(cardTitle.closest('.gophenberg-settings')).toContainElement(perPageBox)
 })
@@ -413,7 +414,7 @@ test.each([
 	const titleBox = await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), words)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), words)).toBeInTheDocument()
 	expect(saveChangesButton()).toHaveFocus()
 	expect(titleBox).toHaveAccessibleDescription('Shown above the notes.')
 })
@@ -448,7 +449,7 @@ test('says in the notice at the top why a value was not saved when its box chang
 	await userEvent.type(titleBox, ' here')
 	answer.release()
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Choose one of the options.')).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), 'Choose one of the options.')).toBeInTheDocument()
 	expect(titleBox).toHaveValue('Site Notes here')
 	expect(titleBox).toHaveAccessibleDescription('Shown above the notes.')
 })
@@ -461,7 +462,7 @@ test('says in the notice at the top why a save failed over a setting the page do
 	await userEvent.click(saveChangesButton())
 
 	const words = 'The notes plugin has no setting called colour. Reload the page and try again.'
-	expect(await findSaveFailedNotice(screen.getByRole('main'), words)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), words)).toBeInTheDocument()
 })
 
 test('shows a failed save in a notice above the card and sends the changes again from Try again', async () => {
@@ -469,10 +470,10 @@ test('shows a failed save in a notice above the card and sends the changes again
 	renderAt(PATH)
 	const titleBox = await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
-	const main = screen.getByRole('main')
-	const notice = await findSaveFailedNotice(main, 'The disk is full.')
+	const canvas = adminCanvas()
+	const notice = await findSaveFailedNotice(canvas, 'The disk is full.')
 	expect(within(notice).getByText('Your changes couldn’t be saved.')).toBeInTheDocument()
-	const cardTitle = screen.getByRole('heading', { level: 3, name: 'Settings' })
+	const cardTitle = screen.getByRole('heading', { name: 'Settings' })
 	expect(notice.compareDocumentPosition(cardTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	expect(titleBox).toHaveValue('Site Notes')
 
@@ -482,7 +483,7 @@ test('shows a failed save in a notice above the card and sends the changes again
 	expect(saveChangesButton()).toHaveFocus()
 	expect(await findToast('Settings saved.')).toBeInTheDocument()
 	expect(saveBodies).toEqual([{ title: 'Site Notes' }])
-	expect(within(main).queryByText('The disk is full.')).not.toBeInTheDocument()
+	expect(within(canvas).queryByText('The disk is full.')).not.toBeInTheDocument()
 })
 
 test('takes the notice of a failed save away when the next save is rejected under a box', async () => {
@@ -490,8 +491,8 @@ test('takes the notice of a failed save away when the next save is rejected unde
 	renderAt(PATH)
 	const titleBox = await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
-	const main = screen.getByRole('main')
-	await findSaveFailedNotice(main, 'The disk is full.')
+	const canvas = adminCanvas()
+	await findSaveFailedNotice(canvas, 'The disk is full.')
 
 	rejectNotesSaves('setting_invalid', { key: 'title', reason: 'not_option' })
 	await userEvent.click(saveChangesButton())
@@ -499,7 +500,7 @@ test('takes the notice of a failed save away when the next save is rejected unde
 	await waitFor(() =>
 		expect(titleBox).toHaveAccessibleDescription(expect.stringContaining('Choose one of the options.')),
 	)
-	expect(within(main).queryByText('Your changes couldn’t be saved.')).not.toBeInTheDocument()
+	expect(within(canvas).queryByText('Your changes couldn’t be saved.')).not.toBeInTheDocument()
 })
 
 test('takes the notice of a failed save away once the boxes hold what the plugin holds again', async () => {
@@ -507,14 +508,14 @@ test('takes the notice of a failed save away once the boxes hold what the plugin
 	renderAt(PATH)
 	const titleBox = await typeTitle('Field Notes 2')
 	await userEvent.click(saveChangesButton())
-	const main = screen.getByRole('main')
-	await findSaveFailedNotice(main, 'The disk is full.')
+	const canvas = adminCanvas()
+	await findSaveFailedNotice(canvas, 'The disk is full.')
 
 	await userEvent.type(titleBox, '{Backspace}{Backspace}')
-	expect(within(main).queryByText('The disk is full.')).not.toBeInTheDocument()
+	expect(within(canvas).queryByText('The disk is full.')).not.toBeInTheDocument()
 	await userEvent.type(titleBox, ' 3')
 
-	expect(within(main).queryByText('The disk is full.')).not.toBeInTheDocument()
+	expect(within(canvas).queryByText('The disk is full.')).not.toBeInTheDocument()
 })
 
 test.each([
@@ -528,7 +529,7 @@ test.each([
 	await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), GENERAL_FAILURE_WORDS)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), GENERAL_FAILURE_WORDS)).toBeInTheDocument()
 })
 
 test("stops a save past the site's time limit, says so in the notice and turns Save changes on", async () => {
@@ -539,7 +540,7 @@ test("stops a save past the site's time limit, says so in the notice and turns S
 	await typeTitle('Site Notes')
 	await userEvent.click(saveChangesButton())
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), GENERAL_FAILURE_WORDS)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), GENERAL_FAILURE_WORDS)).toBeInTheDocument()
 	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
@@ -720,7 +721,7 @@ test('shows the settings of the other plugin when the address moves to its page'
 
 	await router.navigate({ to: '/plugins/$pluginId/settings', params: { pluginId: 'feed' } })
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Feed' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Feed' })).toBeInTheDocument()
 	expect(await findTitleBox()).toHaveValue('Site Feed')
 })
 
@@ -734,7 +735,7 @@ test('says why a paused plugin paused above its settings, and saves them all the
 	expect(notice).toHaveTextContent(`It failed while it started. Error message: ${NOTES_ERROR}`)
 	expect(within(notice).getByText(NOTES_ERROR, { selector: 'code' })).toBeInTheDocument()
 	expect(within(notice).getByText('Saved changes reach it when the site restarts.')).toBeInTheDocument()
-	const cardTitle = screen.getByRole('heading', { level: 3, name: 'Settings' })
+	const cardTitle = screen.getByRole('heading', { name: 'Settings' })
 	expect(notice.compareDocumentPosition(cardTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
 	await typeTitle('Site Notes')
@@ -757,7 +758,7 @@ test('shows no form for a plugin paused over its own settings, only why it pause
 		notice.getByText('Ask whoever looks after your site to fix it and restart the site.'),
 	).toBeInTheDocument()
 	expect(screen.queryByText('Saved changes reach it when the site restarts.')).not.toBeInTheDocument()
-	expect(screen.queryByRole('heading', { level: 3, name: 'Settings' })).not.toBeInTheDocument()
+	expect(screen.queryByRole('heading', { name: 'Settings' })).not.toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 })
 
@@ -768,9 +769,9 @@ test('says that an active plugin has no settings, with no form and no Save chang
 	const words = await screen.findByText('The Notes plugin has no settings.')
 
 	expect(words.parentElement?.className).toBe(classesOf(<Notice.Root intent="info">Words</Notice.Root>))
-	expect(screen.getByRole('heading', { level: 2, name: 'Notes' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Notes' })).toBeInTheDocument()
 	expect(screen.queryByText('The Notes plugin is paused.')).not.toBeInTheDocument()
-	expect(screen.queryByRole('heading', { level: 3, name: 'Settings' })).not.toBeInTheDocument()
+	expect(screen.queryByRole('heading', { name: 'Settings' })).not.toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 })
 
@@ -793,7 +794,7 @@ test.each([
 
 	expect(await screen.findByRole('alert')).toHaveTextContent(words)
 
-	expect(screen.getByRole('heading', { level: 2, name: 'Plugin settings' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Plugin settings' })).toBeInTheDocument()
 	expect(screen.queryByText(/^Choose how the/)).not.toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 })
@@ -802,21 +803,20 @@ test('shows a spinner under the title Plugin settings while the settings are on 
 	server.use(http.get(NOTES_SETTINGS_URL, () => new Promise<never>(() => {})))
 	renderAt(PATH)
 
-	const main = await screen.findByRole('main')
-
-	const status = await within(main).findByRole('status')
+	const status = await screen.findByRole('status')
 	expect(status).toHaveTextContent('Loading the settings.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
-	expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Plugin settings')
-	expect(within(main).queryByText(/^Choose how the/)).not.toBeInTheDocument()
-	expect(within(main).getByRole('link', { name: 'Plugins' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Plugin settings' })).toBeInTheDocument()
+	expect(screen.queryByText(/^Choose how the/)).not.toBeInTheDocument()
+	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
+	expect(within(breadcrumbs).getByRole('link', { name: 'Plugins' })).toBeInTheDocument()
 })
 
 test('sends a reader who may not change settings to the default list', async () => {
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt(PATH, USER_WITHOUT_MANAGE_SETTINGS)
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Posts' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/content/post')
 })
 
@@ -837,7 +837,7 @@ test('shows the name of the plugin and the label and help of a setting in the wo
 
 	const headingBox = await screen.findByRole('textbox', { name: /^Heading/ })
 
-	expect(screen.getByRole('heading', { level: 2, name: 'Post Notes' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Post Notes' })).toBeInTheDocument()
 	expect(screen.getByText('Choose how the Post Notes plugin works.')).toBeInTheDocument()
 	expect(headingBox).toHaveAccessibleDescription('Readers see it first.')
 	expect(headingBox).toHaveValue('Field Notes')

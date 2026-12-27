@@ -7,6 +7,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
+import { adminCanvas } from './adminFrame'
 import { findSaveFailedNotice, listenAt } from './announcements'
 import { gate } from './gate'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
@@ -149,10 +150,8 @@ test('keeps the Settings title and shows a spinner under it while the settings a
 	)
 	renderAt(PATH, adminUser)
 
-	const main = await screen.findByRole('main')
-
-	expect(await within(main).findByRole('heading', { level: 2 })).toHaveTextContent('Settings')
-	const status = await within(main).findByRole('status')
+	expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+	const status = await screen.findByRole('status')
 	expect(status).toHaveTextContent('Loading the settings.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
 })
@@ -164,13 +163,12 @@ test('shows what the site chose for itself', async () => {
 	expect(await screen.findByLabelText(QUALITY_BOX)).toHaveValue(82)
 })
 
-test('puts the page size in a Reading card and the picture quality in a Media card, titled at level 3', async () => {
+test('puts the page size in a Reading card and the picture quality in a Media card', async () => {
 	renderAt(PATH, adminUser)
 
 	const sizeBox = await screen.findByLabelText(SIZE_BOX)
-	const main = screen.getByRole('main')
-	const reading = within(main).getByRole('heading', { level: 3, name: 'Reading' })
-	const media = within(main).getByRole('heading', { level: 3, name: 'Media' })
+	const reading = screen.getByRole('heading', { name: 'Reading' })
+	const media = screen.getByRole('heading', { name: 'Media' })
 	const elementsInPageOrder = [reading, sizeBox, media, screen.getByLabelText(QUALITY_BOX)]
 
 	for (const [index, element] of elementsInPageOrder.slice(1).entries()) {
@@ -201,7 +199,7 @@ test('puts Save changes in the page header, naming the settings form', async () 
 	renderAt(PATH, adminUser)
 
 	const button = (await screen.findByRole('button', { name: 'Save changes' })) as HTMLButtonElement
-	const title = within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Settings' })
+	const title = screen.getByRole('heading', { name: 'Settings' })
 	const form = screen.getByLabelText(SIZE_BOX).closest('form') as HTMLFormElement
 
 	expect(title.closest('header')).toContainElement(button)
@@ -547,7 +545,7 @@ test('says in the notice at the top why a value was not stored when the box chan
 	await userEvent.type(sizeBox, '{Backspace}')
 	answer.release()
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), PAGE_SIZE_REJECTION)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), PAGE_SIZE_REJECTION)).toBeInTheDocument()
 	expect(sizeBox).toHaveAccessibleDescription(SIZE_HELP)
 	expect(sizeBox).toHaveValue(5)
 	expect(screen.queryByText(`Could not save the settings. ${PAGE_SIZE_REJECTION}`)).toBeNull()
@@ -720,10 +718,10 @@ test('shows a failed save in a notice with Try again above the cards, the boxes 
 
 	const sizeBox = await saveFivePerPage()
 
-	const notice = await findSaveFailedNotice(screen.getByRole('main'), 'The disk is full.')
+	const notice = await findSaveFailedNotice(adminCanvas(), 'The disk is full.')
 	expect(within(notice).getByText('Your changes couldn’t be saved.')).toBeInTheDocument()
 	expect(within(notice).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-	const readingTitle = screen.getByRole('heading', { level: 3, name: 'Reading' })
+	const readingTitle = screen.getByRole('heading', { name: 'Reading' })
 	expect(notice.compareDocumentPosition(readingTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	expect(sizeBox).toHaveAccessibleDescription(SIZE_HELP)
 	expect(sizeBox).toHaveValue(5)
@@ -743,8 +741,8 @@ test('sends the settings again from Try again, the focus on Save changes once th
 	)
 	renderAt(PATH, adminUser)
 	await saveFivePerPage()
-	const main = screen.getByRole('main')
-	const notice = await findSaveFailedNotice(main, 'The disk is full.')
+	const canvas = adminCanvas()
+	const notice = await findSaveFailedNotice(canvas, 'The disk is full.')
 
 	await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
 
@@ -752,7 +750,7 @@ test('sends the settings again from Try again, the focus on Save changes once th
 	expect(await findToast('Settings saved.')).toBeInTheDocument()
 	expect(saveBodies).toHaveLength(2)
 	expect(saveBodies[1]).toEqual(saveBodies[0])
-	expect(within(main).queryByText('The disk is full.')).toBeNull()
+	expect(within(canvas).queryByText('The disk is full.')).toBeNull()
 	expect(saveChangesButton()).toHaveFocus()
 })
 
@@ -760,13 +758,13 @@ test('takes the failure notice away once the boxes hold what the site stores aga
 	failOnFullDisk()
 	renderAt(PATH, adminUser)
 	const field = await saveFivePerPage()
-	const main = screen.getByRole('main')
-	expect(await findSaveFailedNotice(main, 'The disk is full.')).toBeInTheDocument()
+	const canvas = adminCanvas()
+	expect(await findSaveFailedNotice(canvas, 'The disk is full.')).toBeInTheDocument()
 
 	await userEvent.clear(field)
 	await userEvent.type(field, '20')
 
-	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
+	expect(within(canvas).queryByText('Your changes couldn’t be saved.')).toBeNull()
 })
 
 test.each([
@@ -780,7 +778,7 @@ test.each([
 	await userEvent.type(await screen.findByLabelText(SIZE_BOX), '5')
 	await pressSave()
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), 'Something went wrong. Try again.')).toBeInTheDocument()
 })
 
 test('says in the notice at the top that a save failed while the browser is offline', async () => {
@@ -791,7 +789,7 @@ test('says in the notice at the top that a save failed while the browser is offl
 	goOffline()
 	await pressSave()
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), 'Something went wrong. Try again.')).toBeInTheDocument()
 	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
@@ -802,7 +800,7 @@ test("stops a settings save past the site's time limit, says so in the notice an
 
 	await saveFivePerPage()
 
-	expect(await findSaveFailedNotice(screen.getByRole('main'), 'Something went wrong. Try again.')).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), 'Something went wrong. Try again.')).toBeInTheDocument()
 	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 

@@ -6,6 +6,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 
+import { screenList } from './adminFrame'
 import { gate } from './gate'
 import { expectUnmarked, holdReads, waitMarked, waitUnmarked } from './reloads'
 import { renderAt } from './render'
@@ -98,7 +99,7 @@ beforeEach(() => {
 test('offers Add Media File as the compact solid header button, drawn with the upload icon', async () => {
 	renderAt('/media')
 
-	const button = await within(await screen.findByRole('main')).findByRole('button', { name: 'Add Media File' })
+	const button = await screen.findByRole('button', { name: 'Add Media File' })
 
 	expect([...button.classList]).toEqual(buttonClasses('solid', 'compact'))
 	expect(button.querySelector('svg')).not.toBeNull()
@@ -148,7 +149,7 @@ test('counts no refused file as uploaded, and names each refused file with its r
 	await choose(file('harbor.jpg'), file('notes.txt'), file('market.jpg'))
 
 	expect(await screen.findByText('Uploaded 2 files.', { selector: '.godmin-toast' })).toBeInTheDocument()
-	const notice = await within(screen.getByRole('region', { name: 'Media' })).findByRole('alert')
+	const notice = await within(screenList('Media')).findByRole('alert')
 	expect(notice).toHaveTextContent(`notes.txt: ${REFUSAL}`)
 	expect(notice).not.toHaveTextContent('harbor.jpg')
 })
@@ -159,7 +160,7 @@ test('reports the reason the one file chosen was refused, and raises no toast', 
 
 	await choose(file('notes.txt'))
 
-	const notice = await within(screen.getByRole('region', { name: 'Media' })).findByRole('alert')
+	const notice = await within(screenList('Media')).findByRole('alert')
 	expect(notice).toHaveTextContent(REFUSAL)
 	expect(notice).not.toHaveTextContent('notes.txt')
 	expect(document.querySelector('.godmin-toast')).toBeNull()
@@ -171,8 +172,8 @@ test('leaves the focus off the library when no file chosen landed', async () => 
 
 	await choose(file('notes.txt'))
 
-	await within(screen.getByRole('region', { name: 'Media' })).findByRole('alert')
-	expect(screen.getByRole('region', { name: 'Media' })).not.toHaveFocus()
+	await within(screenList('Media')).findByRole('alert')
+	expect(screenList('Media')).not.toHaveFocus()
 })
 
 test('reports an upload that never reached the server', async () => {
@@ -266,7 +267,7 @@ test('reloads the library and moves the focus to it once a file landed', async (
 	await choose(file('harbor.jpg'))
 
 	await waitFor(() => expect(seen.reads).toBeGreaterThan(before))
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Media' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Media')).toHaveFocus())
 })
 
 test('leaves the focus in a dialog opened while the upload ran once a file landed', async () => {
@@ -408,7 +409,7 @@ test('keeps the refusal of a drop made while an earlier upload still runs, namin
 	held.release()
 
 	await screen.findByText('"harbor.jpg" uploaded.', { selector: '.godmin-toast' })
-	const notice = await within(screen.getByRole('region', { name: 'Media' })).findByRole('alert')
+	const notice = await within(screenList('Media')).findByRole('alert')
 	expect(notice).toHaveTextContent(`notes.txt: ${REFUSAL}`)
 })
 

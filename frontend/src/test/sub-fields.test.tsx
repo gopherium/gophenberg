@@ -19,13 +19,13 @@ import {
 	openField,
 	openFields,
 	partOf,
-	saveOf,
 	serveFieldGroups,
 	showTab,
 	SUBTITLE,
 	toggleOf,
 } from './groupFieldsFixtures'
 import { renderAt } from './render'
+import { saveChangesButton } from './settingsPage'
 import { siteSettings } from './siteSettings'
 import { findToast, waitBusy } from './typeFixtures'
 
@@ -101,20 +101,20 @@ test('shows no sub field row while their container is closed, and a table of the
 	renderAt('/field-groups')
 	const main = await openFields()
 	expect(within(fieldsOf(main)).queryByRole('button', { name: 'Name' })).toBeNull()
-	expect(within(fieldsOf(main)).queryByRole('region')).toBeNull()
+	expect(within(fieldsOf(main)).getAllByRole('table')).toHaveLength(1)
 
 	const part = await openField(main, 'Author')
 
-	const held = subFieldsOf(part, 'Author')
-	expect(held).toHaveClass('godmin-table-scroll')
-	expect(held).toHaveAttribute('tabindex', '0')
-	const headers = within(held).getAllByRole('columnheader')
+	const subFields = subFieldsOf(part, 'Author')
+	expect(subFields).toHaveClass('godmin-table-scroll')
+	expect(subFields).toHaveAttribute('tabindex', '0')
+	const headers = within(subFields).getAllByRole('columnheader')
 	expect(headers.map((header) => header.textContent)).toEqual(['Label', 'Kind', 'API name', 'Actions'])
 	expect(within(await fieldRow(main, 'Name')).getByText('name').tagName).toBe('CODE')
-	expect(held).toContainElement(await fieldRow(main, 'Name'))
+	expect(subFields).toContainElement(await fieldRow(main, 'Name'))
 	const form = within(part).getAllByRole('textbox', { name: 'Label' })[0].closest('form') as HTMLFormElement
-	expect(form).not.toContainElement(held)
-	expect(form.compareDocumentPosition(held) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+	expect(form).not.toContainElement(subFields)
+	expect(form.compareDocumentPosition(subFields) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('puts a container its tabs in its form, then its sub fields, add form, Close field and Discard', async () => {
@@ -160,7 +160,7 @@ test('declares a sub field from the form inside the container it was opened from
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Author')
-	expect(within(part).queryByRole('region')).toBeNull()
+	expect(within(part).queryByRole('table')).toBeNull()
 
 	const addForm = addFormOf(part, 'Author')
 	await userEvent.type(within(addForm).getByRole('textbox', { name: 'Label' }), 'Full name')
@@ -212,7 +212,7 @@ test('heads the sub fields of an open container and its add form, each title nam
 	expect(titles.map((title) => title.querySelectorAll('div').length)).toEqual([0, 0])
 	expect(titles[0].parentElement).toContainElement(subFieldsOf(part, 'Author'))
 	expect(titles[1].parentElement).toContainElement(addFormOf(part, 'Author'))
-	expect(within(main).getAllByRole('heading', { level: 3, name: 'Add a field' })).toHaveLength(1)
+	expect(within(main).getAllByRole('heading', { name: 'Add a field' })).toHaveLength(1)
 })
 
 test.each([
@@ -245,12 +245,12 @@ test.each([
 		const part = await openField(main, container.label)
 
 		const elementsInOrder = [
-			within(part).getByRole('heading', { level: 3, name: headingName }),
+			within(part).getByRole('heading', { name: headingName }),
 			within(part).getByText(emptyMessage),
 			addFormOf(part, container.label, addButtonText),
 		]
 		expect(within(part).queryByText(otherEmptyMessage)).toBeNull()
-		expect(within(part).queryByRole('region')).toBeNull()
+		expect(within(part).queryByRole('table')).toBeNull()
 		expect(elementsInOrder[0].compareDocumentPosition(elementsInOrder[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 		expect(elementsInOrder[1].compareDocumentPosition(elementsInOrder[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	},
@@ -308,7 +308,7 @@ test('keeps the draft of a container and the header Save as they were once a fie
 	expect(await findToast('Name declared.')).toBeInTheDocument()
 	expect(subFieldsOf(part, 'Author')).toContainElement(await fieldRow(main, 'Name'))
 	expect(label).toHaveValue('Author line')
-	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 	const [held] = ((await fieldRow(main, 'Author')) as HTMLTableRowElement).cells
 	expect(within(held).getByText('Unsaved changes')).toBeInTheDocument()
 })
@@ -384,7 +384,7 @@ test('opens a field inside a container in place and saves it on its dotted path 
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), 'Full name')
 	await showTab(part, 'Validation')
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Required' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(where).toBe('/api/groups/3/fields/author.name'))
 	expect(sent).toEqual([{ label: 'Full name', required: true, settings: {}, updated_at: '2026-08-01T10:00:00Z' }])
@@ -406,7 +406,7 @@ test(
 		const labelInput = within(part).getAllByRole('textbox', { name: 'Label' })[0]
 		await userEvent.clear(labelInput)
 		await userEvent.type(labelInput, 'Writer')
-		await userEvent.click(saveOf(main))
+		await userEvent.click(saveChangesButton())
 		expect(await within(main).findByText('The field groups could not be loaded.')).toBeInTheDocument()
 
 		await openField(main, 'Writer')
@@ -433,13 +433,13 @@ test('places a saved sub field at its dotted path though the groups could not be
 	const labelInput = within(part).getByRole('textbox', { name: 'Label' })
 	await userEvent.clear(labelInput)
 	await userEvent.type(labelInput, 'Full name')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	expect(await within(main).findByText('The field groups could not be loaded.')).toBeInTheDocument()
 
 	await openField(main, 'Author')
 	const reopenedPart = await openField(main, 'Full name')
 	await userEvent.type(within(reopenedPart).getByRole('textbox', { name: 'Label' }), ' again')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sentBodies).toHaveLength(2))
 	expect(sentBodies[1]).toEqual({
@@ -464,7 +464,7 @@ test('moves the stale draft of a sub field onto its saved version, marking the l
 	await openField(main, 'Author')
 	const part = await openField(main, 'Name')
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await userEvent.click(await within(part).findByRole('button', { name: 'Load saved version' }))
 
@@ -472,7 +472,7 @@ test('moves the stale draft of a sub field onto its saved version, marking the l
 	await waitFor(() => expect(labelInput).toHaveValue('Given name'))
 	expect(labelInput).toHaveAccessibleDescription('Changed elsewhere too. Your edit was not kept.')
 	expect(within(part).queryByRole('alert')).toBeNull()
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('marks a container whose sub field holds unsaved changes once both are closed', async () => {
@@ -612,7 +612,7 @@ test('puts the focus on the label of a container once its last sub field is dele
 
 	await deleteNameField(part)
 
-	await waitFor(() => expect(within(part).queryByRole('region')).toBeNull())
+	await waitFor(() => expect(within(part).queryByRole('table')).toBeNull())
 	expect(toggleOf(await fieldRow(main, 'Author'), 'Author')).toHaveFocus()
 })
 

@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { screenHeadingTexts } from './adminFrame'
 import { classesOf } from './classes'
 import { renderAt } from './render'
 import { siteSettings } from './siteSettings'
@@ -39,7 +40,7 @@ function paragraph(words: string): Promise<HTMLElement> {
 async function openUpdates(overview: object) {
 	serveUpdates(overview)
 	renderAt('/update-core')
-	await screen.findByRole('heading', { level: 2, name: 'Gophenberg Updates' })
+	await screen.findByRole('heading', { name: 'Gophenberg Updates' })
 }
 
 /**
@@ -68,10 +69,8 @@ test('keeps the Updates title and shows a spinner under it while the updates are
 	server.use(http.get('/api/updates', () => new Promise(() => {})))
 	renderAt('/update-core')
 
-	const main = await screen.findByRole('main')
-
-	expect(await within(main).findByRole('heading', { level: 2 })).toHaveTextContent('Gophenberg Updates')
-	const status = await within(main).findByRole('status')
+	expect(await screen.findByRole('heading', { name: 'Gophenberg Updates' })).toBeInTheDocument()
+	const status = await screen.findByRole('status')
 	expect(status).toHaveTextContent('Loading the updates.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
 })
@@ -143,7 +142,7 @@ test('says the site runs the latest version and offers no reinstall', async () =
 	await openUpdates(upToDate)
 
 	expect(
-		await screen.findByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' }),
+		await screen.findByRole('heading', { name: 'You have the latest version of Gophenberg.' }),
 	).toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: /version/i })).toBeNull()
 })
@@ -156,7 +155,7 @@ test.each([
 
 	await paragraph('Gophenberg has not checked for updates yet. Check now.')
 
-	expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
 })
 
 test('gives the empty offer block no box before the first check, so it leaves no gap above the backups', async () => {
@@ -175,10 +174,7 @@ test('gives the empty offer block no box before the first check, so it leaves no
 test('keeps the heading inside the offer block once a check ran, so the block keeps its box', async () => {
 	await openUpdates(upToDate)
 
-	const heading = await screen.findByRole('heading', {
-		level: 3,
-		name: 'You have the latest version of Gophenberg.',
-	})
+	const heading = await screen.findByRole('heading', { name: 'You have the latest version of Gophenberg.' })
 
 	expect(heading.closest('.gophenberg-updates__offer')).not.toBeNull()
 })
@@ -187,7 +183,7 @@ test('offers the patch release with its release notes and the button that update
 	await openUpdates(patchWaiting)
 
 	expect(
-		await screen.findByRole('heading', { level: 3, name: 'An updated version of Gophenberg is available.' }),
+		await screen.findByRole('heading', { name: 'An updated version of Gophenberg is available.' }),
 	).toBeInTheDocument()
 	const offer = await paragraph('You can update from Gophenberg 0.20.0 to Gophenberg 0.20.1 manually:')
 	expect(within(offer).getByRole('link', { name: 'Gophenberg 0.20.1' })).toHaveAttribute(
@@ -351,7 +347,7 @@ test('claims no update is available while the only version on offer is one this 
 
 	await paragraph('Gophenberg 0.20.1 failed its start check on this site. Fix what failed before you try it again.')
 
-	expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
 })
 
 test.each([
@@ -386,7 +382,7 @@ test('names when the one backup kept was taken', async () => {
 test('says nothing of backups while the install keeps none', async () => {
 	await openUpdates({ ...upToDate, backups: { kept: 0, limit: 3, newest: null } })
 
-	await screen.findByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' })
+	await screen.findByRole('heading', { name: 'You have the latest version of Gophenberg.' })
 
 	expect(screen.queryByText(/Backups kept/)).toBeNull()
 })
@@ -424,14 +420,14 @@ test('shows a Spanish reader the Updates screen in the words of WordPress es_ES'
 	serveUpdates(patchWaiting)
 	renderAt('/update-core')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Actualizaciones de Gophenberg' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Actualizaciones de Gophenberg' })).toBeInTheDocument()
 	expect(await screen.findByText('Versión actual: 0.20.0')).toBeInTheDocument()
 	expect(await paragraph('Última comprobación el 22/10/2026 a las 09:12. Comprobar de nuevo.')).toBeInTheDocument()
 	expect(
 		await paragraph('Este sitio no recibirá actualizaciones automáticas de nuevas versiones de Gophenberg.'),
 	).toBeInTheDocument()
 	expect(
-		screen.getByRole('heading', { level: 3, name: 'Hay disponible una versión actualizada de Gophenberg.' }),
+		screen.getByRole('heading', { name: 'Hay disponible una versión actualizada de Gophenberg.' }),
 	).toBeInTheDocument()
 	expect(
 		await paragraph('Puedes actualizar desde Gophenberg 0.20.0 a Gophenberg 0.20.1 manualmente:'),

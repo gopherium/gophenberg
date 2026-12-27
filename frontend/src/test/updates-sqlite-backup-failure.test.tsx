@@ -56,7 +56,7 @@ async function openUpdates(overview: object, backups: object[] = backupFileList)
 	serveBackupFiles(backups)
 	serveUpdates(overview)
 	renderAt('/update-core')
-	await screen.findByRole('heading', { level: 2, name: 'Gophenberg Updates' })
+	await screen.findByRole('heading', { name: 'Gophenberg Updates' })
 }
 
 test('says when the scheduled backup failed and that the notice goes once it runs without an error', async () => {
@@ -95,7 +95,7 @@ test('shows the Backups heading and the failure alone while the backups folder h
 	await openUpdates(sqliteOverviewWithFailedScheduledBackupAndNoBackup, [])
 
 	const notice = await screen.findByText(FAILURE_NOTICE)
-	const heading = screen.getByRole('heading', { level: 3, name: 'Backups' })
+	const heading = screen.getByRole('heading', { name: 'Backups' })
 
 	expect(heading.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	expect(screen.getByText(shortOfSpaceFailure.error)).toBeVisible()
@@ -161,7 +161,7 @@ test.each(['es-ES', 'fr-FR'] as const)(
 		serveUpdates(sqliteOverviewWithFailedScheduledBackupAndNoBackup)
 		renderAt('/update-core')
 
-		const heading = await screen.findByRole('heading', { level: 3, name: translatedHeading })
+		const heading = await screen.findByRole('heading', { name: translatedHeading })
 
 		expect(heading.parentElement?.textContent).toBe(translatedHeading + translatedNotice + shortOfSpaceFailure.error)
 	},

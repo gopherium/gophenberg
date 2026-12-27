@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { pluginStatusSearch } from '../pluginsscreen/nav'
 import { pluginsWords } from '../pluginsscreen/words'
 import { createAppRouter } from '../router'
+import { screenHeadingTexts, screenList } from './adminFrame'
 import { adminCapabilities, adminUser, renderAt, renderWithRouterAt } from './render'
 
 /** The error the paused plugin of these cases holds. */
@@ -109,12 +110,12 @@ function tab(label: string): HTMLElement {
 	return within(screen.getByRole('navigation', { name: 'Filter by status' })).getByRole('link', { name: label })
 }
 
-test('serves the Plugins screen at /plugins, titled at the second level with its sentence under it', async () => {
+test('serves the Plugins screen at /plugins, titled Plugins with its sentence under it', async () => {
 	renderAt('/plugins')
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Plugins' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Plugins' })).toBeInTheDocument()
 	expect(screen.getByText('Every plugin this site holds, and whether it runs.')).toHaveClass('godmin-page__subtitle')
-	expect(screen.getByRole('region', { name: 'Plugins' })).toBeInTheDocument()
+	expect(screenList('Plugins')).toBeInTheDocument()
 })
 
 test('lists the feed with its description, the Active badge and its version', async () => {
@@ -134,7 +135,7 @@ test('opens the Plugins screen from its row of the menu', async () => {
 	expect(row).toHaveAttribute('href', '/admin/plugins')
 	await userEvent.click(row)
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Plugins' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Plugins' })).toBeInTheDocument()
 })
 
 test('offers a search box named after the plugins', async () => {
@@ -255,7 +256,7 @@ test('says the site holds no plugin yet', async () => {
 	servePlugins()
 	renderAt('/plugins')
 
-	expect(await screen.findByRole('heading', { level: 3, name: 'No plugins yet' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'No plugins yet' })).toBeInTheDocument()
 })
 
 test.each([
@@ -265,7 +266,7 @@ test.each([
 	servePlugins(...plugins)
 	renderAt(`/plugins?status=${status}`)
 
-	expect(await screen.findByRole('heading', { level: 3, name: words })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: words })).toBeInTheDocument()
 })
 
 test.each([403, 503, 500])('says the plugins could not be loaded when the server answers %i', async (status) => {
@@ -273,9 +274,7 @@ test.each([403, 503, 500])('says the plugins could not be loaded when the server
 	renderAt('/plugins')
 
 	expect(await screen.findByRole('alert')).toHaveTextContent('The plugins could not be loaded.')
-	const main = screen.getByRole('main')
-	expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1)
-	expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Plugins')
+	expect(screenHeadingTexts()).toEqual(['Plugins'])
 	expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
 })
 
@@ -283,12 +282,9 @@ test('keeps the heading and the search while the plugins are on their way', asyn
 	server.use(http.get('/api/plugin-admin', () => new Promise(() => {})))
 	renderAt('/plugins')
 
-	const main = await screen.findByRole('main')
-
-	expect(await within(main).findByRole('searchbox', { name: 'Search plugins…' })).toBeInTheDocument()
-	expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Plugins')
-	expect(within(main).queryByText('Feed')).toBeNull()
-	expect(within(main).queryByText('No plugins yet')).toBeNull()
+	expect(await screen.findByRole('searchbox', { name: 'Search plugins…' })).toBeInTheDocument()
+	expect(screenHeadingTexts()).toEqual(['Plugins'])
+	expect(screen.queryByText('Feed')).toBeNull()
 })
 
 test('shows the name and the description in the words of the catalogue, the error as the plugin gave it', async () => {

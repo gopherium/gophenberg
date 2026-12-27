@@ -4,6 +4,7 @@ import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { screen, within } from '@testing-library/react'
 import { beforeEach, expect, test } from 'vitest'
 
+import { findAdminMenu } from './adminFrame'
 import { renderAt } from './render'
 import { warmPostsScreen } from './warm'
 
@@ -15,11 +16,11 @@ beforeEach(() => {
 
 /**
  * Returns the sidebar once the posts list has drawn its heading.
- * @returns The sidebar region, named Navigation.
+ * @returns The menu of the admin.
  */
 async function sidebarBesidePosts(): Promise<HTMLElement> {
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
-	return screen.getByRole('region', { name: 'Navigation' })
+	await screen.findByRole('heading', { name: 'Posts' })
+	return findAdminMenu()
 }
 
 test('the main menu offers the posts section', async () => {
@@ -53,5 +54,5 @@ test('adds from the list header alone, the sidebar offering no row of its own', 
 
 	expect(within(sidebar).queryByRole('link', { name: 'All Posts' })).not.toBeInTheDocument()
 	expect(within(sidebar).queryByRole('button', { name: 'Add Post' })).not.toBeInTheDocument()
-	expect(within(screen.getByRole('main')).getAllByRole('button', { name: 'Add Post' })).not.toHaveLength(0)
+	expect(screen.getAllByRole('button', { name: 'Add Post' })).not.toHaveLength(0)
 })

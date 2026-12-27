@@ -11,6 +11,7 @@ import { beforeEach, expect, onTestFinished, test } from 'vitest'
 import type { ContentType } from '../content/types'
 import { removalDescription, removalTitle } from '../content/typeWords'
 import { catalogFor } from '../i18n/catalog'
+import { screenList } from './adminFrame'
 import { bulkBar } from './bulkBar'
 import { gate } from './gate'
 import { renderAt } from './render'
@@ -300,7 +301,7 @@ test('lands the focus on the list once a bulk Activate takes the picked types ou
 	await userEvent.click(bulkBar().getByRole('button', { name: 'Activate' }))
 
 	await findToast('2 content types activated.')
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Content Types' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Content Types')).toHaveFocus())
 })
 
 test('counts the types a bulk switch reached in Spanish, with no word agreeing with a name', async () => {

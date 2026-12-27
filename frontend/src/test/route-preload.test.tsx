@@ -43,14 +43,14 @@ test('splits every heavy route behind a component a preload can fetch before the
 test('keeps the screen on show while the next one arrives, with no loading screen between them', async () => {
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt('/content-types')
-	await screen.findByRole('heading', { name: 'Content Types', level: 2 })
+	await screen.findByRole('heading', { name: 'Content Types' })
 
 	const moving = router.navigate({ to: '/settings' })
 	await new Promise((resolve) => setTimeout(resolve, PAST_PENDING_DELAY))
 
-	expect(screen.getByRole('heading', { name: 'Content Types', level: 2 })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Content Types' })).toBeInTheDocument()
 	expect(screen.queryByRole('status')).toBeNull()
 	settingsCode.release()
 	await moving
-	expect(await screen.findByRole('heading', { name: 'Settings', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 })

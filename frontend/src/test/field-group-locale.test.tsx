@@ -7,6 +7,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { adminCanvas } from './adminFrame'
 import { findSaveFailedNotice } from './announcements'
 import {
 	DETAILS,
@@ -119,9 +120,8 @@ async function fieldsIn(locale: string, group: { id: number; title: string }, fi
 	setLocaleData(await catalogFor(locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	renderAt(`/field-groups/${group.id}`)
-	const main = await screen.findByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: group.title })
-	return within(main).getByRole('region', { name: fields })
+	await screen.findByRole('heading', { name: group.title })
+	return screen.getByRole('region', { name: fields })
 }
 
 /**
@@ -319,8 +319,7 @@ test.each(READERS)('counts what the header Save stored and names the field it co
 	await userEvent.type(within(stale).getByRole('textbox', { name: texts.label }), ' line')
 	await userEvent.type(within(saving).getByRole('textbox', { name: texts.label }), ' in minutes')
 
-	const main = screen.getByRole('main')
-	await userEvent.click(within(main).getByRole('button', { name: texts.save }))
+	await userEvent.click(screen.getByRole('button', { name: texts.save }))
 
-	expect(await findSaveFailedNotice(main, texts.ran.join(' '))).toBeInTheDocument()
+	expect(await findSaveFailedNotice(adminCanvas(), texts.ran.join(' '))).toBeInTheDocument()
 })

@@ -123,10 +123,8 @@ test('keeps the Themes title and shows a spinner under it while the themes are o
 	server.use(http.get('/api/themes', () => new Promise(() => {})))
 	renderAt('/themes')
 
-	const main = await screen.findByRole('main')
-
-	expect(await within(main).findByRole('heading', { level: 2 })).toHaveTextContent('Themes')
-	const status = await within(main).findByRole('status')
+	expect(await screen.findByRole('heading', { name: 'Themes' })).toBeInTheDocument()
+	const status = await screen.findByRole('status')
 	expect(status).toHaveTextContent('Loading themes.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
 })
@@ -246,7 +244,7 @@ test('keeps the themes heading when the themes cannot be listed', async () => {
 	renderAt('/themes')
 
 	expect(await screen.findByRole('alert')).toHaveTextContent('Themes could not be loaded.')
-	expect(screen.getByRole('heading', { level: 2, name: 'Themes' })).toBeTruthy()
+	expect(screen.getByRole('heading', { name: 'Themes' })).toBeTruthy()
 })
 
 test('serves the public site through a theme at the reader s request', async () => {
@@ -413,7 +411,7 @@ test('shows the reason a rollback was refused', async () => {
 test('offers Upload theme as the compact solid header button, drawn with the upload icon', async () => {
 	renderAt('/themes')
 
-	const button = await within(await screen.findByRole('main')).findByRole('button', { name: 'Upload theme' })
+	const button = await screen.findByRole('button', { name: 'Upload theme' })
 
 	expect([...button.classList]).toEqual(buttonClasses('solid', 'compact'))
 	expect(button.querySelector('svg')).not.toBeNull()

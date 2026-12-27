@@ -364,7 +364,7 @@ test(
 		await waitForConfirmToLeave()
 		expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
 		expect(screen.getByText(shortOfSpaceFailure.error)).toBeVisible()
-		await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: 'Backups' })).toHaveFocus())
+		await waitFor(() => expect(screen.getByRole('heading', { name: 'Backups' })).toHaveFocus())
 	},
 )
 

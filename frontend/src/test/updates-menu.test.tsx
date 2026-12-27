@@ -4,11 +4,12 @@ import { CHANGE_OTHERS_WORK } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
 import { defaultUser } from '@gopherium/react-auth/testing'
-import { screen, within } from '@testing-library/react'
+import { within } from '@testing-library/react'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { findAdminMenu } from './adminFrame'
 import { enclosingBadge } from './enclosingBadge'
 import { renderAt } from './render'
 import { patchOffer, patchWaiting, serveUpdates, updatesAnswered } from './updatesOverview'
@@ -19,12 +20,12 @@ warmPostsScreen()
 beforeEach(() => server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 }))))
 
 /**
- * Returns the sidebar once its rows have arrived.
- * @param name - The name the sidebar region goes by.
- * @returns The sidebar region.
+ * Returns the menu of the admin once its rows have arrived.
+ * @param name - The name the menu carries, the English one when absent.
+ * @returns The menu element.
  */
-async function menu(name = 'Navigation'): Promise<HTMLElement> {
-	const nav = await screen.findByRole('region', { name })
+async function menu(name?: string): Promise<HTMLElement> {
+	const nav = await findAdminMenu(name)
 	await within(nav).findByRole('link', { name: /Posts|Entradas/ })
 	return nav
 }

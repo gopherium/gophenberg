@@ -6,6 +6,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
+import { screenList } from './adminFrame'
 import { gate } from './gate'
 import { holdReads, refuseInertFocus } from './reloads'
 import { renderAt } from './render'
@@ -258,7 +259,7 @@ test('moves the focus to the list once the trash finishes, and to the next row o
 	await userEvent.click(await screen.findByRole('menuitem', { name: 'Trash' }))
 
 	await findActionToast('"Welcome to Gophenberg" moved to the trash.')
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Posts')).toHaveFocus())
 	release()
 	await waitFor(() => expect(screen.getByRole('checkbox', { name: `Select ${nextPost.title}` })).toHaveFocus())
 })

@@ -8,6 +8,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { shadowings } from '../content/GroupsScreen'
 import { typesQueryKey } from '../content/nav'
 import { catalogFor } from '../i18n/catalog'
+import { adminCanvas } from './adminFrame'
 import { listenAt } from './announcements'
 import { fieldRow } from './groupFieldsFixtures'
 import { renderAt } from './render'
@@ -176,12 +177,11 @@ test('says the overlaps may be out of date when the types cannot be refreshed', 
 /**
  * Returns the main work of the page of a group once it carries the group's title.
  * @param title - The title of the group.
- * @returns The main region.
+ * @returns The canvas element.
  */
 async function groupPage(title: string) {
-	const main = await screen.findByRole('main')
-	await within(main).findByRole('heading', { level: 2, name: title })
-	return main
+	await screen.findByRole('heading', { name: title })
+	return adminCanvas()
 }
 
 const MORE = { ...EXTRAS, id: 5, key: 'more', title: 'More', position: 3 }

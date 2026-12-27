@@ -8,6 +8,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { screenList } from './adminFrame'
 import { gate } from './gate'
 import { expectUnmarked, holdReads, waitMarked, waitUnmarked } from './reloads'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
@@ -430,7 +431,7 @@ test('moves the focus to the list once the trash empties', async () => {
 	await confirmEmptyTrash()
 
 	await screen.findByText('2 items permanently deleted.', { selector: '.godmin-toast' })
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Posts')).toHaveFocus())
 })
 
 test('counts the items it deleted and the items that stay in one toast', async () => {

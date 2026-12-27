@@ -102,7 +102,7 @@ function paragraphHolding(words: string): Promise<HTMLElement> {
 async function openUpdates(overview: object) {
 	serveUpdates(overview)
 	const client = renderAt('/update-core')
-	await screen.findByRole('heading', { level: 2, name: 'Gophenberg Updates' })
+	await screen.findByRole('heading', { name: 'Gophenberg Updates' })
 	return client
 }
 
@@ -216,8 +216,8 @@ test('heads the backups part Backups, with the paragraph and then the table unde
 	await openUpdates(sqliteUpToDate)
 
 	const table = await screen.findByRole('region', { name: 'Backups' })
-	const heading = screen.getByRole('heading', { level: 3, name: 'Backups' })
-	const statusHeading = screen.getByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' })
+	const heading = screen.getByRole('heading', { name: 'Backups' })
+	const statusHeading = screen.getByRole('heading', { name: 'You have the latest version of Gophenberg.' })
 	const countParagraph = await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE)
 
 	expect(statusHeading.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -228,7 +228,7 @@ test('heads the backups part Backups, with the paragraph and then the table unde
 test('shows no section while the backups folder holds none', async () => {
 	await openUpdates(sqliteWithoutBackups)
 
-	await screen.findByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' })
+	await screen.findByRole('heading', { name: 'You have the latest version of Gophenberg.' })
 
 	expect(screen.queryByRole('heading', { name: 'Backups' })).toBeNull()
 	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
@@ -240,8 +240,8 @@ test('says the backups could not be read and keeps the rest of the screen', asyn
 	await openUpdates(sqliteUpToDate)
 
 	expect(await screen.findByText('The backups could not be read.')).toBeInTheDocument()
-	expect(screen.getByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' })).toBeVisible()
-	expect(screen.getByRole('heading', { level: 3, name: 'Backups' })).toBeVisible()
+	expect(screen.getByRole('heading', { name: 'You have the latest version of Gophenberg.' })).toBeVisible()
+	expect(screen.getByRole('heading', { name: 'Backups' })).toBeVisible()
 	expect(await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE)).toBeVisible()
 	expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()
 	expect(screen.queryByText('Loading the backups.')).toBeNull()
@@ -286,7 +286,7 @@ test.each(['es-ES', 'fr-FR'] as const)('names the list and its links in %s', asy
 	serveUpdates(sqliteUpToDate)
 	const client = renderAt('/update-core')
 
-	expect(await screen.findByRole('heading', { level: 3, name: words.heading })).toBeVisible()
+	expect(await screen.findByRole('heading', { name: words.heading })).toBeVisible()
 	expect(await screen.findByText(words.loadingLabel)).toBeInTheDocument()
 	listGate.release()
 	const link = await screen.findByRole('link', { name: words.downloadName(backupFileList[0].name) })
@@ -306,7 +306,7 @@ test(
 		serveUpdates(sqliteUpToDate)
 		const client = renderAt('/update-core', { ...defaultUser, role: 'maintainer', capabilities: [UPDATE_CORE] })
 
-		expect(await screen.findByRole('heading', { level: 3, name: 'Backups' })).toBeVisible()
+		expect(await screen.findByRole('heading', { name: 'Backups' })).toBeVisible()
 		expect(await paragraphHolding(UPDATE_AND_SCHEDULED_SENTENCE)).toBeVisible()
 		await waitFor(() => expect(client.isFetching()).toBe(0))
 		expect(screen.queryByRole('region', { name: 'Backups' })).toBeNull()

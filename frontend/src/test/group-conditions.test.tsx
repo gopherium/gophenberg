@@ -9,9 +9,10 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { catalogFor } from '../i18n/catalog'
 import { findSaveFailedNotice } from './announcements'
 import { gate } from './gate'
-import { fieldRow, openField, openFields, saveOf, showTab, toggleOf } from './groupFieldsFixtures'
+import { fieldRow, openField, openFields, showTab, toggleOf } from './groupFieldsFixtures'
 import { renderAt, renderWithRouterAt } from './render'
 import { expectRuleSets } from './ruleSets'
+import { saveChangesButton } from './settingsPage'
 import { siteSettings } from './siteSettings'
 import { waitBusy } from './typeFixtures'
 
@@ -282,12 +283,12 @@ test('puts Active on the tab once the draft holds a rule, and takes it away once
 test('sends a drafted rule in the field\'s one request from the header Save, beside its other edits', async () => {
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, part, panel } = await openRules('Sale note')
+	const { part, panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await showTab(part, 'General')
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_ON_SALE]] }, 'Sale note line')]))
 })
@@ -296,10 +297,10 @@ test('keeps the settings the tab does not touch', async () => {
 	serve([ON_SALE, { ...SALE_NOTE, settings: { instructions: 'Fill me in' } }])
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(sent).toEqual([editOf({ instructions: 'Fill me in', conditions: [[WHILE_ON_SALE]] })]),
@@ -309,24 +310,24 @@ test('keeps the settings the tab does not touch', async () => {
 test('marks the field changed once a rule is drafted, and unchanged once the rule is taken away again', async () => {
 	renderAt('/field-groups')
 	const { main, panel } = await openRules('Sale note')
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
-	expect(saveOf(main)).not.toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 	const label = (await fieldRow(main, 'Sale note') as HTMLTableRowElement).cells[0]
 	expect(within(label).getByText('Unsaved changes')).toBeInTheDocument()
 
 	await userEvent.click(within(panel).getByRole('button', { name: FIRST_TRASH }))
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 	expect(within(label).queryByText('Unsaved changes')).toBeNull()
 })
 
 test('asks before the page is left while only a drafted rule is held', async () => {
 	const { router } = renderWithRouterAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 
-	const trail = within(main).getByRole('navigation', { name: 'Breadcrumbs' })
+	const trail = screen.getByRole('navigation', { name: 'Breadcrumbs' })
 	await userEvent.click(within(trail).getByRole('link', { name: 'Field Groups' }))
 
 	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
@@ -345,7 +346,7 @@ test('takes a drafted rule back on Discard changes, the stored rules shown once 
 	const reopened = await showRules(part)
 	expect(within(reopened).getByText('Without a rule this field always shows.')).toBeInTheDocument()
 	expect(within(part).getByRole('tab', { name: RULES_TAB })).toHaveTextContent(/^Conditional logic$/)
-	expect(saveOf(main)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 	expect(sent).toEqual([])
 })
 
@@ -353,10 +354,10 @@ test('takes a stored rule away, sending the settings without it', async () => {
 	serve([ON_SALE, { ...SALE_NOTE, settings: { conditions: [[WHILE_ON_SALE]] } }])
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: FIRST_TRASH }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([editOf({})]))
 })
@@ -364,7 +365,7 @@ test('takes a stored rule away, sending the settings without it', async () => {
 test('takes away the rule whose trash is pressed, the focus on the rule taking its place', async () => {
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add condition' }))
 	const second = within(panel).getByRole('group', { name: 'Rule 2 of set 1' })
@@ -377,7 +378,7 @@ test('takes away the rule whose trash is pressed, the focus on the rule taking i
 	expect(taking).toHaveFocus()
 	expect(within(taking).getByRole('combobox', { name: 'Condition' })).toHaveTextContent('is not')
 	expect(within(panel).queryByRole('group', { name: 'Rule 2 of set 1' })).not.toBeInTheDocument()
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_NOT_ON_SALE]] })]))
 })
 
@@ -423,13 +424,13 @@ test('keeps a drafted rule after a rejected save, naming why above the tabs, and
 	await userEvent.click(within(panel).getByRole('combobox', { name: 'Value' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'No' }))
 
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	expect(await findSaveFailedNotice(main, `Could not save Sale note. ${CYCLE}`)).toBeInTheDocument()
 	expect(within(part).getByRole('alert')).toHaveTextContent(CYCLE)
 	expect(toggleOf(await fieldRow(main, 'Sale note'), 'Sale note')).toHaveAttribute('aria-expanded', 'true')
 	expect(within(panel).getByRole('combobox', { name: 'Value' })).toHaveTextContent('No')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	await waitFor(() => expect(sent).toHaveLength(2))
 	expect(sent[1]).toEqual(sent[0])
 	expect(sent[1]).toEqual(editOf({ conditions: [[{ ...WHILE_ON_SALE, value: 'false' }]] }))
@@ -444,9 +445,9 @@ test('keeps a drafted rule after a stale save, and marks the rules the saved ver
 		}),
 	)
 	renderAt('/field-groups')
-	const { main, part, panel } = await openRules('Sale note')
+	const { part, panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	await within(part).findByRole('button', { name: 'Load saved version' })
 	expect(within(panel).getByRole('combobox', { name: 'Condition' })).toHaveTextContent(/^is$/)
 
@@ -477,11 +478,11 @@ test('stops a rule save past the time limit the site serves, keeping the drafted
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	const unreachedMessage = 'Could not save Sale note. The field groups could not be reached.'
 
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	await requestArrived.held
 
 	await tick(SERVED_TIME_LIMIT - TIME_BEFORE_LIMIT)
-	expect(saveOf(main)).toHaveClass(/__is-loading\b/)
+	expect(saveChangesButton()).toHaveClass(/__is-loading\b/)
 	expect(within(main).queryByText(unreachedMessage)).toBeNull()
 	await tick(TIME_BEFORE_LIMIT)
 	expect(await findSaveFailedNotice(main, unreachedMessage)).toBeInTheDocument()
@@ -497,11 +498,11 @@ test('keeps every rule of a field editable while the header Save runs', async ()
 		}),
 	)
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 
-	await userEvent.click(saveOf(main))
-	await waitBusy(main, 'Save changes')
+	await userEvent.click(saveChangesButton())
+	await waitBusy(document.body, 'Save changes')
 
 	for (const select of within(panel).getAllByRole('combobox')) {
 		expect(select).not.toHaveAttribute('aria-readonly', 'true')
@@ -511,7 +512,7 @@ test('keeps every rule of a field editable while the header Save runs', async ()
 	}
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add condition' }))
 	answer.release()
-	await waitFor(() => expect(saveOf(main)).not.toHaveClass(/__is-loading\b/))
+	await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 	expect(within(panel).getByRole('group', { name: 'Rule 2 of set 1' })).toBeInTheDocument()
 })
 
@@ -533,13 +534,13 @@ test('carries a rule onto another source, starting its condition afresh', async 
 	serve([ON_SALE, price, SALE_NOTE])
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await userEvent.click(within(panel).getByRole('combobox', { name: 'Source' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Price' }))
 	await userEvent.type(within(panel).getByRole('spinbutton', { name: 'Value' }), '10')
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(sent).toEqual([editOf({ conditions: [[{ source: 'price', operator: '==', value: '10' }]] })]),
@@ -549,14 +550,14 @@ test('carries a rule onto another source, starting its condition afresh', async 
 test('carries a rule onto another condition and another value', async () => {
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await userEvent.click(within(panel).getByRole('combobox', { name: 'Condition' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'is not' }))
 	await userEvent.click(within(panel).getByRole('combobox', { name: 'Value' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'No' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[{ ...WHILE_NOT_ON_SALE, value: 'false' }]] })]))
 })
@@ -564,11 +565,11 @@ test('carries a rule onto another condition and another value', async () => {
 test('holds a second condition in the same rule set', async () => {
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add condition' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_ON_SALE, WHILE_ON_SALE]] })]))
 })
@@ -603,14 +604,14 @@ test('asks for no value beside an operator that needs none', async () => {
 	serve([{ ...ON_SALE, kind: 'text' }, SALE_NOTE])
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await userEvent.click(within(panel).getByRole('combobox', { name: 'Condition' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'is empty' }))
 
 	expect(within(panel).queryByRole('textbox', { name: 'Value' })).not.toBeInTheDocument()
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 	await waitFor(() =>
 		expect(sent).toEqual([editOf({ conditions: [[{ source: 'on-sale', operator: 'empty', value: '' }]] })]),
 	)
@@ -619,7 +620,7 @@ test('asks for no value beside an operator that needs none', async () => {
 test('edits one rule set without disturbing the other', async () => {
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
@@ -628,7 +629,7 @@ test('edits one rule set without disturbing the other', async () => {
 	const rows = within(second).getAllByRole('combobox', { name: 'Condition' })
 	await userEvent.click(rows[1] as HTMLElement)
 	await userEvent.click(await screen.findByRole('option', { name: 'is not' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(sent).toEqual([editOf({ conditions: [[WHILE_ON_SALE], [WHILE_ON_SALE, WHILE_NOT_ON_SALE]] })]),
@@ -638,7 +639,7 @@ test('edits one rule set without disturbing the other', async () => {
 test('takes one rule set away without disturbing the other', async () => {
 	const sent = recordingEdits()
 	renderAt('/field-groups')
-	const { main, panel } = await openRules('Sale note')
+	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
@@ -647,7 +648,7 @@ test('takes one rule set away without disturbing the other', async () => {
 	await userEvent.click(await screen.findByRole('option', { name: 'is not' }))
 	const first = within(panel).getByRole('group', { name: 'Rule set 1' })
 	await userEvent.click(within(first).getByRole('button', { name: FIRST_TRASH }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_NOT_ON_SALE]] })]))
 })
@@ -714,7 +715,7 @@ test('stores the rules of a field standing inside a container', async () => {
 
 	const panel = await showRules(await openField(main, 'Fee'))
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
-	await userEvent.click(saveOf(main))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(sent).toEqual([
@@ -731,7 +732,7 @@ test('puts a field in the admin list from the Show in the list box of its Presen
 
 	await showTab(part, 'Presentation')
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Show in the list' }))
-	await userEvent.click(saveOf(dialog))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(sent).toEqual([
@@ -752,7 +753,7 @@ test('takes a field out of the admin list again', async () => {
 	const box = within(part).getByRole('checkbox', { name: 'Show in the list' })
 	expect(box).toBeChecked()
 	await userEvent.click(box)
-	await userEvent.click(saveOf(dialog))
+	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
 		expect(sent).toEqual([
@@ -769,10 +770,10 @@ test('counts no change once the Show in the list box is ticked and cleared again
 	const box = within(part).getByRole('checkbox', { name: 'Show in the list' })
 
 	await userEvent.click(box)
-	expect(saveOf(dialog)).not.toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 	await userEvent.click(box)
 
-	expect(saveOf(dialog)).toHaveAttribute('aria-disabled', 'true')
+	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('offers no Show in the list box inside a container, where the list never reaches', async () => {

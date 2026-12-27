@@ -6,6 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
+import { findAdminMenu, queryAdminMenu } from './adminFrame'
 import { renderAt, renderWithRouterAt } from './render'
 
 /** The name godmin gives the button that opens the sidebar on a phone, as WordPress's new admin names it. */
@@ -24,7 +25,7 @@ test('holds the navigation behind a menu button on a narrow viewport', async () 
 	renderAt('/')
 
 	expect(await screen.findByRole('button', { name: MENU_BUTTON })).toBeInTheDocument()
-	expect(screen.queryByRole('region', { name: 'Navigation' })).toBeNull()
+	expect(queryAdminMenu()).toBeNull()
 })
 
 test('opens the navigation in a drawer named for it, holding no region of its own', async () => {
@@ -58,7 +59,7 @@ test('puts the navigation away once it takes the reader somewhere', async () => 
 async function openPostsFromDrawer(path: string) {
 	setViewport({ matches: true })
 	const { router } = renderWithRouterAt(path)
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
+	await screen.findByRole('heading', { name: 'Posts' })
 	await userEvent.click(await screen.findByRole('button', { name: MENU_BUTTON }))
 	const drawer = await screen.findByRole('dialog')
 	await userEvent.click(await within(drawer).findByRole('link', { name: 'Posts' }))
@@ -85,6 +86,6 @@ test('keeps the sidebar beside the canvas when there is room', async () => {
 
 	renderAt('/')
 
-	expect(await screen.findByRole('region', { name: 'Navigation' })).toBeInTheDocument()
+	expect(await findAdminMenu()).toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: MENU_BUTTON })).toBeNull()
 })

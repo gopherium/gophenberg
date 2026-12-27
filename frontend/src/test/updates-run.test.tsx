@@ -9,6 +9,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
 import { updatesQueryKey } from '../updates/api'
+import { adminCanvas, findAdminMenu, screenHeadingTexts } from './adminFrame'
 import { listenAt } from './announcements'
 import { classesOf } from './classes'
 import { renderAt } from './render'
@@ -246,7 +247,7 @@ test('drops the heading saying an update is available while it runs, as WordPres
 
 	await underWay('Downloading Gophenberg 0.20.1…')
 
-	expect(screen.queryByRole('heading', { level: 3, name: 'An updated version of Gophenberg is available.' })).toBeNull()
+	expect(screen.queryByRole('heading', { name: 'An updated version of Gophenberg is available.' })).toBeNull()
 })
 
 test('follows the update one step at a time, marking the step under way', async () => {
@@ -319,7 +320,7 @@ test('says the update succeeded once the new version runs and offers to reload t
 	expect(reload).toHaveAttribute('href', '/admin/update-core')
 	expect(reload.className).toBe(classesOf(<Notice.ActionLink href="/">Reload</Notice.ActionLink>))
 	expect(screen.getByText('Current version: 0.20.1')).toBeInTheDocument()
-	expect(within(screen.getByRole('main')).queryByRole('list')).toBeNull()
+	expect(within(adminCanvas()).queryByRole('list')).toBeNull()
 	await waitFor(() => expect(polite()).toContain('Gophenberg updated successfully.'))
 })
 
@@ -433,7 +434,7 @@ test('says the update stays failed once a release past the minimum version fails
 		`${UPDATING_PAGE}#restoring-on-a-server-install`,
 	)
 	expect(screen.queryByText('Checking the new version…')).toBeNull()
-	expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
 	await waitFor(() => expect(assertive()).toContain(STAYS_FAILED))
 })
 
@@ -447,7 +448,7 @@ test('says an update stays failed, speaking nothing, when the screen opens after
 		'href',
 		`${UPDATING_PAGE}#restoring-on-a-server-install`,
 	)
-	expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
 	expect(assertive()).toEqual([])
 })
 
@@ -742,7 +743,7 @@ test.each([
 	renderAt('/update-core')
 
 	await underWay('Checking the new version…')
-	expect(screen.queryByRole('heading', { level: 3, name: 'You have the latest version of Gophenberg.' })).toBeNull()
+	expect(screen.queryByRole('heading', { name: 'You have the latest version of Gophenberg.' })).toBeNull()
 	site(ended)
 
 	expect(await screen.findByText(words)).toBeInTheDocument()
@@ -752,7 +753,7 @@ test('leaves the focus on the menu when Updates opens on an update under way', a
 	siteAnswering(patchAt('stage'))
 	renderAt('/content/post')
 
-	const nav = await screen.findByRole('region', { name: 'Navigation' })
+	const nav = await findAdminMenu()
 	const updates = await within(nav).findByRole('link', { name: 'Updates 1 update available' })
 	await userEvent.click(updates)
 

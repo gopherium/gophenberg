@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { writesSettled } from '../content/postWrites'
 import { useAutosave } from '../content/useAutosave'
 import { catalogFor } from '../i18n/catalog'
+import { screenList } from './adminFrame'
 import { listenAt } from './announcements'
 import { comeBack } from './anotherPost'
 import { classesOf } from './classes'
@@ -232,7 +233,7 @@ test('shows the trash running on Move to trash at once, with no dialog', async (
 	expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 	expect(trashed).toEqual([])
 	answer.release()
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 })
 
 test('sends one trash when Move to trash is pressed again while the trash runs', async () => {
@@ -244,7 +245,7 @@ test('sends one trash when Move to trash is pressed again while the trash runs',
 	await userEvent.click(trigger)
 
 	answer.release()
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	expect(trashed).toEqual([storedPost.id])
 })
 
@@ -257,7 +258,7 @@ test('keeps the focus on Move to trash while the trash runs', async () => {
 
 	expect(trigger).toHaveFocus()
 	answer.release()
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 })
 
 test('keeps the reader on a post opened while the trash ran, naming the trashed post in a toast', async () => {
@@ -277,7 +278,7 @@ test('keeps the reader on a post opened while the trash ran, naming the trashed 
 	expect(await findActionToast(TRASHED_TOAST)).toBeInTheDocument()
 	expect(trashed).toEqual([storedPost.id])
 	expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('A second post')
-	expect(screen.queryByRole('heading', { name: 'Posts', level: 2 })).not.toBeInTheDocument()
+	expect(screen.queryByRole('heading', { name: 'Posts' })).not.toBeInTheDocument()
 })
 
 test('trashes the post at once', async () => {
@@ -301,7 +302,7 @@ test('lands on the list of the type it left', async () => {
 
 	await userEvent.click(await screen.findByRole('button', { name: 'Move to trash' }))
 
-	expect(await screen.findByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 })
 
 test('names the post it trashed in a toast carried to the list, whose Undo restores it', async () => {
@@ -325,7 +326,7 @@ test('puts the focus on the list once the Undo of the editor trash lands, as an 
 	await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
 
 	await findToast('"Welcome to Gophenberg" has been restored.')
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Posts')).toHaveFocus())
 })
 
 test('reports an Undo the server refused in a toast', async () => {
@@ -498,7 +499,7 @@ test('shows and speaks nothing when the reader left before the restore failed', 
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'post' } })
 	})
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
+	await screen.findByRole('heading', { name: 'Posts' })
 
 	answer.release()
 
@@ -545,7 +546,7 @@ test('opens a post trashed from the editor as a reading view', async () => {
 	)
 	const { router } = renderWithRouterAt(EDITOR_PATH)
 	await userEvent.click(await screen.findByRole('button', { name: 'Move to trash' }))
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
+	await screen.findByRole('heading', { name: 'Posts' })
 
 	await openEditor(router, storedPost.id)
 
@@ -1189,7 +1190,7 @@ test('keeps the editor open again on the post when the autosave for the trash fa
 	const title = await startTrash(served)
 	await userEvent.type(title, '?')
 	await userEvent.click(screen.getByRole('link', { name: 'Back to posts' }))
-	await screen.findByRole('heading', { name: 'Posts', level: 2 })
+	await screen.findByRole('heading', { name: 'Posts' })
 	await comeBack(router)
 	const reopened = await screen.findByRole('textbox', { name: 'Title' })
 	await userEvent.type(reopened, 'x')

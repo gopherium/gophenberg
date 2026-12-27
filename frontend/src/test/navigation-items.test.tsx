@@ -14,11 +14,12 @@ import {
 	update,
 } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { render, screen, within } from '@testing-library/react'
+import { render, within } from '@testing-library/react'
 import { people } from '@wordpress/icons'
 import type { ReactElement } from 'react'
 import { beforeEach, expect, test } from 'vitest'
 
+import { findAdminMenu } from './adminFrame'
 import { renderAt } from './render'
 import { GUIDE_TYPE, PAGE_TYPE, POST_TYPE, serveTypes } from './typeFixtures'
 
@@ -55,7 +56,7 @@ function drawingOf(held: Element | ReactElement): string | undefined {
 test('dresses a content type row like every other sidebar row', async () => {
 	renderAt('/content/post')
 
-	const sidebar = await screen.findByRole('region', { name: 'Navigation' })
+	const sidebar = await findAdminMenu()
 	expect(await within(sidebar).findByRole('link', { name: 'Posts' })).toHaveClass(ROW)
 	expect(within(sidebar).getByRole('link', { name: 'Media' })).toHaveClass(ROW)
 })
@@ -63,7 +64,7 @@ test('dresses a content type row like every other sidebar row', async () => {
 test('lists every sidebar row as an item of one list, the types first', async () => {
 	renderAt('/content/post')
 
-	const sidebar = await screen.findByRole('region', { name: 'Navigation' })
+	const sidebar = await findAdminMenu()
 	await within(sidebar).findByRole('link', { name: 'Posts' })
 
 	const rows = within(within(sidebar).getByRole('list')).getAllByRole('listitem')
@@ -85,7 +86,7 @@ test('draws each sidebar row with the glyph WordPress draws for it, other types 
 	serveTypes(POST_TYPE, PAGE_TYPE, CATEGORY_TYPE, GUIDE_TYPE)
 	renderAt('/content/post')
 
-	const sidebar = within(await screen.findByRole('region', { name: 'Navigation' }))
+	const sidebar = within(await findAdminMenu())
 	await sidebar.findByRole('link', { name: 'Guides' })
 
 	const rowGlyphs: [string, ReactElement][] = [
@@ -112,7 +113,7 @@ test('draws the Posts glyph for a plugin type under a built-in key, as it keeps 
 	serveTypes(POST_TYPE, { ...PAGE_TYPE, origin: 'shop' })
 	renderAt('/content/post')
 
-	const sidebar = within(await screen.findByRole('region', { name: 'Navigation' }))
+	const sidebar = within(await findAdminMenu())
 	const row = await sidebar.findByRole('link', { name: 'Pages' })
 
 	expect(drawingOf(row)).toBe(drawingOf(post))

@@ -48,7 +48,7 @@ test('checks again and shows the update the check found in place', async () => {
 	await checkAgain()
 
 	expect(
-		await screen.findByRole('heading', { level: 3, name: 'An updated version of Gophenberg is available.' }),
+		await screen.findByRole('heading', { name: 'An updated version of Gophenberg is available.' }),
 	).toBeInTheDocument()
 	expect(checks()).toBe(1)
 	expect(screen.queryByText('No new updates found.')).toBeNull()

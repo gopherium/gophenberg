@@ -9,6 +9,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { typesQueryKey } from '../content/nav'
 import { catalogFor } from '../i18n/catalog'
+import { screenList } from './adminFrame'
 import { gate } from './gate'
 import { expectUnmarked, holdReads, refuseInertFocus, waitMarked } from './reloads'
 import { renderAt } from './render'
@@ -40,7 +41,7 @@ beforeEach(() => {
 const READERS = [
 	{
 		locale: 'es-ES',
-		region: 'Tipos de contenido',
+		listName: 'Tipos de contenido',
 		pages: 'Páginas',
 		makeDefault: 'Establecer como predeterminado',
 		heading: '¿Establecer «Páginas» como predeterminado?',
@@ -53,7 +54,7 @@ const READERS = [
 	},
 	{
 		locale: 'fr-FR',
-		region: 'Types de contenu',
+		listName: 'Types de contenu',
 		pages: 'Pages',
 		makeDefault: 'Rendre par défaut',
 		heading: 'Rendre « Pages » par défaut ?',
@@ -495,10 +496,10 @@ function servePagesUntilEdited(stored: Record<string, unknown>, after: Record<st
 }
 
 /**
- * Waits until the list region holds the focus.
+ * Waits until the list holds the focus.
  */
 async function waitListFocused() {
-	await waitFor(() => expect(screen.getByRole('region', { name: 'Content Types' })).toHaveFocus())
+	await waitFor(() => expect(screenList('Content Types')).toHaveFocus())
 }
 
 test.each([
@@ -782,7 +783,7 @@ test('names a closed type in French by its kind, so no word agrees with its name
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 	recordEdits(PAGE_TYPE)
 	renderAt('/content-types')
-	await openRowMenu('Pages', { region: 'Types de contenu' })
+	await openRowMenu('Pages', { listName: 'Types de contenu' })
 
 	await userEvent.click(screen.getByRole('menuitem', { name: 'Désactiver' }))
 

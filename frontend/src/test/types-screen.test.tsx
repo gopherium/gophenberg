@@ -10,6 +10,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import '../index.css'
 import { typesQueryKey } from '../content/nav'
 import { catalogFor } from '../i18n/catalog'
+import { findScreenList, screenList } from './adminFrame'
 import { enclosingBadge } from './enclosingBadge'
 import { gate } from './gate'
 import { holdReads, waitMarked, waitUnmarked } from './reloads'
@@ -41,9 +42,9 @@ beforeEach(() => {
  * @returns The names of the listed types.
  */
 async function listedNames(): Promise<string[]> {
-	const region = await screen.findByRole('region', { name: 'Content Types' })
-	await waitFor(() => expect(region.querySelector('.dataviews-title-field')).not.toBeNull())
-	return [...region.querySelectorAll('.dataviews-title-field')].map((title) => title.textContent ?? '')
+	const list = await findScreenList('Content Types')
+	await waitFor(() => expect(list.querySelector('.dataviews-title-field')).not.toBeNull())
+	return [...list.querySelectorAll('.dataviews-title-field')].map((title) => title.textContent ?? '')
 }
 
 /**
@@ -82,14 +83,14 @@ async function nameNewType(dialog: HTMLElement, singular = 'Lesson', plural = 'L
 	await userEvent.type(within(dialog).getByLabelText('Plural name'), plural)
 }
 
-test('lists every registered type in a list region with the address it answers under', async () => {
+test('lists every registered type with the address it answers under', async () => {
 	renderAt('/content-types')
 
 	const pages = await rowOf('Pages')
 
 	expect(pages.getByText('/pages')).toBeInTheDocument()
 	expect((await rowOf('Posts')).getByText('/', { exact: true })).toBeInTheDocument()
-	expect(screen.getByRole('region', { name: 'Content Types' })).toHaveAttribute('tabindex', '-1')
+	expect(screenList('Content Types')).toHaveAttribute('tabindex', '-1')
 })
 
 test('shows the types it holds at once when the list opens again, while it reads them anew', async () => {

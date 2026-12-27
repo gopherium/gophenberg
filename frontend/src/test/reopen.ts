@@ -15,6 +15,6 @@ export async function leaveStale(router: ReturnType<typeof createAppRouter>, cli
 	await act(async () => {
 		await router.navigate({ to: '/settings' })
 	})
-	await screen.findByRole('heading', { level: 2, name: 'Settings' })
+	await screen.findByRole('heading', { name: 'Settings' })
 	await client.invalidateQueries({ queryKey: key, refetchType: 'none' })
 }

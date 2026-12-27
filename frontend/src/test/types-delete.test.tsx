@@ -8,6 +8,7 @@ import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { catalogFor } from '../i18n/catalog'
+import { screenList } from './adminFrame'
 import { gate } from './gate'
 import { renderAt } from './render'
 import {
@@ -133,7 +134,7 @@ test('keeps the confirm busy with Cancel greyed while the delete runs, then clos
 test.each([
 	{
 		locale: 'es-ES',
-		region: 'Tipos de contenido',
+		listName: 'Tipos de contenido',
 		pages: 'Páginas',
 		remove: 'Borrar',
 		confirm: 'Borrar',
@@ -141,7 +142,7 @@ test.each([
 	},
 	{
 		locale: 'fr-FR',
-		region: 'Types de contenu',
+		listName: 'Types de contenu',
 		pages: 'Pages',
 		remove: 'Supprimer',
 		confirm: 'Supprimer',
@@ -174,7 +175,7 @@ test('lands the focus on the row in its place once the deleted type has left the
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
 	expect(await screen.findByText('"Pages" permanently deleted.', { selector: '.godmin-toast' })).toBeInTheDocument()
-	const list = screen.getByRole('region', { name: 'Content Types' })
+	const list = screenList('Content Types')
 	await waitFor(() => expect(within(list).queryByText('Pages', { exact: true })).not.toBeInTheDocument())
 	await waitFor(() => expect(within(list).getByRole('button', { name: 'Actions' })).toHaveFocus())
 })
