@@ -291,7 +291,7 @@ func loopback(address string) string {
 	return net.JoinHostPort(net.IPv6loopback.String(), port)
 }
 
-// commit writes the step the passed start check settles the update at, then deletes the builds past the kept number.
+// commit writes the step the passed start check settles the update at, then deletes the builds the site need not keep.
 func (g *Guard) commit() error {
 	g.state.Step, g.state.Refused = g.settledStep, refusedBuildsWithout(g.state.Refused, g.runningBuild)
 	if err := g.layout.WriteState(g.state); err != nil {
@@ -302,19 +302,28 @@ func (g *Guard) commit() error {
 	return nil
 }
 
-// prune deletes the builds past the newest keep of each stamp, sparing current, previous and current's official build.
+// prune deletes builds with no program or past the newest keep, sparing current, previous and current's official build.
 func (l Layout) prune(keep int) {
 	current, _ := l.Named(Current)
 	previous, _ := l.Named(Previous)
 	sparedNames := []string{current, previous, version.CoreVersionOf(current)}
 	countsByStamp := map[string]int{}
 	for _, name := range l.builds() {
-		stamp := stampOf(name)
-		countsByStamp[stamp]++
-		if countsByStamp[stamp] > keep && !slices.Contains(sparedNames, name) {
+		stamp, hasProgram := stampOf(name), l.hasProgram(name)
+		if hasProgram {
+			countsByStamp[stamp]++
+		}
+		isAmongNewest := hasProgram && countsByStamp[stamp] <= keep
+		if !isAmongNewest && !slices.Contains(sparedNames, name) {
 			_ = l.deleteBuild(name)
 		}
 	}
+}
+
+// hasProgram reports whether the folder of the build called name holds its program.
+func (l Layout) hasProgram(name string) bool {
+	_, err := os.Stat(l.Binary(name))
+	return err == nil
 }
 
 // builds returns the name of each build folder, the highest version first and the last written first within a version.

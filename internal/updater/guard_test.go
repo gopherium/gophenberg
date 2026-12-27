@@ -558,6 +558,63 @@ func TestServeDeletesTheProgramOfAnOldBuildWhoseFolderItCannotDelete(t *testing.
 	wantFile(t, filepath.Join(f.layout.Build("0.19.0"), "LICENSE"), "a license")
 }
 
+func TestServeKeepsAnOldBuildWholeWhenItCannotDeleteItsProgram(t *testing.T) {
+	t.Parallel()
+
+	f := newGuardFixture(t, switchedTo)
+	placeBuildIn(t, f.layout, "0.19.0")
+	license := filepath.Join("versions", "0.19.0", "LICENSES", "MIT.txt")
+	keepFile(t, f.layout, license, "a license")
+	denied(t, f.layout.Build("0.19.0"), 0o500)
+	f.env["GOPHENBERG_UPDATE_VERSIONS_KEEP"] = "1"
+
+	if err := keptServing(t, f, f.started(), newTestSite(nil)); err != nil {
+		t.Fatalf("Serve() = %v, want the update kept", err)
+	}
+
+	wantFile(t, f.layout.Binary("0.19.0"), "#!/bin/sh\n")
+	wantFile(t, filepath.Join(f.layout.Root, license), "a license")
+}
+
+func TestServeDeletesABuildWithNoProgramAndCountsItAsNone(t *testing.T) {
+	t.Parallel()
+
+	const (
+		keptBuild      = offered + "-plugins-3a4b5c6d7e8f"
+		noProgramBuild = offered + "-plugins-0a1b2c3d4e5f"
+	)
+	f := newGuardFixture(t, switchedTo)
+	placeBuildIn(t, f.layout, keptBuild)
+	keepFile(t, f.layout, filepath.Join("versions", noProgramBuild, "LICENSE"), "a license")
+	hourAgo := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(f.layout.Build(keptBuild), hourAgo, hourAgo); err != nil {
+		t.Fatalf("dating the build folder of %s: %v", keptBuild, err)
+	}
+	f.env["GOPHENBERG_UPDATE_VERSIONS_KEEP"] = "1"
+
+	if err := keptServing(t, f, f.started(), newTestSite(nil)); err != nil {
+		t.Fatalf("Serve() = %v, want the update kept", err)
+	}
+
+	wantFile(t, f.layout.Binary(keptBuild), "#!/bin/sh\n")
+	wantMissing(t, f.layout.Build(noProgramBuild))
+}
+
+func TestServeKeepsTheFolderThePreviousLinkNamesThoughItHoldsNoProgram(t *testing.T) {
+	t.Parallel()
+
+	f := newGuardFixture(t, switchedTo)
+	license := filepath.Join("versions", "0.19.0", "LICENSE")
+	keepFile(t, f.layout, license, "a license")
+	pointLink(t, f.layout, updater.Previous, "0.19.0")
+
+	if err := keptServing(t, f, f.started(), newTestSite(nil)); err != nil {
+		t.Fatalf("Serve() = %v, want the update kept", err)
+	}
+
+	wantFile(t, filepath.Join(f.layout.Root, license), "a license")
+}
+
 func TestServeCountsOfficialAndLinkedBuildsApart(t *testing.T) {
 	t.Parallel()
 
