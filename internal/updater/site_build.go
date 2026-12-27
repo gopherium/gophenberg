@@ -84,10 +84,13 @@ func (r *run) checkBuildDiffers() error {
 // checkBuildNotBlocked rejects a linked build that failed its start check or was taken back, unless it is a retry.
 func (r *run) checkBuildNotBlocked() error {
 	name := r.targetBuild()
-	if r.job.Retry || name == r.runningVersion() || !slices.Contains(r.foundState.Refused, name) {
+	if r.job.Retry || name == r.runningVersion() {
 		return nil
 	}
-	return fmt.Errorf("%w: %s", ErrBuildBlocked, name)
+	if slices.Contains(r.foundState.Refused, name) {
+		return fmt.Errorf("%w: %s", ErrBuildBlocked, name)
+	}
+	return nil
 }
 
 // checkNoFailedUpdate rejects a site build while the last update stands failed, saying how to bring the site back.
