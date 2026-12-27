@@ -198,6 +198,21 @@ test('sends both names without the spaces typed around them, busy until the writ
 	await waitClosed()
 })
 
+test.each([
+	{ label: 'Singular name', other: 'Plural name', kept: 'Pages', edit: { singular_label: 'Section' } },
+	{ label: 'Plural name', other: 'Singular name', kept: 'Page', edit: { plural_label: 'Section' } },
+])('sends the $label alone when the other one was typed back', async ({ label, other, kept, edit }) => {
+	const sent = recordEdits(PAGE_TYPE)
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+	await retype(dialog, other, kept)
+	await retype(dialog, label, 'Section')
+
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+	await waitFor(() => expect(sent).toEqual([edit]))
+})
+
 test('shows the new names as the list reads them again', async () => {
 	let stored: Record<string, unknown> = PAGE_TYPE
 	server.use(

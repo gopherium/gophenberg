@@ -44,7 +44,8 @@ function useRowEdit<Value>(props: TypeFormProps, stored: Value, asEdit: (value: 
 }
 
 /**
- * Renders the row form changing a type's singular and plural names, its address staying where it is.
+ * Renders the row form changing a type's singular and plural names, its address staying where it is. It sends only
+ * the names that changed, so an edit of the other one made meanwhile stays.
  * @param props - The type, the write and what takes the form away.
  * @returns The form dialog.
  */
@@ -53,7 +54,10 @@ export function RenameTypeDialog(props: TypeFormProps) {
 	const edit = useRowEdit(
 		props,
 		{ singularLabel, pluralLabel },
-		(names) => ({ singularLabel: names.singularLabel.trim(), pluralLabel: names.pluralLabel.trim() }),
+		(names) => ({
+			singularLabel: names.singularLabel === singularLabel ? undefined : names.singularLabel.trim(),
+			pluralLabel: names.pluralLabel === pluralLabel ? undefined : names.pluralLabel.trim(),
+		}),
 		__('Content type updated.', 'gophenberg'),
 	)
 	const names = edit.value
