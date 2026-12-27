@@ -269,13 +269,13 @@ function holdNextListing(items: unknown[], total: number) {
 test('offers no Empty Trash from the rows of All while an empty trash loads', async () => {
 	renderAt('/content/post')
 	await screen.findByText('Notes on the Next Release')
-	const trash = holdNextListing([], 0)
+	const answer = holdNextListing([], 0)
 
 	await userEvent.click(tab('Trash'))
 
 	await waitFor(() => expect(tab('Trash')).toHaveAttribute('aria-current', 'page'))
 	expect(queryMoreOptionsButton()).not.toBeInTheDocument()
-	trash.release()
+	answer.release()
 	expect(await screen.findByText('Trash is empty')).toBeInTheDocument()
 })
 
@@ -283,29 +283,34 @@ test('keeps Empty Trash while the next page of the trash loads', async () => {
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [TRASHED], total: 45, per_page: 20 })))
 	renderAt('/content/post?status=trash')
 	await findMoreOptionsButton()
-	const older = { ...TRASHED, id: '019fb000-0000-7000-8000-000000000009', title: 'Older Notes' }
-	const next = holdNextListing([older], 45)
+	const olderPost = { ...TRASHED, id: '019fb000-0000-7000-8000-000000000009', title: 'Older Notes' }
+	const answer = holdNextListing([olderPost], 45)
 
 	await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
 
 	expect(queryMoreOptionsButton()).toBeInTheDocument()
-	next.release()
+	answer.release()
 	expect(await screen.findByText('Older Notes')).toBeInTheDocument()
 })
 
 test('offers no Empty Trash from the trash of another type while an empty trash loads', async () => {
-	const page = { key: 'page', singular_label: 'Page', plural_label: 'Pages', description: '', route_word: 'pages' }
-	const post = { key: 'post', singular_label: 'Post', plural_label: 'Posts', description: '', route_word: '' }
-	const versions = { revisions: true, revision_cap: 100 }
-	const shared = { ...versions, hierarchical: false, page_kind: 'single', active: true, fields: [] }
+	const pageType = { key: 'page', singular_label: 'Page', plural_label: 'Pages', description: '', route_word: 'pages' }
+	const postType = { key: 'post', singular_label: 'Post', plural_label: 'Posts', description: '', route_word: '' }
+	const revisionSettings = { revisions: true, revision_cap: 100 }
+	const sharedTypeSettings = { ...revisionSettings, hierarchical: false, page_kind: 'single', active: true, fields: [] }
 	server.use(
 		http.get('/api/types', () =>
-			HttpResponse.json({ items: [{ ...post, ...shared, default: true }, { ...page, ...shared, default: false }] }),
+			HttpResponse.json({
+				items: [
+					{ ...postType, ...sharedTypeSettings, default: true },
+					{ ...pageType, ...sharedTypeSettings, default: false },
+				],
+			}),
 		),
 	)
 	const { router } = renderWithRouterAt('/content/post?status=trash')
 	await findMoreOptionsButton()
-	const pages = holdNextListing([], 0)
+	const answer = holdNextListing([], 0)
 
 	await act(async () => {
 		await router.navigate({ to: '/content/$typeKey', params: { typeKey: 'page' }, search: { status: 'trash' } })
@@ -313,7 +318,7 @@ test('offers no Empty Trash from the trash of another type while an empty trash 
 
 	expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
 	expect(queryMoreOptionsButton()).not.toBeInTheDocument()
-	pages.release()
+	answer.release()
 	expect(await screen.findByText('Trash is empty')).toBeInTheDocument()
 })
 

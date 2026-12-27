@@ -285,31 +285,31 @@ test('names Empty Trash and its warning in WordPress es_ES words, and counts exa
 test.each([
 	{
 		locale: 'es-ES',
-		held: 'one item',
+		itemCount: 'one item',
 		total: 1,
 		title: '¿Vaciar la papelera?',
 		warning: '1 elemento de la papelera se borrará permanentemente. Esta acción no se puede deshacer.',
 	},
 	{
 		locale: 'es-ES',
-		held: 'an exact million items',
+		itemCount: 'an exact million items',
 		total: 1000000,
 		title: '¿Vaciar la papelera?',
 		warning: '1.000.000 de elementos de la papelera se borrarán permanentemente. Esta acción no se puede deshacer.',
 	},
 	{
 		locale: 'fr-FR',
-		held: 'an exact million items',
+		itemCount: 'an exact million items',
 		total: 1000000,
 		title: 'Vider la corbeille ?',
 		warning: '1.000.000 d’éléments de la corbeille sont supprimés définitivement. Cette action est irréversible.',
 	},
-])('warns about $held in the trash in its own $locale plural form', async ({ locale, total, title, warning }) => {
+])('warns about $itemCount in the trash in its own $locale plural form', async ({ locale, total, title, warning }) => {
 	server.use(
 		http.get('/api/content', ({ request }) => {
 			const query = new URL(request.url).searchParams
-			const trashed = query.get('status') === 'trash' ? bin : []
-			return HttpResponse.json({ items: trashed, total: query.get('per_page') === '1' ? total : trashed.length })
+			const items = query.get('status') === 'trash' ? bin : []
+			return HttpResponse.json({ items, total: query.get('per_page') === '1' ? total : items.length })
 		}),
 	)
 	renderAt('/content/post')
@@ -340,9 +340,9 @@ test('counts every trashed item of the type in the warning while a search narrow
 
 	const dialog = await screen.findByRole('alertdialog')
 	expect(dialog).toHaveTextContent('The 3 items in the trash are deleted for good. This action cannot be undone.')
-	const counted = asked.find((query) => query.get('per_page') === '1')
-	expect(counted?.get('status')).toBe('trash')
-	expect(counted?.has('search')).toBe(false)
+	const countQuery = asked.find((query) => query.get('per_page') === '1')
+	expect(countQuery?.get('status')).toBe('trash')
+	expect(countQuery?.has('search')).toBe(false)
 })
 
 test('offers Empty Trash only while the narrowed list shows rows, its dialog counting the whole trash', async () => {
@@ -537,8 +537,8 @@ test('empties only the trash of the type on screen', async () => {
 		http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, PAGE_TYPE] })),
 		http.get('/api/content', ({ request }) => {
 			const query = new URL(request.url).searchParams
-			const matching = query.get('status') === 'trash' ? trashes[query.get('type') ?? 'post'] : []
-			return HttpResponse.json({ items: matching, total: matching.length })
+			const items = query.get('status') === 'trash' ? trashes[query.get('type') ?? 'post'] : []
+			return HttpResponse.json({ items, total: items.length })
 		}),
 		http.delete('/api/content/trash', ({ request }) => {
 			const type = new URL(request.url).searchParams.get('type') ?? ''

@@ -64,7 +64,7 @@ function planning(answer: Parameters<typeof http.post>[1]) {
  * @param text - The definitions file content to upload.
  * @returns The rendered query client.
  */
-async function importing(text: string) {
+async function uploadDefinitions(text: string) {
 	const client = renderAt('/field-groups')
 	await pressMoreOptionsItem('Import definitions')
 	await userEvent.upload(
@@ -78,13 +78,13 @@ test.each(['success', 'error'] as const)(
 	'keeps and applies the latest file when an earlier plan answers with %s last',
 	async (answer) => {
 		const earlier = gate()
-		const requested = gate()
+		const requestArrived = gate()
 		onTestFinished(earlier.release)
 		const latest = '{"format":"1.0.0","types":[],"groups":[]}'
 		let sent = ''
 		planning(async ({ request }) => {
 			if ((await request.text()) !== latest) {
-				requested.release()
+				requestArrived.release()
 				await earlier.held
 				return answer === 'success'
 					? HttpResponse.json(PLAN)
@@ -102,8 +102,8 @@ test.each(['success', 'error'] as const)(
 			}),
 		)
 
-		const client = await importing('{"format":"1.0.0"}')
-		await requested.held
+		const client = await uploadDefinitions('{"format":"1.0.0"}')
+		await requestArrived.held
 		await userEvent.upload(
 			screen.getByLabelText('Definitions file'),
 			new File([latest], 'latest.json', { type: 'application/json' }),
@@ -123,12 +123,12 @@ test.each(['success', 'error'] as const)(
 
 test('keeps the latest planning error when an earlier plan succeeds last', async () => {
 	const earlier = gate()
-	const requested = gate()
+	const requestArrived = gate()
 	onTestFinished(earlier.release)
 	const latest = '{"format":"1.0.0","groups":[]}'
 	planning(async ({ request }) => {
 		if ((await request.text()) !== latest) {
-			requested.release()
+			requestArrived.release()
 			await earlier.held
 			return HttpResponse.json(PLAN)
 		}
@@ -138,8 +138,8 @@ test('keeps the latest planning error when an earlier plan succeeds last', async
 		)
 	})
 
-	const client = await importing('{"format":"1.0.0"}')
-	await requested.held
+	const client = await uploadDefinitions('{"format":"1.0.0"}')
+	await requestArrived.held
 	await userEvent.upload(
 		screen.getByLabelText('Definitions file'),
 		new File([latest], 'latest.json', { type: 'application/json' }),
@@ -155,13 +155,13 @@ test('keeps the latest planning error when an earlier plan succeeds last', async
 
 test('sends a loss ticked on the latest plan only with the latest file when an earlier plan answers last', async () => {
 	const earlier = gate()
-	const requested = gate()
+	const requestArrived = gate()
 	onTestFinished(earlier.release)
 	const latest = '{"format":"1.0.0","groups":[]}'
 	let sent = ''
 	planning(async ({ request }) => {
 		if ((await request.text()) !== latest) {
-			requested.release()
+			requestArrived.release()
 			await earlier.held
 			return HttpResponse.json(PLAN)
 		}
@@ -174,8 +174,8 @@ test('sends a loss ticked on the latest plan only with the latest file when an e
 		}),
 	)
 
-	const client = await importing('{"format":"1.0.0"}')
-	await requested.held
+	const client = await uploadDefinitions('{"format":"1.0.0"}')
+	await requestArrived.held
 	await userEvent.upload(
 		screen.getByLabelText('Definitions file'),
 		new File([latest], 'latest.json', { type: 'application/json' }),
@@ -193,14 +193,14 @@ test('sends a loss ticked on the latest plan only with the latest file when an e
 })
 
 test.each([
-	{ answer: 'success', said: 'Done. The site now holds what the file describes.' },
-	{ answer: 'failure', said: 'The site may already hold part of this file. Import it again to see what is left.' },
+	{ answer: 'success', message: 'Done. The site now holds what the file describes.' },
+	{ answer: 'failure', message: 'The site may already hold part of this file. Import it again to see what is left.' },
 ] as const)(
 	'reads no file picked while an import applies and says how that import ended in $answer',
-	async ({ answer, said }) => {
-		const applying = gate()
-		const requested = gate()
-		onTestFinished(applying.release)
+	async ({ answer, message }) => {
+		const answerGate = gate()
+		const requestArrived = gate()
+		onTestFinished(answerGate.release)
 		const read: string[] = []
 		planning(async ({ request }) => {
 			read.push(await request.text())
@@ -208,52 +208,52 @@ test.each([
 		})
 		server.use(
 			http.post('/api/definitions/apply', async () => {
-				requested.release()
-				await applying.held
+				requestArrived.release()
+				await answerGate.held
 				return answer === 'success'
 					? HttpResponse.json({ applied: [], skipped: [] })
 					: HttpResponse.json({ error: 'in use', code: 'type_in_use' }, { status: 422 })
 			}),
 		)
 
-		const client = await importing('{"format":"1.0.0"}')
+		const client = await uploadDefinitions('{"format":"1.0.0"}')
 		await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
-		await requested.held
+		await requestArrived.held
 		await userEvent.upload(
 			screen.getByLabelText('Definitions file'),
 			new File(['{"format":"1.0.0","groups":[]}'], 'other.json', { type: 'application/json' }),
 		)
-		applying.release()
+		answerGate.release()
 		await waitFor(() => expect(client.isMutating()).toBe(0))
 
-		expect(await screen.findByText(said)).toBeInTheDocument()
+		expect(await screen.findByText(message)).toBeInTheDocument()
 		expect(read).toEqual(['{"format":"1.0.0"}'])
 		expect(screen.getByLabelText('Definitions file')).toBeEnabled()
 	},
 )
 
 test('keeps the file field locked when the dialog is opened again while an import applies', async () => {
-	const applying = gate()
-	const requested = gate()
-	onTestFinished(applying.release)
+	const answer = gate()
+	const requestArrived = gate()
+	onTestFinished(answer.release)
 	planning(() => HttpResponse.json(PLAN))
 	server.use(
 		http.post('/api/definitions/apply', async () => {
-			requested.release()
-			await applying.held
+			requestArrived.release()
+			await answer.held
 			return HttpResponse.json({ applied: [], skipped: [] })
 		}),
 	)
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
-	await requested.held
+	await requestArrived.held
 	const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 	await userEvent.click(footerClose as HTMLElement)
 	await pressMoreOptionsItem('Import definitions')
 
 	expect(await screen.findByLabelText('Definitions file')).toBeDisabled()
-	applying.release()
+	answer.release()
 	expect(await screen.findByText('Done. The site now holds what the file describes.')).toBeInTheDocument()
 	await waitFor(() => expect(screen.getByLabelText('Definitions file')).toBeEnabled())
 })
@@ -296,7 +296,7 @@ test('sends the file of the plan on screen when Apply is pressed the moment that
 	})
 	onTestFinished(() => pressing.disconnect())
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await screen.findByText('Add Event details')
 	await userEvent.upload(
 		screen.getByLabelText('Definitions file'),
@@ -321,7 +321,7 @@ test.each([
 ])('shows no earlier plan when the dialog is opened again after closing it with $way', async ({ close }) => {
 	planning(() => HttpResponse.json(PLAN))
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('checkbox', { name: /Remove Cook time/ }))
 	await close()
 	await pressMoreOptionsItem('Import definitions')
@@ -333,16 +333,16 @@ test.each([
 
 test('shows no plan that answers after the admin closed the dialog', async () => {
 	const answer = gate()
-	const requested = gate()
+	const requestArrived = gate()
 	onTestFinished(answer.release)
 	planning(async () => {
-		requested.release()
+		requestArrived.release()
 		await answer.held
 		return HttpResponse.json(PLAN)
 	})
 
-	const client = await importing('{"format":"1.0.0"}')
-	await requested.held
+	const client = await uploadDefinitions('{"format":"1.0.0"}')
+	await requestArrived.held
 	const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 	await userEvent.click(footerClose as HTMLElement)
 	answer.release()
@@ -356,16 +356,16 @@ test('shows no plan that answers after the admin closed the dialog', async () =>
 
 test('shows no plan that answers after the dialog is opened again', async () => {
 	const answer = gate()
-	const requested = gate()
+	const requestArrived = gate()
 	onTestFinished(answer.release)
 	planning(async () => {
-		requested.release()
+		requestArrived.release()
 		await answer.held
 		return HttpResponse.json(PLAN)
 	})
 
-	const client = await importing('{"format":"1.0.0"}')
-	await requested.held
+	const client = await uploadDefinitions('{"format":"1.0.0"}')
+	await requestArrived.held
 	const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 	await userEvent.click(footerClose as HTMLElement)
 	await pressMoreOptionsItem('Import definitions')
@@ -378,11 +378,11 @@ test('shows no plan that answers after the dialog is opened again', async () => 
 })
 
 test.each([
-	{ answer: 'success', said: 'Done. The site now holds what the file describes.' },
-	{ answer: 'failure', said: 'The site may already hold part of this file. Import it again to see what is left.' },
+	{ answer: 'success', message: 'Done. The site now holds what the file describes.' },
+	{ answer: 'failure', message: 'The site may already hold part of this file. Import it again to see what is left.' },
 ] as const)(
 	'shows no earlier ending when the dialog is opened again after an import ended in $answer',
-	async ({ answer, said }) => {
+	async ({ answer, message }) => {
 		planning(() => HttpResponse.json(PLAN))
 		server.use(
 			http.post('/api/definitions/apply', () =>
@@ -392,56 +392,56 @@ test.each([
 			),
 		)
 
-		await importing('{"format":"1.0.0"}')
+		await uploadDefinitions('{"format":"1.0.0"}')
 		await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
-		await screen.findByText(said)
+		await screen.findByText(message)
 		const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 		await userEvent.click(footerClose as HTMLElement)
 		await pressMoreOptionsItem('Import definitions')
 		await screen.findByRole('dialog', { name: 'Import definitions' })
 
-		expect(screen.queryByText(said)).not.toBeInTheDocument()
+		expect(screen.queryByText(message)).not.toBeInTheDocument()
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 	},
 )
 
 test.each([
-	{ answer: 'success', said: 'Done. The site now holds what the file describes.' },
-	{ answer: 'failure', said: 'The site may already hold part of this file. Import it again to see what is left.' },
+	{ answer: 'success', message: 'Done. The site now holds what the file describes.' },
+	{ answer: 'failure', message: 'The site may already hold part of this file. Import it again to see what is left.' },
 ] as const)(
 	'shows how an import ended in $answer when it ended while the dialog was closed',
-	async ({ answer, said }) => {
-		const applying = gate()
-		const requested = gate()
-		onTestFinished(applying.release)
+	async ({ answer, message }) => {
+		const answerGate = gate()
+		const requestArrived = gate()
+		onTestFinished(answerGate.release)
 		planning(() => HttpResponse.json(PLAN))
 		server.use(
 			http.post('/api/definitions/apply', async () => {
-				requested.release()
-				await applying.held
+				requestArrived.release()
+				await answerGate.held
 				return answer === 'success'
 					? HttpResponse.json({ applied: [], skipped: [] })
 					: HttpResponse.json({ error: 'in use', code: 'type_in_use' }, { status: 422 })
 			}),
 		)
 
-		const client = await importing('{"format":"1.0.0"}')
+		const client = await uploadDefinitions('{"format":"1.0.0"}')
 		await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
-		await requested.held
+		await requestArrived.held
 		const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 		await userEvent.click(footerClose as HTMLElement)
-		applying.release()
+		answerGate.release()
 		await waitFor(() => expect(client.isMutating()).toBe(0))
 		await pressMoreOptionsItem('Import definitions')
 
-		expect(await screen.findByText(said)).toBeInTheDocument()
+		expect(await screen.findByText(message)).toBeInTheDocument()
 	},
 )
 
 test('shows what a chosen definitions file would change', async () => {
 	planning(() => HttpResponse.json(PLAN))
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 
 	expect(await screen.findByText('Add Event details')).toBeInTheDocument()
 	expect(screen.getByText('Add Venue')).toBeInTheDocument()
@@ -495,7 +495,7 @@ test('holds no definitions file when the field holds none at all', () => {
 
 test('leaves the plan alone when the admin picks no file', async () => {
 	planning(() => HttpResponse.json(PLAN))
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await screen.findByText('Add Event details')
 
 	fireEvent.change(screen.getByLabelText('Definitions file'), { target: { files: [] } })
@@ -513,7 +513,7 @@ test('applies a plan, carrying only the losses the admin confirmed', async () =>
 		}),
 	)
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('checkbox', { name: /Remove Cook time/ }))
 	await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
 
@@ -533,7 +533,7 @@ test('carries nothing the admin ticked and then changed their mind about', async
 		}),
 	)
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	const box = await screen.findByRole('checkbox', { name: /Remove Cook time/ })
 	await userEvent.click(box)
 	await userEvent.click(box)
@@ -551,7 +551,7 @@ test('says why an import was turned away', async () => {
 		),
 	)
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 
 	expect(await screen.findByRole('alert')).toHaveTextContent(/events/)
@@ -565,7 +565,7 @@ test('warns that part of the file may already have landed when an apply fails', 
 		),
 	)
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 
 	expect(
@@ -580,18 +580,18 @@ test('drops a failed apply warning when another file is chosen', async () => {
 			HttpResponse.json({ error: 'in use', code: 'type_in_use' }, { status: 422 }),
 		),
 	)
-	const said = 'The site may already hold part of this file. Import it again to see what is left.'
+	const message = 'The site may already hold part of this file. Import it again to see what is left.'
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
-	await screen.findByText(said)
+	await screen.findByText(message)
 	server.use(http.post('/api/definitions/plan', () => new Promise(() => {})))
 	await userEvent.upload(
 		screen.getByLabelText('Definitions file'),
 		new File(['{"format":"1.0.0","groups":[]}'], 'other.json', { type: 'application/json' }),
 	)
 
-	expect(screen.queryByText(said)).not.toBeInTheDocument()
+	expect(screen.queryByText(message)).not.toBeInTheDocument()
 	expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
@@ -599,7 +599,7 @@ test('says an import was turned away even when the answer carries no reason', as
 	planning(() => HttpResponse.json(PLAN))
 	server.use(http.post('/api/definitions/apply', () => new HttpResponse('gateway said no', { status: 502 })))
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 
 	expect(await screen.findByRole('alert')).toBeInTheDocument()
@@ -609,7 +609,7 @@ test('says the definitions could not be reached when the network drops an apply'
 	planning(() => HttpResponse.json(PLAN))
 	server.use(http.post('/api/definitions/apply', () => HttpResponse.error()))
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 
 	expect(await screen.findByRole('alert')).toHaveTextContent(/^The definitions could not be reached\.$/)
@@ -632,7 +632,7 @@ test('names what an import left alone', async () => {
 		),
 	)
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 
 	expect(
@@ -644,7 +644,7 @@ test('names what an import left alone', async () => {
 test('drops the plan the moment another file is chosen', async () => {
 	planning(() => HttpResponse.json(PLAN))
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await screen.findByText('Add Event details')
 	server.use(http.post('/api/definitions/plan', () => new Promise(() => {})))
 	await userEvent.upload(
@@ -658,7 +658,7 @@ test('drops the plan the moment another file is chosen', async () => {
 
 test('ticks no loss of another file for a loss the admin confirmed before', async () => {
 	planning(() => HttpResponse.json(PLAN))
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	const firstCheckbox = await screen.findByRole('checkbox', { name: /Remove Cook time/ })
 	await userEvent.click(firstCheckbox)
 
@@ -674,7 +674,7 @@ test('ticks no loss of another file for a loss the admin confirmed before', asyn
 test('drops how the last import ended when another file is chosen', async () => {
 	planning(() => HttpResponse.json(PLAN))
 	server.use(http.post('/api/definitions/apply', () => HttpResponse.json({ applied: [], skipped: [] })))
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 	const endingText = await screen.findByText('Done. The site now holds what the file describes.')
 
@@ -690,7 +690,7 @@ test('drops how the last import ended when another file is chosen', async () => 
 test('puts the plan away when the admin closes it', async () => {
 	planning(() => HttpResponse.json(PLAN))
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 	await screen.findByText('Add Event details')
 	const [, footerClose] = screen.getAllByRole('button', { name: 'Close' })
 	await userEvent.click(footerClose as HTMLElement)
@@ -725,7 +725,7 @@ test.each([
 		}),
 	)
 
-	await importing(file)
+	await uploadDefinitions(file)
 	await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 	await screen.findByText('Done. The site now holds what the file describes.')
 
@@ -735,7 +735,7 @@ test.each([
 test('says when a definitions file matches the site', async () => {
 	planning(() => HttpResponse.json({ changes: [], warnings: [] }))
 
-	await importing('{"format":"1.0.0","types":[],"groups":[]}')
+	await uploadDefinitions('{"format":"1.0.0","types":[],"groups":[]}')
 
 	expect(await screen.findByText('This file matches the site, so there is nothing to change.')).toBeInTheDocument()
 })
@@ -747,7 +747,7 @@ test('hands a file that is not JSON to the server as it was written', async () =
 		return HttpResponse.json({ error: 'malformed json', code: 'body_malformed' }, { status: 400 })
 	})
 
-	await importing('not a definitions file')
+	await uploadDefinitions('not a definitions file')
 
 	expect(await screen.findByRole('alert')).toHaveTextContent(/could not read what your browser sent/)
 	expect(sent).toBe('not a definitions file')
@@ -761,7 +761,7 @@ test('says what the server refused about a definitions file', async () => {
 		),
 	)
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 
 	expect(await screen.findByRole('alert')).toHaveTextContent(/262\.144 bytes/)
 })
@@ -769,7 +769,7 @@ test('says what the server refused about a definitions file', async () => {
 test('says a definitions file was turned away even when the answer carries no reason', async () => {
 	planning(() => new HttpResponse('gateway said no', { status: 502 }))
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 
 	expect(await screen.findByRole('alert')).toBeInTheDocument()
 })
@@ -777,7 +777,7 @@ test('says a definitions file was turned away even when the answer carries no re
 test('says the definitions could not be reached when the network drops a plan', async () => {
 	planning(() => HttpResponse.error())
 
-	await importing('{"format":"1.0.0"}')
+	await uploadDefinitions('{"format":"1.0.0"}')
 
 	expect(await screen.findByRole('alert')).toHaveTextContent(/^The definitions could not be reached\.$/)
 	expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()

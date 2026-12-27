@@ -547,14 +547,14 @@ test('opens a post deleted for good as a missing post', async () => {
 
 test('opens a post removed by emptying the trash as a missing post', async () => {
 	serveMovable('trash')
-	let emptied = false
+	let isTrashEmptied = false
 	server.use(
 		http.delete('/api/content/trash', () => {
-			emptied = true
+			isTrashEmptied = true
 			return HttpResponse.json({ deleted: 1, kept: 0 })
 		}),
 		http.get(`/api/content/${TRASHED.id}`, () =>
-			emptied ? HttpResponse.json({}, { status: 404 }) : HttpResponse.json({ ...storedPost, ...TRASHED }),
+			isTrashEmptied ? HttpResponse.json({}, { status: 404 }) : HttpResponse.json({ ...storedPost, ...TRASHED }),
 		),
 	)
 	const { router } = renderWithRouterAt(EDITOR_PATH)
@@ -563,7 +563,7 @@ test('opens a post removed by emptying the trash as a missing post', async () =>
 	await userEvent.click(await tab('Trash'))
 	await pressMoreOptionsItem('Empty Trash')
 	await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Empty trash' }))
-	await waitFor(() => expect(emptied).toBe(true))
+	await waitFor(() => expect(isTrashEmptied).toBe(true))
 
 	await goToEditor(router)
 

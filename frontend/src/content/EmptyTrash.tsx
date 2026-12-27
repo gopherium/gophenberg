@@ -63,9 +63,9 @@ function useEmptyTrash(
 	return async () => {
 		setIsEmptying(true)
 		const settle = list.onStart()
-		let emptied: Emptied
+		let counts: Emptied
 		try {
-			emptied = await emptyTrash(typeKey)
+			counts = await emptyTrash(typeKey)
 		} catch (failure) {
 			setIsEmptying(false)
 			toaster.show((failure as Error).message)
@@ -77,12 +77,12 @@ function useEmptyTrash(
 			predicate: (query) => (query.state.data as Post | undefined)?.type === typeKey,
 		})
 		setIsEmptying(false)
-		const toast = emptiedToast(emptied)
+		const toast = emptiedToast(counts)
 		if (toast !== '') {
 			toaster.show(toast)
 		}
-		settle(emptied.deleted > 0)
-		const endReload = emptied.deleted > 0 ? list.onRefresh() : undefined
+		settle(counts.deleted > 0)
+		const endReload = counts.deleted > 0 ? list.onRefresh() : undefined
 		await refresh().finally(endReload)
 	}
 }
