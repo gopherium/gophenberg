@@ -26,6 +26,8 @@ const (
 	stateFolder = "state"
 	// partialSuffix ends the name of a file or a folder a step is still writing.
 	partialSuffix = ".partial"
+	// oldSuffix ends the name of the folder of a build that a new folder replaced.
+	oldSuffix = ".old"
 )
 
 // Layout is an install root: one folder per build side by side, and the links naming the current and previous builds.
@@ -64,6 +66,11 @@ func (l Layout) Binary(name string) string {
 // partialBuild returns the folder a job writes the site build called name into before it takes that name.
 func (l Layout) partialBuild(name string) string {
 	return l.Build("." + name + partialSuffix)
+}
+
+// oldBuild returns where a job moves the old folder of the build called name while a new one takes its place.
+func (l Layout) oldBuild(name string) string {
+	return l.Build("." + name + oldSuffix)
 }
 
 // deleteBuild deletes the program of the build called name, then the rest of its folder, or only the link at that name.

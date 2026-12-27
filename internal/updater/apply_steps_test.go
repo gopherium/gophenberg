@@ -625,6 +625,20 @@ func TestApplyDeletesTheProgramOfAStoppedUpdateWhoseFolderItCannotDelete(t *test
 	wantMissing(t, f.layout.Binary("0.20.5"))
 }
 
+func TestApplyPutsAReleaseInThePlaceOfALinkAndKeepsTheBuildTheLinkNames(t *testing.T) {
+	t.Parallel()
+
+	f := newJobFixture(t)
+	if err := os.Symlink(running, f.layout.Build(offered)); err != nil {
+		t.Fatalf("linking the folder of the release: %v", err)
+	}
+
+	applied(t, f.job())
+
+	wantFile(t, f.layout.Binary(running), "#!/bin/sh\n")
+	wantFile(t, f.layout.Binary(offered), aboutScript(offered, "official", 0))
+}
+
 func TestApplyLeavesAloneTheFilesOfAStateItCannotTrust(t *testing.T) {
 	t.Parallel()
 

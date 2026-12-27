@@ -461,6 +461,7 @@ func (r *run) hasInterruptedJob() bool {
 func (r *run) removeJobFiles(name string) {
 	_ = os.Remove(r.layout.Download(name))
 	_ = os.RemoveAll(r.layout.partialBuild(name))
+	_ = os.RemoveAll(r.layout.oldBuild(name))
 	if !version.IsLinkedBuildName(name) && name != r.runningVersion() {
 		_ = r.layout.deleteBuild(name)
 	}
