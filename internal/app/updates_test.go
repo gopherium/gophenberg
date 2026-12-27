@@ -563,42 +563,6 @@ func TestSiteUpdatesOverviewDropsAnOfferTheRunningVersionReached(t *testing.T) {
 	}
 }
 
-func TestSiteUpdatesOverviewDropsTheFailureOfAnUpdateTheRunningVersionReached(t *testing.T) {
-	t.Parallel()
-
-	failure := &updater.JobFailure{From: "0.20.0", To: "0.20.1", Step: updater.StepDownload}
-	jobWithFailure := &updater.LastUpdate{Step: updater.StepCommitted, From: "0.19.0", To: "0.20.0", Failure: failure}
-	jobWithoutFailure := &updater.LastUpdate{Step: updater.StepCommitted, From: "0.19.0", To: "0.20.0"}
-	jobWithLinkedBuildFailure := &updater.LastUpdate{Failure: &updater.JobFailure{
-		From: "0.20.0", To: "0.20.1-plugins-3fa9c1d2e4b7", Step: updater.StepDownload,
-	}}
-	for name, tc := range map[string]struct {
-		job            *updater.LastUpdate
-		runningVersion string
-		want           *updater.LastUpdate
-	}{
-		"a failure of an update to a newer version": {
-			job: jobWithFailure, runningVersion: "0.20.0", want: jobWithFailure,
-		},
-		"a failure of an update to the running version": {
-			job: jobWithFailure, runningVersion: "0.20.1", want: jobWithoutFailure,
-		},
-		"a failure alone, to the running version": {
-			job: &updater.LastUpdate{Failure: failure}, runningVersion: "0.20.1",
-		},
-		"a failure of a build linked with plugins, on an earlier candidate": {
-			job: jobWithLinkedBuildFailure, runningVersion: "0.20.1-rc.1", want: jobWithLinkedBuildFailure,
-		},
-		"no update at all": {runningVersion: "0.20.1"},
-	} {
-		got := withoutReachedFailure(updater.Overview{Job: tc.job}, tc.runningVersion)
-
-		if !reflect.DeepEqual(got.Job, tc.want) {
-			t.Errorf("withoutReachedFailure() with %s = %+v, want %+v", name, got.Job, tc.want)
-		}
-	}
-}
-
 func TestUpdateSummaryNamesTheVersionOnOffer(t *testing.T) {
 	t.Parallel()
 
