@@ -247,26 +247,26 @@ test('marks nothing when no file landed', async () => {
 	storing()
 	renderAt('/media')
 	await screen.findByText('Harbor at dawn')
-	const seen = listing()
-	const before = seen.reads
+	const requests = listing()
+	const readsBefore = requests.reads
 
 	await choose(file('notes.txt'))
 
 	expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
 	expectUnmarked()
-	expect(seen.reads).toBe(before)
+	expect(requests.reads).toBe(readsBefore)
 })
 
 test('reloads the library and moves the focus to it once a file landed', async () => {
-	const seen = listing()
+	const requests = listing()
 	storing()
 	renderAt('/media')
 	await screen.findByText('Harbor at dawn')
-	const before = seen.reads
+	const readsBefore = requests.reads
 
 	await choose(file('harbor.jpg'))
 
-	await waitFor(() => expect(seen.reads).toBeGreaterThan(before))
+	await waitFor(() => expect(requests.reads).toBeGreaterThan(readsBefore))
 	await waitFor(() => expect(screenList('Media')).toHaveFocus())
 })
 
@@ -389,15 +389,15 @@ test('uploads every file dropped on the library', async () => {
 })
 
 test('keeps the refusal of a drop made while an earlier upload still runs, naming the file once both end', async () => {
-	const held = gate()
-	let refused = 0
+	const answer = gate()
+	let rejectedUploadCount = 0
 	server.use(
 		http.post('/api/media', async ({ request }) => {
 			if ((await request.text()).includes('Content-Type: text/plain')) {
-				refused += 1
+				rejectedUploadCount += 1
 				return HttpResponse.json({ error: REFUSAL }, { status: 422 })
 			}
-			await held.held
+			await answer.held
 			return HttpResponse.json(HARBOR, { status: 201 })
 		}),
 	)
@@ -405,8 +405,8 @@ test('keeps the refusal of a drop made while an earlier upload still runs, namin
 	await choose(file('harbor.jpg'))
 
 	drop(file('notes.txt'))
-	await waitFor(() => expect(refused).toBe(1))
-	held.release()
+	await waitFor(() => expect(rejectedUploadCount).toBe(1))
+	answer.release()
 
 	await screen.findByText('"harbor.jpg" uploaded.', { selector: '.godmin-toast' })
 	const notice = await within(screenList('Media')).findByRole('alert')

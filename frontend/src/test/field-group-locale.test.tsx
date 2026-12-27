@@ -314,10 +314,10 @@ test.each(READERS)('counts what the header Save stored and names the field it co
 		http.patch('/api/groups/3/fields/reading-time', () => HttpResponse.json(READING_TIME)),
 	)
 	const fields = await fieldsIn(texts.locale, DETAILS, texts.fields)
-	const stale = await openIn(fields, SUBTITLE.label)
-	const saving = await openIn(fields, READING_TIME.label)
-	await userEvent.type(within(stale).getByRole('textbox', { name: texts.label }), ' line')
-	await userEvent.type(within(saving).getByRole('textbox', { name: texts.label }), ' in minutes')
+	const subtitlePart = await openIn(fields, SUBTITLE.label)
+	const readingTimePart = await openIn(fields, READING_TIME.label)
+	await userEvent.type(within(subtitlePart).getByRole('textbox', { name: texts.label }), ' line')
+	await userEvent.type(within(readingTimePart).getByRole('textbox', { name: texts.label }), ' in minutes')
 
 	await userEvent.click(screen.getByRole('button', { name: texts.save }))
 

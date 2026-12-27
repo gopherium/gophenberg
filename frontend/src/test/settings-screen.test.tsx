@@ -167,15 +167,15 @@ test('puts the page size in a Reading card and the picture quality in a Media ca
 	renderAt(PATH, adminUser)
 
 	const sizeBox = await screen.findByLabelText(SIZE_BOX)
-	const reading = screen.getByRole('heading', { name: 'Reading' })
-	const media = screen.getByRole('heading', { name: 'Media' })
-	const elementsInPageOrder = [reading, sizeBox, media, screen.getByLabelText(QUALITY_BOX)]
+	const readingTitle = screen.getByRole('heading', { name: 'Reading' })
+	const mediaTitle = screen.getByRole('heading', { name: 'Media' })
+	const elementsInPageOrder = [readingTitle, sizeBox, mediaTitle, screen.getByLabelText(QUALITY_BOX)]
 
 	for (const [index, element] of elementsInPageOrder.slice(1).entries()) {
 		const elementBefore = elementsInPageOrder[index]
 		expect(elementBefore.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	}
-	expect(reading.parentElement?.parentElement).not.toContainElement(media)
+	expect(readingTitle.parentElement?.parentElement).not.toContainElement(mediaTitle)
 })
 
 test('stacks the cards in a column capped at the WPDS surface-width-xl that breaks a long name', async () => {

@@ -137,7 +137,7 @@ function editOf(field: { label: string; required: boolean }, moved: Record<strin
 }
 
 test('sends the new label of a field from the header Save without moving what is stored under it', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
@@ -147,11 +147,11 @@ test('sends the new label of a field from the header Save without moving what is
 	await userEvent.type(box, 'Standfirst')
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { label: 'Standfirst' }) }]))
+	await waitFor(() => expect(sentEdits).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { label: 'Standfirst' }) }]))
 })
 
 test('requires a field that was optional from the Required box of its Validation tab', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
@@ -160,40 +160,40 @@ test('requires a field that was optional from the Required box of its Validation
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Required' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { required: true }) }]))
+	await waitFor(() => expect(sentEdits).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { required: true }) }]))
 })
 
 test('makes a required field optional again', async () => {
-	const sent = recordingEdits(READING_TIME)
+	const sentEdits = recordingEdits(READING_TIME)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Reading time')
 
 	await showTab(part, 'Validation')
-	const required = within(part).getByRole('checkbox', { name: 'Required' })
-	expect(required).toBeChecked()
-	await userEvent.click(required)
+	const requiredCheckbox = within(part).getByRole('checkbox', { name: 'Required' })
+	expect(requiredCheckbox).toBeChecked()
+	await userEvent.click(requiredCheckbox)
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([{ path: 'reading-time', body: editOf(READING_TIME, { required: false }) }]),
+		expect(sentEdits).toEqual([{ path: 'reading-time', body: editOf(READING_TIME, { required: false }) }]),
 	)
 })
 
 test('sends one edit per changed field in the order the page shows them', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const main = await openFields()
-	const later = await openField(main, 'Reading time')
-	const first = await openField(main, 'Subtitle')
+	const readingTimePart = await openField(main, 'Reading time')
+	const subtitlePart = await openField(main, 'Subtitle')
 
-	await showTab(later, 'Validation')
-	await userEvent.type(within(later).getByRole('spinbutton', { name: 'Lowest' }), '1')
-	await userEvent.type(within(first).getByRole('textbox', { name: 'Label' }), ' line')
+	await showTab(readingTimePart, 'Validation')
+	await userEvent.type(within(readingTimePart).getByRole('spinbutton', { name: 'Lowest' }), '1')
+	await userEvent.type(within(subtitlePart).getByRole('textbox', { name: 'Label' }), ' line')
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([
+		expect(sentEdits).toEqual([
 			{ path: 'subtitle', body: editOf(SUBTITLE, { label: 'Subtitle line' }) },
 			{ path: 'reading-time', body: editOf(READING_TIME, { settings: { min: 1 } }) },
 		]),
@@ -245,15 +245,15 @@ test('asks before the page is left while only a field holds unsaved changes', as
 	const part = await openField(main, 'Subtitle')
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line')
 
-	const trail = screen.getByRole('navigation', { name: 'Breadcrumbs' })
-	await userEvent.click(within(trail).getByRole('link', { name: 'Field Groups' }))
+	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
+	await userEvent.click(within(breadcrumbs).getByRole('link', { name: 'Field Groups' }))
 
 	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/3')
 })
 
 test('drops the draft and closes the field on Discard changes, the focus back on its label', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
@@ -270,7 +270,7 @@ test('drops the draft and closes the field on Discard changes, the focus back on
 	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 	await userEvent.click(toggle)
 	expect(within(part).getByRole('textbox', { name: 'Label' })).toHaveValue('Subtitle')
-	expect(sent).toEqual([])
+	expect(sentEdits).toEqual([])
 })
 
 test('keeps the draft of a field closed with Close field, shown again once it reopens', async () => {
@@ -344,9 +344,9 @@ test('closes every open field once the header Save ends, the ones it left unchan
 })
 
 test('closes every open field once the header Save ends, though the group details were rejected', async () => {
-	const said = 'content: another group already claims those items'
+	const reason = 'content: another group already claims those items'
 	server.use(
-		http.patch('/api/groups/3', () => HttpResponse.json({ error: said, code: 'group_collides' }, { status: 422 })),
+		http.patch('/api/groups/3', () => HttpResponse.json({ error: reason, code: 'group_collides' }, { status: 422 })),
 	)
 	renderAt('/field-groups')
 	const main = await openFields()
@@ -356,13 +356,13 @@ test('closes every open field once the header Save ends, though the group detail
 
 	await userEvent.click(saveChangesButton())
 
-	expect(await findSaveFailedNotice(main, `Could not save the field group. ${said}`)).toBeInTheDocument()
+	expect(await findSaveFailedNotice(main, `Could not save the field group. ${reason}`)).toBeInTheDocument()
 	const toggle = toggleOf(await fieldRow(main, 'Reading time'), 'Reading time')
 	await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'))
 })
 
 test('sends nothing from Enter in an open field while nothing changed', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Reading time')
@@ -371,7 +371,7 @@ test('sends nothing from Enter in an open field while nothing changed', async ()
 	const enter = () => userEvent.type(within(part).getByRole('spinbutton', { name: 'Lowest' }), '{Enter}')
 
 	expect(await isSaveBusyDuring(enter)).toBe(false)
-	expect(sent).toEqual([])
+	expect(sentEdits).toEqual([])
 	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })
 
@@ -543,7 +543,7 @@ test("names the server's words of a setting changed while the header Save ran in
 })
 
 test('saves on the stamp the field was read at as the draft began, not one that landed after', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	const client = renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
@@ -555,17 +555,19 @@ test('saves on the stamp the field was read at as the draft began, not one that 
 	})
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { label: 'Subtitle line' }) }]))
+	await waitFor(() =>
+		expect(sentEdits).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { label: 'Subtitle line' }) }]),
+	)
 })
 
 test('saves the same field twice in one sitting, the second time on the stamp the first save left', async () => {
-	const sent: unknown[] = []
-	const saved = { ...SUBTITLE, label: 'Subtitle line', updated_at: OTHER_SAVE_STAMP }
+	const requestBodies: unknown[] = []
+	const storedSubtitle = { ...SUBTITLE, label: 'Subtitle line', updated_at: OTHER_SAVE_STAMP }
 	server.use(
 		http.patch('/api/groups/3/fields/subtitle', async ({ request }) => {
-			sent.push(await request.json())
-			listing([{ ...DETAILS, fields: [saved, READING_TIME] }, EXTRAS])
-			return HttpResponse.json(saved)
+			requestBodies.push(await request.json())
+			listing([{ ...DETAILS, fields: [storedSubtitle, READING_TIME] }, EXTRAS])
+			return HttpResponse.json(storedSubtitle)
 		}),
 	)
 	renderAt('/field-groups')
@@ -581,8 +583,13 @@ test('saves the same field twice in one sitting, the second time on the stamp th
 	await userEvent.type(box, ' again')
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toHaveLength(2))
-	expect(sent[1]).toEqual({ label: 'Subtitle line again', required: false, settings: {}, updated_at: OTHER_SAVE_STAMP })
+	await waitFor(() => expect(requestBodies).toHaveLength(2))
+	expect(requestBodies[1]).toEqual({
+		label: 'Subtitle line again',
+		required: false,
+		settings: {},
+		updated_at: OTHER_SAVE_STAMP,
+	})
 })
 
 test('keeps a field open on what was typed when its save is rejected, naming why at the top too', async () => {
@@ -842,7 +849,7 @@ test.each([
 })
 
 test('offers the settings a text field takes on their tabs and stores them', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
@@ -857,7 +864,7 @@ test('offers the settings a text field takes on their tabs and stores them', asy
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([
+		expect(sentEdits).toEqual([
 			{ path: 'subtitle', body: editOf(SUBTITLE, { settings: { instructions: 'Say who wrote it.', maxlength: 80 } }) },
 		]),
 	)
@@ -865,7 +872,7 @@ test('offers the settings a text field takes on their tabs and stores them', asy
 
 test('offers a number field its own bounds', async () => {
 	listing([{ ...DETAILS, fields: [READING_TIME] }, EXTRAS])
-	const sent = recordingEdits(READING_TIME)
+	const sentEdits = recordingEdits(READING_TIME)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Reading time')
@@ -877,7 +884,7 @@ test('offers a number field its own bounds', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([{ path: 'reading-time', body: editOf(READING_TIME, { settings: { min: 1, max: 10 } }) }]),
+		expect(sentEdits).toEqual([{ path: 'reading-time', body: editOf(READING_TIME, { settings: { min: 1, max: 10 } }) }]),
 	)
 })
 
@@ -920,9 +927,9 @@ test('shows the settings a field already carries', async () => {
 })
 
 test('drops a setting whose box is emptied', async () => {
-	const held = { ...SUBTITLE, settings: { instructions: 'Held.' } }
-	listing([{ ...DETAILS, fields: [held] }, EXTRAS])
-	const sent = recordingEdits(held)
+	const storedSubtitle = { ...SUBTITLE, settings: { instructions: 'Held.' } }
+	listing([{ ...DETAILS, fields: [storedSubtitle] }, EXTRAS])
+	const sentEdits = recordingEdits(storedSubtitle)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Subtitle')
@@ -931,13 +938,13 @@ test('drops a setting whose box is emptied', async () => {
 	await userEvent.clear(within(part).getByRole('textbox', { name: 'Instructions' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { settings: {} }) }]))
+	await waitFor(() => expect(sentEdits).toEqual([{ path: 'subtitle', body: editOf(SUBTITLE, { settings: {} }) }]))
 })
 
 test('offers a choice field its flags on their tabs', async () => {
 	const style = { ...SUBTITLE, key: 'style', label: 'Style', kind: 'choice' }
 	listing([{ ...DETAILS, fields: [style] }])
-	const sent = recordingEdits(style)
+	const sentEdits = recordingEdits(style)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Style')
@@ -951,14 +958,14 @@ test('offers a choice field its flags on their tabs', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([{ path: 'style', body: editOf(style, { settings: { allow_custom: true } }) }]),
+		expect(sentEdits).toEqual([{ path: 'style', body: editOf(style, { settings: { allow_custom: true } }) }]),
 	)
 })
 
 test('offers a boolean field the value it starts on', async () => {
 	const boxed = { ...SUBTITLE, key: 'boxed', label: 'Boxed', kind: 'boolean' }
 	listing([{ ...DETAILS, fields: [boxed] }])
-	const sent = recordingEdits(boxed)
+	const sentEdits = recordingEdits(boxed)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Boxed')
@@ -967,13 +974,15 @@ test('offers a boolean field the value it starts on', async () => {
 	await userEvent.click(await screen.findByRole('option', { name: 'Yes' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ path: 'boxed', body: editOf(boxed, { settings: { default: true } }) }]))
+	await waitFor(() =>
+		expect(sentEdits).toEqual([{ path: 'boxed', body: editOf(boxed, { settings: { default: true } }) }]),
+	)
 })
 
 test('offers a repeater the count of rows it takes and stores it', async () => {
 	const team = { ...SUBTITLE, key: 'team', label: 'Team', kind: 'repeater', fields: [] }
 	listing([{ ...DETAILS, fields: [team] }])
-	const sent = recordingEdits(team)
+	const sentEdits = recordingEdits(team)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Team')
@@ -984,13 +993,13 @@ test('offers a repeater the count of rows it takes and stores it', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([{ path: 'team', body: editOf(team, { settings: { min: 1, max: 4 } }) }]),
+		expect(sentEdits).toEqual([{ path: 'team', body: editOf(team, { settings: { min: 1, max: 4 } }) }]),
 	)
 })
 
 test('opens a layout in place inside its open flexible content field and stores its count of rows', async () => {
 	listing([{ ...DETAILS, fields: [{ ...FEATURES, fields: [HERO] }] }])
-	const sent = recordingEdits(HERO)
+	const sentEdits = recordingEdits(HERO)
 	renderAt('/field-groups')
 	const main = await openFields()
 	await openField(main, 'Features')
@@ -1001,7 +1010,7 @@ test('opens a layout in place inside its open flexible content field and stores 
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([{ path: 'features.hero', body: editOf(HERO, { settings: { max: 2 } }) }]),
+		expect(sentEdits).toEqual([{ path: 'features.hero', body: editOf(HERO, { settings: { max: 2 } }) }]),
 	)
 })
 
@@ -1053,7 +1062,7 @@ test('offers no Required box on a layout, and no Validation tab on a Linked from
 test('offers a gallery the count of files it takes and stores it', async () => {
 	const gallery = { ...SUBTITLE, key: 'gallery', label: 'Gallery', kind: 'media', many: true }
 	listing([{ ...DETAILS, fields: [gallery] }])
-	const sent = recordingEdits(gallery)
+	const sentEdits = recordingEdits(gallery)
 	renderAt('/field-groups')
 	const main = await openFields()
 	const part = await openField(main, 'Gallery')
@@ -1064,6 +1073,6 @@ test('offers a gallery the count of files it takes and stores it', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([{ path: 'gallery', body: editOf(gallery, { settings: { min: 2, max: 6 } }) }]),
+		expect(sentEdits).toEqual([{ path: 'gallery', body: editOf(gallery, { settings: { min: 2, max: 6 } }) }]),
 	)
 })

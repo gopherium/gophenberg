@@ -612,8 +612,8 @@ test('drops the draft of a deleted field, so a field added later under its key s
 	await userEvent.click(within(warning).getByRole('button', { name: 'Delete the field' }))
 	await waitFor(() => expect(within(fieldsOf(main)).queryByText('Summary')).toBeNull())
 
-	const adding = within(main).getAllByRole('textbox', { name: 'Label' }).at(-1) as HTMLElement
-	await userEvent.type(adding, 'Summary')
+	const labelInput = within(main).getAllByRole('textbox', { name: 'Label' }).at(-1) as HTMLElement
+	await userEvent.type(labelInput, 'Summary')
 	await userEvent.click(within(main).getByRole('button', { name: 'Add field' }))
 
 	const row = await fieldRow(main, 'Summary')

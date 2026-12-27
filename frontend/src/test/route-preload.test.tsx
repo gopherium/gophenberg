@@ -45,12 +45,12 @@ test('keeps the screen on show while the next one arrives, with no loading scree
 	const { router } = renderWithRouterAt('/content-types')
 	await screen.findByRole('heading', { name: 'Content Types' })
 
-	const moving = router.navigate({ to: '/settings' })
+	const navigation = router.navigate({ to: '/settings' })
 	await new Promise((resolve) => setTimeout(resolve, PAST_PENDING_DELAY))
 
 	expect(screen.getByRole('heading', { name: 'Content Types' })).toBeInTheDocument()
 	expect(screen.queryByRole('status')).toBeNull()
 	settingsCode.release()
-	await moving
+	await navigation
 	expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 })

@@ -137,10 +137,10 @@ test('says what a list is for in words of its own when the type describes nothin
 
 test('says nothing under the posts title until the type registry answers', async () => {
 	servePosts()
-	const registry = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await registry.held
+			await answer.held
 			return HttpResponse.json({ items: [POST_ROW] })
 		}),
 	)
@@ -149,7 +149,7 @@ test('says nothing under the posts title until the type registry answers', async
 
 	await screen.findByRole('heading', { name: 'Content' })
 	expect(screen.queryByText('Manage the items of this content type.')).not.toBeInTheDocument()
-	registry.release()
+	answer.release()
 	expect(await screen.findByText('Manage the posts on this site.')).toHaveClass('godmin-page__subtitle')
 })
 

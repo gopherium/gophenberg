@@ -54,32 +54,32 @@ async function headerAddButton(name = 'Add Post'): Promise<HTMLElement> {
 }
 
 test('the add button of an empty list creates a draft and opens it in the editor', async () => {
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt('/content/post')
-	const empty = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
+	const emptyStateElement = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
 
-	await userEvent.click(within(empty).getByRole('button', { name: 'Add Post' }))
+	await userEvent.click(within(emptyStateElement).getByRole('button', { name: 'Add Post' }))
 
 	await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`))
-	expect(recorded.bodies).toHaveLength(1)
+	expect(createRequests.bodies).toHaveLength(1)
 })
 
 test('holds both add buttons of an empty list while one creates the draft, so only one draft is made', async () => {
 	const answer = gate()
-	const created: unknown[] = []
+	const createdDrafts: unknown[] = []
 	const draft = { id: NEW_POST_ID, type: 'post', slug: 'untitled', title: '', status: 'draft' }
 	server.use(
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 		http.post('/api/content', async () => {
-			created.push(draft)
+			createdDrafts.push(draft)
 			await answer.held
 			return HttpResponse.json(draft, { status: 201 })
 		}),
 	)
 	const { router } = renderWithRouterAt('/content/post')
-	const empty = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
-	await userEvent.click(within(empty).getByRole('button', { name: 'Add Post' }))
+	const emptyStateElement = (await screen.findByText('No items yet')).closest('.godmin-empty') as HTMLElement
+	await userEvent.click(within(emptyStateElement).getByRole('button', { name: 'Add Post' }))
 	const headerButton = await headerAddButton()
 	await vi.waitFor(() => expect(headerButton).toHaveAttribute('aria-disabled', 'true'))
 
@@ -87,11 +87,11 @@ test('holds both add buttons of an empty list while one creates the draft, so on
 	answer.release()
 
 	await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`))
-	expect(created).toHaveLength(1)
+	expect(createdDrafts).toHaveLength(1)
 })
 
 test('the add button of the list header creates a draft and opens it in the editor', async () => {
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt('/content/post')
 
@@ -99,7 +99,7 @@ test('the add button of the list header creates a draft and opens it in the edit
 
 	expect(await screen.findByTitle('Editor canvas')).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`)
-	expect(recorded.bodies).toEqual([{ type: 'post', title: '', fields: {} }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: {} }])
 })
 
 test('the add button of the list header reports a failure in a toast without navigating away', async () => {
@@ -177,35 +177,35 @@ test('add new starts a draft on the defaults its fields name', async () => {
 		http.get('/api/types', () => HttpResponse.json({ items: [RATED_TYPE] })),
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 	)
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	renderAt('/content/post')
 
 	await userEvent.click(await headerAddButton())
 	await screen.findByTitle('Editor canvas')
 
-	expect(recorded.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
 })
 
 test('draws no add button until the type registry answers, then drafts on its defaults', async () => {
-	const registry = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await registry.held
+			await answer.held
 			return HttpResponse.json({ items: [RATED_TYPE] })
 		}),
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 	)
-	const recorded = captureCreate()
+	const createRequests = captureCreate()
 	renderAt('/content/post')
 	await screen.findByRole('heading', { name: 'Content' })
 
 	expect(screen.queryByRole('button', { name: 'Add Content' })).not.toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Add Post' })).not.toBeInTheDocument()
 
-	registry.release()
+	answer.release()
 	await userEvent.click(await headerAddButton())
 	await screen.findByTitle('Editor canvas')
-	expect(recorded.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
 })
 
 test.each([

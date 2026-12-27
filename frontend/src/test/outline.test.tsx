@@ -31,7 +31,7 @@ const TITLES: Record<string, string> = {
 
 const FRAMED = Object.keys(TITLES)
 
-const VISITABLE = [
+const SCREENS = [
 	...Object.entries(TITLES).map(([path, title]) => [
 		path.replace('$typeKey', 'post').replace('$groupId', '3').replace('$pluginId', 'notes'),
 		title,
@@ -88,7 +88,7 @@ test('covers every route the application serves', () => {
 	expect([...served].sort()).toEqual([...FRAMED, ...EDITOR_ROUTES].sort())
 })
 
-test.each(VISITABLE)('titles %s as %s at the second level, under the sidebar title', async (path, title) => {
+test.each(SCREENS)('titles %s as %s at the second level, under the sidebar title', async (path, title) => {
 	renderAt(path)
 
 	const main = await screen.findByRole('main')
@@ -110,7 +110,7 @@ test.each(SECTIONS)('titles a section of %s as %s one level under the page title
 	expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1)
 })
 
-test.each(VISITABLE)('leaves %s the sidebar title as its only first level heading', async (path, title) => {
+test.each(SCREENS)('leaves %s the sidebar title as its only first level heading', async (path, title) => {
 	renderAt(path)
 
 	await within(await screen.findByRole('main')).findByRole('heading', { level: 2, name: title })

@@ -174,8 +174,8 @@ function labelBox(main: HTMLElement, name = 'Label') {
  * @returns The breadcrumb link.
  */
 function groupsListLink() {
-	const trail = screen.getByRole('navigation', { name: 'Breadcrumbs' })
-	return within(trail).getByRole('link', { name: 'Field Groups' })
+	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
+	return within(breadcrumbs).getByRole('link', { name: 'Field Groups' })
 }
 
 beforeEach(() => {
@@ -454,8 +454,8 @@ test('keeps Save off until a part of the group changes, and off again once the c
 })
 
 test('keeps Save changes on with a blank title, sends nothing, and asks before the draft is left', async () => {
-	const sent: unknown[] = []
-	storing(sent, DETAILS)
+	const sentBodies: unknown[] = []
+	storing(sentBodies, DETAILS)
 	const { router } = renderWithRouterAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
@@ -468,12 +468,12 @@ test('keeps Save changes on with a blank title, sends nothing, and asks before t
 
 	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/3')
-	expect(sent).toEqual([])
+	expect(sentBodies).toEqual([])
 })
 
 test('takes a title of spaces only for an empty one, sending nothing and showing the words under it', async () => {
-	const sent: unknown[] = []
-	storing(sent, DETAILS)
+	const sentBodies: unknown[] = []
+	storing(sentBodies, DETAILS)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
@@ -483,7 +483,7 @@ test('takes a title of spaces only for an empty one, sending nothing and showing
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() => expect(title).toHaveAccessibleDescription('Please enter a title.'))
-	expect(sent).toEqual([])
+	expect(sentBodies).toEqual([])
 })
 
 test('names the header button Save changes and says Saving changes to a screen reader while it runs', async () => {
@@ -525,8 +525,8 @@ test('titles the page with the title as it is typed, and Field Group while it is
 })
 
 test('sends the title alone with the stamp the page read, then says so and turns Save off', async () => {
-	const sent: unknown[] = []
-	storing(sent, { ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP })
+	const sentBodies: unknown[] = []
+	storing(sentBodies, { ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP })
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const title = within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' })
@@ -535,7 +535,7 @@ test('sends the title alone with the stamp the page read, then says so and turns
 	await userEvent.type(title, 'Car details')
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ title: 'Car details', updated_at: DETAILS.updated_at }]))
+	await waitFor(() => expect(sentBodies).toEqual([{ title: 'Car details', updated_at: DETAILS.updated_at }]))
 	expect(await findToast('Car details updated.')).toBeInTheDocument()
 	await waitFor(() => expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true'))
 	expect(title).toHaveValue('Car details')
@@ -582,21 +582,21 @@ test(
 )
 
 test('sends the active flag alone once the box is cleared', async () => {
-	const sent: unknown[] = []
-	storing(sent, { ...DETAILS, active: false })
+	const sentBodies: unknown[] = []
+	storing(sentBodies, { ...DETAILS, active: false })
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
 	await userEvent.click(within(detailsOf(main)).getByRole('checkbox', { name: 'Active' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ active: false, updated_at: DETAILS.updated_at }]))
+	await waitFor(() => expect(sentBodies).toEqual([{ active: false, updated_at: DETAILS.updated_at }]))
 })
 
 test('sends the rules alone once a rule changes', async () => {
 	server.use(http.get('/api/groups/params', () => HttpResponse.json(SOURCES)))
-	const sent: unknown[] = []
-	storing(sent, { ...DETAILS, location: ON_RECIPES })
+	const sentBodies: unknown[] = []
+	storing(sentBodies, { ...DETAILS, location: ON_RECIPES })
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 
@@ -605,7 +605,7 @@ test('sends the rules alone once a rule changes', async () => {
 	await userEvent.click(await screen.findByRole('option', { name: 'Recipes' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ location: ON_RECIPES, updated_at: DETAILS.updated_at }]))
+	await waitFor(() => expect(sentBodies).toEqual([{ location: ON_RECIPES, updated_at: DETAILS.updated_at }]))
 })
 
 test('asks before the breadcrumb leaves a draft, stays on Keep editing and leaves on Discard changes', async () => {
@@ -781,16 +781,16 @@ test('shows a rejected save in a notice with Try again above the fields, the dra
 
 test('sends the save again from Try again and moves the focus to Save changes', async () => {
 	const reason = 'content: another group already claims those items'
-	const sent: unknown[] = []
-	const stored = { ...DETAILS, title: 'Article details here' }
+	const sentBodies: unknown[] = []
+	const storedGroup = { ...DETAILS, title: 'Article details here' }
 	server.use(
 		http.patch('/api/groups/3', async ({ request }) => {
-			sent.push(await request.json())
-			if (sent.length === 1) {
+			sentBodies.push(await request.json())
+			if (sentBodies.length === 1) {
 				return HttpResponse.json({ error: reason, code: 'group_collides' }, { status: 422 })
 			}
-			listing([stored, EXTRAS, PLUGIN_GROUP])
-			return HttpResponse.json(stored)
+			listing([storedGroup, EXTRAS, PLUGIN_GROUP])
+			return HttpResponse.json(storedGroup)
 		}),
 	)
 	renderAt('/field-groups/3')
@@ -803,25 +803,25 @@ test('sends the save again from Try again and moves the focus to Save changes', 
 
 	expect(saveChangesButton()).toHaveFocus()
 	expect(await findToast('Article details here updated.')).toBeInTheDocument()
-	expect(sent).toHaveLength(2)
+	expect(sentBodies).toHaveLength(2)
 	expect(within(main).queryByText('Your changes couldn’t be saved.')).toBeNull()
 	expect(saveChangesButton()).toHaveFocus()
 })
 
 test('keeps the draft on a save someone else beat, then moves it onto theirs with its changes on top', async () => {
 	server.use(http.get('/api/groups/params', () => HttpResponse.json(SOURCES)))
-	let listed: unknown[] = [DETAILS, EXTRAS]
-	const sent: unknown[] = []
-	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listed })))
+	let listedGroups: unknown[] = [DETAILS, EXTRAS]
+	const sentBodies: unknown[] = []
+	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })))
 	server.use(
 		http.patch('/api/groups/3', async ({ request }) => {
 			const body = (await request.json()) as { updated_at?: string }
 			if (body.updated_at === DETAILS.updated_at) {
-				const theirs = { ...DETAILS, active: false, location: ON_RECIPES, updated_at: OTHER_SAVE_STAMP }
-				listed = [theirs, EXTRAS]
+				const otherVersion = { ...DETAILS, active: false, location: ON_RECIPES, updated_at: OTHER_SAVE_STAMP }
+				listedGroups = [otherVersion, EXTRAS]
 				return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 			}
-			sent.push(body)
+			sentBodies.push(body)
 			return HttpResponse.json(DETAILS)
 		}),
 	)
@@ -854,33 +854,33 @@ test('keeps the draft on a save someone else beat, then moves it onto theirs wit
 
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ title: 'Car details', updated_at: OTHER_SAVE_STAMP }]))
+	await waitFor(() => expect(sentBodies).toEqual([{ title: 'Car details', updated_at: OTHER_SAVE_STAMP }]))
 })
 
 test('stores a Linked from pick in the same Save that renames its field, on the stamp that rename left', async () => {
-	let listed: unknown[] = [{ ...DETAILS, fields: [LINKED_FROM] }, CARS]
-	const renamed = { ...LINKED_FROM, label: 'Linked cars', updated_at: OTHER_SAVE_STAMP }
-	const sent: unknown[] = []
-	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listed })))
+	let listedGroups: unknown[] = [{ ...DETAILS, fields: [LINKED_FROM] }, CARS]
+	const storedField = { ...LINKED_FROM, label: 'Linked cars', updated_at: OTHER_SAVE_STAMP }
+	const sentBodies: unknown[] = []
+	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })))
 	server.use(
 		http.patch('/api/groups/3/fields/linked-from', async ({ request }) => {
-			sent.push(await request.json())
-			listed = [{ ...DETAILS, fields: [renamed] }, CARS]
-			return HttpResponse.json(renamed)
+			sentBodies.push(await request.json())
+			listedGroups = [{ ...DETAILS, fields: [storedField] }, CARS]
+			return HttpResponse.json(storedField)
 		}),
 		http.patch('/api/groups/3', async ({ request }) => {
 			const body = (await request.json()) as { backlinks?: Record<string, { updated_at?: string }> }
-			sent.push(body)
+			sentBodies.push(body)
 			if (body.backlinks?.['linked-from'].updated_at !== OTHER_SAVE_STAMP) {
 				return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 			}
-			return HttpResponse.json({ ...DETAILS, fields: [renamed] })
+			return HttpResponse.json({ ...DETAILS, fields: [storedField] })
 		}),
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const reading = within(detailsOf(main)).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(detailsOf(main)).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 
 	const part = await openField(main, 'Linked from')
@@ -890,7 +890,7 @@ test('stores a Linked from pick in the same Save that renames its field, on the 
 	await userEvent.click(saveChangesButton())
 
 	expect(await findToast('Article details updated.')).toBeInTheDocument()
-	expect(sent).toEqual([
+	expect(sentBodies).toEqual([
 		{ label: 'Linked cars', required: false, settings: LINKED_FROM.settings, updated_at: LINKED_FROM.updated_at },
 		{
 			backlinks: { 'linked-from': { source_group: 'cars', source_field: ['rival'], updated_at: OTHER_SAVE_STAMP } },
@@ -901,11 +901,11 @@ test('stores a Linked from pick in the same Save that renames its field, on the 
 })
 
 test('opens a field keyed constructor and sends its new label from the header Save', async () => {
-	const sent: unknown[] = []
+	const sentEdits: unknown[] = []
 	listing([{ ...DETAILS, fields: [CONSTRUCTOR_FIELD, READING_TIME] }, EXTRAS, PLUGIN_GROUP])
 	server.use(
 		http.patch('/api/groups/3/fields/:path', async ({ request, params }) => {
-			sent.push({ path: String(params.path), body: await request.json() })
+			sentEdits.push({ path: String(params.path), body: await request.json() })
 			return HttpResponse.json({ ...CONSTRUCTOR_FIELD, label: 'Builder', updated_at: OTHER_SAVE_STAMP })
 		}),
 	)
@@ -921,7 +921,7 @@ test('opens a field keyed constructor and sends its new label from the header Sa
 	await userEvent.click(saveChangesButton())
 
 	expect(await findToast('Article details updated.')).toBeInTheDocument()
-	expect(sent).toEqual([
+	expect(sentEdits).toEqual([
 		{
 			path: 'constructor',
 			body: { label: 'Builder', required: false, settings: {}, updated_at: CONSTRUCTOR_FIELD.updated_at },
@@ -1002,9 +1002,9 @@ test('sends the settings of a field exactly as read beside its new label from th
 })
 
 test('shows the source a Linked from field keyed constructor reads and stores a pick on its stamp', async () => {
-	const sent: unknown[] = []
+	const sentBodies: unknown[] = []
 	listing([{ ...DETAILS, fields: [CONSTRUCTOR_LINKED_FROM_FIELD] }, CARS])
-	storing(sent, { ...DETAILS, fields: [CONSTRUCTOR_LINKED_FROM_FIELD] })
+	storing(sentBodies, { ...DETAILS, fields: [CONSTRUCTOR_LINKED_FROM_FIELD] })
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
 	const builtFromSource = within(detailsOf(main)).getByRole('group', { name: 'Built from' })
@@ -1015,7 +1015,7 @@ test('shows the source a Linked from field keyed constructor reads and stores a 
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([
+		expect(sentBodies).toEqual([
 			{
 				backlinks: { constructor: { source_group: 'cars', source_field: ['maker'], updated_at: OTHER_SAVE_STAMP } },
 				updated_at: DETAILS.updated_at,
@@ -1068,23 +1068,23 @@ test('shows the fields as the save answered with them while the groups are read 
 })
 
 test('forgets a Linked from pick once its field leaves the group, and saves the other parts alone', async () => {
-	let listed: unknown[] = [{ ...DETAILS, fields: [LINKED_FROM] }, CARS]
-	const sent: unknown[] = []
+	let listedGroups: unknown[] = [{ ...DETAILS, fields: [LINKED_FROM] }, CARS]
+	const sentBodies: unknown[] = []
 	server.use(
-		http.get('/api/groups', () => HttpResponse.json({ items: listed })),
+		http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })),
 		http.delete('/api/groups/3/fields/linked-from', () => {
-			listed = [{ ...DETAILS, fields: [] }, CARS]
+			listedGroups = [{ ...DETAILS, fields: [] }, CARS]
 			return new HttpResponse(null, { status: 204 })
 		}),
 		http.patch('/api/groups/3', async ({ request }) => {
-			sent.push(await request.json())
+			sentBodies.push(await request.json())
 			return HttpResponse.json({ ...DETAILS, title: 'Article details here', fields: [] })
 		}),
 	)
 	renderAt('/field-groups/3')
 	const main = await pageTitled('Article details')
-	const reading = within(detailsOf(main)).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(detailsOf(main)).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 
@@ -1096,7 +1096,7 @@ test('forgets a Linked from pick once its field leaves the group, and saves the 
 	await userEvent.type(within(detailsOf(main)).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([{ title: 'Article details here', updated_at: DETAILS.updated_at }]))
+	await waitFor(() => expect(sentBodies).toEqual([{ title: 'Article details here', updated_at: DETAILS.updated_at }]))
 })
 
 test('keeps the stale notice and names the failed read when the saved version cannot be loaded', async () => {
@@ -1123,11 +1123,11 @@ test('keeps the stale notice and names the failed read when the saved version ca
 })
 
 test('says only that the group does not exist once the saved version shows someone deleted it', async () => {
-	let listed: unknown[] = [DETAILS, EXTRAS]
+	let listedGroups: unknown[] = [DETAILS, EXTRAS]
 	server.use(
-		http.get('/api/groups', () => HttpResponse.json({ items: listed })),
+		http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })),
 		http.patch('/api/groups/3', () => {
-			listed = [EXTRAS]
+			listedGroups = [EXTRAS]
 			return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 		}),
 	)
@@ -1136,27 +1136,27 @@ test('says only that the group does not exist once the saved version shows someo
 	const details = detailsOf(main)
 	await userEvent.type(within(details).getByRole('textbox', { name: 'Title (Required)' }), ' here')
 	await userEvent.click(saveChangesButton())
-	let failed = false
-	const watching = new MutationObserver(() => {
-		failed ||= within(main).queryByText('The field groups could not be loaded.') !== null
+	let hasReadFailed = false
+	const observer = new MutationObserver(() => {
+		hasReadFailed ||= within(main).queryByText('The field groups could not be loaded.') !== null
 	})
-	watching.observe(main, { childList: true, subtree: true })
-	onTestFinished(() => watching.disconnect())
+	observer.observe(main, { childList: true, subtree: true })
+	onTestFinished(() => observer.disconnect())
 
 	await userEvent.click(await within(main).findByRole('button', { name: 'Load saved version' }))
 
 	expect(await within(main).findByText(/^This field group does not exist/)).toBeInTheDocument()
 	expect(screen.getByRole('heading', { name: 'Field Group' })).toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
-	expect(failed).toBe(false)
+	expect(hasReadFailed).toBe(false)
 })
 
 test('drops the line saying a part changed elsewhere once that part is edited again', async () => {
-	let listed: unknown[] = [DETAILS, EXTRAS]
+	let listedGroups: unknown[] = [DETAILS, EXTRAS]
 	server.use(
-		http.get('/api/groups', () => HttpResponse.json({ items: listed })),
+		http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })),
 		http.patch('/api/groups/3', () => {
-			listed = [{ ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP }, EXTRAS]
+			listedGroups = [{ ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP }, EXTRAS]
 			return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 		}),
 	)
@@ -1283,8 +1283,8 @@ test.each(READERS)('titles an address no group holds and says the group does not
 	const main = await pageTitled(texts.title)
 
 	expect(await within(main).findByRole('alert')).toHaveTextContent(texts.missing)
-	const trail = screen.getByRole('navigation', { name: texts.breadcrumbs })
-	expect(within(trail).getByRole('link', { name: texts.list })).toBeInTheDocument()
+	const breadcrumbs = screen.getByRole('navigation', { name: texts.breadcrumbs })
+	expect(within(breadcrumbs).getByRole('link', { name: texts.list })).toBeInTheDocument()
 })
 
 const SETTINGS_READERS = [
@@ -1294,7 +1294,7 @@ const SETTINGS_READERS = [
 		breadcrumbs: 'Migas de pan',
 		settings: 'Ajustes del grupo de campos',
 		rules: 'Reglas de ubicación',
-		adding: 'Añadir un campo',
+		addTitle: 'Añadir un campo',
 		active: 'Activo',
 		created: 'Creado el',
 		ask: '¿Descartar los cambios sin guardar?',
@@ -1308,7 +1308,7 @@ const SETTINGS_READERS = [
 		breadcrumbs: 'Fil d’Ariane',
 		settings: 'Réglages du groupe de champs',
 		rules: "Règles d'emplacement",
-		adding: 'Ajouter un champ',
+		addTitle: 'Ajouter un champ',
 		active: 'Actif',
 		created: 'Créé le',
 		ask: 'Abandonner les modifications non enregistrées ?',
@@ -1326,16 +1326,16 @@ test.each(SETTINGS_READERS)('names the details of a group, asks before a draft i
 
 	const details = within(main).getByRole('region', { name: texts.settings })
 	expect(within(details).getByRole('heading', { name: texts.rules })).toBeInTheDocument()
-	expect(within(main).getByRole('heading', { name: texts.adding })).toBeInTheDocument()
+	expect(within(main).getByRole('heading', { name: texts.addTitle })).toBeInTheDocument()
 	expect(within(details).getByText(`${texts.created} ${formatDate(DETAILS.created_at)}`)).toBeInTheDocument()
 	await userEvent.click(within(details).getByRole('checkbox', { name: texts.active }))
-	const trail = screen.getByRole('navigation', { name: texts.breadcrumbs })
-	await userEvent.click(within(trail).getByRole('link', { name: texts.list }))
+	const breadcrumbs = screen.getByRole('navigation', { name: texts.breadcrumbs })
+	await userEvent.click(within(breadcrumbs).getByRole('link', { name: texts.list }))
 
-	const asking = await screen.findByRole('alertdialog', { name: texts.ask })
-	expect(within(asking).getByText(texts.lose)).toBeInTheDocument()
-	expect(within(asking).getByRole('button', { name: texts.keep })).toBeInTheDocument()
-	expect(within(asking).getByRole('button', { name: texts.discard })).toBeInTheDocument()
+	const discardDialog = await screen.findByRole('alertdialog', { name: texts.ask })
+	expect(within(discardDialog).getByText(texts.lose)).toBeInTheDocument()
+	expect(within(discardDialog).getByRole('button', { name: texts.keep })).toBeInTheDocument()
+	expect(within(discardDialog).getByRole('button', { name: texts.discard })).toBeInTheDocument()
 })
 
 const STALE_READERS = [
@@ -1358,11 +1358,11 @@ const STALE_READERS = [
 test.each(STALE_READERS)('offers the version someone else saved, naming the part it won in $locale', async (texts) => {
 	setLocaleData(await catalogFor(texts.locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
-	let listed: unknown[] = [DETAILS, EXTRAS]
-	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listed })))
+	let listedGroups: unknown[] = [DETAILS, EXTRAS]
+	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })))
 	server.use(
 		http.patch('/api/groups/3', () => {
-			listed = [{ ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP }, EXTRAS]
+			listedGroups = [{ ...DETAILS, title: 'Car details', updated_at: OTHER_SAVE_STAMP }, EXTRAS]
 			return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 		}),
 	)

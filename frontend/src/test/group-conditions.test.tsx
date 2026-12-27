@@ -281,7 +281,7 @@ test('puts Active on the tab once the draft holds a rule, and takes it away once
 })
 
 test('sends a drafted rule in the field\'s one request from the header Save, beside its other edits', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { part, panel } = await openRules('Sale note')
 
@@ -290,12 +290,12 @@ test('sends a drafted rule in the field\'s one request from the header Save, bes
 	await userEvent.type(within(part).getByRole('textbox', { name: 'Label' }), ' line')
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_ON_SALE]] }, 'Sale note line')]))
+	await waitFor(() => expect(sentEdits).toEqual([editOf({ conditions: [[WHILE_ON_SALE]] }, 'Sale note line')]))
 })
 
 test('keeps the settings the tab does not touch', async () => {
 	serve([ON_SALE, { ...SALE_NOTE, settings: { instructions: 'Fill me in' } }])
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
@@ -303,7 +303,7 @@ test('keeps the settings the tab does not touch', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([editOf({ instructions: 'Fill me in', conditions: [[WHILE_ON_SALE]] })]),
+		expect(sentEdits).toEqual([editOf({ instructions: 'Fill me in', conditions: [[WHILE_ON_SALE]] })]),
 	)
 })
 
@@ -327,15 +327,15 @@ test('asks before the page is left while only a drafted rule is held', async () 
 	const { panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
 
-	const trail = screen.getByRole('navigation', { name: 'Breadcrumbs' })
-	await userEvent.click(within(trail).getByRole('link', { name: 'Field Groups' }))
+	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
+	await userEvent.click(within(breadcrumbs).getByRole('link', { name: 'Field Groups' }))
 
 	expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe('/field-groups/3')
 })
 
 test('takes a drafted rule back on Discard changes, the stored rules shown once the field opens again', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { main, part, panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
@@ -343,27 +343,27 @@ test('takes a drafted rule back on Discard changes, the stored rules shown once 
 	await userEvent.click(within(part).getByRole('button', { name: 'Discard changes' }))
 	await userEvent.click(toggleOf(await fieldRow(main, 'Sale note'), 'Sale note'))
 
-	const reopened = await showRules(part)
-	expect(within(reopened).getByText('Without a rule this field always shows.')).toBeInTheDocument()
+	const reopenedPanel = await showRules(part)
+	expect(within(reopenedPanel).getByText('Without a rule this field always shows.')).toBeInTheDocument()
 	expect(within(part).getByRole('tab', { name: RULES_TAB })).toHaveTextContent(/^Conditional logic$/)
 	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
-	expect(sent).toEqual([])
+	expect(sentEdits).toEqual([])
 })
 
 test('takes a stored rule away, sending the settings without it', async () => {
 	serve([ON_SALE, { ...SALE_NOTE, settings: { conditions: [[WHILE_ON_SALE]] } }])
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
 	await userEvent.click(within(panel).getByRole('button', { name: FIRST_TRASH }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([editOf({})]))
+	await waitFor(() => expect(sentEdits).toEqual([editOf({})]))
 })
 
 test('takes away the rule whose trash is pressed, the focus on the rule taking its place', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add rule set' }))
@@ -374,12 +374,12 @@ test('takes away the rule whose trash is pressed, the focus on the rule taking i
 
 	await userEvent.click(within(panel).getByRole('button', { name: FIRST_TRASH }))
 
-	const taking = within(panel).getByRole('group', { name: 'Rule 1 of set 1' })
-	expect(taking).toHaveFocus()
-	expect(within(taking).getByRole('combobox', { name: 'Condition' })).toHaveTextContent('is not')
+	const rule = within(panel).getByRole('group', { name: 'Rule 1 of set 1' })
+	expect(rule).toHaveFocus()
+	expect(within(rule).getByRole('combobox', { name: 'Condition' })).toHaveTextContent('is not')
 	expect(within(panel).queryByRole('group', { name: 'Rule 2 of set 1' })).not.toBeInTheDocument()
 	await userEvent.click(saveChangesButton())
-	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_NOT_ON_SALE]] })]))
+	await waitFor(() => expect(sentEdits).toEqual([editOf({ conditions: [[WHILE_NOT_ON_SALE]] })]))
 })
 
 test('moves the focus to the rule before, the set before, then Add rule set as trashes empty them', async () => {
@@ -411,10 +411,10 @@ test('moves the focus into the rule set and the rule its add buttons make', asyn
 })
 
 test('keeps a drafted rule after a rejected save, naming why above the tabs, and sends it again', async () => {
-	const sent: unknown[] = []
+	const sentBodies: unknown[] = []
 	server.use(
 		http.patch('/api/groups/3/fields/:key', async ({ request }) => {
-			sent.push(await request.json())
+			sentBodies.push(await request.json())
 			return HttpResponse.json({ error: 'loop', code: 'rule_cycle', meta: { field: 'sale-note' } }, { status: 422 })
 		}),
 	)
@@ -431,16 +431,16 @@ test('keeps a drafted rule after a rejected save, naming why above the tabs, and
 	expect(toggleOf(await fieldRow(main, 'Sale note'), 'Sale note')).toHaveAttribute('aria-expanded', 'true')
 	expect(within(panel).getByRole('combobox', { name: 'Value' })).toHaveTextContent('No')
 	await userEvent.click(saveChangesButton())
-	await waitFor(() => expect(sent).toHaveLength(2))
-	expect(sent[1]).toEqual(sent[0])
-	expect(sent[1]).toEqual(editOf({ conditions: [[{ ...WHILE_ON_SALE, value: 'false' }]] }))
+	await waitFor(() => expect(sentBodies).toHaveLength(2))
+	expect(sentBodies[1]).toEqual(sentBodies[0])
+	expect(sentBodies[1]).toEqual(editOf({ conditions: [[{ ...WHILE_ON_SALE, value: 'false' }]] }))
 })
 
 test('keeps a drafted rule after a stale save, and marks the rules the saved version won', async () => {
-	const theirs = { ...SALE_NOTE, settings: { conditions: [[WHILE_NOT_ON_SALE]] }, updated_at: OTHER_SAVE_STAMP }
+	const otherVersion = { ...SALE_NOTE, settings: { conditions: [[WHILE_NOT_ON_SALE]] }, updated_at: OTHER_SAVE_STAMP }
 	server.use(
 		http.patch('/api/groups/3/fields/:key', () => {
-			serve([ON_SALE, theirs, PHOTO])
+			serve([ON_SALE, otherVersion, PHOTO])
 			return HttpResponse.json({ error: 'content: conflicting update', code: 'content_stale_update' }, { status: 409 })
 		}),
 	)
@@ -532,7 +532,7 @@ test('offers the siblings a rule may read, leaving the field itself out', async 
 test('carries a rule onto another source, starting its condition afresh', async () => {
 	const price = { ...ON_SALE, key: 'price', label: 'Price', kind: 'number' }
 	serve([ON_SALE, price, SALE_NOTE])
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
@@ -543,12 +543,12 @@ test('carries a rule onto another source, starting its condition afresh', async 
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([editOf({ conditions: [[{ source: 'price', operator: '==', value: '10' }]] })]),
+		expect(sentEdits).toEqual([editOf({ conditions: [[{ source: 'price', operator: '==', value: '10' }]] })]),
 	)
 })
 
 test('carries a rule onto another condition and another value', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
@@ -559,11 +559,11 @@ test('carries a rule onto another condition and another value', async () => {
 	await userEvent.click(await screen.findByRole('option', { name: 'No' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[{ ...WHILE_NOT_ON_SALE, value: 'false' }]] })]))
+	await waitFor(() => expect(sentEdits).toEqual([editOf({ conditions: [[{ ...WHILE_NOT_ON_SALE, value: 'false' }]] })]))
 })
 
 test('holds a second condition in the same rule set', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
@@ -571,7 +571,7 @@ test('holds a second condition in the same rule set', async () => {
 	await userEvent.click(within(panel).getByRole('button', { name: 'Add condition' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_ON_SALE, WHILE_ON_SALE]] })]))
+	await waitFor(() => expect(sentEdits).toEqual([editOf({ conditions: [[WHILE_ON_SALE, WHILE_ON_SALE]] })]))
 })
 
 test('offers the choices a choice source holds', async () => {
@@ -602,7 +602,7 @@ test('takes a typed value for a source that offers no choices, Enter in it runni
 
 test('asks for no value beside an operator that needs none', async () => {
 	serve([{ ...ON_SALE, kind: 'text' }, SALE_NOTE])
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
@@ -613,12 +613,12 @@ test('asks for no value beside an operator that needs none', async () => {
 	expect(within(panel).queryByRole('textbox', { name: 'Value' })).not.toBeInTheDocument()
 	await userEvent.click(saveChangesButton())
 	await waitFor(() =>
-		expect(sent).toEqual([editOf({ conditions: [[{ source: 'on-sale', operator: 'empty', value: '' }]] })]),
+		expect(sentEdits).toEqual([editOf({ conditions: [[{ source: 'on-sale', operator: 'empty', value: '' }]] })]),
 	)
 })
 
 test('edits one rule set without disturbing the other', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
@@ -632,12 +632,12 @@ test('edits one rule set without disturbing the other', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([editOf({ conditions: [[WHILE_ON_SALE], [WHILE_ON_SALE, WHILE_NOT_ON_SALE]] })]),
+		expect(sentEdits).toEqual([editOf({ conditions: [[WHILE_ON_SALE], [WHILE_ON_SALE, WHILE_NOT_ON_SALE]] })]),
 	)
 })
 
 test('takes one rule set away without disturbing the other', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
 	const { panel } = await openRules('Sale note')
 
@@ -650,7 +650,7 @@ test('takes one rule set away without disturbing the other', async () => {
 	await userEvent.click(within(first).getByRole('button', { name: FIRST_TRASH }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(sent).toEqual([editOf({ conditions: [[WHILE_NOT_ON_SALE]] })]))
+	await waitFor(() => expect(sentEdits).toEqual([editOf({ conditions: [[WHILE_NOT_ON_SALE]] })]))
 })
 
 test('shows a stored rule naming a sibling it cannot read as stored, with no condition to choose from', async () => {
@@ -702,10 +702,10 @@ test('stores the rules of a field standing inside a container', async () => {
 	const fee = { ...SALE_NOTE, key: 'fee', label: 'Fee' }
 	const crew = { ...ON_SALE, key: 'crew', label: 'Crew', kind: 'section', fields: [paid, fee] }
 	serve([crew])
-	const sent: unknown[] = []
+	const sentEdits: unknown[] = []
 	server.use(
 		http.patch('/api/groups/3/fields/:key', async ({ request, params }) => {
-			sent.push({ key: String(params.key), body: await request.json() })
+			sentEdits.push({ key: String(params.key), body: await request.json() })
 			return HttpResponse.json(fee)
 		}),
 	)
@@ -718,36 +718,36 @@ test('stores the rules of a field standing inside a container', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([
+		expect(sentEdits).toEqual([
 			{ key: 'crew.fee', body: editOf({ conditions: [[{ ...WHILE_ON_SALE, source: 'paid' }]] }, 'Fee') },
 		]),
 	)
 })
 
 test('puts a field in the admin list from the Show in the list box of its Presentation tab', async () => {
-	const sent = recordingEdits()
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
-	const dialog = await openFields()
-	const part = await openField(dialog, 'Sale note')
+	const main = await openFields()
+	const part = await openField(main, 'Sale note')
 
 	await showTab(part, 'Presentation')
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Show in the list' }))
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([
+		expect(sentEdits).toEqual([
 			{ label: 'Sale note', required: false, settings: { listed: true }, updated_at: '2026-08-01T10:00:00Z' },
 		]),
 	)
 })
 
 test('takes a field out of the admin list again', async () => {
-	const listed = { ...SALE_NOTE, settings: { listed: true } }
-	server.use(http.get('/api/groups', () => HttpResponse.json({ items: [{ ...DETAILS, fields: [listed] }] })))
-	const sent = recordingEdits()
+	const listedField = { ...SALE_NOTE, settings: { listed: true } }
+	server.use(http.get('/api/groups', () => HttpResponse.json({ items: [{ ...DETAILS, fields: [listedField] }] })))
+	const sentEdits = recordingEdits()
 	renderAt('/field-groups')
-	const dialog = await openFields()
-	const part = await openField(dialog, 'Sale note')
+	const main = await openFields()
+	const part = await openField(main, 'Sale note')
 
 	await showTab(part, 'Presentation')
 	const box = within(part).getByRole('checkbox', { name: 'Show in the list' })
@@ -756,7 +756,7 @@ test('takes a field out of the admin list again', async () => {
 	await userEvent.click(saveChangesButton())
 
 	await waitFor(() =>
-		expect(sent).toEqual([
+		expect(sentEdits).toEqual([
 			{ label: 'Sale note', required: false, settings: { listed: false }, updated_at: '2026-08-01T10:00:00Z' },
 		]),
 	)
@@ -764,8 +764,8 @@ test('takes a field out of the admin list again', async () => {
 
 test('counts no change once the Show in the list box is ticked and cleared again', async () => {
 	renderAt('/field-groups')
-	const dialog = await openFields()
-	const part = await openField(dialog, 'Sale note')
+	const main = await openFields()
+	const part = await openField(main, 'Sale note')
 	await showTab(part, 'Presentation')
 	const box = within(part).getByRole('checkbox', { name: 'Show in the list' })
 

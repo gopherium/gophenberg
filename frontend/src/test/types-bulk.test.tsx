@@ -284,18 +284,20 @@ test('puts the focus back on the bulk bar after a switch, since every row stays 
 })
 
 test('lands the focus on the list once a bulk Activate takes the picked types out of the Closed filter', async () => {
-	let opened = false
+	let areTypesActive = false
 	server.use(
 		http.get('/api/types', () =>
-			HttpResponse.json({ items: [POST_TYPE, { ...PAGE_TYPE, active: opened }, { ...GUIDE_TYPE, active: opened }] }),
+			HttpResponse.json({
+				items: [POST_TYPE, { ...PAGE_TYPE, active: areTypesActive }, { ...GUIDE_TYPE, active: areTypesActive }],
+			}),
 		),
 		http.patch('/api/types/:key', () => {
-			opened = true
+			areTypesActive = true
 			return HttpResponse.json(PAGE_TYPE)
 		}),
 	)
-	const closed = encodeURIComponent('[{"field":"status","operator":"isAny","value":["closed"]}]')
-	renderAt(`/content-types?filters=${closed}`)
+	const filters = encodeURIComponent('[{"field":"status","operator":"isAny","value":["closed"]}]')
+	renderAt(`/content-types?filters=${filters}`)
 	await pick(['Pages', 'Guides'])
 
 	await userEvent.click(bulkBar().getByRole('button', { name: 'Activate' }))

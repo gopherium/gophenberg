@@ -174,13 +174,13 @@ test('lists each installed theme with its own version and state', async () => {
 	renderAt('/themes')
 
 	const list = within(await screen.findByRole('group', { name: 'Themes' }))
-	const serving = list.getByRole('row', { name: /aurora/ })
-	const idle = list.getByRole('row', { name: /riverbed/ })
+	const auroraRow = list.getByRole('row', { name: /aurora/ })
+	const riverbedRow = list.getByRole('row', { name: /riverbed/ })
 
-	expect(within(serving).getByText('1.0.0')).toBeTruthy()
-	expect(within(serving).getByText('Serving')).toBeTruthy()
-	expect(within(idle).getByText('0.9.0')).toBeTruthy()
-	expect(within(idle).getByText('Installed')).toBeTruthy()
+	expect(within(auroraRow).getByText('1.0.0')).toBeTruthy()
+	expect(within(auroraRow).getByText('Serving')).toBeTruthy()
+	expect(within(riverbedRow).getByText('0.9.0')).toBeTruthy()
+	expect(within(riverbedRow).getByText('Installed')).toBeTruthy()
 })
 
 test('draws an installed theme as an outline badge, the WordPress badge for an inactive state', async () => {

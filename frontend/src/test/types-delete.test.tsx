@@ -161,11 +161,11 @@ test.each([
 })
 
 test('lands the focus on the row in its place once the deleted type has left the list', async () => {
-	let deleted = false
+	let isTypeDeleted = false
 	server.use(
-		http.get('/api/types', () => HttpResponse.json({ items: deleted ? [POST_TYPE] : [POST_TYPE, PAGE_TYPE] })),
+		http.get('/api/types', () => HttpResponse.json({ items: isTypeDeleted ? [POST_TYPE] : [POST_TYPE, PAGE_TYPE] })),
 		http.delete('/api/types/:key', () => {
-			deleted = true
+			isTypeDeleted = true
 			return new HttpResponse(null, { status: 204 })
 		}),
 	)

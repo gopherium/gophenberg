@@ -88,8 +88,8 @@ async function save() {
 
 /** Leaves the group's page by its breadcrumb and drops the draft when asked. */
 async function leaveDiscarding() {
-	const trail = screen.getByRole('navigation', { name: 'Breadcrumbs' })
-	await userEvent.click(within(trail).getByRole('link', { name: 'Field Groups' }))
+	const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' })
+	await userEvent.click(within(breadcrumbs).getByRole('link', { name: 'Field Groups' }))
 	const discardDialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
 	await userEvent.click(within(discardDialog).getByRole('button', { name: 'Discard changes' }))
 }
@@ -847,18 +847,18 @@ test('keeps a Linked from pick turned back to its first relation during the head
 	)
 	renderAt('/field-groups')
 	const details = await openRules()
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
 	await waitBusy(document.body, 'Save changes')
 
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Maker' }))
 	answer.release()
 	await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 
-	expect(within(reading).getByRole('combobox', { name: 'Through' })).toHaveTextContent('Maker')
+	expect(within(linkedFromSource).getByRole('combobox', { name: 'Through' })).toHaveTextContent('Maker')
 	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
 })
 
@@ -911,8 +911,8 @@ test('sends a label typed while a save points its Linked from field elsewhere on
 	)
 	renderAt('/field-groups')
 	const details = await openRules()
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
 	await waitBusy(document.body, 'Save changes')
@@ -954,13 +954,13 @@ test('points a Linked from field anew on the stamp the save stored while the gro
 	)
 	renderAt('/field-groups')
 	const details = await openRules()
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
 	await waitFor(() => expect(saveChangesButton()).not.toHaveClass(/__is-loading\b/))
 
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Maker' }))
 	await save()
 
@@ -1042,13 +1042,14 @@ test('shows a Linked from reading inside a container without pickers and leaves 
 })
 
 test('keeps the draft on a save someone else beat, then takes the rules and sources they stored', async () => {
-	let listed = [READING, CARS, VANS]
-	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listed })))
+	let listedGroups = [READING, CARS, VANS]
+	server.use(http.get('/api/groups', () => HttpResponse.json({ items: listedGroups })))
 	server.use(
 		http.patch('/api/groups/3', () => {
-			const moved = { ...READING.fields[0], settings: { source_group: 'vans', source_field: ['driver'] } }
+			const otherVersion = { ...READING.fields[0], settings: { source_group: 'vans', source_field: ['driver'] } }
 			const recipes = [[{ source: 'content_type', operator: '==', value: 'recipe' }]]
-			listed = [{ ...READING, location: recipes, fields: [moved], updated_at: '2026-08-02T09:30:00Z' }, CARS, VANS]
+			const otherGroup = { ...READING, location: recipes, fields: [otherVersion], updated_at: '2026-08-02T09:30:00Z' }
+			listedGroups = [otherGroup, CARS, VANS]
 			return HttpResponse.json(
 				{ error: 'content: conflicting update', code: 'content_stale_update' },
 				{ status: 409 },
@@ -1061,8 +1062,8 @@ test('keeps the draft on a save someone else beat, then takes the rules and sour
 	const rule = within(details).getByRole('group', { name: 'Rule 1 of set 1' })
 	await userEvent.click(within(rule).getByLabelText('Value'))
 	await userEvent.click(await screen.findByRole('option', { name: 'Any content type' }))
-	const reading = within(details).getByRole('group', { name: 'Linked from' })
-	await userEvent.click(within(reading).getByRole('combobox', { name: 'Through' }))
+	const linkedFromSource = within(details).getByRole('group', { name: 'Linked from' })
+	await userEvent.click(within(linkedFromSource).getByRole('combobox', { name: 'Through' }))
 	await userEvent.click(await screen.findByRole('option', { name: 'Rival' }))
 	await save()
 
@@ -1072,7 +1073,7 @@ test('keeps the draft on a save someone else beat, then takes the rules and sour
 	await userEvent.click(within(canvas).getByRole('button', { name: 'Load saved version' }))
 
 	await waitFor(() => expect(within(rule).getByLabelText('Value')).toHaveTextContent('Recipes'))
-	expect(within(reading).getByRole('combobox', { name: 'Reads from' })).toHaveTextContent('Vans')
+	expect(within(linkedFromSource).getByRole('combobox', { name: 'Reads from' })).toHaveTextContent('Vans')
 	expect(within(details).getAllByText('Changed elsewhere too. Your edit was not kept.')).toHaveLength(2)
 	expect(saveChangesButton()).toHaveAttribute('aria-disabled', 'true')
 })

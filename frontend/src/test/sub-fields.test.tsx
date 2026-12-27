@@ -147,13 +147,13 @@ test('puts a container its tabs in its form, then its sub fields, add form, Clos
 })
 
 test('declares a sub field from the form inside the container it was opened from, with no dialog', async () => {
-	let sent: unknown
-	let where = ''
+	let sentBody: unknown
+	let requestPath = ''
 	listing([{ ...DETAILS, fields: [EMPTY_AUTHOR] }, EXTRAS])
 	server.use(
 		http.post('/api/groups/3/fields/author', async ({ request }) => {
-			sent = await request.json()
-			where = new URL(request.url).pathname
+			sentBody = await request.json()
+			requestPath = new URL(request.url).pathname
 			return HttpResponse.json(NAME, { status: 201 })
 		}),
 	)
@@ -166,8 +166,8 @@ test('declares a sub field from the form inside the container it was opened from
 	await userEvent.type(within(addForm).getByRole('textbox', { name: 'Label' }), 'Full name')
 	await userEvent.click(within(addForm).getByRole('button', { name: 'Add field to Author' }))
 
-	await waitFor(() => expect(sent).toMatchObject({ key: 'full-name', label: 'Full name' }))
-	expect(where).toBe('/api/groups/3/fields/author')
+	await waitFor(() => expect(sentBody).toMatchObject({ key: 'full-name', label: 'Full name' }))
+	expect(requestPath).toBe('/api/groups/3/fields/author')
 	expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -309,8 +309,8 @@ test('keeps the draft of a container and the header Save as they were once a fie
 	expect(subFieldsOf(part, 'Author')).toContainElement(await fieldRow(main, 'Name'))
 	expect(label).toHaveValue('Author line')
 	expect(saveChangesButton()).not.toHaveAttribute('aria-disabled', 'true')
-	const [held] = ((await fieldRow(main, 'Author')) as HTMLTableRowElement).cells
-	expect(within(held).getByText('Unsaved changes')).toBeInTheDocument()
+	const [labelCell] = ((await fieldRow(main, 'Author')) as HTMLTableRowElement).cells
+	expect(within(labelCell).getByText('Unsaved changes')).toBeInTheDocument()
 })
 
 test('shows no sub fields part and no add form inside an open field that holds no fields', async () => {
@@ -365,13 +365,13 @@ test.each([
 })
 
 test('opens a field inside a container in place and saves it on its dotted path from the header Save', async () => {
-	const sent: unknown[] = []
-	let where = ''
+	const sentBodies: unknown[] = []
+	let requestPath = ''
 	listing([{ ...DETAILS, fields: [AUTHOR] }, EXTRAS])
 	server.use(
 		http.patch('/api/groups/3/fields/author.name', async ({ request }) => {
-			where = new URL(request.url).pathname
-			sent.push(await request.json())
+			requestPath = new URL(request.url).pathname
+			sentBodies.push(await request.json())
 			return HttpResponse.json({ ...NAME, required: true })
 		}),
 	)
@@ -386,8 +386,8 @@ test('opens a field inside a container in place and saves it on its dotted path 
 	await userEvent.click(within(part).getByRole('checkbox', { name: 'Required' }))
 	await userEvent.click(saveChangesButton())
 
-	await waitFor(() => expect(where).toBe('/api/groups/3/fields/author.name'))
-	expect(sent).toEqual([{ label: 'Full name', required: true, settings: {}, updated_at: '2026-08-01T10:00:00Z' }])
+	await waitFor(() => expect(requestPath).toBe('/api/groups/3/fields/author.name'))
+	expect(sentBodies).toEqual([{ label: 'Full name', required: true, settings: {}, updated_at: '2026-08-01T10:00:00Z' }])
 })
 
 test(

@@ -73,17 +73,17 @@ test('leaves the root out of the history, so going back never lands on it', asyn
 })
 
 test('holds the loading spinner at the root until the type registry answers', async () => {
-	const registry = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await registry.held
+			await answer.held
 			return HttpResponse.json({ items: [builtInType] })
 		}),
 	)
 	const { router } = renderWithRouterAt('/')
 
 	expect(await screen.findByRole('status')).toHaveTextContent('Loading the screen.')
-	registry.release()
+	answer.release()
 	await screen.findByRole('heading', { name: 'Posts' })
 	expect(router.state.location.pathname).toBe('/content/post')
 })

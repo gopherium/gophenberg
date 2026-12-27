@@ -308,7 +308,7 @@ test('marks the step under way by its colour and its spinner alone', () => {
 })
 
 test('says the update succeeded once the new version runs and offers to reload the admin', async () => {
-	const polite = listenAt('polite')
+	const politeMessages = listenAt('polite')
 	const site = await updateToPatch()
 
 	site('down')
@@ -321,7 +321,7 @@ test('says the update succeeded once the new version runs and offers to reload t
 	expect(reload.className).toBe(classesOf(<Notice.ActionLink href="/">Reload</Notice.ActionLink>))
 	expect(screen.getByText('Current version: 0.20.1')).toBeInTheDocument()
 	expect(within(adminCanvas()).queryByRole('list')).toBeNull()
-	await waitFor(() => expect(polite()).toContain('Gophenberg updated successfully.'))
+	await waitFor(() => expect(politeMessages()).toContain('Gophenberg updated successfully.'))
 })
 
 test('says the update succeeded once the new version runs while another session holds the update lock', async () => {
@@ -418,7 +418,7 @@ test('says a retry of a version the rollback unit took back failed before anythi
 })
 
 test('says the update stays failed once a release past the minimum version fails its start check', async () => {
-	const assertive = listenAt('assertive')
+	const assertiveMessages = listenAt('assertive')
 	const site = await startUpdate(longJumpWaiting, { ...longJumpWaiting, updating: true, job: patchAt('download').job })
 
 	site('down')
@@ -435,11 +435,11 @@ test('says the update stays failed once a release past the minimum version fails
 	)
 	expect(screen.queryByText('Checking the new version…')).toBeNull()
 	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
-	await waitFor(() => expect(assertive()).toContain(STAYS_FAILED))
+	await waitFor(() => expect(assertiveMessages()).toContain(STAYS_FAILED))
 })
 
 test('says an update stays failed, speaking nothing, when the screen opens after its start check failed', async () => {
-	const assertive = listenAt('assertive')
+	const assertiveMessages = listenAt('assertive')
 	siteAnswering(patchStaysFailed)
 	renderAt('/update-core')
 
@@ -449,7 +449,7 @@ test('says an update stays failed, speaking nothing, when the screen opens after
 		`${UPDATING_PAGE}#restoring-on-a-server-install`,
 	)
 	expect(screenHeadingTexts()).toEqual(['Gophenberg Updates'])
-	expect(assertive()).toEqual([])
+	expect(assertiveMessages()).toEqual([])
 })
 
 test('says the update failed before anything changed, with the reason the server gave', async () => {
@@ -738,13 +738,13 @@ test('says an update already under way when the screen opens went back once the 
 test.each([
 	['succeeded once it passes', patchRunning('committed'), 'Gophenberg updated successfully.'],
 	['went back once it fails', patchWentBack, 'Gophenberg went back to 0.20.0 and is running normally.'],
-])('says an update the screen opens on while the new version checks itself %s', async (_ending, ended, words) => {
+])('says an update the screen opens on while the new version checks itself %s', async (_ending, overview, words) => {
 	const site = siteAnswering(patchRunning('switched'))
 	renderAt('/update-core')
 
 	await underWay('Checking the new version…')
 	expect(screen.queryByRole('heading', { name: 'You have the latest version of Gophenberg.' })).toBeNull()
-	site(ended)
+	site(overview)
 
 	expect(await screen.findByText(words)).toBeInTheDocument()
 })

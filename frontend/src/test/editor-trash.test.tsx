@@ -490,8 +490,8 @@ test('speaks the reason a restore failed once, as the toast speaks it', async ()
 })
 
 test('shows and speaks nothing when the reader left before the restore failed', async () => {
-	const polite = listenAt('polite')
-	const assertive = listenAt('assertive')
+	const politeMessages = listenAt('polite')
+	const assertiveMessages = listenAt('assertive')
 	const answer = gate()
 	refuseRestore(PARENT_TRASHED_ANSWER, 422, answer.held)
 	const { router, client } = renderWithRouterAt(EDITOR_PATH)
@@ -505,8 +505,8 @@ test('shows and speaks nothing when the reader left before the restore failed', 
 
 	await waitFor(() => expect(client.isMutating()).toBe(0))
 	expect(screen.queryByText(PARENT_TRASHED)).not.toBeInTheDocument()
-	expect(polite()).toEqual([])
-	expect(assertive()).toEqual([])
+	expect(politeMessages()).toEqual([])
+	expect(assertiveMessages()).toEqual([])
 })
 
 test('keeps a restore the reader left off the next trashed post they open', async () => {
@@ -536,12 +536,12 @@ test('keeps a restore the reader left off the next trashed post they open', asyn
 })
 
 test('opens a post trashed from the editor as a reading view', async () => {
-	let held: Record<string, unknown> = storedPost
+	let servedPost: Record<string, unknown> = storedPost
 	server.use(
-		http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(held)),
+		http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(servedPost)),
 		http.delete(`/api/content/${storedPost.id}`, () => {
-			held = { ...storedPost, status: 'trash' }
-			return HttpResponse.json(held)
+			servedPost = { ...storedPost, status: 'trash' }
+			return HttpResponse.json(servedPost)
 		}),
 	)
 	const { router } = renderWithRouterAt(EDITOR_PATH)
@@ -1192,16 +1192,16 @@ test('keeps the editor open again on the post when the autosave for the trash fa
 	await userEvent.click(screen.getByRole('link', { name: 'Back to posts' }))
 	await screen.findByRole('heading', { name: 'Posts' })
 	await comeBack(router)
-	const reopened = await screen.findByRole('textbox', { name: 'Title' })
-	await userEvent.type(reopened, 'x')
+	const reopenedTitle = await screen.findByRole('textbox', { name: 'Title' })
+	await userEvent.type(reopenedTitle, 'x')
 
 	first.release()
 
 	expect(await findToast(UNSAVED_TOAST)).toBeInTheDocument()
 	await waitFor(() => expect(served.parks).toHaveLength(2))
-	await userEvent.type(reopened, 'y')
-	expect(screen.getByRole('textbox', { name: 'Title' })).toBe(reopened)
-	expect(reopened).toHaveValue('Welcome to Gophenbergxy')
+	await userEvent.type(reopenedTitle, 'y')
+	expect(screen.getByRole('textbox', { name: 'Title' })).toBe(reopenedTitle)
+	expect(reopenedTitle).toHaveValue('Welcome to Gophenbergxy')
 	expect(served.parks).toMatchObject([{ title: 'Welcome to Gophenberg!' }, { title: 'Welcome to Gophenberg!?' }])
 })
 

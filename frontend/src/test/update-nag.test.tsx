@@ -181,10 +181,10 @@ test('says nothing while the overview of the updates cannot be read', async () =
 })
 
 test('says nothing about updates to a reader without update_core', async () => {
-	let asked = false
+	let hasUpdatesReadStarted = false
 	server.use(
 		http.get('/api/updates', () => {
-			asked = true
+			hasUpdatesReadStarted = true
 			return HttpResponse.json(patchFailed)
 		}),
 	)
@@ -193,7 +193,7 @@ test('says nothing about updates to a reader without update_core', async () => {
 	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 
 	expect(filledBand()).toBeNull()
-	expect(asked).toBe(false)
+	expect(hasUpdatesReadStarted).toBe(false)
 })
 
 test('stops warning a reader whose role loses update_core while the admin stays open', async () => {

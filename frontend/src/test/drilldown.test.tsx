@@ -109,10 +109,10 @@ test('sends Back to the list of the default type once the types answer', async (
 })
 
 test('sends Back to the root while the types load, which opens the default list once they answer', async () => {
-	const registry = gate()
+	const answer = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await registry.held
+			await answer.held
 			return HttpResponse.json({ items: [pageType] })
 		}),
 	)
@@ -122,7 +122,7 @@ test('sends Back to the root while the types load, which opens the default list 
 
 	await waitFor(() => expect(router.state.location.pathname).toBe('/'))
 	expect(await screen.findByRole('status')).toHaveTextContent('Loading the screen.')
-	registry.release()
+	answer.release()
 	await waitFor(() => expect(router.state.location.pathname).toBe('/content/page'))
 })
 

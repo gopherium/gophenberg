@@ -109,10 +109,10 @@ test('marks the losing group and leaves the winning one alone', async () => {
 
 	const table = await screen.findByRole('group', { name: 'Field Groups' })
 
-	const losing = within(table).getByRole('row', { name: /Extras/ })
-	expect(within(losing).getByText('Shadowed')).toBeInTheDocument()
-	const winning = within(table).getByRole('row', { name: /Article details/ })
-	expect(within(winning).queryByText('Shadowed')).not.toBeInTheDocument()
+	const losingRow = within(table).getByRole('row', { name: /Extras/ })
+	expect(within(losingRow).getByText('Shadowed')).toBeInTheDocument()
+	const winningRow = within(table).getByRole('row', { name: /Article details/ })
+	expect(within(winningRow).queryByText('Shadowed')).not.toBeInTheDocument()
 })
 
 test('stays quiet while the groups reach different content', async () => {
