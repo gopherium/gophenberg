@@ -172,8 +172,13 @@ test('keeps an edit made to an already published post', async ({ page }) => {
 	await page.keyboard.press('Enter')
 	await page.keyboard.type(added)
 	await expect(canvas(page).getByText(added)).toBeVisible()
-	await page.getByRole('button', { name: 'Update' }).click()
-	await expect(shown(page, 'Post published.')).toBeVisible()
+	const [updateResponse] = await Promise.all([
+		page.waitForResponse(
+			(response) => response.request().method() === 'PATCH' && response.url().includes('/api/content/'),
+		),
+		page.getByRole('button', { name: 'Update' }).click(),
+	])
+	expect(updateResponse.ok()).toBe(true)
 
 	await page.reload()
 	await expect(canvas(page).getByText(added)).toBeVisible()
