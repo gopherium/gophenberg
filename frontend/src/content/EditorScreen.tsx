@@ -62,7 +62,7 @@ export function EditorScreen() {
 		queryKey: ['post', postId],
 		queryFn: () => writesSettled(client, postId).then(() => fetchPost(postId)),
 	})
-	if (postQuery.isError) {
+	if (postQuery.isError && postQuery.data === undefined) {
 		return (
 			<Layout>
 				<Notice.Root intent="error" role="alert">

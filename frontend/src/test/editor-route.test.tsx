@@ -2,6 +2,7 @@
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 
 import { adminUser, renderAt, renderWithRouterAt } from './render'
@@ -94,6 +95,17 @@ test('reports a post that could not load in the admin frame', async () => {
 function titleField(): HTMLElement {
 	return screen.getByRole('textbox', { name: 'Title' })
 }
+
+test('keeps the editor and its unsaved words when the post cannot be read again', async () => {
+	const client = renderAt(EDITOR_PATH)
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), ' and more')
+	server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json({}, { status: 500 })))
+
+	await act(() => client.refetchQueries({ queryKey: ['post', storedPost.id] }))
+
+	await expect(screen.findByText('Could not load that post.', {}, { timeout: 100 })).rejects.toThrow()
+	expect(titleField()).toHaveValue(`${storedPost.title} and more`)
+})
 
 test('going back to a post shows that post and not the one just left', async () => {
 	server.use(
