@@ -86,7 +86,7 @@ export function rollbackLabel(target: string): string {
  * @param name - The theme now serving, empty for the built-in renderer.
  * @returns The sentence to report.
  */
-function servingNow(name: string): string {
+function nowServingSentence(name: string): string {
 	return name === ''
 		? __('The built-in renderer is now serving the public site.', 'gophenberg')
 		: sprintf(__('%(theme)s is now serving the public site.', 'gophenberg'), { theme: name })
@@ -99,7 +99,7 @@ function servingNow(name: string): string {
 export function ThemesScreen() {
 	const client = useQueryClient()
 	const toaster = useToaster()
-	const themes = useQuery({
+	const themesQuery = useQuery({
 		queryKey: themesQueryKey,
 		queryFn: ({ signal }) => listThemes(signal),
 	})
@@ -107,44 +107,48 @@ export function ThemesScreen() {
 	/**
 	 * Reports what the server answered a theme action with.
 	 * @param outcome - The outcome the server answered.
-	 * @param said - The sentence naming what was done.
-	 * @param lead - The sentence naming what failed and why.
+	 * @param successSentence - Returns the sentence naming what was done.
+	 * @param failureSentence - Returns the sentence naming what failed and why.
 	 */
-	async function done(outcome: ThemeOutcome, said: (name: string) => string, lead: (reason: string) => string) {
+	async function reportOutcome(
+		outcome: ThemeOutcome,
+		successSentence: (name: string) => string,
+		failureSentence: (reason: string) => string,
+	) {
 		if (outcome.kind === 'refused') {
-			toaster.show(lead(outcome.reason))
+			toaster.show(failureSentence(outcome.reason))
 			return
 		}
-		toaster.show(said(outcome.name))
+		toaster.show(successSentence(outcome.name))
 		await client.invalidateQueries({ queryKey: themesQueryKey })
 	}
 
 	/**
 	 * Reports that a theme action never reached the server.
-	 * @param lead - The sentence naming what failed and why.
+	 * @param failureSentence - Returns the sentence naming what failed and why.
 	 */
-	function failed(lead: (reason: string) => string) {
-		toaster.show(lead(__('The server could not be reached, so nothing was changed.', 'gophenberg')))
+	function reportUnreachableServer(failureSentence: (reason: string) => string) {
+		toaster.show(failureSentence(__('The server could not be reached, so nothing was changed.', 'gophenberg')))
 	}
 
-	const report: Reporter = { done, failed }
-	const listed = themes.data ?? EMPTY_LIST
+	const reporter: Reporter = { reportOutcome, reportUnreachableServer }
+	const themeList = themesQuery.data ?? EMPTY_LIST
 	return (
 		<Page
 			title={__('Themes', 'gophenberg')}
 			headingLevel={2}
-			subtitle={servingLine(themes.data)}
-			actions={<UploadTheme onOutcome={report} />}
+			subtitle={servingLine(themesQuery.data)}
+			actions={<UploadTheme reporter={reporter} />}
 		>
 			<Stack direction="column" gap="md">
-				{listed.rollback !== null && (
-					<RollbackControl target={listed.rollback} onOutcome={report} />
+				{themeList.rollback !== null && (
+					<RollbackControl target={themeList.rollback} reporter={reporter} />
 				)}
 				<ThemesBody
-					themes={listed.themes}
-					loading={themes.isPending}
-					failed={themes.isError}
-					onOutcome={report}
+					themes={themeList.themes}
+					isLoading={themesQuery.isPending}
+					hasReadFailed={themesQuery.isError}
+					reporter={reporter}
 				/>
 			</Stack>
 		</Page>
@@ -155,25 +159,29 @@ export function ThemesScreen() {
  * Reports how a theme action ended.
  */
 interface Reporter {
-	done: (outcome: ThemeOutcome, said: (name: string) => string, lead: (reason: string) => string) => void
-	failed: (lead: (reason: string) => string) => void
+	reportOutcome: (
+		outcome: ThemeOutcome,
+		successSentence: (name: string) => string,
+		failureSentence: (reason: string) => string,
+	) => void
+	reportUnreachableServer: (failureSentence: (reason: string) => string) => void
 }
 
 /**
  * Renders the themes list in whichever state it is in.
- * @param props - The listed themes, whether the list is loading or failed, and the outcome reporter.
+ * @param props - The listed themes, whether the read is loading or failed, and the outcome reporter.
  * @returns The list body element.
  */
 function ThemesBody(props: {
 	themes: Theme[]
-	loading: boolean
-	failed: boolean
-	onOutcome: Reporter
+	isLoading: boolean
+	hasReadFailed: boolean
+	reporter: Reporter
 }): ReactNode {
-	if (props.failed) {
+	if (props.hasReadFailed) {
 		return <ErrorNotice>{__('Themes could not be loaded.', 'gophenberg')}</ErrorNotice>
 	}
-	if (props.loading) {
+	if (props.isLoading) {
 		return <LoadingScreen label={__('Loading themes.', 'gophenberg')} />
 	}
 	if (props.themes.length === 0) {
@@ -199,7 +207,7 @@ function ThemesBody(props: {
 				</thead>
 				<tbody>
 					{props.themes.map((theme) => (
-						<ThemeRow key={theme.name} theme={theme} onOutcome={props.onOutcome} />
+						<ThemeRow key={theme.name} theme={theme} reporter={props.reporter} />
 					))}
 				</tbody>
 			</table>
@@ -212,7 +220,7 @@ function ThemesBody(props: {
  * @param props - The theme and the outcome reporter.
  * @returns The table row element.
  */
-function ThemeRow(props: { theme: Theme; onOutcome: Reporter }) {
+function ThemeRow(props: { theme: Theme; reporter: Reporter }) {
 	const { theme } = props
 	return (
 		<tr>
@@ -230,7 +238,7 @@ function ThemeRow(props: { theme: Theme; onOutcome: Reporter }) {
 			</td>
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
-					<ServingToggle theme={theme} onOutcome={props.onOutcome} />
+					<ServingToggle theme={theme} reporter={props.reporter} />
 				</div>
 			</td>
 		</tr>
@@ -261,32 +269,32 @@ function ThemeBadge(props: { theme: Theme }) {
  * @param props - The theme and the outcome reporter.
  * @returns The toggle element.
  */
-function ServingToggle(props: { theme: Theme; onOutcome: Reporter }) {
+function ServingToggle(props: { theme: Theme; reporter: Reporter }) {
 	const { theme } = props
 	/**
 	 * Returns the sentence naming what failed and why.
 	 * @param reason - Why it failed.
 	 * @returns The sentence to report.
 	 */
-	const lead = (reason: string) =>
+	const failureSentence = (reason: string) =>
 		theme.active
 			? sprintf(__('Could not deactivate the theme. %s', 'gophenberg'), reason)
 			: sprintf(__('Could not activate the theme. %s', 'gophenberg'), reason)
-	const serve = useMutation({
+	const servingMutation = useMutation({
 		mutationFn: () => (theme.active ? deactivateTheme() : activateTheme(theme.name)),
-		onSuccess: (outcome) => props.onOutcome.done(outcome, servingNow, lead),
-		onError: () => props.onOutcome.failed(lead),
+		onSuccess: (outcome) => props.reporter.reportOutcome(outcome, nowServingSentence, failureSentence),
+		onError: () => props.reporter.reportUnreachableServer(failureSentence),
 	})
-	const named = theme.active
+	const ariaLabel = theme.active
 		? sprintf(__('Deactivate %(theme)s', 'gophenberg'), { theme: theme.name })
 		: sprintf(__('Activate %(theme)s', 'gophenberg'), { theme: theme.name })
 	return (
 		<Button
 			variant="outline"
 			size="compact"
-			aria-label={named}
-			loading={serve.isPending}
-			onClick={() => serve.mutate()}
+			aria-label={ariaLabel}
+			loading={servingMutation.isPending}
+			onClick={() => servingMutation.mutate()}
 		>
 			{theme.active ? __('Deactivate', 'gophenberg') : __('Activate', 'gophenberg')}
 		</Button>
@@ -298,21 +306,21 @@ function ServingToggle(props: { theme: Theme; onOutcome: Reporter }) {
  * @param props - The rollback target and the outcome reporter.
  * @returns The rollback element.
  */
-function RollbackControl(props: { target: string; onOutcome: Reporter }) {
+function RollbackControl(props: { target: string; reporter: Reporter }) {
 	/**
 	 * Returns the sentence naming what failed and why.
 	 * @param reason - Why it failed.
 	 * @returns The sentence to report.
 	 */
-	const lead = (reason: string) => sprintf(__('Could not roll back the theme. %s', 'gophenberg'), reason)
-	const roll = useMutation({
+	const failureSentence = (reason: string) => sprintf(__('Could not roll back the theme. %s', 'gophenberg'), reason)
+	const rollbackMutation = useMutation({
 		mutationFn: rollbackTheme,
-		onSuccess: (outcome) => props.onOutcome.done(outcome, servingNow, lead),
-		onError: () => props.onOutcome.failed(lead),
+		onSuccess: (outcome) => props.reporter.reportOutcome(outcome, nowServingSentence, failureSentence),
+		onError: () => props.reporter.reportUnreachableServer(failureSentence),
 	})
 	return (
 		<Stack direction="row" gap="sm">
-			<Button variant="outline" loading={roll.isPending} onClick={() => roll.mutate()}>
+			<Button variant="outline" loading={rollbackMutation.isPending} onClick={() => rollbackMutation.mutate()}>
 				{rollbackLabel(props.target)}
 			</Button>
 		</Stack>
@@ -324,31 +332,31 @@ function RollbackControl(props: { target: string; onOutcome: Reporter }) {
  * @param props - The outcome reporter.
  * @returns The upload button.
  */
-function UploadTheme(props: { onOutcome: Reporter }) {
+function UploadTheme(props: { reporter: Reporter }) {
 	/**
 	 * Returns the sentence naming what failed and why.
 	 * @param reason - Why it failed.
 	 * @returns The sentence to report.
 	 */
 	const failureSentence = (reason: string) => sprintf(__('Could not install the theme. %s', 'gophenberg'), reason)
-	const install = useMutation({
+	const uploadMutation = useMutation({
 		mutationFn: (archive: File) => uploadTheme(archive),
 		onSuccess: (outcome) =>
-			props.onOutcome.done(
+			props.reporter.reportOutcome(
 				outcome,
 				(name) => sprintf(__('%(theme)s was installed.', 'gophenberg'), { theme: name }),
 				failureSentence,
 			),
-		onError: () => props.onOutcome.failed(failureSentence),
+		onError: () => props.reporter.reportUnreachableServer(failureSentence),
 	})
 	const label = __('Upload theme', 'gophenberg')
 	return (
 		<FileButton
 			accept=".zip"
 			icon={upload}
-			busy={install.isPending}
+			busy={uploadMutation.isPending}
 			inputLabel={label}
-			onChoose={([archive]) => install.mutate(archive)}
+			onChoose={([archive]) => uploadMutation.mutate(archive)}
 		>
 			{label}
 		</FileButton>

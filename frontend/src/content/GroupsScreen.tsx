@@ -315,7 +315,7 @@ export function GroupsScreen() {
 
 /** What a row reports back when a write finishes. */
 interface Reporter {
-	onDone: (said: string) => void
+	onDone: (message: string) => void
 	onRefused: (cause: unknown) => void
 }
 

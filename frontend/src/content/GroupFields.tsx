@@ -40,8 +40,8 @@ const COLUMNS = 4
 /** Finds the row of each field one table holds, the first row of each of its row groups. */
 const FIELD_ROWS = ':scope > table > tbody > tr:first-child'
 
-/** Finds the trash among the controls of a field's row. */
-const TRASH = '.godmin-rows__remove'
+/** Finds the Delete button among the controls of a field's row. */
+const DELETE_BUTTON = '.godmin-rows__remove'
 
 /** Finds the region godmin's toasts show in. */
 const TOASTS = '.godmin-toasts'
@@ -159,17 +159,17 @@ function AddSection(props: Reporter & { place: FieldPlace; title: ReactNode; lev
 }
 
 /**
- * Renders the region the fields table scrolls in, holding the table or what shows while the group holds no field.
+ * Renders the box the fields table scrolls in, holding the table or what shows while the group holds no field.
  * @param props - Where the fields stand, what the page holds for them, and what to report.
- * @returns The region element.
+ * @returns The box element.
  */
 function FieldList(props: Reporter & FieldsWork) {
-	const region = useRef<HTMLDivElement>(null)
-	const noteDeletedField = useFocusKept(region, props.fieldGroup.fields)
+	const scrollBoxRef = useRef<HTMLDivElement>(null)
+	const noteDeletedField = useFocusAfterDelete(scrollBoxRef, props.fieldGroup.fields)
 	const hasNoFields = props.fieldGroup.fields.length === 0
 	return (
 		<div
-			ref={region}
+			ref={scrollBoxRef}
 			className="godmin-table-scroll"
 			role="region"
 			aria-label={__('Fields', 'gophenberg')}
@@ -196,42 +196,42 @@ function FieldList(props: Reporter & FieldsWork) {
 }
 
 /** A field whose delete landed: its key and its place in its table. */
-interface Gone {
+interface DeletedField {
 	key: string
-	at: number
+	rowIndex: number
 }
 
 /**
  * Reports whether the focus sits where no reader put it: on the page or in the toast region.
- * @returns Whether the focus is loose.
+ * @returns Whether the focus is lost.
  */
-function focusLoose(): boolean {
-	const now = document.activeElement
-	return now === null || now === document.body || now.closest(TOASTS) !== null
+function isFocusLost(): boolean {
+	const focusedElement = document.activeElement
+	return focusedElement === null || focusedElement === document.body || focusedElement.closest(TOASTS) !== null
 }
 
 /**
- * Returns the trash of the field standing at a place in a table, the last field's when the place is past the end.
- * @param region - The region the table scrolls in, none once it left the page.
- * @param at - The place.
- * @returns The trash, none while the table holds no field.
+ * Returns the Delete button of the field at a place in a table, the last field's when the place is past the end.
+ * @param scrollBox - The box the table scrolls in, none once it left the page.
+ * @param rowIndex - The place.
+ * @returns The button, none while the table holds no field.
  */
-function trashAt(region: HTMLElement | null, at: number): HTMLElement | null {
-	const rows = [...(region?.querySelectorAll(FIELD_ROWS) ?? [])]
-	return rows[Math.min(at, rows.length - 1)]?.querySelector<HTMLElement>(TRASH) ?? null
+function deleteButtonAt(scrollBox: HTMLElement | null, rowIndex: number): HTMLElement | null {
+	const rows = [...(scrollBox?.querySelectorAll(FIELD_ROWS) ?? [])]
+	return rows[Math.min(rowIndex, rows.length - 1)]?.querySelector<HTMLElement>(DELETE_BUTTON) ?? null
 }
 
 /**
- * Moves a loose focus to the trash of the field now standing where a deleted one stood, else to the region.
- * @param region - The region the table scrolls in, none once it left with its last field.
- * @param at - The place the deleted field stood at.
- * @param onEmpty - What takes the focus once the region left, nothing for a region that stays.
+ * Moves a lost focus to the Delete button of the field now standing where a deleted one stood, else to the box.
+ * @param scrollBox - The box the table scrolls in, none once it left with its last field.
+ * @param rowIndex - The place the deleted field stood at.
+ * @param onEmpty - What takes the focus once the box left, nothing for a box that stays.
  */
-function keepFocus(region: HTMLElement | null, at: number, onEmpty?: () => void) {
-	if (!focusLoose()) {
+function moveLostFocus(scrollBox: HTMLElement | null, rowIndex: number, onEmpty?: () => void) {
+	if (!isFocusLost()) {
 		return
 	}
-	const target = trashAt(region, at) ?? region
+	const target = deleteButtonAt(scrollBox, rowIndex) ?? scrollBox
 	if (target === null) {
 		onEmpty?.()
 	} else {
@@ -241,23 +241,27 @@ function keepFocus(region: HTMLElement | null, at: number, onEmpty?: () => void)
 
 /**
  * Keeps the focus in a fields table once a deleted field left it, and returns what notes a delete that landed.
- * @param region - The region the table scrolls in.
+ * @param scrollBoxRef - The box the table scrolls in.
  * @param fields - The fields the table holds, as last read.
- * @param onEmpty - What takes the focus once the region left with its last field, nothing for a region that stays.
+ * @param onEmpty - What takes the focus once the box left with its last field, nothing for a box that stays.
  * @returns What notes the key and the place of a field whose delete landed.
  */
-function useFocusKept(region: RefObject<HTMLDivElement | null>, fields: ContentField[], onEmpty?: () => void) {
-	const gone = useRef<Gone | null>(null)
+function useFocusAfterDelete(
+	scrollBoxRef: RefObject<HTMLDivElement | null>,
+	fields: ContentField[],
+	onEmpty?: () => void,
+) {
+	const deletedFieldRef = useRef<DeletedField | null>(null)
 	useLayoutEffect(() => {
-		const left = gone.current
-		if (left === null || fields.some((field) => field.key === left.key)) {
+		const deletedField = deletedFieldRef.current
+		if (deletedField === null || fields.some((field) => field.key === deletedField.key)) {
 			return
 		}
-		gone.current = null
-		keepFocus(region.current, left.at, onEmpty)
-	}, [region, fields, onEmpty])
-	return (key: string, at: number) => {
-		gone.current = { key, at }
+		deletedFieldRef.current = null
+		moveLostFocus(scrollBoxRef.current, deletedField.rowIndex, onEmpty)
+	}, [scrollBoxRef, fields, onEmpty])
+	return (key: string, rowIndex: number) => {
+		deletedFieldRef.current = { key, rowIndex }
 	}
 }
 
@@ -600,52 +604,52 @@ interface Container {
 	onEmpty: () => void
 }
 
-/** The words an open container shows around what it holds: its title, its region, its empty line and its add title. */
-interface PartWords {
+/** The labels of the section holding an open container's fields: its title, table name, empty line and add title. */
+interface SectionLabels {
 	title: string
-	/** The name of the region, which a screen reader also hears for the title. */
-	region: string
-	empty: string
-	add: string
+	/** The name of the box the table scrolls in, which a screen reader also hears for the title. */
+	tableName: string
+	emptyMessage: string
+	addTitle: string
 	/** The add title as a screen reader hears it, naming the container. */
-	addHeard: string
+	spokenAddTitle: string
 }
 
 /**
- * Returns the words an open container shows around what it holds, naming layouts inside a flexible content field.
+ * Returns the labels of the section holding a container's fields, which are layouts in a flexible content field.
  * @param container - The open container.
- * @returns The words.
+ * @returns The labels.
  */
-function partWords(container: ContentField): PartWords {
-	const named = { field: container.label }
+function sectionLabelsOf(container: ContentField): SectionLabels {
+	const labelValues = { field: container.label }
 	if (holdsLayouts(container.kind)) {
 		return {
 			title: __('Layouts', 'gophenberg'),
-			region: sprintf(__('Layouts of %(field)s', 'gophenberg'), named),
-			empty: __('No layouts yet.', 'gophenberg'),
-			add: __('Add a layout', 'gophenberg'),
-			addHeard: sprintf(__('Add layout to %(field)s', 'gophenberg'), named),
+			tableName: sprintf(__('Layouts of %(field)s', 'gophenberg'), labelValues),
+			emptyMessage: __('No layouts yet.', 'gophenberg'),
+			addTitle: __('Add a layout', 'gophenberg'),
+			spokenAddTitle: sprintf(__('Add layout to %(field)s', 'gophenberg'), labelValues),
 		}
 	}
 	return {
 		title: __('Sub fields', 'gophenberg'),
-		region: sprintf(__('Sub fields of %(field)s', 'gophenberg'), named),
-		empty: __('No sub fields yet.', 'gophenberg'),
-		add: __('Add a field', 'gophenberg'),
-		addHeard: sprintf(__('Add field to %(field)s', 'gophenberg'), named),
+		tableName: sprintf(__('Sub fields of %(field)s', 'gophenberg'), labelValues),
+		emptyMessage: __('No sub fields yet.', 'gophenberg'),
+		addTitle: __('Add a field', 'gophenberg'),
+		spokenAddTitle: sprintf(__('Add field to %(field)s', 'gophenberg'), labelValues),
 	}
 }
 
 /**
- * Renders words shown on screen while a screen reader hears a fuller name in their place.
- * @param props - The words shown and the words heard.
- * @returns The words.
+ * Renders text shown on screen while a screen reader hears a fuller name in its place.
+ * @param props - The text shown and the name a screen reader hears.
+ * @returns The text.
  */
-function Heard(props: { shown: string; heard: string }) {
+function TextWithSpokenName(props: { text: string; spokenName: string }) {
 	return (
 		<>
-			<span aria-hidden="true">{props.shown}</span>
-			<VisuallyHidden render={<span />}>{props.heard}</VisuallyHidden>
+			<span aria-hidden="true">{props.text}</span>
+			<VisuallyHidden render={<span />}>{props.spokenName}</VisuallyHidden>
 		</>
 	)
 }
@@ -661,12 +665,12 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
 	if (!holdsFields(container.kind)) {
 		return null
 	}
-	const sectionLabels = partWords(container)
+	const sectionLabels = sectionLabelsOf(container)
 	return (
 		<Stack direction="column" gap="lg">
 			<Stack direction="column" gap="sm">
 				<SectionTitle>
-					<Heard shown={sectionLabels.title} heard={sectionLabels.region} />
+					<TextWithSpokenName text={sectionLabels.title} spokenName={sectionLabels.tableName} />
 				</SectionTitle>
 				<SubFieldList {...props} sectionLabels={sectionLabels} />
 			</Stack>
@@ -678,7 +682,7 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
 					parent: container.kind,
 					container: container.label,
 				}}
-				title={<Heard shown={sectionLabels.add} heard={sectionLabels.addHeard} />}
+				title={<TextWithSpokenName text={sectionLabels.addTitle} spokenName={sectionLabels.spokenAddTitle} />}
 				level={3}
 				onDone={props.onDone}
 				onRefused={props.onRefused}
@@ -688,23 +692,23 @@ function SubFieldsPart(props: Reporter & FieldsWork & Container) {
 }
 
 /**
- * Renders the region the sub fields or layouts of an open container scroll in, holding a table of the same rows.
+ * Renders the box the sub fields or layouts of an open container scroll in, holding a table of the same rows.
  * @param props - Where the fields stand, what the page holds for them, the container, its path, what takes the focus
- * once its last sub field left, the words around them, and what to report.
- * @returns The region, or the line saying the container holds none yet.
+ * once its last sub field left, the labels around them, and what to report.
+ * @returns The box, or the line saying the container holds none yet.
  */
-function SubFieldList(props: Reporter & FieldsWork & Container & { sectionLabels: PartWords }) {
-	const region = useRef<HTMLDivElement>(null)
-	const noteDeletedField = useFocusKept(region, props.container.fields, props.onEmpty)
+function SubFieldList(props: Reporter & FieldsWork & Container & { sectionLabels: SectionLabels }) {
+	const scrollBoxRef = useRef<HTMLDivElement>(null)
+	const noteDeletedField = useFocusAfterDelete(scrollBoxRef, props.container.fields, props.onEmpty)
 	if (props.container.fields.length === 0) {
-		return <Text>{props.sectionLabels.empty}</Text>
+		return <Text>{props.sectionLabels.emptyMessage}</Text>
 	}
 	return (
 		<div
-			ref={region}
+			ref={scrollBoxRef}
 			className="godmin-table-scroll"
 			role="region"
-			aria-label={props.sectionLabels.region}
+			aria-label={props.sectionLabels.tableName}
 			tabIndex={0}
 		>
 			<FieldTable
