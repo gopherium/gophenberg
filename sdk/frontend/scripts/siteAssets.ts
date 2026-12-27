@@ -5,6 +5,8 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { GALLERY_STYLES } from '../editor/galleryStyles.ts'
+
 /** A colour the editor offers under a slug. */
 interface ColorPreset {
 	slug: string
@@ -75,6 +77,7 @@ export function presetsCss(): string {
 		`:root {\n${presetProperties(colors, fontSizes, gradients)}}`,
 		presetClasses(colors, fontSizes, gradients),
 		layoutRules(),
+		GALLERY_STYLES,
 	].join('\n\n')
 }
 

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
+import { GALLERY_STYLES } from '../editor/galleryStyles.ts'
 import {
 	blocksCss,
 	faviconSvg,
@@ -45,6 +46,10 @@ test('presetsCss carries the layout rules the server would otherwise inject', ()
 	expect(css).toContain('.is-layout-flow')
 	expect(css).toContain('.is-layout-constrained')
 	expect(css).toContain('.is-layout-flex')
+})
+
+test('presetsCss lays a gallery out by the rules of the editor canvas', () => {
+	expect(presetsCss()).toContain(GALLERY_STYLES)
 })
 
 test('blocksCss carries the styles the pinned block library ships', () => {

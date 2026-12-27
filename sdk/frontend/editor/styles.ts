@@ -6,6 +6,8 @@ import blockLibraryStyle from '@wordpress/block-library/build-style/style.css?in
 import blockLibraryTheme from '@wordpress/block-library/build-style/theme.css?inline'
 import componentsStyle from '@wordpress/components/build-style/style.css?inline'
 
+import { GALLERY_STYLES } from './galleryStyles'
+
 /** The content and wide sizes of the canvas column. */
 export const CANVAS_LAYOUT = { contentSize: '700px', wideSize: '900px' }
 
@@ -102,4 +104,5 @@ export const CANVAS_STYLES = [
 	{ css: CANVAS_TYPOGRAPHY },
 	{ css: CANVAS_ROOT_PADDING },
 	{ css: CANVAS_LAYOUTS },
+	{ css: GALLERY_STYLES },
 ]
