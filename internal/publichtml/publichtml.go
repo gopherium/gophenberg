@@ -48,7 +48,7 @@ func newPolicy() *bluemonday.Policy {
 // Sanitize returns content carrying only markup a public page may serve, block delimiters intact.
 func Sanitize(content string) string {
 	mark := "gophenberg" + strings.ToLower(rand.Text())
-	markedContent, marksToDelimiters := swapDelimiters(captionStyledContent(content), mark)
+	markedContent, marksToDelimiters := swapDelimiters(figureStyledContent(content), mark)
 	return marksToDelimiters.Replace(policy.Sanitize(markedContent))
 }
 

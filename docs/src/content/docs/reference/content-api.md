@@ -250,10 +250,14 @@ An item's `content` is its block markup as HTML, sanitized for public
 delivery, with the block comment markers intact so a parser can
 identify each block.
 
-The server adds one style to the stored markup. When an Image or
-Gallery block names a caption position, its `figure` carries the
-custom properties that `/gophenberg/blocks.css` reads to place the
-caption.
+The server adds styling to the stored markup of two blocks. When an
+Image or Gallery block names a caption position, its `figure`
+carries the custom properties that `/gophenberg/blocks.css` reads to
+place the caption. The `figure` of a Gallery block also carries the
+class `is-layout-flex` or `is-layout-grid`, and a grid carries its
+columns in the `style` attribute. `/gophenberg/blocks.css` and
+`/gophenberg/presets.css` together lay the pictures out by these
+classes.
 
 The `fields` object carries the item's values, keyed by field key.
 A text, number, date or yes-no field holds its value as it was

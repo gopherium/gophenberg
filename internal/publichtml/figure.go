@@ -12,7 +12,7 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// The names of the blocks whose figure places a caption.
+// The names of the blocks whose figure takes a style.
 const (
 	imageBlockName   = "image"
 	galleryBlockName = "gallery"
@@ -23,6 +23,9 @@ const (
 	captionOverlay = "overlay"
 	captionOutside = "outside"
 )
+
+// styledFigureMarkers are the texts that tell content may hold a figure to style.
+var styledFigureMarkers = []string{`"captionPosition"`, nestedImagesClass}
 
 // pixelSizePattern matches a whole size in pixels.
 var pixelSizePattern = regexp.MustCompile(`^(?:\d*\.)?\d+px$`)
@@ -47,18 +50,18 @@ type openBlock struct {
 	hasCaption  bool
 }
 
-// captionStyler collects the pieces of content and styles each figure whose block names a caption position.
-type captionStyler struct {
+// figureStyler collects the pieces of content and styles the figure of each Image and Gallery block.
+type figureStyler struct {
 	pieces     []string
 	openBlocks []openBlock
 }
 
-// captionStyledContent returns content whose Image and Gallery figures carry the style of their caption position.
-func captionStyledContent(content string) string {
-	if !strings.Contains(content, `"captionPosition"`) {
+// figureStyledContent returns content whose Image and Gallery figures carry their caption position and layout.
+func figureStyledContent(content string) string {
+	if !slices.ContainsFunc(styledFigureMarkers, func(marker string) bool { return strings.Contains(content, marker) }) {
 		return content
 	}
-	var styler captionStyler
+	var styler figureStyler
 	tokens := html.NewTokenizer(strings.NewReader(content))
 	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
 		raw := string(tokens.Raw())
@@ -77,7 +80,7 @@ func captionStyledContent(content string) string {
 }
 
 // readComment opens or closes a block when the raw comment is a delimiter.
-func (s *captionStyler) readComment(raw string) {
+func (s *figureStyler) readComment(raw string) {
 	parts := blockDelimiter.FindStringSubmatch(raw)
 	if parts == nil || parts[0] != raw {
 		return
@@ -92,12 +95,12 @@ func (s *captionStyler) readComment(raw string) {
 	case comment.isClosing:
 		s.closeInnermostBlock()
 	case !comment.isVoid:
-		s.openBlocks = append(s.openBlocks, openBlock{name: comment.name, attributes: comment.captionAttributes()})
+		s.openBlocks = append(s.openBlocks, openBlock{name: comment.name, attributes: comment.imageOrGalleryAttributes()})
 	}
 }
 
-// captionAttributes returns the attributes of an Image or Gallery block, and none for another block or bad JSON.
-func (c blockComment) captionAttributes() map[string]any {
+// imageOrGalleryAttributes returns the attributes of an Image or Gallery block, none for another block or bad JSON.
+func (c blockComment) imageOrGalleryAttributes() map[string]any {
 	if c.name != imageBlockName && c.name != galleryBlockName {
 		return nil
 	}
@@ -109,7 +112,7 @@ func (c blockComment) captionAttributes() map[string]any {
 }
 
 // readStartTag records the first figure and the caption of the innermost open block.
-func (s *captionStyler) readStartTag(tag html.Token) {
+func (s *figureStyler) readStartTag(tag html.Token) {
 	if len(s.openBlocks) == 0 {
 		return
 	}
@@ -123,7 +126,7 @@ func (s *captionStyler) readStartTag(tag html.Token) {
 }
 
 // closeInnermostBlock styles the figure of the innermost open block and drops the block.
-func (s *captionStyler) closeInnermostBlock() {
+func (s *figureStyler) closeInnermostBlock() {
 	lastIndex := len(s.openBlocks) - 1
 	if lastIndex < 0 {
 		return
@@ -133,16 +136,21 @@ func (s *captionStyler) closeInnermostBlock() {
 	if block.figure == nil {
 		return
 	}
-	if style := s.captionStyle(block); style != "" {
-		s.pieces[block.figureIndex] = styledTag(*block.figure, style)
+	layoutType := block.galleryLayoutType()
+	style := s.captionStyle(block)
+	if layoutType == gridLayout {
+		style += block.gridColumnsStyle()
+	}
+	if style != "" || layoutType != "" {
+		s.pieces[block.figureIndex] = styledTag(*block.figure, galleryLayoutClasses(layoutType), style)
 	}
 }
 
 // captionStyle returns the declarations a block's figure needs for its caption position, empty for none.
-func (s *captionStyler) captionStyle(block openBlock) declarations {
+func (s *figureStyler) captionStyle(block openBlock) declarations {
 	position := block.attributes["captionPosition"]
 	switch {
-	case block.name == galleryBlockName && position == captionOutside && hasClass(*block.figure, "has-nested-images"):
+	case block.name == galleryBlockName && position == captionOutside && hasClass(*block.figure, nestedImagesClass):
 		return "--wp--gallery-caption-position:outside;"
 	case block.name != imageBlockName || !block.hasCaption:
 		return ""
@@ -155,7 +163,7 @@ func (s *captionStyler) captionStyle(block openBlock) declarations {
 }
 
 // overlaySizeStyle returns the declaration keeping an overlay as wide as its picture, empty when the layout does.
-func (s *captionStyler) overlaySizeStyle(block openBlock) declarations {
+func (s *figureStyler) overlaySizeStyle(block openBlock) declarations {
 	width := pixelSize(block.attributes["width"])
 	switch {
 	case s.isSizedByLayout(block):
@@ -169,7 +177,7 @@ func (s *captionStyler) overlaySizeStyle(block openBlock) declarations {
 }
 
 // isSizedByLayout reports whether an image's gallery, alignment or shape sets how wide its caption is.
-func (s *captionStyler) isSizedByLayout(block openBlock) bool {
+func (s *figureStyler) isSizedByLayout(block openBlock) bool {
 	align := block.attributes["align"]
 	return align == "wide" || align == "full" ||
 		hasClass(*block.figure, "has-custom-border") || hasClass(*block.figure, "is-style-rounded") ||
@@ -196,13 +204,26 @@ func hasClass(tag html.Token, class string) bool {
 	})
 }
 
-// styledTag returns a tag as markup, with the declarations before the ones it has.
-func styledTag(tag html.Token, style declarations) string {
-	styleIndex := slices.IndexFunc(tag.Attr, func(attribute html.Attribute) bool { return attribute.Key == "style" })
-	if styleIndex < 0 {
-		tag.Attr = append(tag.Attr, html.Attribute{Key: "style", Val: string(style)})
-		return tag.String()
+// styledTag returns a tag as markup, with the classes it lacks and the declarations before the ones it has.
+func styledTag(tag html.Token, classes []string, style declarations) string {
+	for _, class := range classes {
+		if !hasClass(tag, class) {
+			*attributeValue(&tag, "class") += " " + class
+		}
 	}
-	tag.Attr[styleIndex].Val = string(style) + tag.Attr[styleIndex].Val
+	if style != "" {
+		value := attributeValue(&tag, "style")
+		*value = string(style) + *value
+	}
 	return tag.String()
+}
+
+// attributeValue returns the place of an attribute's value in a tag, adding an empty attribute when it has none.
+func attributeValue(tag *html.Token, key string) *string {
+	index := slices.IndexFunc(tag.Attr, func(attribute html.Attribute) bool { return attribute.Key == key })
+	if index < 0 {
+		index = len(tag.Attr)
+		tag.Attr = append(tag.Attr, html.Attribute{Key: key})
+	}
+	return &tag.Attr[index].Val
 }

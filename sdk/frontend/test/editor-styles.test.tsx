@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 
 import ambient from '../editor/ambient.ts?raw'
 import { CANVAS_LAYOUT, CANVAS_STYLES } from '../editor'
+import { GALLERY_STYLES } from '../editor/galleryStyles'
 
 const CONSTRAINED_CHILD = '.is-layout-constrained > :where(:not(.alignleft):not(.alignright):not(.alignfull))'
 
@@ -123,4 +124,26 @@ test('floats left and right blocks and centres a centred one, as the WordPress f
 		'.is-layout-flow > .aligncenter, .is-layout-constrained > .aligncenter ' +
 			'{ margin-left: auto !important; margin-right: auto !important; }',
 	)
+})
+
+test('lays the pictures of a gallery out in rows or in a grid, with a gap between them that a theme can set', () => {
+	const css = canvasCss()
+
+	expect(css).toContain('.wp-block-gallery.is-layout-flex { display: flex; flex-wrap: wrap; }')
+	expect(css).toContain('.wp-block-gallery.is-layout-grid { display: grid; }')
+	expect(css).toContain(
+		'.wp-block-gallery:is(.is-layout-flex, .is-layout-grid) { ' +
+			'--wp--style--unstable-gallery-gap: var(--wp--style--gallery-gap-default, 1.2rem); ' +
+			'gap: var(--wp--style--unstable-gallery-gap); }',
+	)
+})
+
+test('leaves only the gap between the pictures of a gallery and its caption', () => {
+	expect(canvasCss()).toContain(
+		'.wp-block-gallery:is(.is-layout-flex, .is-layout-grid) > figcaption { margin: 0; }',
+	)
+})
+
+test('styles the galleries of the canvas after the WordPress stylesheets', () => {
+	expect(CANVAS_STYLES.at(-1)).toEqual({ css: GALLERY_STYLES })
 })

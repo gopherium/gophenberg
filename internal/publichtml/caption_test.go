@@ -153,10 +153,10 @@ func TestSanitizeStylesTheCaptionPositionOfAGallery(t *testing.T) {
 	image := imageBlock(`{"sizeSlug":"large"}`, `class="wp-block-image"`)
 	attributes := `{"linkTo":"none","captionPosition":"outside"}`
 
-	got := publichtml.Sanitize(galleryBlock(attributes, `class="wp-block-gallery has-nested-images"`, image+image))
+	got := publichtml.Sanitize(galleryBlock(attributes, storedGalleryClass, image+image))
 
 	want := galleryBlock(attributes,
-		`class="wp-block-gallery has-nested-images" style="--wp--gallery-caption-position:outside;"`, image+image)
+		flexGalleryClass+` style="--wp--gallery-caption-position:outside;"`, image+image)
 	if got != want {
 		t.Errorf("Sanitize() = %q, want %q", got, want)
 	}
@@ -167,8 +167,7 @@ func TestSanitizeLeavesTheCaptionSizeOfAGalleryImageToTheGallery(t *testing.T) {
 
 	attributes := `{"sizeSlug":"large","captionPosition":"overlay"}`
 	gallery := func(figureAttributes string) string {
-		return galleryBlock(`{"linkTo":"none"}`, `class="wp-block-gallery has-nested-images"`,
-			imageBlock(attributes, figureAttributes))
+		return galleryBlock(`{"linkTo":"none"}`, flexGalleryClass, imageBlock(attributes, figureAttributes))
 	}
 
 	got := publichtml.Sanitize(gallery(`class="wp-block-image"`))
@@ -250,7 +249,7 @@ func TestSanitizeStylesTheCaptionPositionOfABlockWithoutItsClosingDelimiter(t *t
 		{
 			name: "inside a gallery that has one",
 			content: func(imageStyle, galleryStyle string) string {
-				return galleryBlock(`{"captionPosition":"outside"}`, `class="has-nested-images"`+galleryStyle,
+				return galleryBlock(`{"captionPosition":"outside"}`, flexGalleryClass+galleryStyle,
 					openImage(imageStyle))
 			},
 		},
