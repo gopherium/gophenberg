@@ -4,6 +4,7 @@ package content_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -68,6 +69,27 @@ func TestDerivedRouteWordMalformedNamesTheTypeAndTheWord(t *testing.T) {
 	}
 	if want := `content: invalid route word: "3D Pages" would answer under "3d-pages"`; err.Error() != want {
 		t.Errorf("message = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestDerivedRouteWordErrorNamesTheWordOnlyWhenItCausedTheFailure(t *testing.T) {
+	t.Parallel()
+
+	page := content.Type{Key: "page", PluralLabel: "Pages", RouteWord: "pages"}
+	tests := map[string]struct{ cause, want error }{
+		"a reserved word":  {content.ErrRouteWordReserved, content.DerivedRouteWordReserved(page)},
+		"a taken word":     {content.ErrRouteWordTaken, content.DerivedRouteWordTaken(page)},
+		"a malformed word": {content.ErrInvalidRouteWord, content.DerivedRouteWordMalformed(page)},
+		"another failure":  {content.ErrInvalidLabel, content.ErrInvalidLabel},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := content.DerivedRouteWordError(page, test.cause); !reflect.DeepEqual(got, test.want) {
+				t.Errorf("error = %v, want %v", got, test.want)
+			}
+		})
 	}
 }
 
