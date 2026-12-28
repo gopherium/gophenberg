@@ -141,7 +141,7 @@ release-archives:
 			LICENSE LICENSES NOTICE gophenberg release.json || exit 1; \
 	done
 
-release-store:
+release-store: $(filter build-release release-archives,$(MAKECMDGOALS))
 	@test "$$(go env GOOS)" = linux || { echo "make release-store runs on Linux only"; exit 1; }
 	@$(GNU_TAR_CHECK)
 	platform="linux_$$(go env GOARCH)" && program="$(RELEASE_DIR)/$$platform/gophenberg" && \

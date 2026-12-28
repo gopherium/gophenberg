@@ -89,6 +89,14 @@ func TestMakeReleaseStorePacksTheStoreOfTheReleaseProgramTheSameWayEveryTime(t *
 	}
 }
 
+func TestMakeReleaseStoreWaitsForTheTargetThatBuildsItsProgram(t *testing.T) {
+	t.Parallel()
+
+	for _, buildTarget := range []string{"build-release", "release-archives"} {
+		packedStore(t, storeRepo(t), "-j2", "release-store", buildTarget)
+	}
+}
+
 func TestMakeReleaseStoreAsksForAReleaseProgramFirst(t *testing.T) {
 	t.Parallel()
 
