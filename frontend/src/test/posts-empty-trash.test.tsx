@@ -505,9 +505,9 @@ test('says only what stays when nothing went', async () => {
 })
 
 test.each([
-	{ ending: 'nothing went', status: 200, toast: '2 items stay in the trash.' },
-	{ ending: 'the server rejected the emptying', status: 500, toast: 'The trash could not be emptied.' },
-])('returns the focus to More options when $ending', async ({ status, toast }) => {
+	{ outcome: 'nothing went', status: 200, toast: '2 items stay in the trash.' },
+	{ outcome: 'the server rejected the emptying', status: 500, toast: 'The trash could not be emptied.' },
+])('returns the focus to More options when $outcome', async ({ status, toast }) => {
 	vi.spyOn(console, 'error').mockImplementation(() => {})
 	server.use(http.delete('/api/content/trash', () => HttpResponse.json({ deleted: 0, kept: 2 }, { status })))
 	renderAt('/content/post')
