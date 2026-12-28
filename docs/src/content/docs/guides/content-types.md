@@ -118,7 +118,7 @@ label that makes a word first.
 
 Handing the root over is refused when that word is one Gophenberg keeps, like
 the label Page gives, when another type already uses it, or when the
-label of a type keyed `page` makes no usable word. The message names
+label of a type keyed `page` makes an invalid word. The message names
 the type and the word. It is also refused when it would move an item to
 a numbered page of the front page, like a page filed at
 `/pages/page/2`. Relabel the type or rename the item, then try again.
@@ -126,7 +126,7 @@ When an import brings a new default type and your site keeps its own
 root, the new type gets its route word the same way. The import is
 refused before it changes anything when that word is one Gophenberg
 keeps, when another type already uses it, on the site or in the file,
-or when the label of a type keyed `page` makes no usable word. The
+or when the label of a type keyed `page` makes an invalid word. The
 message names the new type and the word. Change the type's plural label
 in the definitions file, then import it again.
 
