@@ -160,6 +160,24 @@ test('publishes what was written without a draft save first', async ({ page }) =
 	await expect(canvas(page).getByText(PARAGRAPH)).toBeVisible()
 })
 
+test('publishes a new post at the address its title gives', async ({ page }) => {
+	const title = `Summer Opening Hours ${RUN}`
+	const titleSlug = `summer-opening-hours-${RUN}`
+	await openNewDraft(page)
+
+	await writeThePost(page, title)
+	await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue(titleSlug)
+	await page.getByRole('button', { name: 'Save draft' }).click()
+	await expect(shown(page, 'Draft saved.')).toBeVisible()
+	await page.getByRole('button', { name: 'Publish', exact: true }).click()
+	await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
+	await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue(titleSlug)
+
+	const answer = await page.goto(`/${titleSlug}`)
+	expect(answer?.status()).toBe(200)
+	await expect(page.getByRole('heading', { name: title })).toBeVisible()
+})
+
 test('keeps an edit made to an already published post', async ({ page }) => {
 	const addedText = `The words the update added ${RUN}.`
 	await openNewDraft(page)
