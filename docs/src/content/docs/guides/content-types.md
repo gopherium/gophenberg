@@ -145,9 +145,9 @@ Document panel then offers a **Parent** select, and a child's address
 carries the chain of its parents: `/pages/about/team` is the page
 `team` inside `about`.
 
-Publish a parent before its children. A parent takes its slug from
-its title when you first publish it, and the address of every child
-moves with it, also of those already published.
+Publish a parent before its children. Unless you chose its slug, a
+parent takes it from its title when you first publish it, and the
+address of every child moves with it, also of those already published.
 
 Nesting goes at most ten levels deep. An item holding children cannot
 be trashed until its children move or go first.

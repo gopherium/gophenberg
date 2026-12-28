@@ -81,8 +81,10 @@ A new post takes its slug from the title it has when you first
 publish it or make it private. Until then the slug field follows the
 title as you type. A slug you type yourself stays, whatever the title
 becomes, and so does the slug of a duplicate, which comes from the
-title the copy starts with. Once a post has been published, a new
-title leaves its address alone, so links to it keep working.
+title the copy starts with. On a saved draft, `untitled` or a numbered
+form like `untitled-2` counts as no slug, so the title replaces it.
+Once a post has been published, a new title leaves its address alone,
+so links to it keep working.
 
 To take the slug from the title again, clear the slug field and save.
 This also helps a post you published without a title, which answers
