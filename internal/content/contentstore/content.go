@@ -260,40 +260,45 @@ func listedContent(row ListedRow) content.ListedItem {
 	}
 }
 
-// Update stores the item's editable fields and any snapshot, settling its address among its siblings.
+// Update stores the item's editable fields and any snapshot, suffixing its slug until its address is free.
 func (s *Store) Update(
 	ctx context.Context, c content.Content, expectedUpdatedAt time.Time, snapshot *content.Revision,
 	revisionCap int,
 ) (content.Content, error) {
-	slug, err := s.freeSiblingSlug(ctx, c)
-	if err != nil {
-		return content.Content{}, fmt.Errorf("%s: update content: %w", s.backend.Engine, err)
+	for attempt := 1; attempt <= slugAttempts; attempt++ {
+		slug := numberedSlug(c.Slug, attempt)
+		isTaken, err := s.isSiblingSlugTaken(ctx, c, slug)
+		if err != nil {
+			return content.Content{}, err
+		}
+		if isTaken {
+			continue
+		}
+		updated, err := s.update(ctx, c, slug, expectedUpdatedAt, snapshot, revisionCap)
+		if slugRetries[s.broken(err)] {
+			continue
+		}
+		return updated, err
 	}
-	updated, err := s.update(ctx, c, slug, expectedUpdatedAt, snapshot, revisionCap)
+	updated, err := s.update(ctx, c, identifiedSlug(c.Slug, c.ID), expectedUpdatedAt, snapshot, revisionCap)
 	if s.broken(err) == typestore.ContentPathUnique {
 		return content.Content{}, content.ErrSlugTaken
 	}
 	return updated, err
 }
 
-// freeSiblingSlug returns the slug the item may carry beside its siblings.
-func (s *Store) freeSiblingSlug(ctx context.Context, c content.Content) (string, error) {
-	for attempt := 1; attempt <= slugAttempts; attempt++ {
-		slug := numberedSlug(c.Slug, attempt)
-		taken, err := s.backend.Pool.SiblingSlugTaken(ctx, SiblingSlug{
-			Type:     c.Type,
-			ParentID: c.ParentID,
-			Slug:     slug,
-			ID:       c.ID,
-		})
-		if err != nil {
-			return "", fmt.Errorf("read sibling slugs: %w", err)
-		}
-		if !taken {
-			return slug, nil
-		}
+// isSiblingSlugTaken reports whether a sibling of the item carries slug.
+func (s *Store) isSiblingSlugTaken(ctx context.Context, c content.Content, slug string) (bool, error) {
+	isTaken, err := s.backend.Pool.SiblingSlugTaken(ctx, SiblingSlug{
+		Type:     c.Type,
+		ParentID: c.ParentID,
+		Slug:     slug,
+		ID:       c.ID,
+	})
+	if err != nil {
+		return false, fmt.Errorf("%s: update content: read sibling slugs: %w", s.backend.Engine, err)
 	}
-	return "", content.ErrSlugTaken
+	return isTaken, nil
 }
 
 // update writes the content item, its descendants and any snapshot under slug.

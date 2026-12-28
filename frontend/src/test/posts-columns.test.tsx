@@ -449,6 +449,14 @@ test('heads the columns of a nesting type as the WordPress page list does', () =
 	expect(labels).toEqual(['Title', 'Excerpt', 'Author', 'Status', 'Date', 'Slug', 'Parent'])
 })
 
+test('lists the slug of the title for a draft stored without one, as the editor shows it', () => {
+	const slugColumn = postFields(placeholderType('post')).find((column) => column.id === 'slug')
+	const draft = { ...listedPost(), slug: 'untitled', title: 'Summer Hours', status: 'draft', publishedAt: null }
+
+	expect(slugColumn?.getValue?.({ item: draft })).toBe('summer-hours')
+	expect(slugColumn?.getValue?.({ item: listedPost() })).toBe('one')
+})
+
 test('offers no way to hide the title column', async () => {
 	declaring([])
 	renderAt('/content/post')

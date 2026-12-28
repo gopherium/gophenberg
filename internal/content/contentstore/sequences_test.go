@@ -833,18 +833,3 @@ func TestEachMethodStopsWhereAnEntryFailsAndEndsItsTransactionAsPgxDoes(t *testi
 		}
 	}
 }
-
-func TestUpdateAnswersSlugTakenWhenTheDeferredAddressCheckFailsTheCommit(t *testing.T) {
-	t.Parallel()
-
-	sq := updateSequences["Update keeping its address and a snapshot"]
-	sq.stocked = siteWith(func(stocked *shelf) { stocked.commits = addressTaken })
-
-	f, value, err := sq.runOn(t, noFailure)
-
-	if err != content.ErrSlugTaken {
-		t.Errorf("error = %v, want %v", err, content.ErrSlugTaken)
-	}
-	checkLog(t, f.log, sq.golden)
-	checkZero(t, value)
-}

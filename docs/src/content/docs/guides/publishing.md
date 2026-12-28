@@ -77,10 +77,24 @@ The slug is the last part of the post's address on your site, as in
 `/hello-world`, editable in the Document tab. If your choice is taken
 or invalid, the server settles a valid one during the save.
 
-A new post takes its slug from the title. Accented letters become
-plain ones, so "Café" gives `cafe`, and letters of other alphabets,
-such as Chinese or Greek, stay as they are. Words in scripts with
-vowel signs, such as Hindi or Thai, stay whole.
+A new post takes its slug from the title it has when you first
+publish it or make it private. Until then the slug field follows the
+title as you type. A slug you type yourself stays, whatever the title
+becomes, and so does the slug of a duplicate, which comes from the
+title the copy starts with. On a saved draft, `untitled` or a numbered
+form like `untitled-2` counts as no slug, so the title replaces it.
+Once a post has been published, a new title leaves its address alone,
+so links to it keep working.
+
+To take the slug from the title again, clear the slug field and save.
+This also helps a post you published without a title, which answers
+at `/untitled` or a numbered address like it. On a published post it
+changes the address, so links to the old one stop working.
+
+Accented letters become plain ones, so "Café" gives `cafe`, and
+letters of other alphabets, such as Chinese or Greek, stay as they
+are. Words in scripts with vowel signs, such as Hindi or Thai, stay
+whole.
 
 The excerpt is a short summary shown on listing pages. The RSS
 feed does not use it: feed readers receive the full content.

@@ -191,6 +191,17 @@ test('keeps a slug typed while a save runs', async () => {
 	expect(result.current.dirty).toBe(true)
 })
 
+test('keeps the word untitled typed as the slug while a publish names the post after its title', async () => {
+	const { result } = renderBuffer({ title: 'Summer opening hours', slug: 'untitled' })
+
+	await runWrite(result, 'publish', { slug: 'summer-opening-hours', status: 'published' }, (buffer) =>
+		buffer.setSlug('untitled'),
+	)
+
+	expect(result.current.slug).toBe('untitled')
+	expect(result.current.dirty).toBe(true)
+})
+
 test('keeps a status picked while a publish runs', async () => {
 	const { result } = renderBuffer()
 

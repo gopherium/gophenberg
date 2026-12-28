@@ -279,20 +279,58 @@ func (s *server) patchContent(
 // applyEdit applies the whole edit, reporting whether the item moved and whether a snapshot is due.
 func (s *server) applyEdit(
 	r *http.Request, c *content.Content, req contentPatchRequest,
-) (changed, snapshotted bool, err error) {
-	changed, snapshotted, err = req.applyTo(c)
+) (isChanged, isSnapshotDue bool, err error) {
+	previous := *c
+	isChanged, isSnapshotDue, err = req.applyTo(c)
 	if err != nil {
 		return false, false, err
 	}
-	valued, err := s.applyValues(r, c, req.Fields)
+	haveValuesMoved, err := s.applyValues(r, c, req.Fields)
 	if err != nil {
 		return false, false, err
 	}
-	nested, err := s.nestAsked(r, c, req)
+	hasAddressMoved, err := s.moveAddress(r, c, previous, req)
 	if err != nil {
 		return false, false, err
 	}
-	return changed || valued || nested, snapshotted || valued, nil
+	return isChanged || haveValuesMoved || hasAddressMoved, isSnapshotDue || haveValuesMoved, nil
+}
+
+// moveAddress files the item under the parent asked and, when due, the slug of its title, reporting whether it moved.
+func (s *server) moveAddress(
+	r *http.Request, c *content.Content, previous content.Content, req contentPatchRequest,
+) (bool, error) {
+	hasParentMoved, err := s.nestAsked(r, c, req)
+	if err != nil {
+		return false, err
+	}
+	hasSlugMoved, err := req.renameUntitled(c, previous)
+	return hasParentMoved || hasSlugMoved, err
+}
+
+// renameUntitled gives the item the slug of its title when the request leaves it to that, reporting whether it moved.
+func (req contentPatchRequest) renameUntitled(c *content.Content, previous content.Content) (bool, error) {
+	if c.PublishedAt == nil && c.Status != content.StatusPrivate {
+		return false, nil
+	}
+	if !req.leavesSlugToTitle(*c, previous) {
+		return false, nil
+	}
+	renamed, err := c.RenameUntitled()
+	if err != nil || renamed.Slug == c.Slug {
+		return false, err
+	}
+	renamed.UpdatedAt = time.Now().UTC()
+	*c = renamed
+	return true, nil
+}
+
+// leavesSlugToTitle reports whether the request empties the slug, or moves an unpublished item on without a new one.
+func (req contentPatchRequest) leavesSlugToTitle(c, previous content.Content) bool {
+	if req.Slug != nil && *req.Slug != previous.Slug {
+		return content.SlugOf(*req.Slug) == ""
+	}
+	return previous.PublishedAt == nil && c.Status != previous.Status
 }
 
 // applyValues merges what the request carries and gates publishing, reporting whether the values moved.

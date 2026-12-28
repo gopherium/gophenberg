@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -325,34 +326,101 @@ func TestCreateTriesEveryNumberedSlugThenTheIdentifiedOneBeforeAnsweringSlugTake
 	}
 }
 
-func TestUpdateTriesEveryNumberedSiblingSlugBeforeAnsweringSlugTaken(t *testing.T) {
+func TestUpdateGivesTheSlugTheIDOnceEveryNumberIsTaken(t *testing.T) {
 	t.Parallel()
 
 	f := newFake(t, site(), noFailure)
-	var slugs []string
-	stocked := f.shelf
+	var takenSlugs []string
 	for attempt := 1; attempt <= slugAttempts; attempt++ {
 		slug := numberedSlug("hello", attempt)
-		slugs = append(slugs, slug)
-		stocked.items = append(stocked.items, storedRow(ContentRow{ID: newID, Type: "post", Slug: slug}))
+		takenSlugs = append(takenSlugs, slug)
+		f.shelf.items = append(f.shelf.items, storedRow(ContentRow{ID: newID, Type: "post", Slug: slug}))
 	}
-	f.shelf = stocked
 
-	_, err := f.store(dbkit.Postgres).Update(t.Context(), retitledHello, shelvedAt, nil, 0)
+	updated, err := f.store(dbkit.Postgres).Update(t.Context(), retitledHello, shelvedAt, nil, 0)
 
-	if want := "postgres: update content: " + content.ErrSlugTaken.Error(); err == nil || err.Error() != want {
-		t.Fatalf("Update() error = %v, want %q", err, want)
+	if err != nil {
+		t.Fatalf("Update() error = %v, want nil", err)
 	}
-	if !errors.Is(err, content.ErrSlugTaken) {
-		t.Errorf("errors.Is(%v, %v) = false, want slug taken carried", err, content.ErrSlugTaken)
+	if want := identifiedSlug("hello", helloID); updated.Slug != want {
+		t.Errorf("Slug = %q, want %q", updated.Slug, want)
 	}
-	if len(f.log) != slugAttempts {
-		t.Errorf("log holds %d entries, want one sibling read per attempt", len(f.log))
-	}
-	for i, entry := range f.log {
-		if read := entry.args.(SiblingSlug); read.Slug != slugs[i] {
-			t.Errorf("read %d asked for %q, want %q", i, read.Slug, slugs[i])
+	var triedSlugs []string
+	for _, entry := range f.log {
+		if sibling, isSiblingRead := entry.args.(SiblingSlug); isSiblingRead {
+			triedSlugs = append(triedSlugs, sibling.Slug)
 		}
+	}
+	if !slices.Equal(triedSlugs, takenSlugs) {
+		t.Errorf("slugs tried = %q, want %q", triedSlugs, takenSlugs)
+	}
+}
+
+// writtenSlugs returns the slug of every item edit the fake logged.
+func writtenSlugs(f *fakeBackend) []string {
+	var slugs []string
+	for _, entry := range f.log {
+		if edit, isEdit := entry.args.(editing); isEdit {
+			slugs = append(slugs, edit.Row.Slug)
+		}
+	}
+	return slugs
+}
+
+func TestUpdateTriesTheNextSlugWhenAnotherWriteTakesItsAddressFirst(t *testing.T) {
+	t.Parallel()
+
+	candidateSlugs := []string{"hello"}
+	for attempt := 2; attempt <= slugAttempts; attempt++ {
+		candidateSlugs = append(candidateSlugs, fmt.Sprintf("hello-%d", attempt))
+	}
+	candidateSlugs = append(candidateSlugs, "hello-"+strings.ReplaceAll(helloID.String(), "-", ""))
+
+	for name, tc := range map[string]struct {
+		failure      error
+		failureCount int
+	}{
+		"the address is taken once":        {failure: addressTaken, failureCount: 1},
+		"the address check deadlocks once": {failure: addressDeadlocked, failureCount: 1},
+		"every numbered address is taken":  {failure: addressTaken, failureCount: slugAttempts},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t, site(), noFailure)
+			f.breaksAt[commitEvent] = map[int]error{}
+			for commit := 1; commit <= tc.failureCount; commit++ {
+				f.breaksAt[commitEvent][commit] = tc.failure
+			}
+
+			updated, err := f.store(dbkit.Postgres).Update(t.Context(), retitledHello, shelvedAt, nil, 0)
+
+			if err != nil {
+				t.Fatalf("Update() error = %v, want nil", err)
+			}
+			if want := candidateSlugs[tc.failureCount]; updated.Slug != want {
+				t.Errorf("Slug = %q, want %q", updated.Slug, want)
+			}
+			if slugs, want := writtenSlugs(f), candidateSlugs[:tc.failureCount+1]; !slices.Equal(slugs, want) {
+				t.Errorf("slugs written = %q, want %q", slugs, want)
+			}
+		})
+	}
+}
+
+func TestUpdateAnswersSlugTakenWhenEvenTheIdentifiedAddressIsTaken(t *testing.T) {
+	t.Parallel()
+
+	f := newFake(t, siteWith(func(stocked *shelf) { stocked.commits = addressTaken })(), noFailure)
+
+	updated, err := f.store(dbkit.Postgres).Update(t.Context(), retitledHello, shelvedAt, nil, 0)
+
+	if err != content.ErrSlugTaken {
+		t.Errorf("Update() error = %v, want %v", err, content.ErrSlugTaken)
+	}
+	checkZero(t, updated)
+	slugs := writtenSlugs(f)
+	if want := identifiedSlug("hello", helloID); len(slugs) != slugAttempts+1 || slugs[slugAttempts] != want {
+		t.Errorf("slugs written = %q, want %d ending with %q", slugs, slugAttempts+1, want)
 	}
 }
 
