@@ -52,6 +52,20 @@ Feature: Managing content types
     Then the request is refused with the code "derived_route_word_reserved"
     And "post" is the default type
 
+  Scenario: The root stays while another type answers under the word the old root would take
+    Given the type "page" labeled "Page" and "Pages" under "pages"
+    And the type "story" labeled "Story" and "Stories" under "posts"
+    When the administrator asks to make "page" the default type
+    Then the request is refused with the code "derived_route_word_taken"
+    And "post" is the default type
+
+  Scenario: The root stays while the label of a type keyed page makes a malformed word
+    Given the type "page" labeled "3D Page" and "3D Pages" under "pages"
+    When the administrator makes "page" the default type
+    And the administrator asks to make "post" the default type
+    Then the request is refused with the code "derived_route_word_malformed"
+    And "page" is the default type
+
   Scenario: Relabeling a type leaves its key and address alone
     When the administrator relabels "post" as "Story" and "Stories"
     Then the type "post" carries the labels "Story" and "Stories"
