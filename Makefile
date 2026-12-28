@@ -212,7 +212,7 @@ cover:
 	rm -rf $(COVERDATA)
 	mkdir -p $(COVERDATA)/bin $(COVERDATA)/counters
 	go build -cover -covermode=atomic -coverpkg=./cmd/... -o $(COVERDATA)/bin \
-		./cmd/doclint ./cmd/pluginwire ./cmd/releasetool
+		./cmd/doclint ./cmd/pluginwire ./cmd/releasetool ./cmd/storetool
 	GOPHENBERG_COVER_BINDIR=$(CURDIR)/$(COVERDATA)/bin \
 	GOPHENBERG_COVER_GOCOVERDIR=$(CURDIR)/$(COVERDATA)/counters \
 	go test -cover -covermode=atomic $(GOTESTFLAGS) $(COVERPKGS) -args -test.gocoverdir=$(CURDIR)/$(COVERDATA)/counters
