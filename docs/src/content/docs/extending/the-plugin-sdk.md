@@ -28,7 +28,6 @@ each version and how to move your plugin to it.
 | Field | What it is |
 | --- | --- |
 | `DB` | The plugin's share of the site's database, described [below](#the-database) |
-| `DatabaseURL` | The PostgreSQL connection string, for a plugin that still opens its own connection. Empty on a SQLite database |
 | `Content` | A read view of published content |
 | `Accounts` | Reads the names, roles and avatars of many accounts in one call, described [below](#reading-account-names) |
 | `Settings` | Reads the plugin's own settings, the ones its `plugin.json` declares, described [below](#settings) |
@@ -194,9 +193,7 @@ opens nothing, no connection, no file and no goroutine. `Start`
 does that. Commands such as `list`, `check` and `migrate` register
 every plugin and stop it again without ever starting it. Only
 `serve` starts the plugins. So `Stop` must work even when `Start`
-never ran, and return by the time its context ends. When `list` or
-`help` registers the plugins, `DatabaseURL` can be empty. On a SQLite
-database it is always empty.
+never ran, and return by the time its context ends.
 
 `serve` takes the plugins one by one. When a plugin fails to
 register, a panic in `Register` included, or fails to declare its
@@ -308,6 +305,10 @@ object naming the file, a relation lists the items it points at,
 and a Linked from field lists the items pointing this way. They are
 data, not markup, so escape them too before serving them as HTML.
 
+Only the site implements the reader, so a test takes
+`sdktest.NewContent` from the conformance kit, see
+[the content reader](/extending/test-a-plugin/#the-content-reader).
+
 ## Reading account names
 
 `deps.Accounts` turns account ids into the names people see. Ask
@@ -392,6 +393,10 @@ it, though it can still be turned off. If the site already holds a
 type or group under the same key, the plugin's declaration is
 skipped and the start log says so.
 
+Only the site implements the registrar, so a test takes
+`sdktest.NewTypes` from the conformance kit, see
+[the type registrar](/extending/test-a-plugin/#the-type-registrar).
+
 ## Commands
 
 A plugin that implements `CommandProvider` offers commands on the
@@ -437,11 +442,12 @@ maps each of the command's own flags the line set to its value as
 text. `Stdout` takes the answer, `Stderr` takes progress and
 warnings, and `Stdin` holds any input. `call.JSON` reports whether
 `-json` was passed, and `call.Encode` writes one JSON document to
-`Stdout`. A command reads its settings and the database address
-from the `Deps` the plugin kept at `Register`. No value saved in the
-admin is among them, see [settings](#settings). `Start` never ran,
-so a command opens what it needs inside `Run` and closes it before
-it returns.
+`Stdout`. A command reads its settings and reaches the site's database
+through the `Deps` the plugin kept at `Register`. No value saved in
+the admin is among the settings, see [settings](#settings). The
+database share, `deps.DB`, is open inside `Run`. `Start` never ran, so
+a command opens anything else it needs inside `Run` and closes it
+before it returns.
 
 A command that sets `Writes` runs on every call, but `call.Apply`
 stays false until `-yes`. The command line does not stop a write,
@@ -1397,9 +1403,9 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
 - New: the conformance kit, the module
   `github.com/gopherium/gophenberg/sdk/sdktest`. A plugin's tests call
   it to check the plugin against the plugin rules, and take from it
-  the settings, the account reader and the database share in place of
-  fakes that embed `sdk.HostOnly`. See
-  [test a plugin](/extending/test-a-plugin/).
+  the settings, the content reader, the account reader, the database
+  share and the type registrar in place of fakes that embed
+  `sdk.HostOnly`. See [test a plugin](/extending/test-a-plugin/).
 - New: the `MigrationProvider` interface. A plugin with a `Migrations`
   method hands the site numbered SQL files, which the site runs on
   PostgreSQL and SQLite. See
@@ -1414,8 +1420,17 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
   [settings](#settings).
 - `Migrator` is gone, a breaking change. The site pauses a plugin with
   a `Migrate` method of its own at the step `migrate`.
+- `Deps.DatabaseURL` is gone, a breaking change. A plugin reaches the
+  site's database through its share, `deps.DB`, see
+  [the database](#the-database).
+- Only the site implements `ContentReader` and `TypeRegistrar` now, a
+  breaking change for a test with a fake of its own. The conformance
+  kit lends both, see [the fakes](/extending/test-a-plugin/#the-fakes).
 - The id `migration` is now reserved, since a plugin under it would
   read its settings beside `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`.
+- The ids `database` and `dev` are now reserved. A plugin's id starts
+  the names of its commands, and the command line keeps these two words
+  for itself.
 - New: on a SQLite database `deps.DB` works as on PostgreSQL, with
   `$1`, `$2` parameters. Before, it answered every statement with an
   error. See [the database](#the-database).
@@ -1486,12 +1501,23 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
    creates them and copies every old row again.
 6. List the engines those files run on under `engines` in
    `plugin.json`.
-7. If your plugin's id is `migration`, give it another one, as step 6
-   of [v0.6.0](#v060) says for the ids reserved there.
+7. If your plugin's id is `migration`, `database` or `dev`, give it
+   another one, as step 6 of [v0.6.0](#v060) says for the ids reserved
+   there. Use the new id in the table names of step 4. The variables of
+   its settings carry the new id too, so tell your operators to rename
+   the ones they set. The content types and field groups your plugin
+   declared stay with the old id. The site keeps them as they are and
+   skips what your plugin declares under the same keys, see
+   [what the site owns and what you own](/extending/declare-content/#what-the-site-owns-and-what-you-own).
 8. If your `Register` answers an error over a setting that is not a
    secret, take that check out and handle the value where you read it.
    `check` and `migrate` do not see a value saved in the admin, so
    they would fail over it.
+9. If your plugin opens a connection from `deps.DatabaseURL`, take that
+   code out and send its statements through `deps.DB`, as
+   [the database](#the-database) shows.
+10. If a test has a fake of its own for the content reader or the type
+    registrar, take `sdktest.NewContent` or `sdktest.NewTypes` instead.
 
 ### v0.6.0
 

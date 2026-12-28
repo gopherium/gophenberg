@@ -546,8 +546,8 @@ PostgreSQL, the session sweep and the scheduled backup included.
 
 Plugins get their share of the database as on PostgreSQL, see
 [the database](/extending/the-plugin-sdk/#the-database) in the plugin
-SDK. Their database address stays empty, so a plugin never opens the
-file itself. They can read posts and account names too, see
+SDK. The site hands them no address of the file, so they reach it
+through that share. They can read posts and account names too, see
 [reading content](/extending/the-plugin-sdk/#reading-content) and
 [reading account names](/extending/the-plugin-sdk/#reading-account-names).
 

@@ -53,6 +53,10 @@ Gophenberg itself: `admin`, `api`, `media`, `gophenberg`,
 refused, and `serve` pauses your plugin, see
 [a plugin that fails at start](/self-hosting/configuration/#a-plugin-that-fails-at-start).
 
+To check in a test what your plugin declares, take `sdktest.NewTypes`
+from the conformance kit, see
+[the type registrar](/extending/test-a-plugin/#the-type-registrar).
+
 ## Declaring runs on every start
 
 The registrar is not a one time installer. It runs at every startup,

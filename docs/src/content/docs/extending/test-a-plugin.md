@@ -7,8 +7,8 @@ The conformance kit checks your plugin against the rules the site
 holds every plugin to, from your plugin's own tests. One call runs
 every rule and names each one it finds broken, with what is wrong
 and how to fix it. The kit also lends your other tests the parts only
-the site builds: the settings, a content reader, an account reader
-and a database share.
+the site builds: the settings, a content reader, an account reader,
+a database share and a type registrar.
 
 The kit does not check a plugin's migration files yet. Call
 `rules.CheckMigrations` in a test for them, see
@@ -123,11 +123,12 @@ it, and reads `max_seat` where its `plugin.json` declares `max_seats`:
 
 ## The fakes
 
-The settings reader, the account reader and the database share are
-sealed, so only the site implements them. A fake of your own has to
-embed `sdk.HostOnly`, and it stops compiling when the SDK gains a
-method. Take the kit's fakes instead. Where a part below says so, they
-answer the way the site's parts answer. They change with the SDK.
+The settings reader, the content reader, the account reader, the
+database share and the type registrar are sealed, so only the site
+implements them. A fake of your own has to embed `sdk.HostOnly`, and
+it stops compiling when the SDK gains a method. Take the kit's fakes
+instead. Where a part below says so, they answer the way the site's
+parts answer. They change with the SDK.
 
 `sdktest.Deps(t, ".")` returns the dependencies the kit lends, each
 one open, as the site's are from `Start` on:
@@ -138,7 +139,9 @@ one open, as the site's are from `Start` on:
 | `Content` | A content reader holding no items, see [the content reader](#the-content-reader) |
 | `Accounts` | An account reader holding nobody, see [the account reader](#the-account-reader) |
 | `DB` | A database share on PostgreSQL, see [the database share](#the-database-share) |
-| `DatabaseURL` | A PostgreSQL address no database answers at. An attempt by your plugin to connect fails when the network rejects it, the context your plugin connects with ends, a connect timeout passes, or the operating system gives up. With no connect timeout and a context that has no deadline, the attempt can take minutes to fail |
+
+The type registrar is not one of them, since the site hands it to
+`DeclareTypes`, see [the type registrar](#the-type-registrar).
 
 Swap in the fake your test sets up, then register your plugin:
 
@@ -232,9 +235,6 @@ an item after you pass it changes nothing. When JSON cannot hold a
 field value, such as a channel or a function, each read that includes
 that item answers an error, as the site's reader does.
 
-The content reader is not sealed, so a reader of your own works as
-well.
-
 ### The account reader
 
 `sdktest.NewAccounts` holds the people you give it. `People` answers
@@ -287,6 +287,43 @@ test can pass with one the site's share rejects, such as `BEGIN`, or
 SQLite, run the same test once with each engine and check `Statements`
 each time. [The database](/extending/the-plugin-sdk/#the-database) says
 what the site's share does on each engine.
+
+### The type registrar
+
+`sdktest.NewTypes` returns a registrar for a plugin that
+[declares content](/extending/declare-content/). Pass it to
+`DeclareTypes`, then check what your plugin declared:
+
+```go
+types := sdktest.NewTypes()
+if err := plugin.(sdk.TypeDeclarer).DeclareTypes(t.Context(), types); err != nil {
+	t.Fatalf("DeclareTypes() = %v, want nil", err)
+}
+if got := types.DeclaredTypes(); len(got) != 1 || got[0].RouteWord != "events" {
+	t.Errorf("types = %+v, want the one event type", got)
+}
+```
+
+`DeclaredTypes` returns each type and `DeclaredGroups` each group with
+its fields, in the order your plugin first declared them. A type, a
+group or a field declared again takes the place of the one under its
+key. A group declared again keeps the fields declared in it before, as
+on the site, and so does a field that holds fields. `DeclareField` for
+a group your plugin did not declare answers an error.
+
+`FailDeclarations(err)` makes every later declaration answer `err`, so
+a test can check that your plugin returns it.
+`FailDeclarations(nil)` lets the registrar hold declarations again.
+
+The registrar answers as a site that has no type and no group yet. It
+does not check a declaration, so your test can pass with one the site
+rejects, such as a key in capitals, a field kind the site does not
+have, or a second declaration that
+[changes a field's kind](/extending/declare-content/#two-changes-are-refused).
+
+The registrar copies each declaration, so a later change to it does not
+reach what the registrar holds. One part is not copied, a slice or a
+map inside a value of `Settings`, so leave that as it is once declared.
 
 ## The kit's settings
 
@@ -399,13 +436,12 @@ main keys and their rules.
 The plugin's id is one the site keeps for itself, or one the generated
 wiring cannot name. The site keeps `help`, `list`, `version`, `check`,
 `serve`, `migrate`, `seed`, `account`, `about`, `core`, `update`,
-`server`, `plugin`, `theme`, `setup`, `build`, `health`, `db`,
-`query`, `tx`, `start`, `hook`, `hook-save`, `hook-timed` and
-`migration`. For a
-plugin with a `backend`, the Go wiring cannot take a Go keyword or one
-of its own names, such as `fmt`, `err` or `plugins`. For a plugin with
-a `frontend`, the TypeScript wiring cannot take a word such as
-`class`.
+`server`, `database`, `plugin`, `theme`, `setup`, `build`, `health`,
+`dev`, `db`, `query`, `tx`, `start`, `hook`, `hook-save`,
+`hook-timed` and `migration`. For a plugin with a `backend`, the Go
+wiring cannot take a Go keyword or one of its own names, such as
+`fmt`, `err` or `plugins`. For a plugin with a `frontend`, the
+TypeScript wiring cannot take a word such as `class`.
 
 ```text
 id "core" is reserved
@@ -453,11 +489,12 @@ from another file or package. There, `HostOnly` after a name the file
 imports the SDK under still counts, and so does `HostOnly` alone in a
 file with the dot import.
 
-`sdk.HostOnly` seals the settings reader, the account reader and the
-database share, so only the site implements them. Your plugin reads
-them and never builds one. A `_test.go` file is left alone, and so is
-a file whose name starts with `_` or `.`, which `go build` leaves out
-as well, such as an editor's lock file.
+`sdk.HostOnly` seals the settings reader, the content reader, the
+account reader, the database share and the type registrar, so only the
+site implements them. Your plugin uses them and never builds one. A
+`_test.go` file is left alone, and so is a file whose name starts with
+`_` or `.`, which `go build` leaves out as well, such as an editor's
+lock file.
 
 The kit reads only the folder you pass it, not the folders under it.
 It cannot tell whether a Go file it cannot parse refers to
@@ -813,10 +850,10 @@ every plugin and the site share.
 A database pool your plugin opens in `Start` counts the same way.
 `sql.Open` keeps a goroutine that opens connections until the pool
 closes, and `pgxpool` keeps one that checks the pool's connections. So
-a plugin that opens a pool of its own from `deps.DatabaseURL` in
-`Start` breaks this rule, even when `Stop` closes the pool. Keep
-`deps.DB` in `Register` and use it from `Start` on instead. It is the
-plugin's share of the site's one pool.
+a plugin that opens a pool of its own in `Start` breaks this rule, even
+when `Stop` closes the pool. For the site's database, keep `deps.DB` in
+`Register` and use it from `Start` on. It is the plugin's share of the
+site's one pool.
 
 A site runs every plugin in one process, so a loop each plugin keeps
 running adds up.
