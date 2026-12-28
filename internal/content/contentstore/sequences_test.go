@@ -834,7 +834,7 @@ func TestEachMethodStopsWhereAnEntryFailsAndEndsItsTransactionAsPgxDoes(t *testi
 	}
 }
 
-func TestUpdateAnswersSlugTakenWhenTheDeferredAddressCheckFailsTheCommit(t *testing.T) {
+func TestUpdateAnswersSlugTakenOnceEveryAttemptFindsTheAddressTaken(t *testing.T) {
 	t.Parallel()
 
 	sq := updateSequences["Update keeping its address and a snapshot"]
@@ -845,6 +845,29 @@ func TestUpdateAnswersSlugTakenWhenTheDeferredAddressCheckFailsTheCommit(t *test
 	if err != content.ErrSlugTaken {
 		t.Errorf("error = %v, want %v", err, content.ErrSlugTaken)
 	}
-	checkLog(t, f.log, sq.golden)
+	checkLog(t, f.log, slices.Repeat(sq.golden, slugAttempts))
 	checkZero(t, value)
+}
+
+func TestUpdateChoosesItsSlugAgainWhenAnotherWriteTakesItFirst(t *testing.T) {
+	t.Parallel()
+
+	for name, failure := range map[string]error{
+		"the address is taken":         addressTaken,
+		"the address check deadlocked": addressDeadlocked,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sq := updateSequences["Update keeping its address and a snapshot"]
+			f := newFake(t, site(), noFailure)
+			f.breaksAt[commitEvent] = map[int]error{1: failure}
+
+			_, err := sq.run(t.Context(), f.store(dbkit.Postgres))
+
+			if err != nil {
+				t.Errorf("Update() error = %v, want nil", err)
+			}
+			checkLog(t, f.log, slices.Repeat(sq.golden, 2))
+		})
+	}
 }

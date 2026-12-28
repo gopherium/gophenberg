@@ -4,7 +4,9 @@ package contenttest
 
 import (
 	"errors"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gopherium/gophenberg/internal/content"
@@ -14,6 +16,7 @@ import (
 var slugCases = []Case{
 	{"ListServesAPageBeyondWhatAnOffsetHolds", listServesAPageBeyondWhatAnOffsetHolds},
 	{"UpdatesOntoACrowdedSlugAnyway", updatesOntoACrowdedSlugAnyway},
+	{"UpdateSuffixesUnderConcurrency", updateSuffixesUnderConcurrency},
 	{"ReportsASlugTakenEvenUnderTheIdentifiedOne", reportsASlugTakenEvenUnderTheIdentifiedOne},
 	{"CreatesUnderACrowdedSlugAnyway", createsUnderACrowdedSlugAnyway},
 }
@@ -59,6 +62,36 @@ func updatesOntoACrowdedSlugAnyway(t *testing.T, s Stores) {
 	}
 	if want := "crowded-" + strings.ReplaceAll(spare.ID.String(), "-", ""); updated.Slug != want {
 		t.Errorf("Slug = %q, want %q", updated.Slug, want)
+	}
+}
+
+// updateSuffixesUnderConcurrency gives posts moved onto one slug at once distinct slugs.
+func updateSuffixesUnderConcurrency(t *testing.T, s Stores) {
+	author := s.AddAuthor(t, DefaultAuthor)
+	posts := make([]content.Content, 6)
+	for i := range posts {
+		posts[i] = MustCreate(t, s.Content, "", author)
+	}
+	slugs := make([]string, len(posts))
+	errs := make([]error, len(posts))
+
+	var wg sync.WaitGroup
+	for i, p := range posts {
+		wg.Go(func() {
+			p.Slug = "race"
+			updated, err := s.Content.Update(t.Context(), p, p.UpdatedAt, nil, 0)
+			slugs[i], errs[i] = updated.Slug, err
+		})
+	}
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent Update(%d) error = %v, want nil", i, err)
+		}
+	}
+	if distinctSlugs := slices.Compact(slices.Sorted(slices.Values(slugs))); len(distinctSlugs) != len(posts) {
+		t.Errorf("slugs = %q, want %d distinct ones", slugs, len(posts))
 	}
 }
 

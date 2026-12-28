@@ -19,7 +19,7 @@ import (
 	"github.com/gopherium/gophenberg/internal/content/typestore"
 )
 
-// slugAttempts bounds the suffixes tried when a slug is taken.
+// slugAttempts bounds the suffixes and the writes tried when a slug is taken.
 const slugAttempts = 20
 
 // trashSuffixAlphabet holds the characters a trashed slug suffix draws from.
@@ -260,20 +260,26 @@ func listedContent(row ListedRow) content.ListedItem {
 	}
 }
 
-// Update stores the item's editable fields and any snapshot, settling its address among its siblings.
+// Update stores the item's editable fields and any snapshot, choosing its slug again when another write takes it first.
 func (s *Store) Update(
 	ctx context.Context, c content.Content, expectedUpdatedAt time.Time, snapshot *content.Revision,
 	revisionCap int,
 ) (content.Content, error) {
-	slug, err := s.freeSiblingSlug(ctx, c)
-	if err != nil {
-		return content.Content{}, fmt.Errorf("%s: update content: %w", s.backend.Engine, err)
+	for attempt := 1; ; attempt++ {
+		slug, err := s.freeSiblingSlug(ctx, c)
+		if err != nil {
+			return content.Content{}, fmt.Errorf("%s: update content: %w", s.backend.Engine, err)
+		}
+		updated, err := s.update(ctx, c, slug, expectedUpdatedAt, snapshot, revisionCap)
+		brokenRule := s.broken(err)
+		if slugRetries[brokenRule] && attempt < slugAttempts {
+			continue
+		}
+		if brokenRule == typestore.ContentPathUnique {
+			return content.Content{}, content.ErrSlugTaken
+		}
+		return updated, err
 	}
-	updated, err := s.update(ctx, c, slug, expectedUpdatedAt, snapshot, revisionCap)
-	if s.broken(err) == typestore.ContentPathUnique {
-		return content.Content{}, content.ErrSlugTaken
-	}
-	return updated, err
 }
 
 // freeSiblingSlug returns the slug the item may carry beside its siblings, one with its id once every number is taken.

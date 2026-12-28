@@ -12,7 +12,7 @@ var writeErrors = map[typestore.Constraint]error{
 	typestore.RelationTargetExists: content.ErrTargetNotFound,
 }
 
-// slugRetries holds the rules after which a create tries the next numbered slug.
+// slugRetries holds the rules after which a write tries another slug.
 var slugRetries = map[typestore.Constraint]bool{
 	typestore.ContentPathUnique:      true,
 	typestore.AddressCheckDeadlocked: true,
