@@ -17,11 +17,17 @@ function slugOfTitle(title: string): string {
 }
 
 /**
- * Returns the slug the admin shows, that of the title while a post stored without a title is unpublished.
- * @param post - The slug, the title and the publication date of the post.
+ * Returns the slug the admin shows, that of the title until a post stored without one is published or made private.
+ * @param post - The slug, the title, the status and the publication date of the post.
  * @returns The slug to show.
  */
-export function shownSlug({ slug, title, publishedAt }: Pick<Post, 'slug' | 'title' | 'publishedAt'>): string {
-	const titleSlug = publishedAt === null && UNTITLED_SLUG_PATTERN.test(slug) ? slugOfTitle(title) : ''
+export function shownSlug({
+	slug,
+	title,
+	status,
+	publishedAt,
+}: Pick<Post, 'slug' | 'title' | 'status' | 'publishedAt'>): string {
+	const isFollowingTitle = publishedAt === null && status !== 'private' && UNTITLED_SLUG_PATTERN.test(slug)
+	const titleSlug = isFollowingTitle ? slugOfTitle(title) : ''
 	return titleSlug || slug
 }
