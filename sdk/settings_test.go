@@ -76,14 +76,14 @@ func TestASiteLendsSettingsByEmbeddingHostOnly(t *testing.T) {
 	}
 }
 
-func TestDepsLendSettingsAndNoReaderOfTheEnvironment(t *testing.T) {
+func TestDepsLendNoReaderOfTheEnvironmentAndNoDatabaseAddress(t *testing.T) {
 	t.Parallel()
 
 	var names []string
 	for _, field := range reflect.VisibleFields(reflect.TypeFor[Deps]()) {
 		names = append(names, field.Name)
 	}
-	if want := []string{"DatabaseURL", "DB", "Content", "Accounts", "Settings"}; !slices.Equal(names, want) {
-		t.Errorf("Deps holds %v, want %v, so a plugin reads its settings and never the environment", names, want)
+	if want := []string{"DB", "Content", "Accounts", "Settings"}; !slices.Equal(names, want) {
+		t.Errorf("Deps holds %v, want %v, so a plugin has its settings and its share and opens no connection", names, want)
 	}
 }

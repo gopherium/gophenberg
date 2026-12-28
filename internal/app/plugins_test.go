@@ -60,13 +60,13 @@ func (k *keeper) Seed(context.Context) error {
 	return nil
 }
 
-// Commands returns the command printing the database address and whether a content reader was handed.
+// Commands returns the command printing whether a database share and a content reader were handed.
 func (k *keeper) Commands() []sdk.Command {
 	return []sdk.Command{{
 		Name:    "keeper:show",
 		Summary: "show what the plugin was handed",
 		Run: func(_ context.Context, call sdk.Call) error {
-			_, err := fmt.Fprintf(call.Stdout, "%s %t\n", k.deps.DatabaseURL, k.deps.Content != nil)
+			_, err := fmt.Fprintf(call.Stdout, "%t %t\n", k.deps.DB != nil, k.deps.Content != nil)
 			return err
 		},
 	}}
@@ -202,7 +202,7 @@ func TestAPluginCommandSeesTheDepsOfTheSite(t *testing.T) {
 
 	got := testkit.Run(t, Program(env, keeping(&keeper{})), "", "keeper:show")
 
-	if want := unreachableDatabaseURL + " true\n"; got.Code != gonsole.ExitDone || got.Stdout != want {
+	if want := "true true\n"; got.Code != gonsole.ExitDone || got.Stdout != want {
 		t.Errorf("keeper:show = %d, stdout %q, stderr %q, want 0 and %q", got.Code, got.Stdout, got.Stderr, want)
 	}
 }

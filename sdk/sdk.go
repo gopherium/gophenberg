@@ -31,11 +31,10 @@ type PublicPathProvider interface {
 
 // Deps carries the host-provided dependencies a plugin's Register function receives at registration.
 type Deps struct {
-	DatabaseURL string
-	DB          DB
-	Content     ContentReader
-	Accounts    AccountReader
-	Settings    Settings
+	DB       DB
+	Content  ContentReader
+	Accounts AccountReader
+	Settings Settings
 }
 
 // Item is a published content item as plugins see it: the Content field holds sanitized block HTML, and

@@ -52,16 +52,6 @@ func TestDepsLendsTheKitsFakesOverTheSettingsOfThePlugin(t *testing.T) {
 	}
 }
 
-func TestDepsLendsADatabaseAddressOnTheRangeKeptForDocumentation(t *testing.T) {
-	t.Parallel()
-
-	deps := Deps(&recorder{}, eventsDir)
-
-	if want := "postgres://postgres@192.0.2.1:5432/none"; deps.DatabaseURL != want {
-		t.Errorf("Deps().DatabaseURL = %q, want %q, where no database answers", deps.DatabaseURL, want)
-	}
-}
-
 func TestDepsLendsNewFakesOnEveryCall(t *testing.T) {
 	t.Parallel()
 
