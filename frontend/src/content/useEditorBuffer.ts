@@ -56,6 +56,9 @@ export interface EditorBuffer {
 /** The values the panels beside the editor change. */
 type PanelValues = Pick<EditorBuffer, 'status' | 'slug' | 'parentId' | 'excerpt' | 'fields'>
 
+/** The panel values when a save starts, with the slug the author typed in place of the shown one. */
+type PanelValuesAtStart = Omit<PanelValues, 'slug'> & { typedSlug: string | null }
+
 /** The values a save stores. */
 type PostValues = PanelValues & Pick<EditorBuffer, 'title' | 'content'>
 
@@ -95,9 +98,9 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const content = useMemo(() => serialize(blocks), [blocks])
 	const write = useMutation({
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
-		onMutate: (): PanelValues => ({
+		onMutate: (): PanelValuesAtStart => ({
 			status,
-			slug: slugToSave,
+			typedSlug,
 			parentId,
 			excerpt,
 			fields: { ...savedValues.fields, ...shownFields },
@@ -117,7 +120,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	 * @param savedPost - The post the server reported after the write.
 	 * @param valuesAtStart - The panel values when the write started, with the saved value of every hidden field.
 	 */
-	function adoptSavedPost(savedPost: PostDetail, valuesAtStart: PanelValues) {
+	function adoptSavedPost(savedPost: PostDetail, valuesAtStart: PanelValuesAtStart) {
 		setSavedValues({
 			title: savedPost.title,
 			content: savedPost.content,
@@ -129,7 +132,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			publishedAt: savedPost.publishedAt,
 		})
 		setStatus((currentStatus) => valueAfterSave(currentStatus, valuesAtStart.status, savedPost.status))
-		setTypedSlug((currentTypedSlug) => valueAfterSave(currentTypedSlug, valuesAtStart.slug, null))
+		setTypedSlug((currentTypedSlug) => valueAfterSave(currentTypedSlug, valuesAtStart.typedSlug, null))
 		setParentId((currentParentId) => valueAfterSave(currentParentId, valuesAtStart.parentId, savedPost.parentId))
 		setExcerpt((currentExcerpt) => valueAfterSave(currentExcerpt, valuesAtStart.excerpt, savedPost.excerpt))
 		setFields((currentFields) => ({
