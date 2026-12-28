@@ -126,7 +126,7 @@ msgstr ""
 msgid "%(name)s %(version)s is serving the public site."
 msgstr ""
 
-msgid "%(name)s (%(type)s) would use /%(word)s, an invalid route word. Change its plural name and try again."
+msgid "%(name)s (%(type)s) would use /%(word)s, but a route word starts with a letter and holds only a to z, numbers and hyphens. Change its plural name and try again."
 msgstr ""
 
 msgid "%(name)s (%(type)s) would use /%(word)s, which another content type already uses. Change its plural name and try again."

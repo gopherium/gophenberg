@@ -2325,8 +2325,8 @@ msgid "Please provide a name."
 msgstr "Por favor, facilita un nombre."
 
 #, fuzzy
-msgid "%(name)s (%(type)s) would use /%(word)s, an invalid route word. Change its plural name and try again."
-msgstr "El tipo %(name)s (%(type)s) usaría /%(word)s, que no es una palabra de ruta de URL válida. Cambia su nombre en plural e inténtalo de nuevo."
+msgid "%(name)s (%(type)s) would use /%(word)s, but a route word starts with a letter and holds only a to z, numbers and hyphens. Change its plural name and try again."
+msgstr "El tipo %(name)s (%(type)s) usaría /%(word)s, pero una palabra de ruta de URL empieza por una letra y solo contiene letras de la a a la z, números y guiones. Cambia su nombre en plural e inténtalo de nuevo."
 
 #, fuzzy
 msgid "%(name)s (%(type)s) would use /%(word)s, which another content type already uses. Change its plural name and try again."

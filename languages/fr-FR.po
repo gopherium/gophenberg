@@ -3011,8 +3011,8 @@ msgid "Send invitation"
 msgstr "Envoyer l’invitation"
 
 #, fuzzy
-msgid "%(name)s (%(type)s) would use /%(word)s, an invalid route word. Change its plural name and try again."
-msgstr "Le type %(name)s (%(type)s) utiliserait /%(word)s, qui n'est pas un mot de route valide. Modifiez son nom au pluriel et réessayez."
+msgid "%(name)s (%(type)s) would use /%(word)s, but a route word starts with a letter and holds only a to z, numbers and hyphens. Change its plural name and try again."
+msgstr "Le type %(name)s (%(type)s) utiliserait /%(word)s, mais un mot de route commence par une lettre et ne contient que des lettres de a à z, des chiffres et des tirets. Modifiez son nom au pluriel et réessayez."
 
 #, fuzzy
 msgid "%(name)s (%(type)s) would use /%(word)s, which another content type already uses. Change its plural name and try again."

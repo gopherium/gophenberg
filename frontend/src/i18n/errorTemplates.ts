@@ -603,7 +603,7 @@ export function typeTemplates(): Record<string, string> {
 			DOMAIN,
 		),
 		derived_route_word_malformed: __(
-			'%(name)s (%(type)s) would use /%(word)s, an invalid route word. Change its plural name and try again.',
+			'%(name)s (%(type)s) would use /%(word)s, but a route word starts with a letter and holds only a to z, numbers and hyphens. Change its plural name and try again.',
 			DOMAIN,
 		),
 		address_outside_route_word: __(

@@ -256,7 +256,8 @@ test('asks for a different plural name when it gives a malformed route word', ()
 	})
 
 	expect(message).toBe(
-		'3D Pages (page) would use /3d-pages, an invalid route word. Change its plural name and try again.',
+		'3D Pages (page) would use /3d-pages, but a route word starts with a letter and holds only a to z, ' +
+			'numbers and hyphens. Change its plural name and try again.',
 	)
 })
 
