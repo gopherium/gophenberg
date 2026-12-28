@@ -150,7 +150,8 @@ release-store: $(filter build-release release-archives,$(MAKECMDGOALS))
 	store="$(RELEASE_DIR)/gophenberg-store_$${version}_$$platform" && archive="$$store.tar.gz" && \
 	rm -rf "$$store" "$$archive" "$$archive.partial" && \
 	go run ./cmd/storetool -program "$$program" -out "$$store" && \
-	$(RELEASE_TAR) -C "$$store" -cf "$$archive.partial" $$(ls "$$store") && mv "$$archive.partial" "$$archive"
+	{ $(RELEASE_TAR) -C "$$store" -cf "$$archive.partial" $$(ls "$$store") && mv "$$archive.partial" "$$archive" || \
+		{ rm -f "$$archive.partial"; exit 1; }; }
 
 SDK_BASE ?=
 SDK_BREAK_LABELED ?= false

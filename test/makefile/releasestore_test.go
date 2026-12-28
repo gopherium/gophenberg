@@ -151,7 +151,7 @@ func TestMakeReleaseStoreLeavesNoArchiveItCouldNotFinish(t *testing.T) {
 	if err == nil || !strings.Contains(out, "tar: no space left") {
 		t.Errorf("make release-store = %v with output %q, want it stopped with what tar said", err, out)
 	}
-	archives, err := filepath.Glob(filepath.Join(root, "dist", "*.tar.gz"))
+	archives, err := filepath.Glob(filepath.Join(root, "dist", "*.tar.gz*"))
 	if err != nil || archives != nil {
 		t.Errorf("a tar that stopped left the archives %q (%v), want none", archives, err)
 	}
