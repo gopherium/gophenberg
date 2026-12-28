@@ -276,11 +276,11 @@ func (s *Store) Update(
 	return updated, err
 }
 
-// freeSiblingSlug returns the slug the item may carry beside its siblings.
+// freeSiblingSlug returns the slug the item may carry beside its siblings, one with its id once every number is taken.
 func (s *Store) freeSiblingSlug(ctx context.Context, c content.Content) (string, error) {
 	for attempt := 1; attempt <= slugAttempts; attempt++ {
 		slug := numberedSlug(c.Slug, attempt)
-		taken, err := s.backend.Pool.SiblingSlugTaken(ctx, SiblingSlug{
+		isTaken, err := s.backend.Pool.SiblingSlugTaken(ctx, SiblingSlug{
 			Type:     c.Type,
 			ParentID: c.ParentID,
 			Slug:     slug,
@@ -289,11 +289,11 @@ func (s *Store) freeSiblingSlug(ctx context.Context, c content.Content) (string,
 		if err != nil {
 			return "", fmt.Errorf("read sibling slugs: %w", err)
 		}
-		if !taken {
+		if !isTaken {
 			return slug, nil
 		}
 	}
-	return "", content.ErrSlugTaken
+	return identifiedSlug(c.Slug, c.ID), nil
 }
 
 // update writes the content item, its descendants and any snapshot under slug.

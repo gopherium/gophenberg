@@ -13,7 +13,7 @@ import (
 // slugCases are the cases over crowded slugs and a listing page past the offset range.
 var slugCases = []Case{
 	{"ListServesAPageBeyondWhatAnOffsetHolds", listServesAPageBeyondWhatAnOffsetHolds},
-	{"ReportsExhaustedSlugSuffixes", reportsExhaustedSlugSuffixes},
+	{"UpdatesOntoACrowdedSlugAnyway", updatesOntoACrowdedSlugAnyway},
 	{"ReportsASlugTakenEvenUnderTheIdentifiedOne", reportsASlugTakenEvenUnderTheIdentifiedOne},
 	{"CreatesUnderACrowdedSlugAnyway", createsUnderACrowdedSlugAnyway},
 }
@@ -42,8 +42,8 @@ func listServesAPageBeyondWhatAnOffsetHolds(t *testing.T, s Stores) {
 	}
 }
 
-// reportsExhaustedSlugSuffixes refuses an edit onto a slug whose numbered suffixes are all taken.
-func reportsExhaustedSlugSuffixes(t *testing.T, s Stores) {
+// updatesOntoACrowdedSlugAnyway stores an edit under its id slug once the numbered suffixes run out.
+func updatesOntoACrowdedSlugAnyway(t *testing.T, s Stores) {
 	author := s.AddAuthor(t, DefaultAuthor)
 	for range 20 {
 		MustCreate(t, s.Content, "Crowded", author)
@@ -52,10 +52,13 @@ func reportsExhaustedSlugSuffixes(t *testing.T, s Stores) {
 	edited := spare
 	edited.Slug = "crowded"
 
-	_, updateErr := s.Content.Update(t.Context(), edited, spare.UpdatedAt, nil, 0)
+	updated, err := s.Content.Update(t.Context(), edited, spare.UpdatedAt, nil, 0)
 
-	if !errors.Is(updateErr, content.ErrSlugTaken) {
-		t.Errorf("Update() error = %v, want %v", updateErr, content.ErrSlugTaken)
+	if err != nil {
+		t.Fatalf("Update() error = %v, want nil", err)
+	}
+	if want := "crowded-" + strings.ReplaceAll(spare.ID.String(), "-", ""); updated.Slug != want {
+		t.Errorf("Slug = %q, want %q", updated.Slug, want)
 	}
 }
 
