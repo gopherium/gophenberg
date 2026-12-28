@@ -78,6 +78,8 @@ github.com/gopherium/framework/mailkit v0.1.0 h1:A1xm46dpo/zYrzV+Owa2W4Y0QJ1TBDN
 github.com/gopherium/framework/mailkit v0.1.0/go.mod h1:iI4n+UOwJPLzczDBhJVmkd69euIIhxeVMhHJi+nRShg=
 github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd h1:xwtkdRCwweXyOnF1IFkP0gfPmnf3brqKF/bpeeoIL7A=
 github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd/go.mod h1:pI7U5qODcfPMs6AOaH7yXNPQWre5X7jdBKZVB4vhoAs=
+github.com/gopherium/framework/pluginkit/link v0.0.0-20261227234556-836a5f25eb5e h1:+XsTbM6HPkKh7A+dQidqenbEzcWvp6knfwXXNY/Ef0k=
+github.com/gopherium/framework/pluginkit/link v0.0.0-20261227234556-836a5f25eb5e/go.mod h1:gYC/ssi/zmksYVDE185zmE4pWdmvBFqvedRJEGPg+1A=
 github.com/gopherium/gouncer v0.5.0 h1:rHiZfXmwhTgTaEgvFfq5csDmRyfbGtHIk8ySwS+Pyco=
 github.com/gopherium/gouncer v0.5.0/go.mod h1:iSBOmf12rLo9oIsXeDK4qvZ7qpO5MVMvOuHASl2gMdY=
 github.com/gopherium/gouncer/authkit v0.25.0 h1:eTsvvyJjDwkmZFUVaqE1sYptGZsbQeDMF19BxAUyzP8=
