@@ -153,14 +153,14 @@ func addressesInside(ctx context.Context, queries Queries, key, was string) erro
 
 // writeType stores the edited type through the queries, handing the root over when the edit asks for it.
 func (s *Store) writeType(ctx context.Context, queries Queries, t content.Type) (content.Type, error) {
-	was, err := queries.LockContentType(ctx, t.Key)
+	storedRow, err := queries.LockContentType(ctx, t.Key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return content.Type{}, content.ErrTypeNotFound
 	}
 	if err != nil {
 		return content.Type{}, err
 	}
-	t, err = s.readied(ctx, queries, t, was)
+	t, err = s.prepareType(ctx, queries, t, storedRow)
 	if err != nil {
 		return content.Type{}, err
 	}
@@ -168,25 +168,25 @@ func (s *Store) writeType(ctx context.Context, queries Queries, t content.Type) 
 	if err != nil {
 		return content.Type{}, err
 	}
-	if was.RouteWord == t.RouteWord {
+	if storedRow.RouteWord == t.RouteWord {
 		return toType(row), nil
 	}
-	return toType(row), carryContent(ctx, queries, t, was.RouteWord)
+	return toType(row), carryContent(ctx, queries, t, storedRow.RouteWord)
 }
 
-// readied returns the edit ready to write over the locked row, refusing what the site's content keeps.
-func (s *Store) readied(
-	ctx context.Context, queries Queries, t content.Type, was TypeRow,
+// prepareType returns the type to write over the stored row, handing the root over first when the edit asks for it.
+func (s *Store) prepareType(
+	ctx context.Context, queries Queries, t content.Type, storedRow TypeRow,
 ) (content.Type, error) {
-	if err := t.ValidateChange(toType(was)); err != nil {
+	if err := t.ValidateChange(toType(storedRow)); err != nil {
 		return content.Type{}, err
 	}
-	if was.Hierarchical && !t.Hierarchical {
+	if storedRow.Hierarchical && !t.Hierarchical {
 		if err := flattenable(ctx, queries, t.Key); err != nil {
 			return content.Type{}, err
 		}
 	}
-	if t.Default && !was.IsDefault {
+	if t.Default && !storedRow.IsDefault {
 		if err := s.handRootOver(ctx, queries, t.UpdatedAt); err != nil {
 			return content.Type{}, err
 		}
@@ -209,16 +209,16 @@ func flattenable(ctx context.Context, queries Queries, key string) error {
 
 // updateTypeFailure returns the error the type update carries, and wraps anything else.
 func (s *Store) updateTypeFailure(err error) error {
-	for _, carried := range []error{
+	for _, sentinel := range []error{
 		content.ErrTypeNotFound, content.ErrRouteWordReserved, content.ErrRouteWordTaken, content.ErrReservedAddress,
 		content.ErrInvalidRouteWord, content.ErrNestingInUse, content.ErrAddressOutsideRouteWord,
 	} {
-		if errors.Is(err, carried) {
+		if errors.Is(err, sentinel) {
 			return err
 		}
 	}
-	if taken := s.errorFor(typeUpdateErrors, err); taken != nil {
-		return taken
+	if constraintErr := s.errorFor(typeUpdateErrors, err); constraintErr != nil {
+		return constraintErr
 	}
 	return fmt.Errorf("%s: update content type: %w", s.backend.Engine, err)
 }
@@ -241,19 +241,19 @@ func (s *Store) handRootOver(ctx context.Context, queries Queries, at time.Time)
 	if err != nil {
 		return err
 	}
-	demoted := toType(row)
-	demoted.RouteWord = demoted.DerivedRouteWord()
-	demoted.Default, demoted.UpdatedAt = false, at
-	if err := demoted.ValidateChange(content.Type{}); err != nil {
-		return content.DerivedRouteWordError(demoted, err)
+	oldDefault := toType(row)
+	oldDefault.RouteWord = oldDefault.DerivedRouteWord()
+	oldDefault.Default, oldDefault.UpdatedAt = false, at
+	if err := oldDefault.ValidateChange(content.Type{}); err != nil {
+		return content.DerivedRouteWordError(oldDefault, err)
 	}
-	if _, err := queries.UpdateContentType(ctx, updateParams(demoted)); err != nil {
+	if _, err := queries.UpdateContentType(ctx, updateParams(oldDefault)); err != nil {
 		if s.broken(err) == RouteWordUnique {
-			return content.DerivedRouteWordTaken(demoted)
+			return content.DerivedRouteWordTaken(oldDefault)
 		}
 		return err
 	}
-	return carryContent(ctx, queries, demoted, row.RouteWord)
+	return carryContent(ctx, queries, oldDefault, row.RouteWord)
 }
 
 // Delete removes the type, or reports it missing or still in use.
