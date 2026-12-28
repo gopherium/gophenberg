@@ -43,30 +43,28 @@ function useRowEdit<Value>(props: TypeFormProps, stored: Value, asEdit: (value: 
 	return { value, setValue, save }
 }
 
+/** The new names typed into Rename, an untouched one left out. */
+type NewNames = Pick<TypeEdit, 'singularLabel' | 'pluralLabel'>
+
 /**
- * Renders the row form changing a type's singular and plural names, its address staying where it is. It sends only
- * the names that changed, so an edit of the other one made meanwhile stays.
+ * Renders the row form changing a type's singular and plural names, sending only the ones typed in.
  * @param props - The type, the write and what takes the form away.
  * @returns The form dialog.
  */
 export function RenameTypeDialog(props: TypeFormProps) {
-	const { singularLabel, pluralLabel } = props.type
-	const edit = useRowEdit(
+	const edit = useRowEdit<NewNames>(
 		props,
-		{ singularLabel, pluralLabel },
-		(names) => ({
-			singularLabel: names.singularLabel === singularLabel ? undefined : names.singularLabel.trim(),
-			pluralLabel: names.pluralLabel === pluralLabel ? undefined : names.pluralLabel.trim(),
-		}),
+		{},
+		(newNames) => ({ singularLabel: newNames.singularLabel?.trim(), pluralLabel: newNames.pluralLabel?.trim() }),
 		__('Content type updated.', 'gophenberg'),
 	)
-	const names = edit.value
+	const { singularLabel, pluralLabel } = { ...props.type, ...edit.value }
 	return (
 		<FormDialog
 			title={__('Rename', 'gophenberg')}
 			submitLabel={__('Save', 'gophenberg')}
 			cancelLabel={__('Cancel', 'gophenberg')}
-			canSubmit={names.singularLabel.trim() !== '' && names.pluralLabel.trim() !== ''}
+			canSubmit={singularLabel.trim() !== '' && pluralLabel.trim() !== ''}
 			onSubmit={edit.save}
 			onClose={props.onClose}
 		>
@@ -76,15 +74,15 @@ export function RenameTypeDialog(props: TypeFormProps) {
 						label={__('Singular name', 'gophenberg')}
 						autoComplete="off"
 						readOnly={busy}
-						value={names.singularLabel}
-						onValueChange={(value) => edit.setValue((now) => ({ ...now, singularLabel: value }))}
+						value={singularLabel}
+						onValueChange={(value) => edit.setValue((newNames) => ({ ...newNames, singularLabel: value }))}
 					/>
 					<InputControl
 						label={__('Plural name', 'gophenberg')}
 						autoComplete="off"
 						readOnly={busy}
-						value={names.pluralLabel}
-						onValueChange={(value) => edit.setValue((now) => ({ ...now, pluralLabel: value }))}
+						value={pluralLabel}
+						onValueChange={(value) => edit.setValue((newNames) => ({ ...newNames, pluralLabel: value }))}
 					/>
 				</>
 			)}

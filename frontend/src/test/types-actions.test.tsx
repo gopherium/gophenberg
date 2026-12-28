@@ -199,18 +199,37 @@ test('sends both names without the spaces typed around them, busy until the writ
 })
 
 test.each([
-	{ label: 'Singular name', other: 'Plural name', kept: 'Pages', edit: { singular_label: 'Section' } },
-	{ label: 'Plural name', other: 'Singular name', kept: 'Page', edit: { plural_label: 'Section' } },
-])('sends the $label alone when the other one was typed back', async ({ label, other, kept, edit }) => {
-	const sent = recordEdits(PAGE_TYPE)
+	{ label: 'Singular name', expectedEdit: { singular_label: 'Section' } },
+	{ label: 'Plural name', expectedEdit: { plural_label: 'Section' } },
+])('sends the $label alone when the other one was left untouched', async ({ label, expectedEdit }) => {
+	const sentEdits = recordEdits(PAGE_TYPE)
 	renderAt('/content-types')
 	const dialog = await openRowDialog('Pages', 'Rename')
-	await retype(dialog, other, kept)
 	await retype(dialog, label, 'Section')
 
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
 
-	await waitFor(() => expect(sent).toEqual([edit]))
+	await waitFor(() => expect(sentEdits).toEqual([expectedEdit]))
+})
+
+test('sends a name typed back to the stored one after a save that got no answer', async () => {
+	const sentEdits: unknown[] = []
+	server.use(
+		http.patch('/api/types/page', async ({ request }) => {
+			sentEdits.push(await request.json())
+			return HttpResponse.error()
+		}),
+	)
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+	await retype(dialog, 'Singular name', 'Section')
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+	await within(dialog).findByText('The registry could not be reached.')
+
+	await retype(dialog, 'Singular name', 'Page')
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+	await waitFor(() => expect(sentEdits).toEqual([{ singular_label: 'Section' }, { singular_label: 'Page' }]))
 })
 
 test('shows the new names as the list reads them again', async () => {
@@ -224,8 +243,8 @@ test('shows the new names as the list reads them again', async () => {
 	)
 	renderAt('/content-types')
 	const dialog = await openRowDialog('Pages', 'Rename')
-	await retype(dialog, 'Singular name', 'Section')
 	await retype(dialog, 'Plural name', 'Sections')
+	await retype(dialog, 'Singular name', 'Section')
 
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
 
