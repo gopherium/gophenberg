@@ -73,6 +73,28 @@ Feature: Serving content by address
     When a visitor resolves "/page/2"
     Then the answer is an archive of "post"
 
+  Scenario: A post started without a title answers under the title it is published with
+    Given the post ""
+    When the administrator retitles "" as "Summer opening hours"
+    And the administrator publishes ""
+    Then "/summer-opening-hours" answers with "Summer opening hours"
+    And "/untitled" answers not found
+
+  Scenario: A published post keeps its address when its title changes
+    When the administrator retitles "Hello World" as "Hello Again"
+    Then "/hello-world" answers with "Hello Again"
+    And "/hello-again" answers not found
+
+  Scenario: Publishing a page started without a title moves the published pages under it
+    Given the page ""
+    And the page "Team"
+    When the administrator files "Team" under ""
+    And the administrator publishes "Team"
+    And the administrator retitles "" as "Company"
+    And the administrator publishes ""
+    Then "/pages/company/team" answers with "Team"
+    And "/pages/untitled/team" answers not found
+
   Scenario: A draft answers nowhere
     Given the page "Not Yet"
     Then "/pages/not-yet" answers not found

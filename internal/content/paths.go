@@ -94,6 +94,15 @@ func (c Content) Rename(slug string) (Content, error) {
 	return renamed, nil
 }
 
+// RenameUntitled returns an item stored without a title renamed after the one it has now, or the reason it may not.
+func (c Content) RenameUntitled() (Content, error) {
+	slug := SlugOf(c.Title)
+	if slug == "" || !untitledSlugPattern.MatchString(c.Slug) {
+		return c, nil
+	}
+	return c.Rename(slug)
+}
+
 // Reparent returns the item and the height it carries nested under parent, or
 // the reason they may not sit there.
 func Reparent(t Type, c Content, parent *Content, height int) (Content, error) {

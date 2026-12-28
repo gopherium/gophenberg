@@ -96,6 +96,54 @@ func TestNewReturnsADraftWithGeneratedFields(t *testing.T) {
 	}
 }
 
+func TestRenameUntitledTakesTheSlugOfTheTitle(t *testing.T) {
+	t.Parallel()
+
+	const id = "019fb0000000700080000000000000ff"
+	for name, tc := range map[string]struct{ slug, title, want string }{
+		"the slug of no title":              {slug: "untitled", title: "Summer opening hours", want: "summer-opening-hours"},
+		"a numbered one":                    {slug: "untitled-12", title: "Opening hours", want: "opening-hours"},
+		"one numbered under two parents":    {slug: "untitled-2-2", title: "Hours", want: "hours"},
+		"a numbered one carrying an id":     {slug: "untitled-2-" + id, title: "Hours", want: "hours"},
+		"one carrying an id":                {slug: "untitled-" + id, title: "Opening hours", want: "opening-hours"},
+		"one the trash marked":              {slug: "untitled-trashed-a1b2c3d4", title: "Hours", want: "hours"},
+		"a numbered one the trash marked":   {slug: "untitled-2-trashed-a1b2c3d4", title: "Hours", want: "hours"},
+		"one the trash marked twice":        {slug: "untitled-trashed-a1b2c3d4-trashed-e5f6g7h8", title: "Tea", want: "tea"},
+		"a title of no slug characters":     {slug: "untitled-2", title: "???", want: "untitled-2"},
+		"no title yet":                      {slug: "untitled-2", title: "", want: "untitled-2"},
+		"a slug the author chose":           {slug: "opening", title: "Summer opening hours", want: "opening"},
+		"a chosen slug starting the same":   {slug: "untitled-poems", title: "Summer opening hours", want: "untitled-poems"},
+		"a chosen slug ending the same":     {slug: "still-untitled", title: "Summer opening hours", want: "still-untitled"},
+		"a slug made from an earlier title": {slug: "spring-hours", title: "Summer opening hours", want: "spring-hours"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := content.Content{Title: tc.title}.Place("guides", tc.slug)
+
+			renamed, err := c.RenameUntitled()
+
+			if err != nil {
+				t.Fatalf("RenameUntitled() error = %v, want nil", err)
+			}
+			if renamed.Slug != tc.want || renamed.Path != "guides/"+tc.want {
+				t.Errorf("slug, path = %q, %q, want %q under guides", renamed.Slug, renamed.Path, tc.want)
+			}
+		})
+	}
+}
+
+func TestRenameUntitledReportsAReservedAddress(t *testing.T) {
+	t.Parallel()
+
+	c := content.Content{Title: "Admin"}.Place("", "untitled")
+
+	_, err := c.RenameUntitled()
+
+	if !errors.Is(err, content.ErrReservedAddress) {
+		t.Errorf("RenameUntitled() error = %v, want %v", err, content.ErrReservedAddress)
+	}
+}
+
 func TestNewTitlesWithoutSlugCharactersFallBackToUntitled(t *testing.T) {
 	t.Parallel()
 

@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -38,6 +39,11 @@ const slugMaxLength = 200
 
 // untitledSlug is the slug of a content item whose title yields no slug characters.
 const untitledSlug = "untitled"
+
+// untitledSlugPattern matches [untitledSlug] beside the numbers, the id and the trash marks a store adds to it.
+var untitledSlugPattern = regexp.MustCompile(
+	`^` + untitledSlug + `(-[0-9]+)*(-[0-9a-f]{32})?(-trashed-[a-z0-9]{8})*$`,
+)
 
 // Content is a content item holding Gutenberg-serialized block HTML.
 type Content struct {
@@ -103,11 +109,11 @@ func New(t Type, parent *Content, title string, authorID uuid.UUID) (Content, er
 // Slugify returns title as a URL slug, or [untitledSlug] when it holds no
 // slug characters.
 func Slugify(title string) string {
-	return cmp.Or(slugOf(title), untitledSlug)
+	return cmp.Or(SlugOf(title), untitledSlug)
 }
 
-// slugOf returns title as a URL slug, empty when it holds no slug characters.
-func slugOf(title string) string {
+// SlugOf returns title as a URL slug, empty when it holds no slug characters.
+func SlugOf(title string) string {
 	var b strings.Builder
 	separated, afterKept := false, false
 	for _, r := range FoldAccents(strings.ReplaceAll(title, "×", "x")) {

@@ -167,6 +167,32 @@ func TestContentPatchMovesAnItemUnderAnotherParent(t *testing.T) {
 	}
 }
 
+func TestContentPatchJudgesTheAddressOfATitleUnderTheParentOfTheSameSave(t *testing.T) {
+	t.Parallel()
+
+	users := newFakeUserStore()
+	ada := addAda(t, users)
+	nestingType := postType()
+	nestingType.Hierarchical = true
+	types := &fakeTypeStore{types: []content.Type{nestingType}}
+	posts := newFakePostStore()
+	handler := authedServerWithStores(t, server.Config{Users: users, Content: posts, Types: types})
+	company := posts.add(newPost(t, "Company", ada.ID))
+	untitledPost := posts.add(newPost(t, "", ada.ID))
+
+	recorder := doRequest(t, handler, http.MethodPatch, "/api/content/"+untitledPost.ID.String(),
+		versionedBody(t, untitledPost.UpdatedAt, map[string]any{
+			"title": "Admin", "status": "published", "parent_id": company.ID.String(),
+		}))
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d: %s", recorder.Code, http.StatusOK, recorder.Body.String())
+	}
+	if body := decodeBody[postBody](t, recorder); body.Path != "company/admin" {
+		t.Errorf("path = %q, want company/admin", body.Path)
+	}
+}
+
 func TestContentPatchReturnsAnItemToTheRoot(t *testing.T) {
 	t.Parallel()
 
