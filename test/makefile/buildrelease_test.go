@@ -67,6 +67,7 @@ func releaseRepo(t *testing.T, page string) string {
 			"func Stamp() string { return stamp }\n\nfunc Commit() string { return commit }\n\n" +
 			"func BuildName() string { return buildName }\n",
 		"cmd/gophenberg/main.go": standInMain,
+		"cmd/storetool/main.go":  standInStoretool,
 		"bin/pnpm":               "#!/bin/sh\nprintf '%s\\n' \"$*\" > pnpm-args\n",
 	}
 	for path, body := range files {

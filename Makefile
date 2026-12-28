@@ -2,7 +2,7 @@
 	translations \
 	translations-push translations-retire \
 	e2e e2e-build e2e-theme e2e-serve e2e-serve-mail e2e-db-reset e2e-seed e2e-reset bump bump-kit sdk-compat \
-	brick-link brick-sync brick-pack brick-unlink keygen build-release release-archives
+	brick-link brick-sync brick-pack brick-unlink keygen build-release release-archives release-store
 
 # The root module packages make cover and make cover-app test, outside generated code, test helpers and SQLite.
 BACKEND_COVERPKGS = $(shell go list ./... | grep -v -e /internal/postgres/db -e /internal/sqlite -e /internal/testdb -e /internal/content/contenttest -e /internal/media/mediatest -e /internal/cron/crontest)
@@ -104,8 +104,14 @@ RELEASE_EPOCH ?= $(shell git log -1 --format=%ct)
 RELEASE_NOTES_URL ?= https://github.com/gopherium/gophenberg/releases/tag
 # The package whose variables carry the build stamp, the commit and the build name.
 VERSION_PACKAGE = github.com/gopherium/gophenberg/internal/version
-# The GNU tar make release-archives packs archives with, such as gtar on macOS.
+# The GNU tar that packs the files of a release, such as gtar on macOS.
 TAR ?= tar
+# Stops a target that packs when TAR is not GNU tar.
+GNU_TAR_CHECK = $(TAR) --version 2>/dev/null | grep -q 'GNU tar' || \
+	{ echo "make $@ needs GNU tar, so install it and run make $@ TAR=gtar"; exit 1; }
+# The tar command that packs the same files into the same bytes every time.
+RELEASE_TAR = $(TAR) --sort=name --owner=0 --group=0 --numeric-owner --mtime=@$(RELEASE_EPOCH) \
+	--mode='a+rX,u+w,go-w' --use-compress-program='gzip -n'
 
 build-release:
 	pnpm --filter @gophenberg/frontend build
@@ -121,8 +127,7 @@ build-release:
 	done
 
 release-archives:
-	@$(TAR) --version 2>/dev/null | grep -q 'GNU tar' || \
-		{ echo "make release-archives needs GNU tar, so install it and run make release-archives TAR=gtar"; exit 1; }
+	@$(GNU_TAR_CHECK)
 	$(MAKE) build-release RELEASE_PLATFORMS="$(sort $(RELEASE_TARGETS) $(RELEASE_HOST))"
 	about="$$("$(RELEASE_DIR)/$$(go env GOOS)_$$(go env GOARCH)/gophenberg" about -json)" && \
 	version="$$(printf '%s' "$$about" | jq -r .version)" && \
@@ -131,11 +136,21 @@ release-archives:
 		printf '%s' "$$about" | jq --arg platform "$$platform" --arg notes "$(RELEASE_NOTES_URL)/v$$version" \
 			'. + {platform: $$platform, notes: $$notes}' > "$$folder/release.json" && \
 		cp LICENSE NOTICE "$$folder/" && rm -rf "$$folder/LICENSES" && cp -R LICENSES "$$folder/LICENSES" && \
-		$(TAR) -C "$$folder" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@$(RELEASE_EPOCH) \
-			--mode='a+rX,u+w,go-w' --use-compress-program='gzip -n' \
+		$(RELEASE_TAR) -C "$$folder" \
 			-cf "$(RELEASE_DIR)/gophenberg_$${version}_$${platform%/*}_$${platform#*/}.tar.gz" \
 			LICENSE LICENSES NOTICE gophenberg release.json || exit 1; \
 	done
+
+release-store:
+	@test "$$(go env GOOS)" = linux || { echo "make release-store runs on Linux only"; exit 1; }
+	@$(GNU_TAR_CHECK)
+	platform="linux_$$(go env GOARCH)" && program="$(RELEASE_DIR)/$$platform/gophenberg" && \
+	{ test -f "$$program" || { echo "$$program is missing, so run make build-release first"; exit 1; }; } && \
+	about="$$("$$program" about -json)" && version="$$(printf '%s' "$$about" | jq -r .version)" && \
+	store="$(RELEASE_DIR)/gophenberg-store_$${version}_$$platform" && archive="$$store.tar.gz" && \
+	rm -rf "$$store" "$$archive" "$$archive.partial" && \
+	go run ./cmd/storetool -program "$$program" -out "$$store" && \
+	$(RELEASE_TAR) -C "$$store" -cf "$$archive.partial" $$(ls "$$store") && mv "$$archive.partial" "$$archive"
 
 SDK_BASE ?=
 SDK_BREAK_LABELED ?= false
