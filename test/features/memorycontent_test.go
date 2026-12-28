@@ -902,7 +902,7 @@ func (s *memoryContent) Update(
 	if err := s.holdTargets(c, stored.Fields); err != nil {
 		return content.Content{}, err
 	}
-	settled := c.Place(prefix, s.freeSiblingSlug(c))
+	settled := c.Place(prefix, s.freeSlug(c, prefix))
 	if s.addressHeld(settled.Path, c.ID) {
 		return content.Content{}, content.ErrSlugTaken
 	}
@@ -942,25 +942,15 @@ func pruned(held []content.Revision, revisionCap int) []content.Revision {
 	return held[:revisionCap]
 }
 
-// freeSiblingSlug returns the slug the item may carry beside its siblings, one with its id once every number is taken.
-func (s *memoryContent) freeSiblingSlug(c content.Content) string {
+// freeSlug returns the slug whose address under prefix is free, one with the item's id once every number is taken.
+func (s *memoryContent) freeSlug(c content.Content, prefix string) string {
 	for attempt := 1; attempt <= slugAttempts; attempt++ {
 		slug := numberedSlug(c.Slug, attempt)
-		if !s.siblingSlugTaken(c, slug) {
+		if !s.addressHeld(content.AddressUnder(prefix, slug), c.ID) {
 			return slug
 		}
 	}
 	return identifiedSlug(c.Slug, c.ID)
-}
-
-// siblingSlugTaken reports whether another item of the type under the same parent carries the slug.
-func (s *memoryContent) siblingSlugTaken(c content.Content, slug string) bool {
-	for _, stored := range s.items {
-		if stored.Type == c.Type && stored.Slug == slug && stored.ID != c.ID && sameParent(stored.ParentID, c.ParentID) {
-			return true
-		}
-	}
-	return false
 }
 
 // sameParent reports whether two parent identities name the same parent, two absent ones included.

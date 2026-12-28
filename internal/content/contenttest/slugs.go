@@ -16,6 +16,7 @@ import (
 var slugCases = []Case{
 	{"ListServesAPageBeyondWhatAnOffsetHolds", listServesAPageBeyondWhatAnOffsetHolds},
 	{"UpdatesOntoACrowdedSlugAnyway", updatesOntoACrowdedSlugAnyway},
+	{"UpdateNumbersAnAddressAnotherTypeHolds", updateNumbersAnAddressAnotherTypeHolds},
 	{"UpdateSuffixesUnderConcurrency", updateSuffixesUnderConcurrency},
 	{"ReportsASlugTakenEvenUnderTheIdentifiedOne", reportsASlugTakenEvenUnderTheIdentifiedOne},
 	{"CreatesUnderACrowdedSlugAnyway", createsUnderACrowdedSlugAnyway},
@@ -62,6 +63,27 @@ func updatesOntoACrowdedSlugAnyway(t *testing.T, s Stores) {
 	}
 	if want := "crowded-" + strings.ReplaceAll(spare.ID.String(), "-", ""); updated.Slug != want {
 		t.Errorf("Slug = %q, want %q", updated.Slug, want)
+	}
+}
+
+// updateNumbersAnAddressAnotherTypeHolds numbers a page whose address a nested post already answers at.
+func updateNumbersAnAddressAnotherTypeHolds(t *testing.T, s Stores) {
+	author := s.AddAuthor(t, DefaultAuthor)
+	RegisterPageType(t, s.Types)
+	nestingType := nestingPosts(t, s.Types)
+	parent := StoreItem(t, s.Content, nestingType, nil, "Pages", author)
+	child := StoreItem(t, s.Content, nestingType, &parent, "Team", author)
+	page := MustNest(t, s.Content, nil, "", author)
+	version := page.UpdatedAt
+	page.Slug = "team"
+
+	updated, err := s.Content.Update(t.Context(), page, version, nil, 0)
+
+	if err != nil {
+		t.Fatalf("Update() error = %v, want nil", err)
+	}
+	if child.Path != "pages/team" || updated.Path != "pages/team-2" {
+		t.Errorf("post path = %q, page path = %q, want pages/team and pages/team-2", child.Path, updated.Path)
 	}
 }
 
