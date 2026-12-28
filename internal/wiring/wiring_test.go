@@ -104,7 +104,7 @@ func TestReleaseWiringRejectsAPluginIDTheCommandLineKeeps(t *testing.T) {
 
 	for _, id := range []string{
 		"help", "list", "version", "check", "serve", "migrate", "seed", "account", "about",
-		"update", "server", "plugin", "theme", "setup", "build", "health",
+		"update", "server", "database", "plugin", "theme", "setup", "build", "health", "dev",
 	} {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()

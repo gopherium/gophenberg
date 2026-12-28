@@ -3,6 +3,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/gopherium/framework/gonsole/testkit"
 
 	"github.com/gopherium/gophenberg/internal/version"
+	"github.com/gopherium/gophenberg/sdk/rules"
 )
 
 // listedCommands are the names the listing of the command line holds, in the order it prints them.
@@ -69,6 +71,24 @@ func TestProgramListsEveryCommandWhenNoneIsNamed(t *testing.T) {
 	}, "\n")
 	if got.Code != gonsole.ExitDone || got.Stdout != want || got.Stderr != "" {
 		t.Errorf("bare run = %d, stdout %q, stderr %q, want 0 and the listing\n%s", got.Code, got.Stdout, got.Stderr, want)
+	}
+}
+
+func TestNoPluginIDCanBeTheFirstWordOfACommandOfTheProgram(t *testing.T) {
+	t.Parallel()
+
+	got := testkit.Run(t, Program(testkit.Getenv(nil), noPlugins), "", "list")
+
+	_, listing, _ := strings.Cut(got.Stdout, "Available commands:\n")
+	listing, _, _ = strings.Cut(listing, "\n\n")
+	if !strings.Contains(listing, "  serve ") || !strings.Contains(listing, "  update:apply ") {
+		t.Fatalf("list = %d with stdout %q, want every command of the program", got.Code, got.Stdout)
+	}
+	for line := range strings.Lines(listing) {
+		firstWord, _, _ := strings.Cut(strings.Fields(line)[0], ":")
+		if !slices.Contains(rules.ReservedIDs(), firstWord) {
+			t.Errorf("a plugin may take the id %q, the first word of a command, want it reserved", firstWord)
+		}
 	}
 }
 
