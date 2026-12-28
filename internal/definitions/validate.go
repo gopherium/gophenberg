@@ -4,7 +4,6 @@ package definitions
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/gopherium/gophenberg/internal/content"
@@ -118,20 +117,12 @@ func importedAs(d TypeDefinition, found bool) content.Type {
 	return beside(wanted, content.Type{}, ActionCreate)
 }
 
-// importFailure returns the error the import carries, naming the type and the derived word the CMS or a type holds.
+// importFailure names the type and its route word when the import derived a word it cannot use.
 func importFailure(d TypeDefinition, found bool, err error) error {
 	if found || !d.Default {
 		return err
 	}
-	wanted := importedAs(d, found)
-	switch {
-	case errors.Is(err, content.ErrRouteWordReserved):
-		return content.DerivedRouteWordReserved(wanted)
-	case errors.Is(err, content.ErrRouteWordTaken):
-		return content.DerivedRouteWordTaken(wanted)
-	default:
-		return err
-	}
+	return content.DerivedRouteWordError(importedAs(d, found), err)
 }
 
 // typeFrom returns the content type the declaration stands for.

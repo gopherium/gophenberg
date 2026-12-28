@@ -206,6 +206,9 @@ func updateReportsATakenRouteWord(t *testing.T, s Stores) {
 	if !errors.Is(err, content.ErrRouteWordTaken) {
 		t.Errorf("Update() error = %v, want %v", err, content.ErrRouteWordTaken)
 	}
+	if code, hasCode := content.CodeOf(err); hasCode {
+		t.Errorf("Update() code = %q, want none for a route word the edit states", code)
+	}
 }
 
 // deleteReportsAMissingType answers type not found for a removal of a type nothing holds.
@@ -376,23 +379,14 @@ func updateHandsTheRootOverPastAnItemNamedLikeTheDerivedWord(t *testing.T, s Sto
 func updateRefusesToHandTheRootToAReservedAddress(t *testing.T, s Stores) {
 	author := s.AddAuthor(t, DefaultAuthor)
 	RegisterPageType(t, s.Types)
-	relabelled := PostType()
-	relabelled.SingularLabel, relabelled.PluralLabel = "Medium", "Media"
-	relabelled.UpdatedAt = time.Now().UTC()
-	if _, err := s.Types.Update(t.Context(), relabelled); err != nil {
-		t.Fatalf("relabelling the default type: %v", err)
-	}
+	relabelPost(t, s.Types, "Medium", "Media")
 	about := MustNest(t, s.Content, nil, "About", author)
 
-	promoted := PageType()
-	promoted.Default, promoted.UpdatedAt = true, time.Now().UTC()
+	_, err := rootPage(t, s.Types)
 
-	_, err := s.Types.Update(t.Context(), promoted)
-
-	if !errors.Is(err, content.ErrRouteWordReserved) {
-		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordReserved)
-	}
-	derivedWordReserved(t, err, content.TypePost, "Media", "media")
+	checkUpdateError(t, err, content.DerivedRouteWordReserved(content.Type{
+		Key: content.TypePost, PluralLabel: "Media", RouteWord: "media",
+	}))
 	if got := AddressOf(t, s.Content, about.ID); got != "pages/about" {
 		t.Errorf("page address = %q, want the refused hand over to have moved nothing", got)
 	}
@@ -410,14 +404,12 @@ func updateRefusesToHandTheRootOntoATakenRouteWord(t *testing.T, s Stores) {
 	}
 	RegisterPageType(t, s.Types)
 	about := MustNest(t, s.Content, nil, "About", author)
-	promoted := PageType()
-	promoted.Default, promoted.UpdatedAt = true, time.Now().UTC()
 
-	_, err = s.Types.Update(t.Context(), promoted)
+	_, err = rootPage(t, s.Types)
 
-	if !errors.Is(err, content.ErrRouteWordTaken) {
-		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordTaken)
-	}
+	checkUpdateError(t, err, content.DerivedRouteWordTaken(content.Type{
+		Key: content.TypePost, PluralLabel: "Posts", RouteWord: "posts",
+	}))
 	if post, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || !post.Default {
 		t.Errorf("post = %+v, %v, want it still holding the root", post, err)
 	}

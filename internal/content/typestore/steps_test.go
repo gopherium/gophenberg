@@ -901,6 +901,26 @@ func TestEachBranchTheGoldenListsLeaveOutAnswersAsTodayWithTodaysStatements(t *t
 	}
 }
 
+// takenWordQueries serves the fake's shelf and answers a type update with the route word another type holds.
+type takenWordQueries struct{ fakeQueries }
+
+// UpdateContentType answers with the broken rule on the route word.
+func (takenWordQueries) UpdateContentType(context.Context, TypeRow) (TypeRow, error) {
+	return TypeRow{}, brokeRule{"unique", "route word"}
+}
+
+func TestHandRootOverNamesTheTypeWhoseDerivedRouteWordIsTaken(t *testing.T) {
+	t.Parallel()
+
+	f := newFake(t, library(), noFailure)
+	err := f.store().handRootOver(t.Context(), takenWordQueries{fakeQueries{fake: f}}, editedAt)
+
+	want := content.DerivedRouteWordTaken(content.Type{Key: "page", PluralLabel: "Pages", RouteWord: "pages"})
+	if !reflect.DeepEqual(err, want) {
+		t.Errorf("error = %v, want %v", err, want)
+	}
+}
+
 // refusingCheck returns a caller's check that logs what it was handed and raises errCheckRaised.
 func refusingCheck(f *fakeBackend) content.Recheck {
 	logged := f.recheck()

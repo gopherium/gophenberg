@@ -88,6 +88,10 @@ func TestImportKeepsTheGenericErrorUnlessItDerivedTheWord(t *testing.T) {
 		want        error
 	}{
 		{
+			name: "new type stating a malformed word", want: content.ErrInvalidRouteWord,
+			declaration: declaredType("chapter", "Chapters", "3D", false),
+		},
+		{
 			name: "new type stating a reserved word", want: content.ErrRouteWordReserved,
 			declaration: TypeDefinition{
 				Key: "chapter", SingularLabel: "Chapter", PluralLabel: "Chapters",

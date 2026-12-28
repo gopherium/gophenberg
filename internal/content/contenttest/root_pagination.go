@@ -4,6 +4,7 @@ package contenttest
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -39,14 +40,11 @@ func nestingPosts(t *testing.T, types content.TypeStore) content.Type {
 	return stored
 }
 
-// derivedWordReserved fails the case unless the error carries derived_route_word_reserved, the type and the word.
-func derivedWordReserved(t *testing.T, err error, key, name, word string) {
+// checkUpdateError fails the case unless Update returned the wanted error with nothing wrapped around it.
+func checkUpdateError(t *testing.T, err, wantErr error) {
 	t.Helper()
-	if code, _ := content.CodeOf(err); code != "derived_route_word_reserved" {
-		t.Errorf("code = %q, want derived_route_word_reserved", code)
-	}
-	if held, _ := content.DetailsOf(err); held["type"] != key || held["name"] != name || held["word"] != word {
-		t.Errorf("details = %v, want the type %s named %q and the word %q", held, key, name, word)
+	if !reflect.DeepEqual(err, wantErr) {
+		t.Errorf("Update() error = %#v, want %#v", err, wantErr)
 	}
 }
 
@@ -271,15 +269,16 @@ func updateRefusesAHandOverWhoseOldRootLabelGivesPage(t *testing.T, s Stores) {
 
 	_, err := rootPage(t, s.Types)
 
-	if !errors.Is(err, content.ErrRouteWordReserved) {
-		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordReserved)
+	checkUpdateError(t, err, content.DerivedRouteWordReserved(content.Type{
+		Key: content.TypePost, PluralLabel: "Page", RouteWord: content.PageWord,
+	}))
+	postType, err := s.Types.ByKey(t.Context(), content.TypePost)
+	if err != nil || !postType.Default || postType.RouteWord != "" {
+		t.Errorf("post = %+v, %v, want it still holding the root", postType, err)
 	}
-	derivedWordReserved(t, err, content.TypePost, "Page", "page")
-	if held, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || !held.Default || held.RouteWord != "" {
-		t.Errorf("post = %+v, %v, want it still holding the root", held, err)
-	}
-	if held, err := s.Types.ByKey(t.Context(), "page"); err != nil || held.Default || held.RouteWord != "pages" {
-		t.Errorf("page = %+v, %v, want it still under pages", held, err)
+	pageType, err := s.Types.ByKey(t.Context(), "page")
+	if err != nil || pageType.Default || pageType.RouteWord != "pages" {
+		t.Errorf("page = %+v, %v, want it still under pages", pageType, err)
 	}
 	unmoved(t, s.Content, post)
 }

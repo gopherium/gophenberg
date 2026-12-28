@@ -248,6 +248,19 @@ test('names the type and the route word a hand over would give it', () => {
 	)
 })
 
+test('asks for a different plural name when it gives a malformed route word', () => {
+	const message = errorText({
+		error: 'content: invalid route word: "3D Pages" would answer under "3d-pages"',
+		code: 'derived_route_word_malformed',
+		meta: { type: 'page', name: '3D Pages', word: '3d-pages' },
+	})
+
+	expect(message).toBe(
+		'3D Pages (page) would use /3d-pages, but a route word starts with a letter and holds only a to z, ' +
+			'numbers and hyphens. Change its plural name and try again.',
+	)
+})
+
 test.each([
 	{
 		change: 'a different plural name when an import derives a taken route word',

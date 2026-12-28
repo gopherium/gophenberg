@@ -3,7 +3,6 @@
 package contenttest
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -103,14 +102,14 @@ func updateRefusesToHandTheRootOntoATakenKey(t *testing.T, s Stores) {
 
 	_, err = rootPage(t, s.Types)
 
-	if !errors.Is(err, content.ErrRouteWordTaken) {
-		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordTaken)
+	checkUpdateError(t, err, content.DerivedRouteWordTaken(content.Type{
+		Key: content.TypePost, PluralLabel: "3D Models", RouteWord: content.TypePost,
+	}))
+	if post, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || !post.Default || post.RouteWord != "" {
+		t.Errorf("post = %+v, %v, want it still holding the root", post, err)
 	}
-	if held, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || !held.Default || held.RouteWord != "" {
-		t.Errorf("post = %+v, %v, want it still holding the root", held, err)
-	}
-	if held, err := s.Types.ByKey(t.Context(), "van"); err != nil || held.RouteWord != content.TypePost {
-		t.Errorf("van = %+v, %v, want it still under post", held, err)
+	if storedVan, err := s.Types.ByKey(t.Context(), "van"); err != nil || storedVan.RouteWord != content.TypePost {
+		t.Errorf("van = %+v, %v, want it still under post", storedVan, err)
 	}
 	if got := AddressOf(t, s.Content, about.ID); got != "pages/about" {
 		t.Errorf("page address = %q, want the refused hand over to have moved nothing", got)
@@ -122,28 +121,28 @@ func updateKeepsAPageKeyedRootOffThePageWord(t *testing.T, s Stores) {
 	author := s.AddAuthor(t, DefaultAuthor)
 	RegisterPageType(t, s.Types)
 	about := MustNest(t, s.Content, nil, "About", author)
-	rooted, err := rootPage(t, s.Types)
+	defaultPage, err := rootPage(t, s.Types)
 	if err != nil {
 		t.Fatalf("handing the root to the page type: %v", err)
 	}
-	rooted.SingularLabel, rooted.PluralLabel = "3D Page", "3D Pages"
-	rooted.UpdatedAt = time.Now().UTC()
-	if _, err := s.Types.Update(t.Context(), rooted); err != nil {
+	defaultPage.SingularLabel, defaultPage.PluralLabel = "3D Page", "3D Pages"
+	defaultPage.UpdatedAt = time.Now().UTC()
+	if _, err := s.Types.Update(t.Context(), defaultPage); err != nil {
 		t.Fatalf("relabelling the page type: %v", err)
 	}
-	promoted := PostType()
-	promoted.UpdatedAt = time.Now().UTC()
+	promotedPost := PostType()
+	promotedPost.UpdatedAt = time.Now().UTC()
 
-	_, err = s.Types.Update(t.Context(), promoted)
+	_, err = s.Types.Update(t.Context(), promotedPost)
 
-	if !errors.Is(err, content.ErrInvalidRouteWord) {
-		t.Fatalf("Update() error = %v, want %v", err, content.ErrInvalidRouteWord)
+	checkUpdateError(t, err, content.DerivedRouteWordMalformed(content.Type{
+		Key: content.PageWord, PluralLabel: "3D Pages", RouteWord: "3d-pages",
+	}))
+	if page, err := s.Types.ByKey(t.Context(), "page"); err != nil || !page.Default || page.RouteWord != "" {
+		t.Errorf("page = %+v, %v, want it still holding the root", page, err)
 	}
-	if held, err := s.Types.ByKey(t.Context(), "page"); err != nil || !held.Default || held.RouteWord != "" {
-		t.Errorf("page = %+v, %v, want it still holding the root", held, err)
-	}
-	if held, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || held.Default || held.RouteWord != "posts" {
-		t.Errorf("post = %+v, %v, want it still under posts", held, err)
+	if post, err := s.Types.ByKey(t.Context(), content.TypePost); err != nil || post.Default || post.RouteWord != "posts" {
+		t.Errorf("post = %+v, %v, want it still under posts", post, err)
 	}
 	if got := AddressOf(t, s.Content, about.ID); got != "about" {
 		t.Errorf("page address = %q, want the refused hand over to have moved nothing", got)
@@ -156,26 +155,25 @@ func updateRefusesAHandOverWhoseOldRootKeyIsReserved(t *testing.T, s Stores) {
 	if err != nil {
 		t.Fatalf("NewType(media) error = %v, want nil", err)
 	}
-	stored, err := s.Types.Create(t.Context(), files)
+	mediaType, err := s.Types.Create(t.Context(), files)
 	if err != nil {
 		t.Fatalf("Create(media) error = %v, want nil", err)
 	}
-	stored.Default, stored.UpdatedAt = true, time.Now().UTC()
-	if _, err := s.Types.Update(t.Context(), stored); err != nil {
+	mediaType.Default, mediaType.UpdatedAt = true, time.Now().UTC()
+	if _, err := s.Types.Update(t.Context(), mediaType); err != nil {
 		t.Fatalf("handing the root to the media type: %v", err)
 	}
 	RegisterPageType(t, s.Types)
 
 	_, err = rootPage(t, s.Types)
 
-	if !errors.Is(err, content.ErrRouteWordReserved) {
-		t.Fatalf("Update() error = %v, want %v", err, content.ErrRouteWordReserved)
+	checkUpdateError(t, err, content.DerivedRouteWordReserved(content.Type{
+		Key: "media", PluralLabel: "3D Files", RouteWord: "media",
+	}))
+	if media, err := s.Types.ByKey(t.Context(), "media"); err != nil || !media.Default || media.RouteWord != "" {
+		t.Errorf("media = %+v, %v, want it still holding the root", media, err)
 	}
-	derivedWordReserved(t, err, "media", "3D Files", "media")
-	if held, err := s.Types.ByKey(t.Context(), "media"); err != nil || !held.Default || held.RouteWord != "" {
-		t.Errorf("media = %+v, %v, want it still holding the root", held, err)
-	}
-	if held, err := s.Types.ByKey(t.Context(), "page"); err != nil || held.Default || held.RouteWord != "pages" {
-		t.Errorf("page = %+v, %v, want it still under pages", held, err)
+	if page, err := s.Types.ByKey(t.Context(), "page"); err != nil || page.Default || page.RouteWord != "pages" {
+		t.Errorf("page = %+v, %v, want it still under pages", page, err)
 	}
 }

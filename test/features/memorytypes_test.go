@@ -5,7 +5,6 @@ package features_test
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -927,41 +926,41 @@ func (s *memoryTypes) routeWordTaken(key, word string) bool {
 
 // Update stores the edited type and carries its content, or reports why it stores nothing.
 func (s *memoryTypes) Update(ctx context.Context, t content.Type) (content.Type, error) {
-	nested, err := s.Nested(ctx, t.Key)
+	nestedCount, err := s.Nested(ctx, t.Key)
 	if err != nil {
 		return content.Type{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i, stored := range s.types {
-		if stored.Key != t.Key {
+	for i, storedType := range s.types {
+		if storedType.Key != t.Key {
 			continue
 		}
-		if err := t.ValidateChange(stored); err != nil {
+		if err := t.ValidateChange(storedType); err != nil {
 			return content.Type{}, err
 		}
-		if stored.Hierarchical && !t.Hierarchical && nested > 0 {
-			return content.Type{}, content.NestingInUse(t.Key, nested)
+		if storedType.Hierarchical && !t.Hierarchical && nestedCount > 0 {
+			return content.Type{}, content.NestingInUse(t.Key, nestedCount)
 		}
-		held := slices.Clone(s.types)
-		written := writtenOver(stored, t)
-		var demoted typeCarry
-		if written.Default && !stored.Default {
-			if demoted, err = s.handRootOver(t.UpdatedAt); err != nil {
+		typesBefore := slices.Clone(s.types)
+		editedType := writtenOver(storedType, t)
+		var oldDefaultCarry typeCarry
+		if editedType.Default && !storedType.Default {
+			if oldDefaultCarry, err = s.handRootOver(t.UpdatedAt); err != nil {
 				return content.Type{}, err
 			}
-			written.RouteWord = ""
+			editedType.RouteWord = ""
 		}
-		if s.routeWordTaken(t.Key, written.RouteWord) {
+		if s.routeWordTaken(t.Key, editedType.RouteWord) {
 			return content.Type{}, content.ErrRouteWordTaken
 		}
-		s.types[i] = written
-		carried := typeCarry{key: t.Key, was: stored.RouteWord, now: written.RouteWord, at: t.UpdatedAt}
-		if err := s.carry(demoted, carried); err != nil {
-			s.types = held
+		s.types[i] = editedType
+		editedCarry := typeCarry{key: t.Key, was: storedType.RouteWord, now: editedType.RouteWord, at: t.UpdatedAt}
+		if err := s.carry(oldDefaultCarry, editedCarry); err != nil {
+			s.types = typesBefore
 			return content.Type{}, err
 		}
-		return written, nil
+		return editedType, nil
 	}
 	return content.Type{}, content.ErrTypeNotFound
 }
@@ -985,30 +984,23 @@ func (s *memoryTypes) carry(carries ...typeCarry) error {
 
 // handRootOver moves the root type under a word of its own stamped at the time and returns its carry, or refuses it.
 func (s *memoryTypes) handRootOver(at time.Time) (typeCarry, error) {
-	for i, stored := range s.types {
-		if !stored.Default {
+	for i, storedType := range s.types {
+		if !storedType.Default {
 			continue
 		}
-		was := stored.RouteWord
-		stored.RouteWord, stored.Default, stored.UpdatedAt = stored.DerivedRouteWord(), false, at
-		if err := stored.ValidateChange(content.Type{}); err != nil {
-			return typeCarry{}, handOverFailure(stored, err)
+		oldDefault := storedType
+		oldDefault.RouteWord = oldDefault.DerivedRouteWord()
+		oldDefault.Default, oldDefault.UpdatedAt = false, at
+		if err := oldDefault.ValidateChange(content.Type{}); err != nil {
+			return typeCarry{}, content.DerivedRouteWordError(oldDefault, err)
 		}
-		if s.routeWordTaken(stored.Key, stored.RouteWord) {
-			return typeCarry{}, content.ErrRouteWordTaken
+		if s.routeWordTaken(oldDefault.Key, oldDefault.RouteWord) {
+			return typeCarry{}, content.DerivedRouteWordTaken(oldDefault)
 		}
-		s.types[i] = stored
-		return typeCarry{key: stored.Key, was: was, now: stored.RouteWord, at: at}, nil
+		s.types[i] = oldDefault
+		return typeCarry{key: oldDefault.Key, was: storedType.RouteWord, now: oldDefault.RouteWord, at: at}, nil
 	}
 	return typeCarry{}, nil
-}
-
-// handOverFailure returns the error the hand over carries, naming the type and its word when the CMS keeps that word.
-func handOverFailure(demoted content.Type, err error) error {
-	if !errors.Is(err, content.ErrRouteWordReserved) {
-		return err
-	}
-	return content.DerivedRouteWordReserved(demoted)
 }
 
 // Delete removes the type, or reports it missing, still holding content or still targeted by a stored relation field.

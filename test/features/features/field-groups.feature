@@ -188,6 +188,11 @@ Feature: Grouping fields and placing them by rule
     When the administrator plans the file
     Then the request is refused with the code "derived_route_word_taken"
 
+  Scenario: An import whose new default type would use a malformed route word is refused with its own code
+    Given the site's file brings the default type "page" labeled "3D Page" and "3D Pages"
+    When the administrator plans the file
+    Then the request is refused with the code "derived_route_word_malformed"
+
   Scenario: An import refuses a type key with spaces around it
     Given the type "recipe" labeled "Recipe" and "Recipes" under "recipes"
     And the site's file puts spaces around the type key "recipe"

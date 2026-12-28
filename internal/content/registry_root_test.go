@@ -4,6 +4,7 @@ package content_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -47,6 +48,48 @@ func TestDerivedRouteWordTakenNamesTheTypeAndTheWord(t *testing.T) {
 	}
 	if want := `content: route word taken: "Recipes" would answer under "recipes"`; err.Error() != want {
 		t.Errorf("message = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestDerivedRouteWordMalformedNamesTheTypeAndTheWord(t *testing.T) {
+	t.Parallel()
+
+	page := content.Type{Key: content.PageWord, PluralLabel: "3D Pages", RouteWord: "3d-pages"}
+	err := content.DerivedRouteWordMalformed(page)
+
+	if !errors.Is(err, content.ErrInvalidRouteWord) {
+		t.Errorf("error = %v, want it to carry %v", err, content.ErrInvalidRouteWord)
+	}
+	if code, _ := content.CodeOf(err); code != "derived_route_word_malformed" {
+		t.Errorf("code = %q, want derived_route_word_malformed", code)
+	}
+	details, _ := content.DetailsOf(err)
+	if details["type"] != page.Key || details["name"] != page.PluralLabel || details["word"] != page.RouteWord {
+		t.Errorf("details = %v, want type %q, name %q, word %q", details, page.Key, page.PluralLabel, page.RouteWord)
+	}
+	if want := `content: invalid route word: "3D Pages" would answer under "3d-pages"`; err.Error() != want {
+		t.Errorf("message = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestDerivedRouteWordErrorNamesTheWordOnlyWhenItCausedTheFailure(t *testing.T) {
+	t.Parallel()
+
+	page := content.Type{Key: "page", PluralLabel: "Pages", RouteWord: "pages"}
+	tests := map[string]struct{ cause, want error }{
+		"a reserved word":  {content.ErrRouteWordReserved, content.DerivedRouteWordReserved(page)},
+		"a taken word":     {content.ErrRouteWordTaken, content.DerivedRouteWordTaken(page)},
+		"a malformed word": {content.ErrInvalidRouteWord, content.DerivedRouteWordMalformed(page)},
+		"another failure":  {content.ErrInvalidLabel, content.ErrInvalidLabel},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := content.DerivedRouteWordError(page, test.cause); !reflect.DeepEqual(got, test.want) {
+				t.Errorf("error = %v, want %v", got, test.want)
+			}
+		})
 	}
 }
 
