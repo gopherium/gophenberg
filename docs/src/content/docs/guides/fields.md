@@ -546,6 +546,9 @@ it instead.
 
 ## Moving definitions between sites
 
+Both steps are in the **More options** menu, the three dots at the
+top of **Field Groups**.
+
 **Export definitions** downloads a file holding every content type
 and field group the site made, with the fields inside them. It
 carries no content and no plugin definitions, only the shapes your

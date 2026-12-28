@@ -3297,3 +3297,7 @@ msgstr "En pausa"
 msgctxt "conditional logic"
 msgid "Active"
 msgstr "Activa"
+
+#, fuzzy
+msgid "More options"
+msgstr "Más opciones"

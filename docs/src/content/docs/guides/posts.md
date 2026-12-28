@@ -211,12 +211,13 @@ on several ticked rows at once:
   For several posts the title and the sentence count them. Its
   **Delete permanently** button is red.
 
-**Empty Trash** appears at the top of the Trash tab while it lists
-something, for an admin or an editor. It asks in a dialog titled
+**Empty Trash** is in the **More options** menu, the three dots at the
+top of the Trash tab. The menu shows while the tab lists something,
+for an admin or an editor. **Empty Trash** asks in a dialog titled
 **Empty the trash?** that counts every trashed post of the type, not
 only the ones a search shows, and warns that this cannot be undone.
 Its **Empty trash** button is red. Confirm, and the dialog closes at
-once while **Empty Trash** shows the work running. Every trashed post
+once while **More options** shows the work running. Every trashed post
 of this type goes in one step. If some posts stay in the trash, such
 as ones trashed while it ran, the message counts them too. If the
 server refuses, the message says why and the trash stays as it was.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button, CHANGE_OTHERS_WORK, can, post, trash } from '@gophenberg/frontend-sdk'
+import { Button, CHANGE_OTHERS_WORK, Menu, can, post, trash } from '@gophenberg/frontend-sdk'
 import type { Session } from '@gophenberg/frontend-sdk'
 import { DataViews } from '@gophenberg/frontend-sdk/dataviews'
 import type { Action, Field, View } from '@gophenberg/frontend-sdk/dataviews'
@@ -29,13 +29,14 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { MoreOptionsMenu } from '../MoreOptionsMenu'
 import type { ListSettings } from '../settings/api'
 import { useListSettings } from '../settings/useListSettings'
 import { OpenPostDialog, usePostActions, usePostTools } from './actions'
 import type { PostDialogState } from './actions'
 import { listPosts } from './api'
 import type { Post, PostPage, PostQuery } from './api'
-import { EmptyTrash } from './EmptyTrash'
+import { EmptyTrashConfirm, useTrashEmptying } from './EmptyTrash'
 import { useShareListRun } from './listOnShow'
 import {
 	OPENING_SORT,
@@ -381,6 +382,8 @@ export function PostsScreen() {
 	const actions = usePostActions(status, contentType, tools, setDialog)
 	const trashTotal = useTrashTotal(contentType.key, status)
 	const session = useSession().data
+	const isEmptyTrashOffered = offersEmptyTrash(status, postsQuery.data, trashTotal, session)
+	const trashEmptying = useTrashEmptying(contentType.key, isEmptyTrashOffered, run)
 	const createDraftMutation = useAddNew(contentType)
 	return (
 		<Page
@@ -389,10 +392,14 @@ export function PostsScreen() {
 			subtitle={isRegistryPending ? undefined : subtitleOf(contentType)}
 			actions={
 				<>
-					{offersEmptyTrash(status, postsQuery.data, trashTotal, session) ? (
-						<EmptyTrash type={contentType.key} count={trashTotal} list={run} />
-					) : null}
 					{isTypeRegistered ? <AddNewButton contentType={contentType} createDraftMutation={createDraftMutation} /> : null}
+					{isEmptyTrashOffered ? (
+						<MoreOptionsMenu key={contentType.key} isBusy={trashEmptying.isEmptying}>
+							<Menu.Item onClick={trashEmptying.openConfirm}>
+								<Menu.ItemLabel>{__('Empty Trash', 'gophenberg')}</Menu.ItemLabel>
+							</Menu.Item>
+						</MoreOptionsMenu>
+					) : null}
 				</>
 			}
 			tabs={<StatusTabs current={tabStatus} />}
@@ -416,6 +423,13 @@ export function PostsScreen() {
 				isRefreshing={refreshing}
 			/>
 			<OpenPostDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
+			{trashEmptying.isConfirmOpen ? (
+				<EmptyTrashConfirm
+					count={trashTotal}
+					onConfirm={trashEmptying.emptyTrash}
+					onClose={trashEmptying.closeConfirm}
+				/>
+			) : null}
 		</Page>
 	)
 }

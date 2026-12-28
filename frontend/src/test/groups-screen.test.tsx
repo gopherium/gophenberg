@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { badgeClasses, buttonClasses } from '@gopherium/godmin/testing'
+import { badgeClasses, buttonClasses, stubLayout } from '@gopherium/godmin/testing'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
-import { ButtonLink } from '@wordpress/ui'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 import { adminBasepath } from '../basepath'
 import { placementOf } from '../content/GroupsScreen'
 import { groupErrorMessage } from '../content/groups'
 import { catalogFor } from '../i18n/catalog'
-import { classesOf } from './classes'
 import { enclosingBadge } from './enclosingBadge'
 import { gate } from './gate'
 import { NO_FIELDS } from './groupFieldsFixtures'
+import { findMoreOptionsButton, openMoreOptions, pressMoreOptionsItem } from './moreOptions'
 import { renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import { declarations } from './stylesheet'
@@ -126,36 +125,48 @@ test('writes how many fields a group holds in the site format', async () => {
 	expect(within(details).getByText('१ field')).toBeInTheDocument()
 })
 
-test('draws one compact solid header button beside compact outline ones, as WordPress does', async () => {
+test('draws only a compact solid Add Field Group and then More options at the top', async () => {
 	renderAt('/field-groups')
 
 	const addButton = await screen.findByRole('button', { name: 'Add Field Group' })
 
+	const moreOptionsButton = await findMoreOptionsButton()
 	expect([...addButton.classList]).toEqual(buttonClasses('solid', 'compact'))
-	expect(screen.getByRole('link', { name: 'Export definitions' }).className).toBe(
-		classesOf(<ButtonLink variant="outline" size="compact" href="/">Outline</ButtonLink>),
-	)
-	expect([...screen.getByRole('button', { name: 'Import definitions' }).classList]).toEqual(
-		buttonClasses('outline', 'compact'),
-	)
+	expect([...(addButton.parentElement as HTMLElement).children]).toEqual([addButton, moreOptionsButton])
 })
 
-test('offers the definitions as a file download', async () => {
+test('holds the export and the import of the definitions in More options', async () => {
 	renderAt('/field-groups')
 
-	const link = await screen.findByRole('link', { name: 'Export definitions' })
+	const menuItems = within(await openMoreOptions()).getAllByRole('menuitem')
 
+	expect(menuItems.map((item) => item.textContent)).toEqual(['Export definitions', 'Import definitions'])
+})
+
+test('offers the definitions as a file download that closes More options', async () => {
+	renderAt('/field-groups')
+	const link = within(await openMoreOptions()).getByRole('menuitem', { name: 'Export definitions' })
 	expect(link).toHaveAttribute('href', '/api/definitions')
 	expect(link).toHaveAttribute('download')
+	link.addEventListener('click', (event) => event.preventDefault())
+
+	await userEvent.click(link)
+
+	await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
 })
 
-test('gives the definitions download none of the attributes of a button', async () => {
+test('gives the focus back to More options once the import opened from it closes', async () => {
 	renderAt('/field-groups')
+	stubLayout()
+	await pressMoreOptionsItem('Import definitions')
+	const dialog = await screen.findByRole('dialog', { name: 'Import definitions' })
+	const [, footerCloseButton] = within(dialog).getAllByRole('button', { name: 'Close' })
 
-	const link = await screen.findByRole('link', { name: 'Export definitions' })
+	await userEvent.click(footerCloseButton)
 
-	expect(link).not.toHaveAttribute('type')
-	expect(link).not.toHaveAttribute('aria-disabled')
+	await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+	const moreOptionsButton = await findMoreOptionsButton()
+	await waitFor(() => expect(moreOptionsButton).toHaveFocus())
 })
 
 test('says a group with no rules appears nowhere', async () => {

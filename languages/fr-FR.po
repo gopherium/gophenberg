@@ -3561,3 +3561,7 @@ msgstr "Yo"
 msgctxt "unit symbol"
 msgid "ZB"
 msgstr "Zo"
+
+#, fuzzy
+msgid "More options"
+msgstr "Plus d'options"

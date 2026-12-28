@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Button } from '@gophenberg/frontend-sdk'
 import { ConfirmDialog, useToaster } from '@gopherium/godmin'
 import type { ListRun } from '@gopherium/godmin'
 import { formatNumber } from '@gopherium/gottext'
@@ -48,69 +47,89 @@ function warningOf(count: number): string {
 
 /**
  * Returns the handler emptying the trash of a type, reporting how it went in a toast and settling the run on the list.
- * @param type - The type whose trash to empty.
+ * @param typeKey - The key of the type whose trash to empty.
  * @param list - What the list does around the run.
- * @param setEmptying - Marks the control busy while the trash empties.
+ * @param setIsEmptying - Marks the trash of the type as emptying or no longer so.
  * @returns The handler.
  */
-function useEmptying(type: string, list: ListRun, setEmptying: (emptying: boolean) => void): () => Promise<void> {
+function useEmptyTrash(
+	typeKey: string,
+	list: ListRun,
+	setIsEmptying: (isEmptying: boolean) => void,
+): () => Promise<void> {
 	const client = useQueryClient()
 	const refresh = useRefresh()
 	const toaster = useToaster()
 	return async () => {
-		setEmptying(true)
+		setIsEmptying(true)
 		const settle = list.onStart()
-		let emptied: Emptied
+		let counts: Emptied
 		try {
-			emptied = await emptyTrash(type)
+			counts = await emptyTrash(typeKey)
 		} catch (failure) {
-			setEmptying(false)
+			setIsEmptying(false)
 			toaster.show((failure as Error).message)
 			settle(false)
 			return
 		}
 		client.removeQueries({
 			queryKey: ['post'],
-			predicate: (query) => (query.state.data as Post | undefined)?.type === type,
+			predicate: (query) => (query.state.data as Post | undefined)?.type === typeKey,
 		})
-		setEmptying(false)
-		const toast = emptiedToast(emptied)
+		setIsEmptying(false)
+		const toast = emptiedToast(counts)
 		if (toast !== '') {
 			toaster.show(toast)
 		}
-		settle(emptied.deleted > 0)
-		const ended = emptied.deleted > 0 ? list.onRefresh() : undefined
-		await refresh().finally(ended)
+		settle(counts.deleted > 0)
+		const endReload = counts.deleted > 0 ? list.onRefresh() : undefined
+		await refresh().finally(endReload)
 	}
 }
 
 /**
- * Renders the control removing every trashed item of a type for good, and its confirm.
- * @param props - The type whose trash to empty, how many items it holds, and what the list does around the run.
- * @returns The empty trash control, busy while the trash empties, and its confirm while it asks.
+ * Holds the question whether to empty the trash of a type, and the types whose trash empties.
+ * @param typeKey - The key of the type the list shows.
+ * @param isOffered - Whether the list offers to empty the trash.
+ * @param list - What the list does around the run.
+ * @returns Whether the confirm is open and the trash empties, beside what opens, closes and confirms.
  */
-export function EmptyTrash({ type, count, list }: { type: string, count: number, list: ListRun }) {
-	const [asking, setAsking] = useState(false)
-	const [emptying, setEmptying] = useState(false)
-	const empty = useEmptying(type, list, setEmptying)
+export function useTrashEmptying(typeKey: string, isOffered: boolean, list: ListRun) {
+	const [typeKeyOfConfirm, setTypeKeyOfConfirm] = useState<string>()
+	const [emptyingTypeKeys, setEmptyingTypeKeys] = useState<string[]>([])
+	const emptyTrashOfType = useEmptyTrash(typeKey, list, (isEmptying) =>
+		setEmptyingTypeKeys((typeKeys) => isEmptying ? [...typeKeys, typeKey] : typeKeys.filter((key) => key !== typeKey)),
+	)
+	const isConfirmOpen = isOffered && typeKeyOfConfirm === typeKey
+	if (typeKeyOfConfirm !== undefined && !isConfirmOpen) {
+		setTypeKeyOfConfirm(undefined)
+	}
+	return {
+		isConfirmOpen,
+		isEmptying: emptyingTypeKeys.includes(typeKey),
+		openConfirm: () => setTypeKeyOfConfirm(typeKey),
+		closeConfirm: () => setTypeKeyOfConfirm(undefined),
+		emptyTrash: () => {
+			void emptyTrashOfType()
+		},
+	}
+}
+
+/**
+ * Renders the red confirm removing every trashed item of a type for good.
+ * @param props - How many items the trash holds, what empties it and what closes the confirm.
+ * @returns The confirm.
+ */
+export function EmptyTrashConfirm(props: { count: number, onConfirm: () => void, onClose: () => void }) {
 	return (
-		<>
-			<Button variant="outline" size="compact" loading={emptying} onClick={() => setAsking(true)}>
-				{__('Empty Trash', 'gophenberg')}
-			</Button>
-			{asking ? (
-				<ConfirmDialog
-					intent="irreversible"
-					title={__('Empty the trash?', 'gophenberg')}
-					description={`${warningOf(count)} ${irreversible()}`}
-					confirmLabel={__('Empty trash', 'gophenberg')}
-					cancelLabel={__('Cancel', 'gophenberg')}
-					onConfirm={() => {
-						void empty()
-					}}
-					onClose={() => setAsking(false)}
-				/>
-			) : null}
-		</>
+		<ConfirmDialog
+			intent="irreversible"
+			title={__('Empty the trash?', 'gophenberg')}
+			description={`${warningOf(props.count)} ${irreversible()}`}
+			confirmLabel={__('Empty trash', 'gophenberg')}
+			cancelLabel={__('Cancel', 'gophenberg')}
+			onConfirm={props.onConfirm}
+			onClose={props.onClose}
+		/>
 	)
 }
