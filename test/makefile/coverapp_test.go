@@ -153,7 +153,7 @@ func TestMakeCoverAppMeasuresTheProgramThroughItsTestsAndItsBinary(t *testing.T)
 	}
 	for _, coverPackage := range []string{
 		"example.com/site/sdk", "example.com/site/cmd/doclint",
-		"example.com/site/cmd/pluginwire", "example.com/site/cmd/releasetool",
+		"example.com/site/cmd/pluginwire", "example.com/site/cmd/releasetool", "example.com/site/cmd/storetool",
 	} {
 		if strings.Contains(profile, coverPackage) || strings.Contains(out, coverPackage) {
 			t.Errorf("make cover-app measured %s, want only the program and the feature suite", coverPackage)
@@ -223,8 +223,8 @@ func TestMakeCoverAndCoverAppBuildOnlyTheirOwnCoverageBinaries(t *testing.T) {
 	coverAppOut, coverAppErr := makeIn(t, root, false, "cover-app")
 	coverAppBinaries := binaryNames(t, root, ".covdata", "app", "bin")
 
-	if coverErr != nil || !slices.Equal(coverBinaries, []string{"doclint", "pluginwire", "releasetool"}) {
-		t.Errorf("make cover = %v and built %v with output %q, want the three tool binaries",
+	if coverErr != nil || !slices.Equal(coverBinaries, []string{"doclint", "pluginwire", "releasetool", "storetool"}) {
+		t.Errorf("make cover = %v and built %v with output %q, want the four tool binaries",
 			coverErr, coverBinaries, coverOut)
 	}
 	if coverAppErr != nil || !slices.Equal(coverAppBinaries, []string{"gophenberg", "gophenberg-examples"}) {
@@ -254,8 +254,8 @@ func TestMakeCoverAndCoverAppSplitEveryBackendPackageBetweenThem(t *testing.T) {
 
 	wantCoverPackages := []string{
 		"example.com/site", "example.com/site/cmd/doclint", "example.com/site/cmd/pluginwire",
-		"example.com/site/cmd/releasetool", "example.com/site/internal/app/sub", "example.com/site/internal/postgres",
-		"example.com/site/internal/server",
+		"example.com/site/cmd/releasetool", "example.com/site/cmd/storetool", "example.com/site/internal/app/sub",
+		"example.com/site/internal/postgres", "example.com/site/internal/server",
 	}
 	wantCoverAppPackages := []string{
 		"example.com/site/cmd/gophenberg", "example.com/site/cmd/gophenberg-examples", "example.com/site/internal/app",

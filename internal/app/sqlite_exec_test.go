@@ -303,12 +303,12 @@ func TestSQLiteBinaryMigratesANewFileFromTwoRunsBehindAHeldWriteLock(t *testing.
 	}
 }
 
-// stampedBinary builds gophenberg with the variables of internal/version set to values, returning the program's path.
+// stampedBinary builds gophenberg with the linker variables of values set, returning the program's path.
 func stampedBinary(t *testing.T, values map[string]string) string {
 	t.Helper()
 	ldflags := make([]string, 0, len(values))
 	for name, value := range values {
-		ldflags = append(ldflags, "-X github.com/gopherium/gophenberg/internal/version."+name+"="+value)
+		ldflags = append(ldflags, "-X "+name+"="+value)
 	}
 	binary := filepath.Join(t.TempDir(), "gophenberg")
 	build := exec.CommandContext(t.Context(), "go", "build", "-ldflags", strings.Join(ldflags, " "), "-o", binary,
@@ -376,7 +376,7 @@ func TestSQLiteBinaryOfAnotherCommitBacksUpAndRecordsItsCommit(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
-	binary := stampedBinary(t, map[string]string{"commit": stampedCommit})
+	binary := stampedBinary(t, map[string]string{version.CommitVariable: stampedCommit})
 	env := unsetEnv("GOPHENBERG_DATABASE_URL="+sqlitePrefix+path, "GOPHENBERG_UPDATE_CHECKS=false")
 
 	got := runBinary(t, binary, env, nil, "migrate")

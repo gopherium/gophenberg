@@ -47,6 +47,7 @@ func moduleRepo(t *testing.T, doesSDKPass, hasWorkspaceFile bool) string {
 		"cmd/doclint/main.go":          "package main\n\nfunc main() {}\n",
 		"cmd/pluginwire/main.go":       "package main\n\nfunc main() {}\n",
 		"cmd/releasetool/main.go":      "package main\n\nfunc main() {}\n",
+		"cmd/storetool/main.go":        "package main\n\nfunc main() {}\n",
 		"internal/app/app.go":          "package app\n\nfunc Ready() bool { return true }\n",
 		"sdk/go.mod":                   "module example.com/site/sdk\n\ngo 1.27.1\n",
 		"sdk/sdk.go":                   "package sdk\n\nfunc Ready() bool { return true }\n",
