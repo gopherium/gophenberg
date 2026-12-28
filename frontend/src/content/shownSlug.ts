@@ -8,7 +8,7 @@ import type { Post } from './api'
 const UNTITLED_SLUG_PATTERN = /^untitled(-\d+)*(-[0-9a-f]{32})?(-trashed-[a-z0-9]{8})*$/
 
 /**
- * Returns the slug of a title, each word cleaned on its own so that a long title of any alphabet keeps them all.
+ * Returns the slug of a title.
  * @param title - The title of the post.
  * @returns The slug, empty when the title holds no slug characters.
  */
