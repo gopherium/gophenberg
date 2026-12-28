@@ -13,6 +13,7 @@ import { holdWrite } from './postWrites'
 import type { ContentField } from './types'
 import { shownValues } from './conditions'
 import { changedFieldValues, sameFieldValues } from './fieldValues'
+import { shownSlug } from './shownSlug'
 
 export interface EditorBuffer {
 	title: string
@@ -70,7 +71,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const toaster = useToaster()
 	const [title, setTitle] = useState(post.title)
 	const [status, setStatus] = useState(post.status)
-	const [slug, setSlug] = useState(post.slug)
+	const [typedSlug, setTypedSlug] = useState<string | null>(null)
 	const [parentId, setParentId] = useState(post.parentId)
 	const [excerpt, setExcerpt] = useState(post.excerpt)
 	const [fields, setFields] = useState(post.fields)
@@ -86,7 +87,9 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		excerpt: post.excerpt,
 		status: post.status,
 		fields: post.fields,
+		publishedAt: post.publishedAt,
 	}))
+	const slugToSave = typedSlug ?? savedValues.slug
 	const history = useStateWithHistory<Block[]>(openingBlocks)
 	const blocks = history.value as Block[]
 	const content = useMemo(() => serialize(blocks), [blocks])
@@ -94,7 +97,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
 		onMutate: (): PanelValues => ({
 			status,
-			slug,
+			slug: slugToSave,
 			parentId,
 			excerpt,
 			fields: { ...savedValues.fields, ...shownFields },
@@ -123,9 +126,10 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			excerpt: savedPost.excerpt,
 			status: savedPost.status,
 			fields: savedPost.fields,
+			publishedAt: savedPost.publishedAt,
 		})
 		setStatus((currentStatus) => valueAfterSave(currentStatus, valuesAtStart.status, savedPost.status))
-		setSlug((currentSlug) => valueAfterSave(currentSlug, valuesAtStart.slug, savedPost.slug))
+		setTypedSlug((currentTypedSlug) => valueAfterSave(currentTypedSlug, valuesAtStart.slug, null))
 		setParentId((currentParentId) => valueAfterSave(currentParentId, valuesAtStart.parentId, savedPost.parentId))
 		setExcerpt((currentExcerpt) => valueAfterSave(currentExcerpt, valuesAtStart.excerpt, savedPost.excerpt))
 		setFields((currentFields) => ({
@@ -141,12 +145,12 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		content,
 		status,
 		savedStatus: savedValues.status,
-		slug,
+		slug: typedSlug ?? shownSlug({ ...savedValues, title }),
 		parentId,
 		excerpt,
 		fields,
 		totals,
-		dirty: hasUnsavedChanges({ title, content, slug, parentId, excerpt, status, fields }, savedValues),
+		dirty: hasUnsavedChanges({ title, content, slug: slugToSave, parentId, excerpt, status, fields }, savedValues),
 		shown: shownFields,
 		saving: write.isPending,
 		version,
@@ -154,7 +158,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		hasRedo: history.hasRedo,
 		setTitle,
 		setStatus,
-		setSlug,
+		setSlug: setTypedSlug,
 		setParentId,
 		setExcerpt,
 		setFields,
@@ -177,7 +181,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			write.mutate({
 				title,
 				content,
-				slug,
+				slug: slugToSave,
 				excerpt,
 				status,
 				parent_id: parentId,
@@ -187,7 +191,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			write.mutate({
 				title,
 				content,
-				slug,
+				slug: slugToSave,
 				excerpt,
 				status: 'published',
 				parent_id: parentId,
@@ -225,10 +229,10 @@ function hasUnsavedChanges(currentValues: PostValues, savedValues: PostValues): 
 }
 
 /**
- * Returns the value a panel shows once a save answers.
- * @param currentValue - The value the panel shows when the answer lands.
- * @param valueAtStart - The value it showed when the save started.
- * @param savedValue - The value the server saved.
+ * Returns the value a panel holds once a save answers.
+ * @param currentValue - The value the panel holds when the answer lands.
+ * @param valueAtStart - The value the save sent.
+ * @param savedValue - The value to hold once it is saved.
  * @returns The saved value, or the current one when it changed while the save ran.
  */
 function valueAfterSave<Value>(currentValue: Value, valueAtStart: Value, savedValue: Value): Value {

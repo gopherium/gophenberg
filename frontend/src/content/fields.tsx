@@ -15,6 +15,7 @@ import { dateNarrowing, isMoment, narrowedBy } from '../lists/narrowing'
 import type { Narrowing } from '../lists/narrowing'
 import { postName } from './actionWords'
 import type { Post, PostQuery } from './api'
+import { shownSlug } from './shownSlug'
 import { ownValue, pairsOf } from './types'
 import type { ContentField, ContentType } from './types'
 
@@ -121,7 +122,7 @@ function builtInFields(): Field<Post>[] {
 			format: { datetime: getSettings().formats.datetime, weekStartsOn: getSettings().l10n.startOfWeek },
 			filterBy: { operators: ['before', 'after'] },
 		},
-		{ id: 'slug', label: __('Slug', 'gophenberg') },
+		{ id: 'slug', label: __('Slug', 'gophenberg'), getValue: ({ item }) => shownSlug(item) },
 	]
 }
 

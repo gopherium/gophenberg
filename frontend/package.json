@@ -36,6 +36,7 @@
 		"@wordpress/style-runtime": "0.18.1",
 		"@wordpress/theme": "5.2.1",
 		"@wordpress/ui": "0.29.1",
+		"@wordpress/url": "5.4.1",
 		"moment": "2.31.0",
 		"react": "^19.2.8",
 		"react-dom": "^19.2.8",

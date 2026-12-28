@@ -120,3 +120,114 @@ test('shows the slug the server settled on', async () => {
 
 	await waitFor(() => expect(screen.getByRole('textbox', { name: 'Slug' })).toHaveValue('welcome-again-2'))
 })
+
+/** A post opened with the add button, before anyone wrote its title. */
+const untitledPost = { ...storedPost, slug: 'untitled-2', title: '' }
+
+/**
+ * Serves the untitled post, and answers a save with the slug the server settles on.
+ * @param settledSlug - The slug the answer carries.
+ */
+function serveUntitledPost(settledSlug: string) {
+	server.use(
+		http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(untitledPost)),
+		http.patch(`/api/content/${storedPost.id}`, async ({ request }) => {
+			const body = (await request.json()) as Record<string, unknown>
+			patched.push(body)
+			const publishedAt = body.status === 'published' ? '2026-08-01T10:00:00Z' : null
+			return HttpResponse.json({ ...untitledPost, ...body, slug: settledSlug, published_at: publishedAt })
+		}),
+	)
+}
+
+test('shows the slug of the title while the author writes it, and leaves the stored one to the server', async () => {
+	serveUntitledPost('untitled-2')
+	renderAt(EDITOR_PATH)
+	const slug = await screen.findByRole('textbox', { name: 'Slug' })
+	expect(slug).toHaveValue('untitled-2')
+
+	await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Summer hours')
+	expect(slug).toHaveValue('summer-hours')
+	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+	await waitFor(() => expect(patched).toHaveLength(1))
+	expect(patched[0]).toMatchObject({ title: 'Summer hours', slug: 'untitled-2' })
+	const saveButton = screen.getByRole('button', { name: 'Save draft' })
+	await waitFor(() => expect(saveButton).toHaveAttribute('aria-disabled', 'true'))
+	await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' in July')
+	expect(slug).toHaveValue('summer-hours-in-july')
+})
+
+test('publishes with the stored slug, so the server makes the one of the title', async () => {
+	serveUntitledPost('summer-hours')
+	renderAt(EDITOR_PATH)
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), 'Summer hours')
+
+	await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+
+	await waitFor(() => expect(patched).toHaveLength(1))
+	expect(patched[0]).toMatchObject({ title: 'Summer hours', status: 'published', slug: 'untitled-2' })
+})
+
+test('sends the slug the author edits, and a later title change leaves it alone', async () => {
+	serveUntitledPost('summer-hours-2027')
+	renderAt(EDITOR_PATH)
+	const title = await screen.findByRole('textbox', { name: 'Title' })
+	const slug = screen.getByRole('textbox', { name: 'Slug' })
+	await userEvent.type(title, 'Summer hours')
+
+	await userEvent.type(slug, '-2027')
+	await userEvent.type(title, ' in July')
+	expect(slug).toHaveValue('summer-hours-2027')
+	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+	await waitFor(() => expect(patched).toHaveLength(1))
+	expect(patched[0]).toMatchObject({ title: 'Summer hours in July', slug: 'summer-hours-2027' })
+})
+
+test('keeps every letter of a typed slug that starts like the one of no title', async () => {
+	serveUntitledPost('untitled-poems')
+	renderAt(EDITOR_PATH)
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), 'Poems')
+	const slug = screen.getByRole('textbox', { name: 'Slug' })
+
+	await userEvent.clear(slug)
+	await userEvent.type(slug, 'untitled-poems')
+	expect(slug).toHaveValue('untitled-poems')
+	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+	await waitFor(() => expect(patched).toHaveLength(1))
+	expect(patched[0]).toMatchObject({ title: 'Poems', slug: 'untitled-poems' })
+})
+
+test('leaves the slug field empty for an author who clears it', async () => {
+	serveUntitledPost('untitled')
+	renderAt(EDITOR_PATH)
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), 'Summer hours')
+	const slug = screen.getByRole('textbox', { name: 'Slug' })
+
+	await userEvent.clear(slug)
+
+	expect(slug).toHaveValue('')
+})
+
+test('keeps the address of a post that was published without a title before the editor opened', async () => {
+	const publishedPost = { ...untitledPost, status: 'published', published_at: '2026-08-01T10:00:00Z' }
+	server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(publishedPost)))
+	renderAt(EDITOR_PATH)
+
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), 'Summer hours')
+
+	expect(screen.getByRole('textbox', { name: 'Slug' })).toHaveValue('untitled-2')
+})
+
+test('keeps the address of a post published without a title when it gets one', async () => {
+	serveUntitledPost('untitled-2')
+	renderAt(EDITOR_PATH)
+	await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+	await screen.findByRole('button', { name: 'Update' })
+
+	await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Summer hours')
+
+	expect(screen.getByRole('textbox', { name: 'Slug' })).toHaveValue('untitled-2')
+})
