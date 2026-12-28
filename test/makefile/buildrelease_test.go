@@ -26,16 +26,16 @@ import (
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "about" {
-		fmt.Printf("{\"schema\":1,\"name\":\"gophenberg\",\"version\":\"0.20.0\",\"commit\":%q,\"stamp\":%q,"+
-			"\"minimum_version\":\"0.19.0\",\"postgresql\":15,\"kits\":[\"0.9.0\"]}\n", version.Commit(), version.Stamp())
+		fmt.Printf("{\"schema\":1,\"name\":\"gophenberg\",\"version\":\"0.20.0\",\"build_name\":%q,\"commit\":%q,"+
+			"\"stamp\":%q,\"minimum_version\":\"0.19.0\",\"postgresql\":15,\"kits\":[\"0.9.0\"]}\n",
+			version.BuildName(), version.Commit(), version.Stamp())
 		return
 	}
 	fmt.Print(webui.Page())
 }
 `
 
-// releaseRepo returns a git repository holding the Makefile, the notices, stand-ins for the admin and version
-// packages, and an admin build whose page is page, with a pnpm on its bin folder that only records how it was called.
+// releaseRepo returns a git repository the release targets run in, with stand-ins and an admin build that shows page.
 func releaseRepo(t *testing.T, page string) string {
 	t.Helper()
 	for _, tool := range []string{"make", "go", "git"} {
@@ -63,8 +63,9 @@ func releaseRepo(t *testing.T, page string) string {
 			"import (\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
 			"func TestPage(t *testing.T) {\n\tif !strings.Contains(Page(), \"built admin\") {\n" +
 			"\t\tt.Fatal(\"the page is not the built admin\")\n\t}\n}\n",
-		"internal/version/version.go": "package version\n\nvar stamp, commit string\n\n" +
-			"func Stamp() string { return stamp }\n\nfunc Commit() string { return commit }\n",
+		"internal/version/version.go": "package version\n\nvar stamp, commit string\n\nvar buildName = \"not set\"\n\n" +
+			"func Stamp() string { return stamp }\n\nfunc Commit() string { return commit }\n\n" +
+			"func BuildName() string { return buildName }\n",
 		"cmd/gophenberg/main.go": standInMain,
 		"bin/pnpm":               "#!/bin/sh\nprintf '%s\\n' \"$*\" > pnpm-args\n",
 	}
@@ -126,6 +127,30 @@ func TestMakeBuildReleaseBuildsEachPlatformWithTheBuiltAdminInside(t *testing.T)
 	}
 	if strings.Contains(string(settings), "vcs.revision") {
 		t.Errorf("the binary carries the commit it was built from, %q, want no version control facts", settings)
+	}
+}
+
+func TestMakeBuildReleaseBuildsWhatAStoreCanLinkAgain(t *testing.T) {
+	t.Parallel()
+
+	root := releaseRepo(t, "<p>the built admin</p>")
+
+	out, err := releaseIn(t, root, "build-release")
+
+	if err != nil {
+		t.Fatalf("make build-release = %v with output %q", err, out)
+	}
+	binary := filepath.Join(root, "dist", platformFolder(runtime.GOOS+"/"+runtime.GOARCH), "gophenberg")
+	settings, err := exec.Command("go", "version", "-m", binary).Output()
+	if err != nil || !strings.Contains(string(settings), "-gcflags=all=-dwarf=false\n") {
+		t.Errorf("the binary was built with %q (%v), want no debug tables in any package", settings, err)
+	}
+	if buildID, err := exec.Command("go", "tool", "buildid", binary).Output(); err != nil || string(buildID) != "\n" {
+		t.Errorf("the binary has the build id %q (%v), want none", buildID, err)
+	}
+	facts, err := exec.Command(binary, "about").Output()
+	if err != nil || !strings.Contains(string(facts), `"build_name":""`) {
+		t.Errorf("the binary answers %q (%v), want its build name set to nothing", facts, err)
 	}
 }
 

@@ -102,7 +102,7 @@ RELEASE_COMMIT ?=
 RELEASE_EPOCH ?= $(shell git log -1 --format=%ct)
 # The address a release's notes are read at, before its tag.
 RELEASE_NOTES_URL ?= https://github.com/gopherium/gophenberg/releases/tag
-# The package whose variables carry the build stamp and the commit.
+# The package whose variables carry the build stamp, the commit and the build name.
 VERSION_PACKAGE = github.com/gopherium/gophenberg/internal/version
 # The GNU tar make release-archives packs archives with, such as gtar on macOS.
 TAR ?= tar
@@ -114,8 +114,9 @@ build-release:
 	go test -tags embedweb ./internal/webui
 	for platform in $(RELEASE_PLATFORMS); do \
 		os=$${platform%/*}; arch=$${platform#*/}; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -tags embedweb -trimpath -buildvcs=false \
-			-ldflags="-s -w -X $(VERSION_PACKAGE).stamp=$(RELEASE_STAMP) -X $(VERSION_PACKAGE).commit=$(RELEASE_COMMIT)" \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -tags embedweb -trimpath -buildvcs=false -gcflags=all=-dwarf=false \
+			-ldflags="-s -w -buildid= -X $(VERSION_PACKAGE).stamp=$(RELEASE_STAMP) \
+			-X $(VERSION_PACKAGE).commit=$(RELEASE_COMMIT) -X $(VERSION_PACKAGE).buildName=" \
 			-o "$(RELEASE_DIR)/$${os}_$${arch}/gophenberg" ./cmd/gophenberg || exit 1; \
 	done
 
