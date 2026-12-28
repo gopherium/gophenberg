@@ -52,7 +52,8 @@ type Item struct {
 	UpdatedAt   time.Time
 }
 
-// ContentReader gives plugins read access to published content.
+// ContentReader gives plugins read access to published content, which only the site implements.
 type ContentReader interface {
 	ListPublished(ctx context.Context, contentType string, limit int) ([]Item, error)
+	hostOnly()
 }

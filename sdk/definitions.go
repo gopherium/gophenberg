@@ -46,11 +46,12 @@ type GroupDeclaration struct {
 	Fields   []FieldDeclaration
 }
 
-// TypeRegistrar takes the definitions a plugin declares, once per boot.
+// TypeRegistrar takes the definitions a plugin declares, once per boot, which only the site implements.
 type TypeRegistrar interface {
-	DeclareType(ctx context.Context, declared TypeDeclaration) error
-	DeclareGroup(ctx context.Context, declared GroupDeclaration) error
-	DeclareField(ctx context.Context, groupKey string, declared FieldDeclaration) error
+	DeclareType(ctx context.Context, declaration TypeDeclaration) error
+	DeclareGroup(ctx context.Context, declaration GroupDeclaration) error
+	DeclareField(ctx context.Context, groupKey string, declaration FieldDeclaration) error
+	hostOnly()
 }
 
 // TypeDeclarer is implemented by plugins that declare content types, groups or fields.
