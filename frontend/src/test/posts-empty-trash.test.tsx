@@ -268,10 +268,11 @@ test('names Empty Trash and its warning in WordPress es_ES words, and counts exa
 	serveEmptied({ deleted: 0, kept: 1000000 })
 	renderAt('/content/post')
 	await openTrashView()
+	const menu = await openMoreOptions()
 	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 
-	await pressMoreOptionsItem('Empty Trash')
+	await userEvent.click(within(menu).getByRole('menuitem'))
 	const dialog = await screen.findByRole('alertdialog', { name: '¿Vaciar la papelera?' })
 	expect(dialog).toHaveAccessibleDescription(
 		'Los 2 elementos de la papelera se borrarán permanentemente. Esta acción no se puede deshacer.',
@@ -314,10 +315,11 @@ test.each([
 	)
 	renderAt('/content/post')
 	await openTrashView()
+	const menu = await openMoreOptions()
 	setLocaleData(await catalogFor(locale), 'gophenberg')
 	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
 
-	await userEvent.click(within(await openMoreOptions()).getByRole('menuitem'))
+	await userEvent.click(within(menu).getByRole('menuitem'))
 
 	expect(await screen.findByRole('alertdialog', { name: title })).toHaveAccessibleDescription(warning)
 })
