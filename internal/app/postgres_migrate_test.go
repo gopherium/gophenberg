@@ -158,7 +158,9 @@ func TestALinkedProgramGoesByTheBuildNameAndTheStampItsLinkSet(t *testing.T) {
 	t.Parallel()
 
 	linkedBuild, root := buildNameOf("events"), t.TempDir()
-	binary := stampedBinary(t, map[string]string{"buildName": linkedBuild, "stamp": linkedStamp})
+	binary := stampedBinary(t, map[string]string{
+		version.BuildNameVariable: linkedBuild, version.StampVariable: linkedStamp,
+	})
 	if err := switchedInstall(root, version.Version(), linkedBuild); err != nil {
 		t.Fatalf("making the install root: %v", err)
 	}
