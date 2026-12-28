@@ -3,11 +3,11 @@
 package feed_test
 
 import (
-	"context"
 	"encoding/xml"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,20 +32,6 @@ type item struct {
 	GUID        string `xml:"guid"`
 	IsPermaLink string `xml:"guid,attr"`
 	PubDate     string `xml:"pubDate"`
-}
-
-// stubPosts serves scripted posts and records what was asked of it.
-type stubPosts struct {
-	posts    []sdk.Item
-	postType string
-	limit    int
-	listErr  error
-}
-
-// ListPublished records the request and returns the scripted posts.
-func (s *stubPosts) ListPublished(_ context.Context, postType string, limit int) ([]sdk.Item, error) {
-	s.postType, s.limit = postType, limit
-	return s.posts, s.listErr
 }
 
 // samplePost returns a published post carrying the given title and content.
@@ -101,32 +87,39 @@ func titleServed(t *testing.T, plugin sdk.Plugin) string {
 	return parsed.Title
 }
 
+// checkRequests fails the test unless posts was asked for want, in order.
+func checkRequests(t *testing.T, posts *sdktest.Content, want ...sdktest.ContentRequest) {
+	t.Helper()
+	if got := posts.Requests(); !slices.Equal(got, want) {
+		t.Errorf("the feed asked for %+v, want %+v", got, want)
+	}
+}
+
 func TestFeedReadsItsTitleAndPostCountOnEachRequest(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{}
+	posts := sdktest.NewContent()
 	settings := sdktest.NewSettings(t, ".")
 	settings.Set("title", "Field Notes")
 	settings.Set("items", "5")
 	plugin := mustRegister(t, posts, settings)
 
-	first, firstLimit := titleServed(t, plugin), posts.limit
+	firstTitle := titleServed(t, plugin)
 	settings.Set("title", "Trail Notes")
 	settings.Set("items", "3")
-	second, secondLimit := titleServed(t, plugin), posts.limit
+	secondTitle := titleServed(t, plugin)
 
-	if first != "Field Notes" || firstLimit != 5 {
-		t.Errorf("first request served %q over %d posts, want %q over 5", first, firstLimit, "Field Notes")
+	if firstTitle != "Field Notes" || secondTitle != "Trail Notes" {
+		t.Errorf("the requests served %q and %q, want %q and the changed %q", firstTitle, secondTitle, "Field Notes",
+			"Trail Notes")
 	}
-	if second != "Trail Notes" || secondLimit != 3 {
-		t.Errorf("second request served %q over %d posts, want the changed %q over 3", second, secondLimit, "Trail Notes")
-	}
+	checkRequests(t, posts, sdktest.ContentRequest{Type: "post", Limit: 5}, sdktest.ContentRequest{Type: "post", Limit: 3})
 }
 
 func TestFeedServesRSSAReaderCanParse(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Published Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Published Post", "<p>Body</p>"))
 	response := serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 
 	if response.Code != http.StatusOK {
@@ -150,7 +143,7 @@ func TestFeedNamesItsChannelAndLinksTheSite(t *testing.T) {
 	settings := sdktest.NewSettings(t, ".")
 	settings.Set("title", "The Gophenberg Feed")
 
-	response := serve(t, mustRegister(t, &stubPosts{}, settings))
+	response := serve(t, mustRegister(t, sdktest.NewContent(), settings))
 
 	var parsed channel
 	if err := xml.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
@@ -167,7 +160,7 @@ func TestFeedNamesItsChannelAndLinksTheSite(t *testing.T) {
 func TestFeedLinksEachItemAtItsFutureAddress(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
 	response := serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 
 	var parsed channel
@@ -188,7 +181,7 @@ func TestFeedLinksEachItemAtItsFutureAddress(t *testing.T) {
 func TestFeedLinksCarryTheHostTheReaderDialed(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
 	request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
 	request.Host = "localhost:8081"
 
@@ -209,7 +202,7 @@ func TestFeedLinksCarryTheHostTheReaderDialed(t *testing.T) {
 func TestFeedInfersHTTPSFromATLSConnection(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/rss.xml", nil)
 
 	response := serveRequest(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")), request)
@@ -226,7 +219,7 @@ func TestFeedInfersHTTPSFromATLSConnection(t *testing.T) {
 func TestFeedHonorsTheForwardedProtocol(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
 	request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
 	request.Host = "example.com"
 	request.Header.Set("X-Forwarded-Proto", "https")
@@ -250,7 +243,7 @@ func TestFeedStripsBlockCommentsFromTheContent(t *testing.T) {
 
 	content := "<!-- wp:paragraph -->\n<p>Body</p>\n<!-- /wp:paragraph -->\n\n" +
 		"<!-- wp:heading {\"level\":3} -->\n<h3>Heading</h3>\n<!-- /wp:heading -->"
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Post", content)}}
+	posts := sdktest.NewContent(samplePost("A Post", content))
 
 	response := serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 
@@ -274,7 +267,7 @@ func TestFeedStripsDelimitersCarryingAnAngleBracket(t *testing.T) {
 	t.Parallel()
 
 	content := `<!-- wp:heading {"citation":"a > b"} --><h3>Heading</h3><!-- /wp:heading -->`
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Post", content)}}
+	posts := sdktest.NewContent(samplePost("A Post", content))
 
 	response := serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 
@@ -286,36 +279,30 @@ func TestFeedStripsDelimitersCarryingAnAngleBracket(t *testing.T) {
 func TestFeedAsksOnlyForPublishedPostsUpToItsCap(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{}
+	posts := sdktest.NewContent()
 
 	serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 
-	if posts.postType != "post" {
-		t.Errorf("asked for type %q, want %q", posts.postType, "post")
-	}
-	if posts.limit != 20 {
-		t.Errorf("asked for %d posts, want the cap of 20 its settings lend", posts.limit)
-	}
+	checkRequests(t, posts, sdktest.ContentRequest{Type: "post", Limit: 20})
 }
 
 func TestFeedTakesTheCapFromItsSettings(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{}
+	posts := sdktest.NewContent()
 	settings := sdktest.NewSettings(t, ".")
 	settings.Set("items", "5")
 
 	serve(t, mustRegister(t, posts, settings))
 
-	if posts.limit != 5 {
-		t.Errorf("asked for %d posts, want 5", posts.limit)
-	}
+	checkRequests(t, posts, sdktest.ContentRequest{Type: "post", Limit: 5})
 }
 
 func TestFeedReportsPostsItCouldNotRead(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{listErr: errors.New("database down")}
+	posts := sdktest.NewContent()
+	posts.FailReads(errors.New("database down"))
 
 	response := serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 
@@ -348,7 +335,7 @@ func (w *breakingWriter) WriteHeader(_ int) {}
 func TestFeedGivesUpOnAReaderThatWentAway(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
 	plugin := mustRegister(t, posts, sdktest.NewSettings(t, "."))
 	routes, ok := plugin.(interface{ Routes() http.Handler })
 	if !ok {
@@ -361,7 +348,7 @@ func TestFeedGivesUpOnAReaderThatWentAway(t *testing.T) {
 func TestFeedLeavesItsAddressReachableWithoutASession(t *testing.T) {
 	t.Parallel()
 
-	plugin := mustRegister(t, &stubPosts{}, sdktest.NewSettings(t, "."))
+	plugin := mustRegister(t, sdktest.NewContent(), sdktest.NewSettings(t, "."))
 
 	public, ok := plugin.(interface{ PublicPaths() []string })
 	if !ok {

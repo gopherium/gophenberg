@@ -13,7 +13,7 @@ import (
 func TestTheFeedLinksItsChannelFromTheHeadOfEveryPage(t *testing.T) {
 	t.Parallel()
 
-	contributor, ok := mustRegister(t, &stubPosts{}, sdktest.NewSettings(t, ".")).(sdk.HeadContributor)
+	contributor, ok := mustRegister(t, sdktest.NewContent(), sdktest.NewSettings(t, ".")).(sdk.HeadContributor)
 	if !ok {
 		t.Fatal("the feed plugin adds no head tags, want it to link its channel")
 	}
