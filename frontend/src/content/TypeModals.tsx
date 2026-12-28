@@ -27,19 +27,23 @@ export interface TypeFormProps {
 
 /**
  * Returns the value a row form edits and its send, which holds the form open until the edit answers.
- * @typeParam Value - What the form edits, one text or several.
  * @param props - The type and the write.
- * @param stored - The value the type holds now.
- * @param asEdit - Turns the value typed into the edit to send.
- * @param done - The toast once the edit landed.
+ * @param initialValue - The value the form starts with.
+ * @param editOf - Turns the value typed into the edit to send.
+ * @param successMessage - The toast once the edit landed.
  * @returns The value, its setter and the send.
  */
-function useRowEdit<Value>(props: TypeFormProps, stored: Value, asEdit: (value: Value) => TypeEdit, done: string) {
+function useRowEdit<Value>(
+	props: TypeFormProps,
+	initialValue: Value,
+	editOf: (value: Value) => TypeEdit,
+	successMessage: string,
+) {
 	const { type, write } = props
 	const client = useQueryClient()
-	const [value, setValue] = useState(stored)
+	const [value, setValue] = useState(initialValue)
 	const save = (signal: AbortSignal) =>
-		write([type], () => editInTurn(client, type.key, asEdit(value), signal), oneWriteWords(done), signal)
+		write([type], () => editInTurn(client, type.key, editOf(value), signal), oneWriteWords(successMessage), signal)
 	return { value, setValue, save }
 }
 

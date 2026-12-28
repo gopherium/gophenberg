@@ -75,7 +75,7 @@ function aMoment() {
 }
 
 /**
- * Types new text into the one field of an open row dialog, in place of what it held.
+ * Types new text into a field of an open row dialog, in place of what it held.
  * @param dialog - The dialog.
  * @param label - The label of the field.
  * @param text - The new text.
@@ -163,21 +163,21 @@ test('renames in a dialog headed Rename, its fields holding the stored names', a
 	const dialog = await openRowDialog('Pages', 'Rename')
 
 	expect(within(dialog).getByRole('heading', { name: 'Rename' })).toBeInTheDocument()
-	const singular = within(dialog).getByLabelText('Singular name')
-	const plural = within(dialog).getByLabelText('Plural name')
-	expect(singular).toHaveValue('Page')
-	expect(plural).toHaveValue('Pages')
-	expect(singular).toHaveAttribute('autocomplete', 'off')
-	expect(plural).toHaveAttribute('autocomplete', 'off')
-	await waitFor(() => expect(singular).toHaveFocus())
+	const singularField = within(dialog).getByLabelText('Singular name')
+	const pluralField = within(dialog).getByLabelText('Plural name')
+	expect(singularField).toHaveValue('Page')
+	expect(pluralField).toHaveValue('Pages')
+	expect(singularField).toHaveAttribute('autocomplete', 'off')
+	expect(pluralField).toHaveAttribute('autocomplete', 'off')
+	await waitFor(() => expect(singularField).toHaveFocus())
 })
 
 test('sends both names without the spaces typed around them, busy until the write answers, then says so', async () => {
 	const answer = gate()
-	const sent: unknown[] = []
+	const sentEdits: unknown[] = []
 	server.use(
 		http.patch('/api/types/page', async ({ request }) => {
-			sent.push(await request.json())
+			sentEdits.push(await request.json())
 			await answer.held
 			return HttpResponse.json({ ...PAGE_TYPE, singular_label: 'Section', plural_label: 'Sections' })
 		}),
@@ -189,7 +189,7 @@ test('sends both names without the spaces typed around them, busy until the writ
 	await retype(dialog, 'Plural name', ' Sections ')
 	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
 
-	await waitFor(() => expect(sent).toEqual([{ singular_label: 'Section', plural_label: 'Sections' }]))
+	await waitFor(() => expect(sentEdits).toEqual([{ singular_label: 'Section', plural_label: 'Sections' }]))
 	await waitBusy(dialog, 'Save')
 	expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true')
 	expectReadOnly(dialog)
@@ -233,13 +233,13 @@ test('sends a name typed back to the stored one after a save that got no answer'
 })
 
 test('shows the new names as the list reads them again', async () => {
-	let stored: Record<string, unknown> = PAGE_TYPE
+	let storedType: Record<string, unknown> = PAGE_TYPE
 	server.use(
 		http.patch('/api/types/page', async ({ request }) => {
-			stored = { ...stored, ...((await request.json()) as Record<string, unknown>) }
-			return HttpResponse.json(stored)
+			storedType = { ...storedType, ...((await request.json()) as Record<string, unknown>) }
+			return HttpResponse.json(storedType)
 		}),
-		http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, stored] })),
+		http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, storedType] })),
 	)
 	renderAt('/content-types')
 	const dialog = await openRowDialog('Pages', 'Rename')
@@ -250,23 +250,23 @@ test('shows the new names as the list reads them again', async () => {
 
 	expect((await rowOf('Sections')).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
 	await waitClosed()
-	const again = await openRowDialog('Sections', 'Rename')
-	expect(within(again).getByLabelText('Singular name')).toHaveValue('Section')
+	const reopenedDialog = await openRowDialog('Sections', 'Rename')
+	expect(within(reopenedDialog).getByLabelText('Singular name')).toHaveValue('Section')
 })
 
 test.each(['Singular name', 'Plural name'])('keeps Save off while the %s is empty', async (label) => {
 	renderAt('/content-types')
 	const dialog = await openRowDialog('Pages', 'Rename')
-	const save = within(dialog).getByRole('button', { name: 'Save' })
-	expect(save).not.toHaveAttribute('aria-disabled', 'true')
+	const saveButton = within(dialog).getByRole('button', { name: 'Save' })
+	expect(saveButton).not.toHaveAttribute('aria-disabled', 'true')
 
 	await userEvent.clear(within(dialog).getByLabelText(label))
-	expect(save).toHaveAttribute('aria-disabled', 'true')
+	expect(saveButton).toHaveAttribute('aria-disabled', 'true')
 	await userEvent.type(within(dialog).getByLabelText(label), '  ')
-	expect(save).toHaveAttribute('aria-disabled', 'true')
+	expect(saveButton).toHaveAttribute('aria-disabled', 'true')
 	await userEvent.type(within(dialog).getByLabelText(label), 'Sections')
 
-	expect(save).not.toHaveAttribute('aria-disabled', 'true')
+	expect(saveButton).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 test('shows the reason a refused rename gave inside Rename, the names typed kept, no toast', async () => {
