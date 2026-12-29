@@ -64,11 +64,12 @@ and status are outside that history.
 ## The blocks you can use
 
 Paragraph, Heading, List, Quote, Pullquote, Code, Preformatted,
-Verse, Table, Image, Separator, Spacer, Group, Columns, Buttons,
-Details, Custom HTML, More, and Page Break, plus the structural
-blocks inside lists, columns, and buttons.
+Verse, Table, Image, Gallery, Video, Audio, File, Cover, Media &
+Text, Separator, Spacer, Group, Columns, Buttons, Details, Custom
+HTML, More, and Page Break, plus the structural blocks inside
+lists, columns, and buttons.
 
-The Image block fills itself from the
+The Image, Video, Audio, and Cover blocks fill themselves from the
 [media library](/guides/media/) or from a web address.
 
 Content using a block Gophenberg does not know still opens and
@@ -77,11 +78,16 @@ saves. It shows as an unrecognized block and its markup is kept.
 ## What reaches your site
 
 Published content passes through an HTML filter that keeps
-ordinary writing markup and removes active elements: scripts,
-event handlers, iframes, forms, video, audio, and svg. Links are
-limited to `http`, `https`, and `mailto` addresses.
+ordinary writing markup, pictures, video, and audio. It removes
+active elements: scripts, event handlers, iframes, forms, and svg.
+Links are limited to `http`, `https`, and `mailto` addresses.
 
 The **Custom HTML** block accepts all of those in the editor, but
 they are dropped when the page is served. A pasted YouTube or Maps
-embed is an iframe, so it will not appear. If something is missing
-from your public site, this filter is usually why.
+embed is an iframe, so it will not appear. A pasted video or audio
+player needs its file in its own `src`, because the filter drops
+`source` elements. If something is missing from your public site,
+this filter is usually why.
+
+A File block that shows a PDF inside the editor reaches your site
+as its link and its **Download** button, without the PDF itself.

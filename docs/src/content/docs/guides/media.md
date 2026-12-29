@@ -179,7 +179,8 @@ In the editor, any media block offers two ways to fill itself.
 library on the way in, and if the file is refused, a message says
 why. **Media Library** opens the **Select Media**
 dialog, which lists the files from the Media screen that the block
-can use, as cards.
+can use, as cards. The Image, Video, Audio, and Cover blocks also
+offer **Insert from URL**, which takes a web address.
 
 Search, filter and sort the cards, tick a file, and press **Select**.
 A block that takes many files lets you tick several, on any page,
