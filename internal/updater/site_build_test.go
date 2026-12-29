@@ -230,13 +230,13 @@ type siteBuildRejection struct {
 var siteBuildRejections = map[string]siteBuildRejection{
 	"a custom build": {
 		change: func(_ *jobFixture, job *updater.Job) { job.Stamp = "" },
-		text: "updater: this is a custom build of Gophenberg 0.20.0, which " + linkedBuild + " would replace without the " +
+		text: "updater: this is a custom build of Gophenberg 0.20.0, which a build of this site would replace without the " +
 			"plugins built into it, so change the plugins where you build it",
 		reason: updater.CustomBuild,
 	},
 	"a build with a stamp of its own": {
 		change: func(_ *jobFixture, job *updater.Job) { job.Stamp = "nightly" },
-		text:   "updater: this is a nightly build of Gophenberg 0.20.0, which " + linkedBuild + " would replace",
+		text:   "updater: this is a nightly build of Gophenberg 0.20.0, which a build of this site would replace",
 		reason: updater.CustomBuild,
 	},
 	"no install root": {
@@ -345,11 +345,8 @@ var siteBuildRejections = map[string]siteBuildRejection{
 		text: "MB free and the switch needs",
 	},
 	"too little free disk for the program it writes": {
-		change: func(f *jobFixture, job *updater.Job) {
-			f.env["GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB"] = "1073741824"
-			job.Settings = settingsOf(f.t, f.env)
-		},
-		text: "MB free and the switch needs",
+		change: func(_ *jobFixture, job *updater.Job) { job.SiteBuild.DiskBytes = 1 << 50 },
+		text:   "MB free and the switch needs",
 	},
 }
 
@@ -755,9 +752,9 @@ func TestApplyRejectsAnArchiveWhileALinkedBuildRuns(t *testing.T) {
 	_, err := f.job().Apply(t.Context())
 
 	wantRefused(t, err, "updater: this is a linked build of Gophenberg 0.20.0, which an official archive would replace "+
-		"without the plugins built into it")
-	if got := updater.ReasonOf(err); got != updater.CustomBuild {
-		t.Errorf("ReasonOf(%v) = %q, want %q", err, got, updater.CustomBuild)
+		"without the plugins of this site, so remove them first with plugin:remove and install them again after the update")
+	if got := updater.ReasonOf(err); got != updater.LinkedBuild {
+		t.Errorf("ReasonOf(%v) = %q, want %q", err, got, updater.LinkedBuild)
 	}
 	if treeAfter := tree(t, f.layout.Root); !reflect.DeepEqual(treeAfter, treeBefore) {
 		t.Errorf("the install root changed to %v, want it left as %v", treeAfter, treeBefore)

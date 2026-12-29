@@ -20,6 +20,10 @@ const (
 	downloadsFolder = "downloads"
 	// backupsFolder holds the backups of the database taken before each switch.
 	backupsFolder = "backups"
+	// StoreFolder holds the unpacked store of the version that runs, which the site links its builds from.
+	StoreFolder = "store"
+	// PluginsFolder holds one folder per unpacked plugin of a build in versions.
+	PluginsFolder = "plugins"
 	// stateFolder holds the state file.
 	stateFolder = "state"
 	// partialSuffix ends the name of a file or a folder a step is still writing.
@@ -72,7 +76,8 @@ func (l Layout) Backups() string {
 // folders returns the install root, the folder that keeps the backups and the state, and each folder a job writes into.
 func (l Layout) folders() []string {
 	return []string{
-		l.Root, filepath.Join(l.Root, versionsFolder), filepath.Join(l.Root, downloadsFolder), l.Kept(), l.Backups(),
+		l.Root, filepath.Join(l.Root, versionsFolder), filepath.Join(l.Root, downloadsFolder),
+		filepath.Join(l.Root, StoreFolder), filepath.Join(l.Root, PluginsFolder), l.Kept(), l.Backups(),
 		filepath.Dir(l.StateFile()),
 	}
 }

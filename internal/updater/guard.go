@@ -291,13 +291,14 @@ func loopback(address string) string {
 	return net.JoinHostPort(net.IPv6loopback.String(), port)
 }
 
-// commit writes the step the passed start check settles the update at, then deletes the builds the site need not keep.
+// commit writes the step the passed start check settles the update at, then deletes what the site need not keep.
 func (g *Guard) commit() error {
 	g.state.Step, g.state.Refused = g.settledStep, refusedBuildsWithout(g.state.Refused, g.runningBuild)
 	if err := g.layout.WriteState(g.state); err != nil {
 		return err
 	}
 	g.layout.prune(g.settings.VersionsKept)
+	g.layout.pruneLinkInputs(version.CoreVersionOf(g.runningBuild))
 	g.logger.Info(settledLogs[g.settledStep], "version", g.state.To, "from", g.state.From)
 	return nil
 }
