@@ -65,6 +65,9 @@ type Config struct {
 	Version string
 	// Head answers the tags plugins add to the head of each page. Nil adds none.
 	Head HeadSource
+	// BeforeRedirect, when set, runs just before a canonical redirect is
+	// sent, so the caller can stamp headers the redirect must carry.
+	BeforeRedirect func(w http.ResponseWriter, r *http.Request)
 }
 
 // SiteLocale answers the language the site chose for itself.
@@ -240,6 +243,9 @@ func CanonicalRedirect(cfg Config, next http.Handler) http.Handler {
 	checker := &site{addresses: content.NewResolver(cfg.Content, cfg.Types)}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if target := checker.listingRedirectTarget(r); target != "" {
+			if cfg.BeforeRedirect != nil {
+				cfg.BeforeRedirect(w, r)
+			}
 			serveRedirect(w, r, target)
 			return
 		}

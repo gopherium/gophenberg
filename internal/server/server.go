@@ -252,6 +252,11 @@ func (s *server) themedWithCanonical(cfg Config, themed http.Handler) http.Handl
 	}
 	return publicsite.CanonicalRedirect(publicsite.Config{
 		Content: cfg.Content, Types: s.types,
+		BeforeRedirect: func(w http.ResponseWriter, r *http.Request) {
+			if cfg.Theme != nil && cfg.Theme.Held() && !cfg.Theme.Healthy() {
+				w.Header().Set("Cache-Control", uncachedControl)
+			}
+		},
 	}, themed)
 }
 

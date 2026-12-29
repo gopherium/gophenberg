@@ -194,3 +194,37 @@ func TestThemedSiteKeepsAnItemStoredAtAPageNumberAddress(t *testing.T) {
 		t.Errorf("GET /pages/page/1 never reached the theme, want the stored item served by the theme")
 	}
 }
+
+func TestThemedSiteStampsNoStoreOnACanonicalRedirectWhileTheThemeIsHeld(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+	upstream := countingThemeUpstream(t, &hits)
+	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: false})
+
+	recorder := doRequest(t, handler, http.MethodGet, "/pages/", "")
+
+	if recorder.Code != http.StatusMovedPermanently {
+		t.Errorf("GET /pages/ status = %d, want %d", recorder.Code, http.StatusMovedPermanently)
+	}
+	if got := recorder.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("GET /pages/ Cache-Control = %q, want %q", got, "no-store")
+	}
+}
+
+func TestThemedSiteLeavesACanonicalRedirectCacheableWhileTheThemeIsHealthy(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+	upstream := countingThemeUpstream(t, &hits)
+	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+
+	recorder := doRequest(t, handler, http.MethodGet, "/pages/", "")
+
+	if recorder.Code != http.StatusMovedPermanently {
+		t.Errorf("GET /pages/ status = %d, want %d", recorder.Code, http.StatusMovedPermanently)
+	}
+	if got := recorder.Header().Get("Cache-Control"); got != "" {
+		t.Errorf("GET /pages/ Cache-Control = %q, want empty", got)
+	}
+}
