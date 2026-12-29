@@ -169,6 +169,8 @@ test('renames in a dialog headed Rename, its fields holding the stored names', a
 	expect(pluralField).toHaveValue('Pages')
 	expect(singularField).toHaveAttribute('autocomplete', 'off')
 	expect(pluralField).toHaveAttribute('autocomplete', 'off')
+	expect(singularField).toBeRequired()
+	expect(pluralField).toBeRequired()
 	await waitFor(() => expect(singularField).toHaveFocus())
 })
 

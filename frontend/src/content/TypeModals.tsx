@@ -77,6 +77,7 @@ export function RenameTypeDialog(props: TypeFormProps) {
 					<InputControl
 						label={__('Singular name', 'gophenberg')}
 						autoComplete="off"
+						required
 						readOnly={busy}
 						value={singularLabel}
 						onValueChange={(value) => edit.setValue((newNames) => ({ ...newNames, singularLabel: value }))}
@@ -84,6 +85,7 @@ export function RenameTypeDialog(props: TypeFormProps) {
 					<InputControl
 						label={__('Plural name', 'gophenberg')}
 						autoComplete="off"
+						required
 						readOnly={busy}
 						value={pluralLabel}
 						onValueChange={(value) => edit.setValue((newNames) => ({ ...newNames, pluralLabel: value }))}
