@@ -1,6 +1,65 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+/** A one second WebM video, 64 pixels wide and 48 high, painted for this suite. */
+const VIDEO_BASE64 =
+	'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIiEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuM' +
+	'U6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggIM7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+	'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPQAAAAAAAFlSua8Gu' +
+	'AQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBQLqBMJqBAhJUw2fQc3PNY8CLY8WIAAAAAAAA' +
+	'AAFnyJhFo4dFTkNPREVSRIeLTGF2YyBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QKXngQCjwIEAAIBQAwCd' +
+	'ASpAADAAAEcIhYWIhYSIAgICdaoD+AIHCOD99CbPLgD++2iX/z0zXmD/Jz/9uR/tyP9uR/+2wgCjloEAyADRAQABEBAAGAAYWC/0AAiMAACjloEB' +
+	'kADRAQABEBAAGAAYWC/0AAiMAACjloECWADRAQABEBAAGAAYWC/0AAiMAACjloEDIADRAQABEBAAGAAYWC/0AAiMAAAcU7trkbuPs4EAt4r3gQHx' +
+	'ggFh8IED'
+
+/** The API paths of what a test stored, the newest first, each deleted once the test ends. */
+const storedPaths: string[] = []
+
+/** How many samples a second of the painted sound holds, one byte each. */
+const SAMPLE_RATE = 8000
+
+/**
+ * Returns one second of silence as a WAV file.
+ * @returns The bytes of the file.
+ */
+function silentWav(): Buffer {
+	const header = Buffer.alloc(44)
+	header.write('RIFF', 0)
+	header.writeUInt32LE(36 + SAMPLE_RATE, 4)
+	header.write('WAVEfmt ', 8)
+	header.writeUInt32LE(16, 16)
+	header.writeUInt16LE(1, 20)
+	header.writeUInt16LE(1, 22)
+	header.writeUInt32LE(SAMPLE_RATE, 24)
+	header.writeUInt32LE(SAMPLE_RATE, 28)
+	header.writeUInt16LE(1, 32)
+	header.writeUInt16LE(8, 34)
+	header.write('data', 36)
+	header.writeUInt32LE(SAMPLE_RATE, 40)
+	return Buffer.concat([header, Buffer.alloc(SAMPLE_RATE, 128)])
+}
+
+/**
+ * Stores a file in the media library, keeping its path for the clean up.
+ * @param page - The page whose session uploads the file.
+ * @param file - The file, as Playwright sends one.
+ * @returns The address the site serves the file at.
+ */
+async function storeFile(page: Page, file: { name: string, mimeType: string, buffer: Buffer }): Promise<string> {
+	const answer = await page.request.post('/api/media', { multipart: { file } })
+	expect(answer.status()).toBe(201)
+	const item = (await answer.json()) as { id: number, file: string }
+	storedPaths.unshift(`/api/media/${item.id}`)
+	return `/media/${item.file}`
+}
+
+test.afterEach(async ({ page }) => {
+	for (const storedPath of storedPaths.splice(0)) {
+		await page.request.delete(storedPath)
+	}
+})
 
 test('lists the newest demo posts on the public index', async ({ page }) => {
 	await page.goto('/')
@@ -88,6 +147,44 @@ test('shows a post published in the admin without rebuilding the theme', async (
 	} finally {
 		await page.request.delete(`/api/content/${id}?force=true`)
 	}
+})
+
+test('loads the video and the audio of a post for a visitor', async ({ page }) => {
+	const videoAddress = await storeFile(page, {
+		name: 'harbor-film.webm',
+		mimeType: 'video/webm',
+		buffer: Buffer.from(VIDEO_BASE64, 'base64'),
+	})
+	const audioAddress = await storeFile(page, {
+		name: 'harbor-waves.wav',
+		mimeType: 'audio/wav',
+		buffer: silentWav(),
+	})
+	const content = [
+		'<!-- wp:video -->',
+		`<figure class="wp-block-video"><video controls src="${videoAddress}"></video></figure>`,
+		'<!-- /wp:video -->',
+		'<!-- wp:audio -->',
+		`<figure class="wp-block-audio"><audio controls src="${audioAddress}"></audio></figure>`,
+		'<!-- /wp:audio -->',
+	].join('\n')
+	const createResponse = await page.request.post('/api/content', { data: { title: 'The Harbor on Film', content } })
+	expect(createResponse.status()).toBe(201)
+	const { id, updated_at: updatedAt } = await createResponse.json()
+	storedPaths.unshift(`/api/content/${id}?force=true`)
+	const publishResponse = await page.request.patch(`/api/content/${id}`, {
+		data: { status: 'published', updated_at: updatedAt },
+	})
+	expect(publishResponse.status()).toBe(200)
+
+	await page.goto(`/${(await publishResponse.json()).path}`)
+
+	const videoPlayer = page.locator('.wp-block-video video')
+	const audioPlayer = page.locator('.wp-block-audio audio')
+	await expect(videoPlayer).toBeVisible()
+	await expect(audioPlayer).toBeVisible()
+	await expect.poll(() => videoPlayer.evaluate((player: HTMLVideoElement) => player.videoWidth)).toBe(64)
+	await expect.poll(() => audioPlayer.evaluate((player: HTMLAudioElement) => player.duration)).toBe(1)
 })
 
 test('walks to the older page through the link the theme built', async ({ page }) => {
