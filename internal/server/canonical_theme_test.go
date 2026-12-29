@@ -3,6 +3,7 @@
 package server_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,13 +15,28 @@ import (
 
 	"github.com/gopherium/gophenberg/internal/content"
 	"github.com/gopherium/gophenberg/internal/server"
+	"github.com/gopherium/gophenberg/internal/themehost"
 )
 
-// listingThemedServer returns a themed server storing 26 posts, a category at categories/news and the extra content.
-func listingThemedServer(t *testing.T, theme server.Theme, extraContent ...content.Content) http.Handler {
+// lookupCountingStore counts how often its content store is asked for a published item by path.
+type lookupCountingStore struct {
+	*fakePostStore
+	lookups atomic.Int32
+}
+
+// PublishedByPath counts the lookup and answers as the content store does.
+func (s *lookupCountingStore) PublishedByPath(ctx context.Context, path string) (content.Content, error) {
+	s.lookups.Add(1)
+	return s.fakePostStore.PublishedByPath(ctx, path)
+}
+
+// listingThemedServer returns a themed server storing 26 posts, a category and the extra content, and its store.
+func listingThemedServer(
+	t *testing.T, theme server.Theme, extraContent ...content.Content,
+) (http.Handler, *lookupCountingStore) {
 	t.Helper()
 
-	posts := newFakePostStore()
+	posts := &lookupCountingStore{fakePostStore: newFakePostStore()}
 	now := time.Now().UTC()
 	for i := range 25 {
 		posts.add(publishedFixture(t, fmt.Sprintf("post-%02d", i+1), blockMarkup, now.Add(-time.Duration(i)*time.Minute)))
@@ -53,7 +69,7 @@ func listingThemedServer(t *testing.T, theme server.Theme, extraContent ...conte
 		Web: fstest.MapFS{
 			"index.html": {Data: []byte("<!doctype html><title>Admin</title>")},
 		},
-	})
+	}), posts
 }
 
 // countingThemeUpstream returns a theme upstream that counts its hits.
@@ -71,7 +87,7 @@ func TestThemedSiteSendsAListingPageToTheOneAddressItAnswersAt(t *testing.T) {
 
 	var hits atomic.Int32
 	upstream := countingThemeUpstream(t, &hits)
-	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
 
 	for _, tc := range []struct {
 		address string
@@ -110,7 +126,7 @@ func TestThemedSiteSendsNothingButTheRedirect(t *testing.T) {
 
 	var hits atomic.Int32
 	upstream := countingThemeUpstream(t, &hits)
-	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
 
 	recorder := doRequest(t, handler, http.MethodGet, "/page/1?utm_source=feed", "")
 
@@ -127,7 +143,7 @@ func TestThemedSiteRedirectsOnlyAReadOfAListingPage(t *testing.T) {
 
 	var hits atomic.Int32
 	upstream := countingThemeUpstream(t, &hits)
-	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
 
 	headResponse := doRequest(t, handler, http.MethodHead, "/page/1", "")
 	if headResponse.Code != http.StatusMovedPermanently {
@@ -152,7 +168,7 @@ func TestThemedSiteKeepsTheAddressesAListingAlreadyAnswersAt(t *testing.T) {
 
 	var hits atomic.Int32
 	upstream := countingThemeUpstream(t, &hits)
-	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
 
 	for _, address := range []string{
 		"/", "/page/2", "/pages", "/pages/page/2", "/hello-world", "/tokens.css",
@@ -179,7 +195,7 @@ func TestThemedSiteKeepsAnItemStoredAtAPageNumberAddress(t *testing.T) {
 	upstream := countingThemeUpstream(t, &hits)
 	nestedPage := publishedFixture(t, "pages/page/1", blockMarkup, time.Now().UTC())
 	nestedPage.Type, nestedPage.Path = "page", "pages/page/1"
-	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true}, nestedPage)
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true}, nestedPage)
 
 	recorder := doRequest(t, handler, http.MethodGet, "/pages/page/1", "")
 
@@ -199,7 +215,7 @@ func TestThemedSiteSendsNoStoreOnACanonicalRedirectWhileTheThemeIsDown(t *testin
 
 	var hits atomic.Int32
 	upstream := countingThemeUpstream(t, &hits)
-	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: false})
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: false})
 
 	recorder := doRequest(t, handler, http.MethodGet, "/pages/", "")
 
@@ -216,7 +232,7 @@ func TestThemedSiteLeavesACanonicalRedirectCacheableWhileTheThemeIsHealthy(t *te
 
 	var hits atomic.Int32
 	upstream := countingThemeUpstream(t, &hits)
-	handler := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
 
 	recorder := doRequest(t, handler, http.MethodGet, "/pages/", "")
 
@@ -225,5 +241,57 @@ func TestThemedSiteLeavesACanonicalRedirectCacheableWhileTheThemeIsHealthy(t *te
 	}
 	if got := recorder.Header().Get("Cache-Control"); got != "" {
 		t.Errorf("GET /pages/ Cache-Control = %q, want empty", got)
+	}
+}
+
+func TestThemedSiteNamesTheProductOnTheRedirect(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+	upstream := countingThemeUpstream(t, &hits)
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+
+	recorder := doRequest(t, handler, http.MethodGet, "/page/1", "")
+
+	if got := recorder.Header().Get("X-Generator"); !strings.Contains(got, "Gophenberg") {
+		t.Errorf("GET /page/1 X-Generator = %q, want the product to name itself", got)
+	}
+}
+
+func TestSiteWithNoServingThemeLooksAnAddressUpOnce(t *testing.T) {
+	t.Parallel()
+
+	for name, theme := range map[string]server.Theme{
+		"no theme chosen":      themehost.NewHolder(),
+		"a theme that is down": downTheme(),
+	} {
+		handler, store := listingThemedServer(t, theme)
+
+		recorder := doRequest(t, handler, http.MethodGet, "/nowhere/", "")
+
+		if recorder.Code != http.StatusNotFound {
+			t.Errorf("GET /nowhere/ with %s status = %d, want %d", name, recorder.Code, http.StatusNotFound)
+		}
+		if got := store.lookups.Load(); got != 1 {
+			t.Errorf("GET /nowhere/ with %s took %d lookups, want 1", name, got)
+		}
+	}
+}
+
+func TestThemeAnswersEveryAddressOfASiteWithoutContentOrTypes(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+	theme := stubTheme{target: countingThemeUpstream(t, &hits).URL, healthy: true}
+
+	for name, cfg := range map[string]server.Config{
+		"no content": {Users: newFakeUserStore(), Types: newFakeTypeStore(), Theme: theme, ThemeTimeout: time.Minute},
+		"no types":   {Users: newFakeUserStore(), Content: newFakePostStore(), Theme: theme, ThemeTimeout: time.Minute},
+	} {
+		recorder := doRequest(t, server.NewServer(cfg), http.MethodGet, "/page/1/", "")
+
+		if got := recorder.Body.String(); got != "themed answer for /page/1/" {
+			t.Errorf("GET /page/1/ with %s body = %q, want the theme's answer", name, got)
+		}
 	}
 }

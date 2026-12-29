@@ -65,9 +65,6 @@ type Config struct {
 	Version string
 	// Head answers the tags plugins add to the head of each page. Nil adds none.
 	Head HeadSource
-	// BeforeRedirect, when set, runs just before a canonical redirect is
-	// sent, so the caller can stamp headers the redirect must carry.
-	BeforeRedirect func(w http.ResponseWriter, r *http.Request)
 }
 
 // SiteLocale answers the language the site chose for itself.
@@ -237,19 +234,17 @@ func sameListing(a, b content.Address) bool {
 	return a.Kind == b.Kind && a.Type.Key == b.Type.Key && a.Item.ID == b.Item.ID && a.Page == b.Page
 }
 
-// CanonicalRedirect returns a handler sending a listing to its one address before next serves the request.
-func CanonicalRedirect(cfg Config, next http.Handler) http.Handler {
-	resolver := content.NewResolver(cfg.Content, cfg.Types)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if target := listingRedirectTarget(r, resolver); target != "" {
-			if cfg.BeforeRedirect != nil {
-				cfg.BeforeRedirect(w, r)
+// CanonicalRedirect returns middleware sending a listing to its one address before the next handler serves it.
+func CanonicalRedirect(resolver *content.Resolver) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if target := listingRedirectTarget(r, resolver); target != "" {
+				serveRedirect(w, r, target)
+				return
 			}
-			serveRedirect(w, r, target)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // listingRedirectTarget returns the one address a listing asked another way moves to, empty when the request stays.
