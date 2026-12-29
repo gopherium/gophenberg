@@ -105,6 +105,9 @@ func TestThemedSiteSendsAListingPageToTheOneAddressItAnswersAt(t *testing.T) {
 		{"/categories/news/", "/categories/news"},
 		{"/categories/news/page/1", "/categories/news"},
 		{"/categories/news/page/03", "/categories/news/page/3"},
+		{"/pages//page/2", "/pages/page/2"},
+		{"/pages/.", "/pages"},
+		{"/pages/./page/2", "/pages/page/2"},
 	} {
 		hitsBefore := hits.Load()
 		recorder := doRequest(t, handler, http.MethodGet, tc.address, "")

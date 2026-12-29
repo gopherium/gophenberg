@@ -176,6 +176,17 @@ func RootPagination(address string) bool {
 	return address != "" && err == nil && word == ""
 }
 
+// IsCanonicalForm reports whether an address has no extra slash, dot segment, page 1 or padded page number.
+func IsCanonicalForm(raw string) bool {
+	address := tidy(raw)
+	if raw != "/"+address {
+		return false
+	}
+	_, number, isNumbered := cutPageNumber(address)
+	_, page, err := listingAt(address)
+	return !isNumbered || err != nil || page > 1 && number == strconv.Itoa(page)
+}
+
 // cutPageNumber returns the address without its trailing page number, the number, and whether it carried one.
 func cutPageNumber(address string) (string, string, bool) {
 	root, raw, found := lastSegment(address)

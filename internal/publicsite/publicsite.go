@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -249,7 +248,7 @@ func CanonicalRedirect(resolver *content.Resolver) func(http.Handler) http.Handl
 
 // listingRedirectTarget returns the one address a listing asked another way moves to, empty when the request stays.
 func listingRedirectTarget(r *http.Request, resolver *content.Resolver) string {
-	if !isGetOrHead(r.Method) || !nonCanonicalListingAddress(r.URL.Path) {
+	if !isGetOrHead(r.Method) || content.IsCanonicalForm(r.URL.Path) {
 		return ""
 	}
 	address, err := resolver.Resolve(r.Context(), r.URL.Path)
@@ -257,37 +256,6 @@ func listingRedirectTarget(r *http.Request, resolver *content.Resolver) string {
 		return ""
 	}
 	return redirectTarget(r, resolver, address, nil)
-}
-
-// nonCanonicalListingAddress reports whether path could name a listing
-// page another way: a trailing slash, an empty segment, or a trailing
-// page/<number> that is page 1 or is not written as a plain number.
-func nonCanonicalListingAddress(path string) bool {
-	if path != "/" && strings.HasSuffix(path, "/") {
-		return true
-	}
-	if strings.Contains(path, "//") {
-		return true
-	}
-	return firstOrPaddedPageAddress(strings.Split(strings.Trim(path, "/"), "/"))
-}
-
-// firstOrPaddedPageAddress reports whether the last two segments name
-// page 1 or a zero padded page number, the two spellings of a listing
-// address that always belong to another address.
-func firstOrPaddedPageAddress(segments []string) bool {
-	if len(segments) < 2 {
-		return false
-	}
-	word, last := segments[len(segments)-2], segments[len(segments)-1]
-	if word != content.PageWord {
-		return false
-	}
-	page, err := strconv.Atoi(last)
-	if err != nil || page < 1 {
-		return false
-	}
-	return page == 1 || last != strconv.Itoa(page)
 }
 
 // serveRedirect answers with a permanent redirect to the address and the request's query, with no body.
