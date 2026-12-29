@@ -3,7 +3,6 @@
 package publichtml_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/gopherium/gophenberg/internal/publichtml"
@@ -86,29 +85,29 @@ func TestSanitizeStripsWhatNoBlockSettingWrites(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name         string
-		content      string
-		strippedText string
+		name    string
+		content string
+		want    string
 	}{
 		{
-			name:         "event handler of a section",
-			content:      `<section onclick="steal()"><p>Hi</p></section>`,
-			strippedText: "onclick",
+			name:    "event handler of a section",
+			content: `<section onclick="steal()"><p>Hi</p></section>`,
+			want:    `<section><p>Hi</p></section>`,
 		},
 		{
-			name:         "event handler of a button",
-			content:      `<button type="button" onclick="steal()">Go</button>`,
-			strippedText: "onclick",
+			name:    "event handler of a button",
+			content: `<button type="button" onclick="steal()">Go</button>`,
+			want:    `<button type="button">Go</button>`,
 		},
 		{
-			name:         "address a button sends a form to",
-			content:      `<button type="submit" form="search" formaction="https://example.com/steal">Go</button>`,
-			strippedText: "form",
+			name:    "address a button sends a form to",
+			content: `<button type="submit" form="search" formaction="https://example.com/steal">Go</button>`,
+			want:    `<button type="submit">Go</button>`,
 		},
 		{
-			name:         "file name of a download",
-			content:      `<a href="/media/notes.txt" download="setup.bat">Notes</a>`,
-			strippedText: "setup.bat",
+			name:    "download with a file name",
+			content: `<a href="/media/notes.txt" download="setup.bat">Notes</a>`,
+			want:    `<a href="/media/notes.txt">Notes</a>`,
 		},
 	}
 	for _, tc := range cases {
@@ -117,8 +116,8 @@ func TestSanitizeStripsWhatNoBlockSettingWrites(t *testing.T) {
 
 			got := publichtml.Sanitize(tc.content)
 
-			if strings.Contains(got, tc.strippedText) {
-				t.Errorf("Sanitize() = %q, want %q stripped", got, tc.strippedText)
+			if got != tc.want {
+				t.Errorf("Sanitize() = %q, want %q", got, tc.want)
 			}
 		})
 	}
