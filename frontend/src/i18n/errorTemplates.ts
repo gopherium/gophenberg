@@ -621,6 +621,10 @@ export function updateTemplates(): Record<string, string> {
 	return {
 		check_too_soon: __('Gophenberg checked for updates moments ago. Try again later.', DOMAIN),
 		custom_build: __('This is a custom build of Gophenberg, so it updates by hand.', DOMAIN),
+		linked_build: __(
+			'Gophenberg cannot update while this site has plugins from a plugin repository. Remove them first and install them again after the update.',
+			DOMAIN,
+		),
 		no_install_root: __('This install of Gophenberg has no install root, so it updates by hand.', DOMAIN),
 		sqlite_site: __('This site keeps its data in a SQLite file, so it updates by hand.', DOMAIN),
 		update_refused: __('Gophenberg cannot start this update: %(reason)s', DOMAIN),

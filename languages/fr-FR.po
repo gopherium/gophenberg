@@ -2530,6 +2530,10 @@ msgid "Gophenberg cannot start this update: %(reason)s"
 msgstr "Gophenberg ne peut pas lancer cette mise à jour : %(reason)s"
 
 #, fuzzy
+msgid "Gophenberg cannot update while this site has plugins from a plugin repository. Remove them first and install them again after the update."
+msgstr "Gophenberg ne peut pas se mettre à jour tant que ce site a des extensions venant d'un dépôt d'extensions. Retirez-les d'abord et réinstallez-les après la mise à jour."
+
+#, fuzzy
 msgid "Key"
 msgstr "Clé"
 
