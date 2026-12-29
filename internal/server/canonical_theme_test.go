@@ -124,6 +124,28 @@ func TestThemedSiteSendsAListingPageToTheOneAddressItAnswersAt(t *testing.T) {
 	}
 }
 
+func TestThemedSiteSendsAPostToTheOneAddressItAnswersAt(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+	upstream := countingThemeUpstream(t, &hits)
+	handler, _ := listingThemedServer(t, stubTheme{target: upstream.URL, healthy: true})
+
+	for _, address := range []string{"/hello-world/", "//hello-world", "/hello-world/.", "/hello-world/page/1"} {
+		recorder := doRequest(t, handler, http.MethodGet, address, "")
+
+		if recorder.Code != http.StatusMovedPermanently {
+			t.Errorf("GET %s status = %d, want %d", address, recorder.Code, http.StatusMovedPermanently)
+		}
+		if got := recorder.Header().Get("Location"); got != "/hello-world" {
+			t.Errorf("GET %s Location = %q, want %q", address, got, "/hello-world")
+		}
+	}
+	if got := hits.Load(); got != 0 {
+		t.Errorf("the theme was reached %d times, want the redirects to answer first", got)
+	}
+}
+
 func TestThemedSiteSendsNothingButTheRedirect(t *testing.T) {
 	t.Parallel()
 

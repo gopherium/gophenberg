@@ -84,6 +84,35 @@ func TestCanonicalRedirectSendsAListingToTheOneAddressItAnswersAt(t *testing.T) 
 	}
 }
 
+func TestCanonicalRedirectSendsAPostOrPageToTheOneAddressItAnswersAt(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := themeBehindRedirect(&fakeReader{posts: contentOfEachKind()})
+
+	for _, tc := range []struct {
+		address string
+		want    string
+	}{
+		{"/hello-world/", "/hello-world"},
+		{"//hello-world?utm_source=feed", "/hello-world?utm_source=feed"},
+		{"/hello-world/.", "/hello-world"},
+		{"/hello-world/page/1", "/hello-world"},
+		{"/hello-world/page/02", "/hello-world"},
+		{"/hello-world/page/2/", "/hello-world"},
+		{"/pages//about", "/pages/about"},
+		{"/pages/about/page/1", "/pages/about"},
+	} {
+		recorder := get(t, handler, tc.address)
+
+		if recorder.Code != http.StatusMovedPermanently {
+			t.Errorf("GET %s status = %d, want %d", tc.address, recorder.Code, http.StatusMovedPermanently)
+		}
+		if got := recorder.Header().Get("Location"); got != tc.want {
+			t.Errorf("GET %s Location = %q, want %q", tc.address, got, tc.want)
+		}
+	}
+}
+
 func TestCanonicalRedirectMovesAnAddressAsTheSiteDoes(t *testing.T) {
 	t.Parallel()
 
@@ -95,6 +124,8 @@ func TestCanonicalRedirectMovesAnAddressAsTheSiteDoes(t *testing.T) {
 		"/", "/page/1", "/page/01", "/page/2", "/page/02", "/page/0", "/page/+2",
 		"/pages", "/pages/page/1", "/pages/page/2", "/pages/page/02", "/pages/page/0", "/pages/page",
 		"/categories/news", "/categories/news/page/1", "/categories/news/page/2", "/categories/news/page/02",
+		"/hello-world", "/hello-world/page/1", "/hello-world/page/02", "/hello-world/page/0",
+		"/pages/about", "/pages/about/page/1", "/pages/about/page/01",
 		"/categories", "/nowhere", "/nowhere/page/1",
 	} {
 		for _, spelling := range []string{"%s", "%s/", "%s//", "/%s", "%s/.", "%s/./", "/.%s", "/x/..%s", "%s/x/.."} {
@@ -125,6 +156,7 @@ func TestCanonicalRedirectLooksNoAddressUpThatIsWrittenTheOneWay(t *testing.T) {
 		{http.MethodHead, "/pages/page/2"},
 		{http.MethodGet, "/categories/news/page/2"},
 		{http.MethodGet, "/hello-world"},
+		{http.MethodGet, "/hello-world/page/2"},
 		{http.MethodGet, "/_astro/index.abc123.css"},
 		{http.MethodGet, "/page/0"},
 		{http.MethodGet, "/page/+1"},
@@ -165,8 +197,6 @@ func TestCanonicalRedirectLeavesTheThemeWhatItCannotMove(t *testing.T) {
 		"an item stored at page 1": {
 			&fakeReader{posts: []content.Content{storedAt("page", "One", "pages/page/1")}}, "/pages/page/1", 1,
 		},
-		"a post":                      {&fakeReader{posts: contentOfEachKind()}, "/hello-world/", 1},
-		"a page number behind a post": {&fakeReader{posts: contentOfEachKind()}, "/hello-world/page/1", 2},
 	} {
 		handler, reader := themeBehindRedirect(tc.reader)
 

@@ -233,29 +233,22 @@ func sameListing(a, b content.Address) bool {
 	return a.Kind == b.Kind && a.Type.Key == b.Type.Key && a.Item.ID == b.Item.ID && a.Page == b.Page
 }
 
-// CanonicalRedirect returns middleware sending a listing to its one address before the next handler serves it.
+// CanonicalRedirect returns middleware sending a listing, post or page to its one address before the next handler.
 func CanonicalRedirect(resolver *content.Resolver) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if target := listingRedirectTarget(r, resolver); target != "" {
+			if !isGetOrHead(r.Method) || content.IsCanonicalForm(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			address, err := resolver.Resolve(r.Context(), r.URL.Path)
+			if target := redirectTarget(r, resolver, address, err); target != "" {
 				serveRedirect(w, r, target)
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
-}
-
-// listingRedirectTarget returns the one address a listing asked another way moves to, empty when the request stays.
-func listingRedirectTarget(r *http.Request, resolver *content.Resolver) string {
-	if !isGetOrHead(r.Method) || content.IsCanonicalForm(r.URL.Path) {
-		return ""
-	}
-	address, err := resolver.Resolve(r.Context(), r.URL.Path)
-	if err != nil || address.Kind == content.KindItem {
-		return ""
-	}
-	return redirectTarget(r, resolver, address, nil)
 }
 
 // serveRedirect answers with a permanent redirect to the address and the request's query, with no body.
