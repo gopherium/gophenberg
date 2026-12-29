@@ -50,7 +50,7 @@ func commandLine(getenv func(string) string, thisBinary binary, exits *exitCodes
 	operatorCommands := slices.Concat(
 		updateCommands(getenv, exits, thisBinary), pluginCommands(getenv, exits, thisBinary),
 		serverCommands(installer.RealMachine()),
-		[]gonsole.Command{databaseBackupCommand(), databaseOwnerCommand(getenv)},
+		[]gonsole.Command{databaseBackupCommand(), databaseOwnerCommand(getenv), devCommand(thisBinary)},
 	)
 	return gonsole.Program{
 		Name:       "gophenberg",

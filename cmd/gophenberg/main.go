@@ -17,7 +17,7 @@ import (
 //go:embed plugins_index.json
 var pluginIndex []byte
 
-// main runs the gophenberg command line over the compiled plugins, after .env unless a server: command runs.
+// main runs the gophenberg command line over the compiled plugins, after .env unless dev or a server: command runs.
 func main() {
 	if app.ReadsDotEnv(os.Args[1:]) {
 		_ = godotenv.Load()
