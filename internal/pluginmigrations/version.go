@@ -108,14 +108,23 @@ func migrationFilesOf(files fs.FS) ([]migrationFile, error) {
 
 // migrationFileOf returns the migration file called name at the root of files.
 func migrationFileOf(files fs.FS, name string) (migrationFile, error) {
-	numberText, _, _ := strings.Cut(name, "_")
-	number, err := strconv.ParseInt(numberText, 10, 64)
+	number, err := fileNumberOf(name)
 	if err != nil {
-		return migrationFile{}, fmt.Errorf("%s does not start with a migration number", name)
+		return migrationFile{}, err
 	}
 	text, err := fs.ReadFile(files, name)
 	if err != nil {
 		return migrationFile{}, fmt.Errorf("reading %s: %w", name, err)
 	}
 	return migrationFile{number: number, text: string(text)}, nil
+}
+
+// fileNumberOf returns the number the migration file name starts with.
+func fileNumberOf(name string) (int64, error) {
+	numberText, _, _ := strings.Cut(name, "_")
+	number, err := strconv.ParseInt(numberText, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s does not start with a migration number", name)
+	}
+	return number, nil
 }
