@@ -156,12 +156,7 @@ func listParams(p contentstore.Page) db.ListContentParams {
 
 // nestedParams returns what the nested list statement binds.
 func nestedParams(p contentstore.Page) db.ListNestedContentParams {
-	flat := listParams(p)
-	return db.ListNestedContentParams{
-		RowOffset: flat.RowOffset, RowLimit: flat.RowLimit, OrderBy: flat.OrderBy, OrderDir: flat.OrderDir,
-		Type: flat.Type, FieldFilter: flat.FieldFilter, Statuses: flat.Statuses, Authors: flat.Authors,
-		ExcludedAuthors: flat.ExcludedAuthors, Before: flat.Before, After: flat.After, Search: flat.Search,
-	}
+	return db.ListNestedContentParams(listParams(p))
 }
 
 // authorColumn returns the author as the trash statement binds it, nil for every author.
