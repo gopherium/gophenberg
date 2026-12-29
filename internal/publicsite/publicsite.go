@@ -163,12 +163,12 @@ func New(cfg Config) http.Handler {
 
 // ServeHTTP renders the page the request addresses.
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	held, err := s.addresses.Resolve(r.Context(), r.URL.Path)
+	address, err := s.addresses.Resolve(r.Context(), r.URL.Path)
+	if target := redirectTarget(r, s.addresses, address, err); target != "" {
+		serveRedirect(w, r, target)
+		return
+	}
 	if errors.Is(err, content.ErrNotFound) {
-		if moved := pagedItemTarget(r, err); moved != "" {
-			serveRedirect(w, r, moved)
-			return
-		}
 		s.serveNotFound(w, r)
 		return
 	}
@@ -176,47 +176,48 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serveError(w)
 		return
 	}
-	if moved := s.redirectTarget(r, held); moved != "" {
-		serveRedirect(w, r, moved)
+	if address.Kind == content.KindItem {
+		s.serveItem(w, r, address.Item)
 		return
 	}
-	if held.Kind == content.KindItem {
-		s.serveItem(w, r, held.Item)
+	if address.Kind == content.KindArchive {
+		s.serveList(w, r, address.Type, address.Page)
 		return
 	}
-	if held.Kind == content.KindArchive {
-		s.serveList(w, r, held.Type, held.Page)
-		return
-	}
-	s.serveTerm(w, r, held)
+	s.serveTerm(w, r, address)
 }
 
-// redirectTarget returns the one address a read moves to, empty when it stays where it was asked.
-func (s *site) redirectTarget(r *http.Request, held content.Address) string {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+// redirectTarget returns the one address a resolved read moves to, empty when it stays where it was asked.
+func redirectTarget(r *http.Request, resolver *content.Resolver, address content.Address, resolveErr error) string {
+	if !isGetOrHead(r.Method) {
 		return ""
 	}
-	canonical := canonicalAddress(held)
-	if canonical == r.URL.Path {
+	if resolveErr != nil {
+		return pagedItemTarget(resolveErr)
+	}
+	target := canonicalAddress(address)
+	if target == r.URL.Path {
 		return ""
 	}
-	there, err := s.addresses.Resolve(r.Context(), canonical)
-	if err != nil || !sameListing(there, held) {
+	targetAddress, err := resolver.Resolve(r.Context(), target)
+	if err != nil || !sameListing(targetAddress, address) {
 		return ""
 	}
-	return canonical
+	return target
 }
 
-// pagedItemTarget returns the plain address of the post or page a read asks a page number of, empty when there is none.
-func pagedItemTarget(r *http.Request, miss error) string {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+// isGetOrHead reports whether the method is GET or HEAD.
+func isGetOrHead(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead
+}
+
+// pagedItemTarget returns the plain address of the post or page behind a page number, empty when there is none.
+func pagedItemTarget(resolveErr error) string {
+	var pagedItemErr *content.PagedItemError
+	if !errors.As(resolveErr, &pagedItemErr) {
 		return ""
 	}
-	var paged *content.PagedItemError
-	if !errors.As(miss, &paged) {
-		return ""
-	}
-	return "/" + paged.Item.Path
+	return "/" + pagedItemErr.Item.Path
 }
 
 // canonicalAddress returns the one address a post, page or listing page answers at.
@@ -236,13 +237,11 @@ func sameListing(a, b content.Address) bool {
 	return a.Kind == b.Kind && a.Type.Key == b.Type.Key && a.Item.ID == b.Item.ID && a.Page == b.Page
 }
 
-// CanonicalRedirect returns a handler that sends a listing page named
-// another way to the one address it answers at before next serves it,
-// and serves every other request through next unchanged.
+// CanonicalRedirect returns a handler sending a listing to its one address before next serves the request.
 func CanonicalRedirect(cfg Config, next http.Handler) http.Handler {
-	checker := &site{addresses: content.NewResolver(cfg.Content, cfg.Types)}
+	resolver := content.NewResolver(cfg.Content, cfg.Types)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if target := checker.listingRedirectTarget(r); target != "" {
+		if target := listingRedirectTarget(r, resolver); target != "" {
 			if cfg.BeforeRedirect != nil {
 				cfg.BeforeRedirect(w, r)
 			}
@@ -253,23 +252,16 @@ func CanonicalRedirect(cfg Config, next http.Handler) http.Handler {
 	})
 }
 
-// listingRedirectTarget returns the one address a listing page named
-// another way answers at, empty when the request stays as it came.
-func (s *site) listingRedirectTarget(r *http.Request) string {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+// listingRedirectTarget returns the one address a listing asked another way moves to, empty when the request stays.
+func listingRedirectTarget(r *http.Request, resolver *content.Resolver) string {
+	if !isGetOrHead(r.Method) || !nonCanonicalListingAddress(r.URL.Path) {
 		return ""
 	}
-	if !nonCanonicalListingAddress(r.URL.Path) {
-		return "" // plain address or theme file: no lookup at all
+	address, err := resolver.Resolve(r.Context(), r.URL.Path)
+	if err != nil || address.Kind == content.KindItem {
+		return ""
 	}
-	held, err := s.addresses.Resolve(r.Context(), r.URL.Path)
-	if err != nil {
-		return "" // includes ErrNotFound: the theme answers as before
-	}
-	if held.Kind != content.KindArchive && held.Kind != content.KindTerm {
-		return "" // listings only; item addresses are the built-in rule's other half
-	}
-	return s.redirectTarget(r, held)
+	return redirectTarget(r, resolver, address, nil)
 }
 
 // nonCanonicalListingAddress reports whether path could name a listing
