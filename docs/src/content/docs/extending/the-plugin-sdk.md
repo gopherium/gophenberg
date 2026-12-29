@@ -1502,12 +1502,15 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
 6. List the engines those files run on under `engines` in
    `plugin.json`.
 7. If your plugin's id is `migration`, `database` or `dev`, give it
-   another one, as step 6 of [v0.6.0](#v060) says for the ids reserved
-   there. Use the new id in the table names of step 4. The variables of
-   its settings carry the new id too, so tell your operators to rename
-   the ones they set. The content types and field groups your plugin
-   declared stay with the old id. The site keeps them as they are and
-   skips what your plugin declares under the same keys, see
+   another one, in `plugin.json` and in what its `ID` method returns.
+   Rename the rest as step 6 of [v0.6.0](#v060) says for the ids
+   reserved there, and use the new id in the table names of step 4. Your
+   plugin's routes then answer under `/api/plugins/<new id>`. The
+   variables of its settings carry the new id too, so tell your
+   operators to rename the ones they set. The content types and field
+   groups your plugin declared stay with the old id. The site keeps them
+   as they are and skips what your plugin declares under the same keys,
+   see
    [what the site owns and what you own](/extending/declare-content/#what-the-site-owns-and-what-you-own).
 8. If your `Register` answers an error over a setting that is not a
    secret, take that check out and handle the value where you read it.
