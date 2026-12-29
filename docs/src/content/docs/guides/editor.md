@@ -78,7 +78,8 @@ saves. It shows as an unrecognized block and its markup is kept.
 ## What reaches your site
 
 Published content passes through an HTML filter that keeps
-ordinary writing markup, pictures, video, and audio. It removes
+ordinary writing markup, pictures, video, and audio, the HTML
+element of a Group, and **Mark as nofollow** on a link. It removes
 active elements: scripts, event handlers, iframes, forms, and svg.
 Links are limited to `http`, `https`, and `mailto` addresses.
 
@@ -88,4 +89,6 @@ embed is an iframe, so it will not appear. If something is missing
 from your public site, this filter is usually why.
 
 A File block that shows a PDF inside the editor reaches your site
-as its link and its **Download** button, without the PDF itself.
+as its link and its **Download** button, without the PDF itself. A
+formula written with the **Math** format loses its layout there. Its
+letters stand in a row, followed by the text you typed.
