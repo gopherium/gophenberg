@@ -45,6 +45,7 @@ func newPolicy() *bluemonday.Policy {
 		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
 		"br", "hr",
 	)
+	p.AllowNoAttrs().OnElements("main")
 	p.AllowAttrs("href", "target").OnElements("a")
 	p.AllowAttrs("rel").Matching(linkRelationPattern).OnElements("a")
 	p.AllowAttrs("download").Matching(emptyPattern).OnElements("a")

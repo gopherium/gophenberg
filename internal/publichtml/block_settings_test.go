@@ -137,3 +137,17 @@ func TestSanitizeStripsWhatNoBlockSettingWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestSanitizeKeepsAnElementOfAGroupWithoutAttributes(t *testing.T) {
+	t.Parallel()
+
+	for _, element := range []string{"header", "main", "section", "article", "aside", "footer"} {
+		content := `<` + element + `><p>Grouped</p></` + element + `>`
+
+		got := publichtml.Sanitize(content)
+
+		if got != content {
+			t.Errorf("Sanitize() = %q, want it byte stable at %q", got, content)
+		}
+	}
+}
