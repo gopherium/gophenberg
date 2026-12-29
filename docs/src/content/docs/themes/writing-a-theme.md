@@ -99,8 +99,8 @@ describes. Two things follow for your theme:
 
 - **Page 1 is the listing's own address.** `/page/1` moves to `/` and
   `/pages/page/1` to `/pages`, also when your theme has a page of its
-  own there. So a theme with its own front page has to show the newest
-  posts on it, since no other address does.
+  own there. So when your theme has its own front page, show the newest
+  posts on it or on another page of your own.
 - **Never redirect to an address Gophenberg moves.** That is one that
   ends in a slash, page 1 or a page number with leading zeros. A
   theme that sends `/hello-world` to `/hello-world/`, in
