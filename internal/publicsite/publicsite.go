@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -230,6 +231,64 @@ func canonicalAddress(held content.Address) string {
 // sameListing reports whether both addresses hold the same item or the same page of the same listing.
 func sameListing(a, b content.Address) bool {
 	return a.Kind == b.Kind && a.Type.Key == b.Type.Key && a.Item.ID == b.Item.ID && a.Page == b.Page
+}
+
+// CanonicalRedirect returns a handler that sends a listing page named
+// another way to the one address it answers at before next serves it,
+// and serves every other request through next unchanged.
+func CanonicalRedirect(cfg Config, next http.Handler) http.Handler {
+	checker := &site{addresses: content.NewResolver(cfg.Content, cfg.Types)}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if target := checker.listingRedirectTarget(r); target != "" {
+			serveRedirect(w, r, target)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// listingRedirectTarget returns the one address a listing page named
+// another way answers at, empty when the request stays as it came.
+func (s *site) listingRedirectTarget(r *http.Request) string {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return ""
+	}
+	if !nonCanonicalListingAddress(r.URL.Path) {
+		return "" // plain address or theme file: no lookup at all
+	}
+	held, err := s.addresses.Resolve(r.Context(), r.URL.Path)
+	if err != nil {
+		return "" // includes ErrNotFound: the theme answers as before
+	}
+	if held.Kind != content.KindArchive && held.Kind != content.KindTerm {
+		return "" // listings only; item addresses are the built-in rule's other half
+	}
+	return s.redirectTarget(r, held)
+}
+
+// nonCanonicalListingAddress reports whether path could name a listing
+// page another way: a trailing slash, an empty segment, or a trailing
+// page/<number> that is page 1 or is not written as a plain number.
+func nonCanonicalListingAddress(path string) bool {
+	if path != "/" && strings.HasSuffix(path, "/") {
+		return true
+	}
+	if strings.Contains(path, "//") {
+		return true
+	}
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	if len(segments) < 2 {
+		return false
+	}
+	word, last := segments[len(segments)-2], segments[len(segments)-1]
+	if word != content.PageWord {
+		return false
+	}
+	page, err := strconv.Atoi(last)
+	if err != nil || page < 1 {
+		return false
+	}
+	return page == 1 || last != strconv.Itoa(page)
 }
 
 // serveRedirect answers with a permanent redirect to the address and the request's query, with no body.

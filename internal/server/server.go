@@ -238,7 +238,13 @@ func NewServer(cfg Config) http.Handler {
 	}
 	site := builtInSite(cfg, s.types)
 	renderer := identify(cfg.Version)(site)
-	public := identify(cfg.Version)(themedSite(cfg.Theme, site, cfg.ThemeTimeout))
+	themed := themedSite(cfg.Theme, site, cfg.ThemeTimeout)
+	if cfg.Content != nil && cfg.Types != nil {
+		themed = publicsite.CanonicalRedirect(publicsite.Config{
+			Content: cfg.Content, Types: s.types,
+		}, themed)
+	}
+	public := identify(cfg.Version)(themed)
 	router.NotFound(fallbackHandler(adminApp(cfg, headers.adminAsset, s.lists.DialogWriteTimeout), renderer, public))
 	return router
 }
