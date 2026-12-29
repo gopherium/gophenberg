@@ -58,7 +58,7 @@ type signed struct {
 // Check fetches and verifies the key list, the timestamp file and the index, refuses older serials, finds the update.
 func Check(ctx context.Context, cfg Config, taken Serials) (*Found, Serials, error) {
 	defer cfg.Client.CloseIdleConnections()
-	files, err := cfg.verified(ctx, taken)
+	files, err := cfg.verifiedFiles(ctx, taken)
 	if err != nil {
 		return nil, taken, err
 	}
@@ -70,27 +70,45 @@ func (s signed) serials() Serials {
 	return Serials{Keys: s.list.Serial, Index: s.index.Serial}
 }
 
-// verified fetches and verifies the key list, the timestamp file and the index, refusing older serials.
-func (c Config) verified(ctx context.Context, taken Serials) (signed, error) {
-	list, err := c.keyList(ctx)
+// FetchKeyList returns the key list of the update site, rejecting an older one than before and keeping its serial.
+func FetchKeyList(ctx context.Context, cfg Config, store Settings) (KeyList, error) {
+	defer cfg.Client.CloseIdleConnections()
+	src := sourceOf(cfg)
+	takenSerials, err := takenOf(ctx, store)
+	if err != nil {
+		return KeyList{}, err
+	}
+	list, stamp, err := cfg.keyListAndTimestamp(ctx, takenSerials.of(src).Keys)
+	if err != nil {
+		return KeyList{}, err
+	}
+	if err := notOlder("key list", list.Serial, stamp.Keys, namedByTimestamp); err != nil {
+		return KeyList{}, err
+	}
+	return list, raiseSerials(ctx, store, src, Serials{Keys: list.Serial})
+}
+
+// verifiedFiles fetches and verifies the key list, the timestamp file and the index, rejecting older serials.
+func (c Config) verifiedFiles(ctx context.Context, takenSerials Serials) (signed, error) {
+	list, stamp, err := c.keyListAndTimestamp(ctx, takenSerials.Keys)
 	if err != nil {
 		return signed{}, err
 	}
-	if err := notOlder("key list", list.Serial, taken.Keys, takenBefore); err != nil {
+	minIndexSerial, err := stamp.indexOf(c.Channel)
+	if err != nil {
 		return signed{}, err
 	}
-	named, err := c.namedIndexSerial(ctx, list)
-	if err != nil {
+	if err := notOlder("key list", list.Serial, stamp.Keys, namedByTimestamp); err != nil {
 		return signed{}, err
 	}
 	index, err := c.index(ctx, list)
 	if err != nil {
 		return signed{}, err
 	}
-	if err := notOlder("index", index.Serial, taken.Index, takenBefore); err != nil {
+	if err := notOlder("index", index.Serial, takenSerials.Index, takenBefore); err != nil {
 		return signed{}, err
 	}
-	if err := notOlder("index", index.Serial, named, namedByTimestamp); err != nil {
+	if err := notOlder("index", index.Serial, minIndexSerial, namedByTimestamp); err != nil {
 		return signed{}, err
 	}
 	return signed{list: list, index: index}, nil
@@ -104,21 +122,21 @@ func notOlder(kind string, serial, floor int64, source string) error {
 	return nil
 }
 
-// namedIndexSerial returns the index serial the timestamp file names for the channel, refusing a file it cannot take.
-func (c Config) namedIndexSerial(ctx context.Context, list KeyList) (int64, error) {
+// keyListAndTimestamp fetches the key list and the timestamp file, rejecting a key list older than takenSerial.
+func (c Config) keyListAndTimestamp(ctx context.Context, takenSerial int64) (KeyList, Timestamp, error) {
+	list, err := c.keyList(ctx)
+	if err != nil {
+		return KeyList{}, Timestamp{}, err
+	}
+	if err := notOlder("key list", list.Serial, takenSerial, takenBefore); err != nil {
+		return KeyList{}, Timestamp{}, err
+	}
 	body, sig, err := c.fetchSigned(ctx, TimestampPath)
 	if err != nil {
-		return 0, err
+		return KeyList{}, Timestamp{}, err
 	}
 	stamp, err := list.ReadTimestamp(body, sig, c.Now())
-	if err != nil {
-		return 0, err
-	}
-	serial, err := stamp.indexOf(c.Channel)
-	if err != nil {
-		return 0, err
-	}
-	return serial, notOlder("key list", list.Serial, stamp.Keys, namedByTimestamp)
+	return list, stamp, err
 }
 
 // keyList fetches the key list and its signatures and reads them under the trusted roots.

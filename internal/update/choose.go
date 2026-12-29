@@ -56,7 +56,7 @@ func Choose(ctx context.Context, cfg Config, store Settings, named string) (Chos
 	if err != nil {
 		return Chosen{}, err
 	}
-	files, err := cfg.verified(ctx, taken)
+	files, err := cfg.verifiedFiles(ctx, taken)
 	if err != nil {
 		return Chosen{}, notTakenError{err: err}
 	}

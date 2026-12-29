@@ -21,10 +21,17 @@ var (
 	errNoTrustedRoot = errors.New("update: refused the key list, no trusted root signed it")
 	// errNoTimestampKey refuses a key list that names no key to sign the timestamp file.
 	errNoTimestampKey = errors.New("update: refused the key list, which names no timestamp key")
+	// errNoPluginKeys rejects a key list for plugins when it lacks a key of either plugin role.
+	errNoPluginKeys = errors.New("update: the update site names no keys for plugins yet")
 )
 
-// knownRoles are the roles this version reads a listed key under.
+// knownRoles are the roles an update of the core reads a listed key under, so a wrong plugin key never stops one.
 var knownRoles = []Role{RoleRelease, RoleStandby, RoleTimestamp}
+
+// PluginKeys are the keys that may sign the files of a plugin repository: its lists, and its timestamp file.
+type PluginKeys struct {
+	List, Timestamp []ed25519.PublicKey
+}
 
 // SignKeyList returns the line a root signs the exact bytes of a key list with: its Multikey, then its signature.
 func SignKeyList(body []byte, root *ecdsa.PrivateKey) (string, error) {
@@ -72,26 +79,46 @@ func (l KeyList) keysOf(roles ...Role) []ed25519.PublicKey {
 	return named
 }
 
-// checkKeys refuses a known key that is not Ed25519 or holds two roles, and a list with no timestamp key.
+// PluginKeys returns the keys the list names for a plugin repository, once each is an Ed25519 key with one role alone.
+func (l KeyList) PluginKeys() (PluginKeys, error) {
+	if err := l.checkKeysOf(append(slices.Clone(knownRoles), RolePluginList, RolePluginTimestamp)); err != nil {
+		return PluginKeys{}, err
+	}
+	keys := PluginKeys{List: l.keysOf(RolePluginList), Timestamp: l.keysOf(RolePluginTimestamp)}
+	if len(keys.List) == 0 || len(keys.Timestamp) == 0 {
+		return PluginKeys{}, errNoPluginKeys
+	}
+	return keys, nil
+}
+
+// checkKeys rejects a list with a key it cannot trust in a role this version reads, and one with no timestamp key.
 func (l KeyList) checkKeys() error {
-	held := map[string]Role{}
-	for _, listed := range l.Keys {
-		if !slices.Contains(knownRoles, listed.Role) {
-			continue
-		}
-		key, ok := listed.publicKey()
-		if !ok {
-			return fmt.Errorf("update: refused the key list, its %s key %q is not an Ed25519 Multikey", listed.Role,
-				listed.Multikey)
-		}
-		if role, twice := held[string(key)]; twice {
-			return fmt.Errorf("update: refused the key list, it names one key as its %s key and its %s key", role,
-				listed.Role)
-		}
-		held[string(key)] = listed.Role
+	if err := l.checkKeysOf(knownRoles); err != nil {
+		return err
 	}
 	if len(l.TimestampKeys()) == 0 {
 		return errNoTimestampKey
+	}
+	return nil
+}
+
+// checkKeysOf rejects a key the list names under one of roles when it is not Ed25519 or has two of those roles.
+func (l KeyList) checkKeysOf(roles []Role) error {
+	rolesByKey := map[string]Role{}
+	for _, listedKey := range l.Keys {
+		if !slices.Contains(roles, listedKey.Role) {
+			continue
+		}
+		key, isEd25519 := listedKey.publicKey()
+		if !isEd25519 {
+			return fmt.Errorf("update: rejected the key list, its %s key %q is not an Ed25519 Multikey", listedKey.Role,
+				listedKey.Multikey)
+		}
+		if role, hasRole := rolesByKey[string(key)]; hasRole {
+			return fmt.Errorf("update: rejected the key list, it names one key as its %s key and its %s key", role,
+				listedKey.Role)
+		}
+		rolesByKey[string(key)] = listedKey.Role
 	}
 	return nil
 }
