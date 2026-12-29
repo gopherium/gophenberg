@@ -11,7 +11,7 @@ import { useCallback, useMemo } from 'react'
 
 import { oneWriteWords } from '../lists/itemWords'
 import { originOf } from './typeFields'
-import { AddressDialog, DescribeDialog, MakeDefaultConfirm } from './TypeModals'
+import { AddressDialog, DescribeDialog, MakeDefaultConfirm, RenameTypeDialog } from './TypeModals'
 import type { ContentType } from './types'
 import { removalDescription, removalTitle, removalWords, switchWords } from './typeWords'
 import { deleteInTurn, editInTurn, refreshTypes } from './typeWrites'
@@ -47,7 +47,7 @@ interface ActionTools {
 /** A dialog the screen holds open on the picked types. */
 export interface TypeDialogState {
 	/** The action the dialog belongs to. */
-	action: 'delete' | 'make-default' | 'describe' | 'change-address'
+	action: 'delete' | 'make-default' | 'rename' | 'describe' | 'change-address'
 	/** The types the dialog is open on. */
 	items: ContentType[]
 	/** The trigger the dialog opened from, which takes the focus back once the dialog is done. */
@@ -57,10 +57,16 @@ export interface TypeDialogState {
 /**
  * Returns the actions opening a form or a confirm about one type.
  * @param openDialog - Opens the form or the confirm on the type in a dialog the screen holds.
- * @returns Describe, Change address and Make default.
+ * @returns Rename, Describe, Change address and Make default.
  */
 function formActions(openDialog: (dialog: TypeDialogState) => void): Action<ContentType>[] {
 	return [
+		{
+			id: 'rename',
+			label: __('Rename', 'gophenberg'),
+			isEligible: madeHere,
+			callback: (items) => openDialog({ action: 'rename', items, trigger: focusedTrigger() }),
+		},
 		{
 			id: 'describe',
 			label: __('Describe', 'gophenberg'),
@@ -129,14 +135,14 @@ function switchActions(tools: ActionTools): Action<ContentType>[] {
 }
 
 /** The row forms the screen holds open on one type, by the action they belong to. */
-const ROW_FORMS = { describe: DescribeDialog, 'change-address': AddressDialog }
+const ROW_FORMS = { rename: RenameTypeDialog, describe: DescribeDialog, 'change-address': AddressDialog }
 
 /**
  * Renders the dialog the screen holds open on the picked types, none while no dialog is open.
  * @param props - The dialog, its types and the trigger it opened from, what it needs from the screen, what takes it
  *   away and what puts a lost focus back on the trigger it opened from.
- * @returns Describe, Change address or Make default on one type, or the red confirm deleting the types for good, each
- *   busy until its write ends and giving the focus back to the trigger it opened from once it closed.
+ * @returns Rename, Describe, Change address or Make default on one type, or the red confirm deleting the types for
+ *   good, each busy until its write ends and giving the focus back to the trigger it opened from once it closed.
  */
 export function OpenTypeDialog({ dialog, tools, onClose, focusBack }: {
 	dialog?: TypeDialogState

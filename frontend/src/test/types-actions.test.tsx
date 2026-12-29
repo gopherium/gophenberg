@@ -18,6 +18,7 @@ import {
 	PAGE_TYPE,
 	POST_TYPE,
 	SPANISH,
+	expectReadOnly,
 	findToast,
 	menuItems,
 	openRowConfirm,
@@ -74,7 +75,7 @@ function aMoment() {
 }
 
 /**
- * Types new text into the one field of an open row dialog, in place of what it held.
+ * Types new text into a field of an open row dialog, in place of what it held.
  * @param dialog - The dialog.
  * @param label - The label of the field.
  * @param text - The new text.
@@ -105,12 +106,20 @@ async function waitClosed() {
 	await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 }
 
-test('offers Describe, Change address, Make default, the nesting switch, Deactivate and Delete last', async () => {
+test('offers Rename and Describe first, Deactivate and Delete last', async () => {
 	renderAt('/content-types')
 
 	await openRowMenu('Pages')
 
-	expect(menuItems()).toEqual(['Describe', 'Change address', 'Make default', 'Stop nesting', 'Deactivate', 'Delete'])
+	expect(menuItems()).toEqual([
+		'Rename',
+		'Describe',
+		'Change address',
+		'Make default',
+		'Stop nesting',
+		'Deactivate',
+		'Delete',
+	])
 })
 
 test('offers the default type no Make default, Deactivate or Delete', async () => {
@@ -118,7 +127,7 @@ test('offers the default type no Make default, Deactivate or Delete', async () =
 
 	await openRowMenu('Posts')
 
-	expect(menuItems()).toEqual(['Describe', 'Change address', 'Let items nest'])
+	expect(menuItems()).toEqual(['Rename', 'Describe', 'Change address', 'Let items nest'])
 })
 
 test('offers Activate in place of Deactivate on a closed type', async () => {
@@ -127,7 +136,15 @@ test('offers Activate in place of Deactivate on a closed type', async () => {
 
 	await openRowMenu('Pages')
 
-	expect(menuItems()).toEqual(['Describe', 'Change address', 'Make default', 'Stop nesting', 'Activate', 'Delete'])
+	expect(menuItems()).toEqual([
+		'Rename',
+		'Describe',
+		'Change address',
+		'Make default',
+		'Stop nesting',
+		'Activate',
+		'Delete',
+	])
 })
 
 test('keeps the shape of a type a plugin declared out of reach, offering only to switch it off', async () => {
@@ -137,6 +154,147 @@ test('keeps the shape of a type a plugin declared out of reach, offering only to
 	await openRowMenu('Pages')
 
 	expect(menuItems()).toEqual(['Deactivate'])
+})
+
+test('renames in a dialog headed Rename, its fields holding the stored names', async () => {
+	stubLayout()
+	renderAt('/content-types')
+
+	const dialog = await openRowDialog('Pages', 'Rename')
+
+	expect(within(dialog).getByRole('heading', { name: 'Rename' })).toBeInTheDocument()
+	const singularField = within(dialog).getByLabelText('Singular name')
+	const pluralField = within(dialog).getByLabelText('Plural name')
+	expect(singularField).toHaveValue('Page')
+	expect(pluralField).toHaveValue('Pages')
+	expect(singularField).toHaveAttribute('autocomplete', 'off')
+	expect(pluralField).toHaveAttribute('autocomplete', 'off')
+	expect(singularField).toBeRequired()
+	expect(pluralField).toBeRequired()
+	await waitFor(() => expect(singularField).toHaveFocus())
+})
+
+test('sends both names without the spaces typed around them, busy until the write answers, then says so', async () => {
+	const answer = gate()
+	const sentEdits: unknown[] = []
+	server.use(
+		http.patch('/api/types/page', async ({ request }) => {
+			sentEdits.push(await request.json())
+			await answer.held
+			return HttpResponse.json({ ...PAGE_TYPE, singular_label: 'Section', plural_label: 'Sections' })
+		}),
+	)
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+
+	await retype(dialog, 'Singular name', ' Section ')
+	await retype(dialog, 'Plural name', ' Sections ')
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+	await waitFor(() => expect(sentEdits).toEqual([{ singular_label: 'Section', plural_label: 'Sections' }]))
+	await waitBusy(dialog, 'Save')
+	expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true')
+	expectReadOnly(dialog)
+	answer.release()
+	expect(await findToast('Content type updated.')).toBeInTheDocument()
+	await waitClosed()
+})
+
+test.each([
+	{ label: 'Singular name', expectedEdit: { singular_label: 'Section' } },
+	{ label: 'Plural name', expectedEdit: { plural_label: 'Section' } },
+])('sends the $label alone when the other one was left untouched', async ({ label, expectedEdit }) => {
+	const sentEdits = recordEdits(PAGE_TYPE)
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+	await retype(dialog, label, 'Section')
+
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+	await waitFor(() => expect(sentEdits).toEqual([expectedEdit]))
+})
+
+test('sends a name typed back to the stored one after a save that got no answer', async () => {
+	const sentEdits: unknown[] = []
+	server.use(
+		http.patch('/api/types/page', async ({ request }) => {
+			sentEdits.push(await request.json())
+			return HttpResponse.error()
+		}),
+	)
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+	await retype(dialog, 'Singular name', 'Section')
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+	await within(dialog).findByText('The registry could not be reached.')
+
+	await retype(dialog, 'Singular name', 'Page')
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+	await waitFor(() => expect(sentEdits).toEqual([{ singular_label: 'Section' }, { singular_label: 'Page' }]))
+})
+
+test('shows the new names as the list reads them again', async () => {
+	let storedType: Record<string, unknown> = PAGE_TYPE
+	server.use(
+		http.patch('/api/types/page', async ({ request }) => {
+			storedType = { ...storedType, ...((await request.json()) as Record<string, unknown>) }
+			return HttpResponse.json(storedType)
+		}),
+		http.get('/api/types', () => HttpResponse.json({ items: [POST_TYPE, storedType] })),
+	)
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+	await retype(dialog, 'Plural name', 'Sections')
+	await retype(dialog, 'Singular name', 'Section')
+
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+	expect((await rowOf('Sections')).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
+	await waitClosed()
+	const reopenedDialog = await openRowDialog('Sections', 'Rename')
+	expect(within(reopenedDialog).getByLabelText('Singular name')).toHaveValue('Section')
+})
+
+test.each(['Singular name', 'Plural name'])('keeps Save off while the %s is empty', async (label) => {
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+	const saveButton = within(dialog).getByRole('button', { name: 'Save' })
+	expect(saveButton).not.toHaveAttribute('aria-disabled', 'true')
+
+	await userEvent.clear(within(dialog).getByLabelText(label))
+	expect(saveButton).toHaveAttribute('aria-disabled', 'true')
+	await userEvent.type(within(dialog).getByLabelText(label), '  ')
+	expect(saveButton).toHaveAttribute('aria-disabled', 'true')
+	await userEvent.type(within(dialog).getByLabelText(label), 'Sections')
+
+	expect(saveButton).not.toHaveAttribute('aria-disabled', 'true')
+})
+
+test('shows the reason a refused rename gave inside Rename, the names typed kept, no toast', async () => {
+	refuseEdits(PAGE_TYPE, 'content: the registry is busy')
+	renderAt('/content-types')
+	const dialog = await openRowDialog('Pages', 'Rename')
+	await retype(dialog, 'Plural name', 'Sections')
+
+	await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+	expect(await within(dialog).findByText('content: the registry is busy')).toBeInTheDocument()
+	expect(within(dialog).getByLabelText('Singular name')).toHaveValue('Page')
+	expect(within(dialog).getByLabelText('Plural name')).toHaveValue('Sections')
+	expect(screen.queryByText('content: the registry is busy', { selector: '.godmin-toast' })).not.toBeInTheDocument()
+})
+
+test('names Rename in Spanish and leaves the stored names of a built-in type to edit', async () => {
+	setLocaleData(await catalogFor('es-ES'), 'gophenberg')
+	onTestFinished(() => resetLocaleData({}, 'gophenberg'))
+	renderAt('/content-types')
+
+	const dialog = await openRowDialog('Páginas', 'Renombrar', SPANISH)
+
+	expect(within(dialog).getByRole('heading', { name: 'Renombrar' })).toBeInTheDocument()
+	expect(within(dialog).getByLabelText('Nombre en singular')).toHaveValue('Page')
+	expect(within(dialog).getByLabelText('Nombre en plural')).toHaveValue('Pages')
 })
 
 test('describes in a dialog headed Describe, its field holding the stored description', async () => {

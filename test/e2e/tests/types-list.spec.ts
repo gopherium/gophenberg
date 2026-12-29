@@ -80,6 +80,7 @@ test('lists the content types in a WordPress table, every row action in its menu
 	await expect(posts.getByRole('button')).toHaveCount(1)
 	await rowOf(page, 'Pages').getByRole('button', { name: 'Actions' }).click()
 	await expect(page.getByRole('menuitem')).toHaveText([
+		'Rename',
 		'Describe',
 		'Change address',
 		'Make default',
@@ -146,6 +147,23 @@ test('describes a type in a 560 pixel row dialog that closes on Save', async ({ 
 	await expect(dialog).toHaveCount(0)
 	await expect(page.locator('.godmin-toast', { hasText: 'Description updated.' })).toBeVisible()
 	await expect(rowOf(page, name).getByText('Step by step guides for new readers.')).toBeVisible()
+})
+
+test('renames a type from Rename, its address staying where it is', async ({ page }) => {
+	const name = await typeNamed(page, 'chapter')
+	await openRowMenu(page, name)
+
+	await page.getByRole('menuitem', { name: 'Rename' }).click()
+	const dialog = page.getByRole('dialog', { name: 'Rename' })
+	await expect(dialog.getByLabel('Plural name')).toHaveValue(name)
+	await dialog.getByLabel('Singular name').fill(`Lesson ${RUN}`)
+	await dialog.getByLabel('Plural name').fill(`Lessons ${RUN}`)
+	await dialog.getByRole('button', { name: 'Save' }).click()
+
+	await expect(dialog).toHaveCount(0)
+	await expect(page.locator('.godmin-toast', { hasText: 'Content type updated.' })).toBeVisible()
+	await page.goto(`/admin/content-types?search=${encodeURIComponent(`Lessons ${RUN}`)}`)
+	await expect(rowOf(page, `Lessons ${RUN}`).getByText(`/chapters-${RUN}`)).toBeVisible()
 })
 
 test('moves every address of a type from Change address', async ({ page }) => {
