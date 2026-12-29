@@ -84,10 +84,8 @@ Links are limited to `http`, `https`, and `mailto` addresses.
 
 The **Custom HTML** block accepts all of those in the editor, but
 they are dropped when the page is served. A pasted YouTube or Maps
-embed is an iframe, so it will not appear. A pasted video or audio
-player needs its file in its own `src`, because the filter drops
-`source` elements. If something is missing from your public site,
-this filter is usually why.
+embed is an iframe, so it will not appear. If something is missing
+from your public site, this filter is usually why.
 
 A File block that shows a PDF inside the editor reaches your site
 as its link and its **Download** button, without the PDF itself.
