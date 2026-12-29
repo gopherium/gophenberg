@@ -21,6 +21,11 @@ func TestSanitizeKeepsTheSettingsOfABlock(t *testing.T) {
 				`<!-- /wp:paragraph -->`,
 		},
 		{
+			name: "link with several relations",
+			content: `<!-- wp:paragraph --><p><a href="https://example.com" rel="me  Official noopener">A link</a></p>` +
+				`<!-- /wp:paragraph -->`,
+		},
+		{
 			name: "button that opens a new tab",
 			content: `<!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link" ` +
 				`href="https://example.com" target="_blank" rel="noreferrer noopener sponsored">Go</a></div><!-- /wp:button -->`,
@@ -108,6 +113,16 @@ func TestSanitizeStripsWhatNoBlockSettingWrites(t *testing.T) {
 			name:    "download with a file name",
 			content: `<a href="/media/notes.txt" download="setup.bat">Notes</a>`,
 			want:    `<a href="/media/notes.txt">Notes</a>`,
+		},
+		{
+			name:    "relation that hands a new tab the page",
+			content: `<a href="https://example.com" target="_blank" rel="opener">Out</a>`,
+			want:    `<a href="https://example.com" target="_blank">Out</a>`,
+		},
+		{
+			name:    "relation that hands a new tab the page among others",
+			content: `<a href="https://example.com" target="_blank" rel="nofollow OPENER me">Out</a>`,
+			want:    `<a href="https://example.com" target="_blank">Out</a>`,
 		},
 	}
 	for _, tc := range cases {

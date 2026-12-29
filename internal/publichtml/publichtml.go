@@ -25,6 +25,9 @@ var mediaAddressPattern = regexp.MustCompile(`(?i)^\s*(?:https?:|[^:]*(?:[/?#]|$
 // emptyPattern matches the value of an attribute written without one.
 var emptyPattern = regexp.MustCompile(`^$`)
 
+// linkRelationPattern matches a list of link relations of which none starts with op, as opener does.
+var linkRelationPattern = regexp.MustCompile(`(?i)^\s*(?:(?:[^o\s]|o[^p\s])\S*\s*)*$`)
+
 // policy is the markup a public page may carry.
 var policy = newPolicy()
 
@@ -42,7 +45,8 @@ func newPolicy() *bluemonday.Policy {
 		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
 		"br", "hr",
 	)
-	p.AllowAttrs("href", "target", "rel").OnElements("a")
+	p.AllowAttrs("href", "target").OnElements("a")
+	p.AllowAttrs("rel").Matching(linkRelationPattern).OnElements("a")
 	p.AllowAttrs("download").Matching(emptyPattern).OnElements("a")
 	p.AllowAttrs("type").OnElements("button")
 	p.AllowAttrs("src", "alt", "width", "height", "loading", "decoding", "srcset", "sizes").OnElements("img")
