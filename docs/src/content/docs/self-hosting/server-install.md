@@ -280,9 +280,10 @@ installer's own copy, and every other command as the user `gophenberg`
 in `/opt/gophenberg`, see
 [the install record and later runs](/self-hosting/commands/#the-install-record-and-later-runs).
 
-`update:apply` and `update:rollback` end with exit code 75 once they
-switch builds, which asks for a restart. The `gophenberg` command then
-restarts the site and prints:
+`update:apply`, `update:rollback`, `plugin:install`, `plugin:remove`
+and `plugin:update` end with exit code 75 once they switch builds,
+which asks for a restart. The `gophenberg` command then restarts the
+site and prints:
 
 ```text
 gophenberg: restarted the site to start the new build

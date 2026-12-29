@@ -188,6 +188,13 @@ An older build that stops below the recorded file number is not
 checked, since the recorded version covers files it lacks. So never
 change an applied file in an older build either.
 
+A site can go back to the plugin version it had before, for example
+when the new one does not start. The tables stay as the newer files
+left them, so write each new file so that the version before still
+works with the tables. Add a column first, and drop the old one a
+version later. The tables also stay when someone removes the plugin,
+and the plugin finds them again after a new install.
+
 Renaming a file without changing its number or its text pauses
 nothing. While you develop a plugin, an edit to its newest file
 pauses it the same way. Put the file back, or start again from an
