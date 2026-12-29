@@ -51,10 +51,10 @@ var unitPaths = writtenPaths(site{}.unitFiles())
 // repositoryPaths are the files that bring Caddy from its own apt repository, its unattended-upgrades line included.
 var repositoryPaths = writtenPaths(site{unattended: true}.aptFiles())
 
-// builtNames are the builds, downloads, links and update state server:uninstall removes, by their names in the root.
+// builtNames are the builds, downloads, link inputs, links and update state server:uninstall removes from the root.
 var builtNames = []string{
-	updater.Layout{}.Build(""), filepath.Dir(updater.Layout{}.Download("")), updater.Current, updater.Previous,
-	updater.Layout{}.StateFile(),
+	updater.Layout{}.Build(""), filepath.Dir(updater.Layout{}.Download("")), updater.StoreFolder, updater.PluginsFolder,
+	updater.Current, updater.Previous, updater.Layout{}.StateFile(),
 }
 
 // caddyLeftovers are the files of Caddy's a run keeps while it keeps the person's Caddyfile, each with why.
@@ -513,7 +513,7 @@ func (u *removing) openRoot() (*os.Root, error) {
 	return u.system.OpenRoot(name)
 }
 
-// planBuilt lists each build, download, link and update state the install root holds, removed through its tree.
+// planBuilt lists each of builtNames the install root holds, removed through its tree.
 func (u *removing) planBuilt() error {
 	for _, name := range builtNames {
 		built := spot{tree: u.tree, name: name, path: filepath.Join(u.settings.Root, name)}

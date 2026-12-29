@@ -1163,8 +1163,8 @@ func TestTheUninstallPathsAndStepsAreTheOnesTheInstallWrites(t *testing.T) {
 	if want := append(slices.Clone(unitPaths), caddyDropIn); !slices.Equal(written, want) {
 		t.Errorf("the units step writes %q, want %q", written, want)
 	}
-	if want := []string{"versions", "downloads", "current", "previous", "state/update.json"}; !slices.Equal(
-		builtNames, want) {
+	want := []string{"versions", "downloads", "store", "plugins", "current", "previous", "state/update.json"}
+	if !slices.Equal(builtNames, want) {
 		t.Errorf("server:uninstall removes %q in the install root, want %q", builtNames, want)
 	}
 	for _, id := range keptSteps {
