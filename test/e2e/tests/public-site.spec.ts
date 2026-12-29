@@ -55,6 +55,25 @@ async function storeFile(page: Page, file: { name: string, mimeType: string, buf
 	return `/media/${item.file}`
 }
 
+/**
+ * Publishes a post, keeping its path for the clean up.
+ * @param page - The page whose session writes the post.
+ * @param title - The title of the post.
+ * @param content - The serialized blocks of the post.
+ * @returns The address of the post on the public site.
+ */
+async function publishPost(page: Page, title: string, content: string): Promise<string> {
+	const createResponse = await page.request.post('/api/content', { data: { title, content } })
+	expect(createResponse.status()).toBe(201)
+	const { id, updated_at: updatedAt } = await createResponse.json()
+	storedPaths.unshift(`/api/content/${id}?force=true`)
+	const publishResponse = await page.request.patch(`/api/content/${id}`, {
+		data: { status: 'published', updated_at: updatedAt },
+	})
+	expect(publishResponse.status()).toBe(200)
+	return `/${(await publishResponse.json()).path}`
+}
+
 test.afterEach(async ({ page }) => {
 	for (const storedPath of storedPaths.splice(0)) {
 		await page.request.delete(storedPath)
@@ -168,16 +187,8 @@ test('loads the video and the audio of a post for a visitor', async ({ page }) =
 		`<figure class="wp-block-audio"><audio controls src="${audioAddress}"></audio></figure>`,
 		'<!-- /wp:audio -->',
 	].join('\n')
-	const createResponse = await page.request.post('/api/content', { data: { title: 'The Harbor on Film', content } })
-	expect(createResponse.status()).toBe(201)
-	const { id, updated_at: updatedAt } = await createResponse.json()
-	storedPaths.unshift(`/api/content/${id}?force=true`)
-	const publishResponse = await page.request.patch(`/api/content/${id}`, {
-		data: { status: 'published', updated_at: updatedAt },
-	})
-	expect(publishResponse.status()).toBe(200)
 
-	await page.goto(`/${(await publishResponse.json()).path}`)
+	await page.goto(await publishPost(page, 'The Harbor on Film', content))
 
 	const videoPlayer = page.locator('.wp-block-video video')
 	const audioPlayer = page.locator('.wp-block-audio audio')
@@ -185,6 +196,32 @@ test('loads the video and the audio of a post for a visitor', async ({ page }) =
 	await expect(audioPlayer).toBeVisible()
 	await expect.poll(() => videoPlayer.evaluate((player: HTMLVideoElement) => player.videoWidth)).toBe(64)
 	await expect.poll(() => audioPlayer.evaluate((player: HTMLAudioElement) => player.duration)).toBe(1)
+})
+
+test('keeps the settings of the blocks of a post for a visitor', async ({ page }) => {
+	const audioAddress = await storeFile(page, {
+		name: 'harbor-bells.wav',
+		mimeType: 'audio/wav',
+		buffer: silentWav(),
+	})
+	const content = [
+		'<!-- wp:group {"tagName":"section","style":{"color":{"background":"#cfe8ff"}}} -->',
+		'<section class="wp-block-group has-background" style="background-color:#cfe8ff"><!-- wp:paragraph -->',
+		'<p>Read the <a href="https://example.com" rel="nofollow">tide table</a>.</p>',
+		'<!-- /wp:paragraph --></section>',
+		'<!-- /wp:group -->',
+		'<!-- wp:file -->',
+		`<div class="wp-block-file"><a href="${audioAddress}" class="wp-block-file__button" download>Download</a></div>`,
+		'<!-- /wp:file -->',
+	].join('\n')
+
+	await page.goto(await publishPost(page, 'The Bells of the Harbor', content))
+
+	await expect(page.locator('section.wp-block-group')).toHaveCSS('background-color', 'rgb(207, 232, 255)')
+	await expect(page.getByRole('link', { name: 'tide table' })).toHaveAttribute('rel', 'nofollow')
+	const downloadPromise = page.waitForEvent('download')
+	await page.getByRole('link', { name: 'Download' }).click()
+	expect((await downloadPromise).suggestedFilename()).toBe(audioAddress.split('/').at(-1))
 })
 
 test('walks to the older page through the link the theme built', async ({ page }) => {
