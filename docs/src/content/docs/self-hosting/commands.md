@@ -7,11 +7,12 @@ The `gophenberg` binary serves the site, and it also runs the jobs an
 operator does beside it, such as creating the first account or
 applying the schema. Every command reads the same environment
 variables and `.env` file as the server, listed in
-[configuration](/self-hosting/configuration/). The two exceptions are
-[`server:install`](#serverinstall) and
-[`server:uninstall`](#serveruninstall). They run as root and take none
-of their settings from a `.env` file, see
+[configuration](/self-hosting/configuration/). The three exceptions are
+[`server:install`](#serverinstall),
+[`server:uninstall`](#serveruninstall) and [`dev`](#dev). The first two
+run as root and take none of their settings from a `.env` file, see
 [the server settings](/self-hosting/configuration/#the-server-settings).
+`dev` runs a site with [settings of its own](/self-hosting/configuration/#the-settings-of-dev).
 
 With Docker Compose, put the command after the service name:
 
@@ -35,6 +36,7 @@ Every command answers -h. A command that offers -json answers one JSON document.
 Available commands:
   about                  print the version, the build stamp, the commit and the theme kits of this binary
   check                  check every setting, every plugin and every command name
+  dev                    run the plugin in this folder on a site of its own, on your own computer
   help                   print the help of one command
   list                   list every command
   migrate                apply every schema step
@@ -133,6 +135,7 @@ When `GOPHENBERG_DATABASE_URL` names a SQLite file, such as
 | --- | --- |
 | `list`, `help` and `version` | Work as on PostgreSQL |
 | `check` | Works, and also checks the SQLite settings and the file |
+| `dev` | Never opens the database of `GOPHENBERG_DATABASE_URL`. Its site keeps a SQLite file of its own |
 | `migrate` | Works. When a new version opens a file an older one migrated, it backs the file up first |
 | `seed` | Works as on PostgreSQL. With `-yes` it migrates the file first, then stores the demo data in it |
 | `serve` | Works as on PostgreSQL. It migrates the file first, and backs it up first when a new version migrates it |
@@ -353,6 +356,22 @@ database or a read-only file still passes `check` and stops at
 `migrate`. A command that stops on a read-only file leaves the
 `-wal` and `-shm` files beside it read-only too. When you make the
 database file writable, make those two files writable as well.
+
+### dev
+
+```text
+gophenberg dev [-core folder] [-reset]
+```
+
+Runs the plugin in the folder you are in on a site of its own, with
+demo posts and accounts, and builds the site again when you save a
+file. It is a tool for writing plugins on your own computer, never for
+a server. It needs Go, and no database server.
+[Run a plugin](/extending/run-a-plugin/) explains it step by step.
+
+- `-core folder` builds the site from the source of Gophenberg in that
+  folder. A program that is no release needs it.
+- `-reset` deletes the content of the site and starts with a new one.
 
 ### help
 

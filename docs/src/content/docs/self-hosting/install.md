@@ -13,7 +13,8 @@ your HTTPS certificate, such as Caddy, Traefik, or nginx.
 :::caution[HTTPS is not optional]
 The admin login cookie is marked secure, so browsers refuse to
 store it over plain HTTP. Without HTTPS in front, nobody can log
-in. The one exception is `localhost`, which browsers trust.
+in. The one exception is `localhost`, which Chrome, Edge and Firefox
+trust. Safari does not keep the login there.
 :::
 
 :::note[PostgreSQL, not SQLite]
