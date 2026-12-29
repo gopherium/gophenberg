@@ -276,7 +276,13 @@ func nonCanonicalListingAddress(path string) bool {
 	if strings.Contains(path, "//") {
 		return true
 	}
-	segments := strings.Split(strings.Trim(path, "/"), "/")
+	return firstOrPaddedPageAddress(strings.Split(strings.Trim(path, "/"), "/"))
+}
+
+// firstOrPaddedPageAddress reports whether the last two segments name
+// page 1 or a zero padded page number, the two spellings of a listing
+// address that always belong to another address.
+func firstOrPaddedPageAddress(segments []string) bool {
 	if len(segments) < 2 {
 		return false
 	}

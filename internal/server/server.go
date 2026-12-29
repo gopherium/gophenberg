@@ -238,15 +238,21 @@ func NewServer(cfg Config) http.Handler {
 	}
 	site := builtInSite(cfg, s.types)
 	renderer := identify(cfg.Version)(site)
-	themed := themedSite(cfg.Theme, site, cfg.ThemeTimeout)
-	if cfg.Content != nil && cfg.Types != nil {
-		themed = publicsite.CanonicalRedirect(publicsite.Config{
-			Content: cfg.Content, Types: s.types,
-		}, themed)
-	}
+	themed := s.themedWithCanonical(cfg, themedSite(cfg.Theme, site, cfg.ThemeTimeout))
 	public := identify(cfg.Version)(themed)
 	router.NotFound(fallbackHandler(adminApp(cfg, headers.adminAsset, s.lists.DialogWriteTimeout), renderer, public))
 	return router
+}
+
+// themedWithCanonical puts the built-in site's canonical listing
+// redirect ahead of a healthy theme when the content wiring allows it.
+func (s *server) themedWithCanonical(cfg Config, themed http.Handler) http.Handler {
+	if cfg.Content == nil || cfg.Types == nil {
+		return themed
+	}
+	return publicsite.CanonicalRedirect(publicsite.Config{
+		Content: cfg.Content, Types: s.types,
+	}, themed)
 }
 
 // mountSignedIn registers the routes every signed in role reaches, a member included.
