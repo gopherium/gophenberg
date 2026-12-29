@@ -48,8 +48,8 @@ function trailingSlashIssue(config: ProfileConfig): string | undefined {
 	if (config.trailingSlash === 'always') {
 		return (
 			'gophenberg: trailingSlash is always, want ignore or never, ' +
-			'since Gophenberg redirects to the address without the slash while the theme is down, ' +
-			'and a theme adding it back loops the visitors behind a cache that keeps that redirect'
+			'since Gophenberg asks a theme whether it is ready at an address without a trailing slash, ' +
+			'and a theme built with always does not answer there, so it never serves'
 		)
 	}
 	return undefined
