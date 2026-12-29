@@ -19,8 +19,8 @@ import (
 var blockDelimiter = regexp.MustCompile(
 	`<!-- (/)?wp:([a-z][a-z0-9_-]*(?:/[a-z][a-z0-9_-]*)?)(?: (\{[^<>&]*\}))? ?(/)?-->`)
 
-// posterAddressPattern matches an http, https or relative address of a video's poster, spaces before it included.
-var posterAddressPattern = regexp.MustCompile(`(?i)^\s*(?:https?:|[^:]*(?:[/?#]|$))`)
+// mediaAddressPattern matches an http, https or relative address of a media file, spaces before it included.
+var mediaAddressPattern = regexp.MustCompile(`(?i)^\s*(?:https?:|[^:]*(?:[/?#]|$))`)
 
 // policy is the markup a public page may carry.
 var policy = newPolicy()
@@ -42,7 +42,9 @@ func newPolicy() *bluemonday.Policy {
 	p.AllowAttrs("src", "alt", "width", "height", "loading", "decoding", "srcset", "sizes").OnElements("img")
 	p.AllowAttrs("src", "controls", "autoplay", "loop", "muted", "preload").OnElements("audio", "video")
 	p.AllowAttrs("width", "height", "playsinline").OnElements("video")
-	p.AllowAttrs("poster").Matching(posterAddressPattern).OnElements("video")
+	p.AllowAttrs("poster").Matching(mediaAddressPattern).OnElements("video")
+	p.AllowAttrs("src").Matching(mediaAddressPattern).OnElements("source")
+	p.AllowAttrs("type", "media").OnElements("source")
 	p.AllowAttrs("src", "kind", "srclang", "label", "default").OnElements("track")
 	p.AllowAttrs("colspan", "rowspan").OnElements("td", "th")
 	p.AllowAttrs("start", "reversed", "type").OnElements("ol")

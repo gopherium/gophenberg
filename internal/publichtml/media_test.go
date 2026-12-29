@@ -46,6 +46,18 @@ func TestSanitizeKeepsTheVideoAndAudioOfABlock(t *testing.T) {
 				`<video controls="" src="/media/harbor.mp4"></video></figure>` +
 				`<div class="wp-block-media-text__content"></div></div><!-- /wp:media-text -->`,
 		},
+		{
+			name: "video with its files in source elements",
+			content: `<!-- wp:html --><video controls="">` +
+				`<source src="/media/harbor.webm" type="video/webm" media="(min-width: 800px)"/>` +
+				`<source src="https://example.com/harbor.mp4" type="video/mp4"/>` +
+				`<a href="/media/harbor.mp4">Download the harbor</a></video><!-- /wp:html -->`,
+		},
+		{
+			name: "audio with its file in a source element",
+			content: `<!-- wp:html --><audio controls=""><source src="/media/waves.mp3" type="audio/mpeg"/>` +
+				`</audio><!-- /wp:html -->`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,6 +127,16 @@ func TestSanitizeStripsScriptableVideoAndAudio(t *testing.T) {
 			name:         "javascript track",
 			content:      `<video src="/media/harbor.mp4"><track src="javascript:steal()"/></video>`,
 			strippedText: "steal()",
+		},
+		{
+			name:         "javascript source",
+			content:      `<video><source src=" JavaScript:steal()" type="video/mp4"/></video>`,
+			strippedText: "steal()",
+		},
+		{
+			name:         "data source",
+			content:      `<audio><source src="data:audio/mpeg;base64,AAAA" type="audio/mpeg"/></audio>`,
+			strippedText: "data:",
 		},
 		{
 			name:         "javascript poster",
