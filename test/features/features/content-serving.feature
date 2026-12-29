@@ -41,11 +41,23 @@ Feature: Serving content by address
   Scenario: A listing that moves keeps its query
     Then "/page/1?ref=feed" moves for good to "/?ref=feed"
 
+  Scenario: A listing moves to its one address before a theme answers
+    Given "aurora" is installed and active
+    Then "/page/1" moves for good to "/"
+    And "/pages/" moves for good to "/pages"
+    And the public site is still served through "aurora"
+
   Scenario: A post with a trailing slash moves to the address without it
     Then "/hello-world/" moves for good to "/hello-world"
 
   Scenario: A page asked with repeated slashes moves to its plain address
     Then "/pages//about" moves for good to "/pages/about"
+
+  Scenario: A post moves to its one address before a theme answers
+    Given "aurora" is installed and active
+    Then "/hello-world/" moves for good to "/hello-world"
+    And "/hello-world/page/1" moves for good to "/hello-world"
+    And the public site is still served through "aurora"
 
   Scenario: A page number on a post moves to the post
     Then "/hello-world/page/1?ref=feed" moves for good to "/hello-world?ref=feed"
