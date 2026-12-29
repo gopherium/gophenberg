@@ -19,8 +19,8 @@ import (
 var blockDelimiter = regexp.MustCompile(
 	`<!-- (/)?wp:([a-z][a-z0-9_-]*(?:/[a-z][a-z0-9_-]*)?)(?: (\{[^<>&]*\}))? ?(/)?-->`)
 
-// posterAddressPattern matches an http, https or relative address of the picture a video shows before it plays.
-var posterAddressPattern = regexp.MustCompile(`(?i)^(?:https?:|[^:]*(?:[/?#]|$))`)
+// posterAddressPattern matches an http, https or relative address of a video's poster, spaces before it included.
+var posterAddressPattern = regexp.MustCompile(`(?i)^\s*(?:https?:|[^:]*(?:[/?#]|$))`)
 
 // policy is the markup a public page may carry.
 var policy = newPolicy()

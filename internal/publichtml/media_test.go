@@ -69,6 +69,8 @@ func TestSanitizeKeepsThePostersABrowserFetches(t *testing.T) {
 		"/media/harbor.jpg?size=16:9",
 		"http://example.com/harbor.jpg",
 		"HTTPS://example.com/harbor.jpg",
+		"//example.com/harbor.jpg",
+		" https://example.com/harbor.jpg",
 	}
 	for _, poster := range posters {
 		content := `<!-- wp:video --><video poster="` + poster + `"></video><!-- /wp:video -->`
