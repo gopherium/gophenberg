@@ -75,7 +75,9 @@ press Update.
 
 The slug is the last part of the post's address on your site, as in
 `/hello-world`, editable in the Document tab. If your choice is taken
-or invalid, the server settles a valid one during the save.
+or invalid, the server settles a valid one during the save. An address
+Gophenberg or another content type keeps, like `/admin`, stops the
+save instead, and a message asks for a different slug.
 
 A new post takes its slug from the title it has when you first
 publish it or make it private. Until then the slug field follows the
