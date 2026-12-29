@@ -31,6 +31,7 @@ Feature: A plugin author checks a plugin against the plugin rules from its own t
       | spells the key "name" as "Name"             | manifest    | plugin.json: the key "Name" must be spelled "name"           |
       | lists an empty hook                         | manifest    | plugin.json: hooks[0]: must not be empty                     |
       | has the id "core"                           | reserved-id | id "core" is reserved                                        |
+      | has the id "database"                       | reserved-id | id "database" is reserved                                    |
       | has the id "fmt"                            | reserved-id | id "fmt" collides with the generated Go wiring               |
       | has the setting key "job_items" for "items" | settings    | settings[1] job_items: a key must not start with job_ or db_ |
 

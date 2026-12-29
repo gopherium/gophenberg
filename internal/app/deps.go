@@ -65,7 +65,7 @@ func openSite(cfg siteConfig) (site, error) {
 	siteStores.accounts = accountbridge.New(siteStores.users, accountbridge.Options{
 		Avatar: avatarOf(avatarOptions), Timeout: pluginShareSettings.queryTimeout,
 	})
-	siteStores.deps = pluginDeps(cfg, siteStores, siteStores.accounts)
+	siteStores.deps = siteStores.pluginDeps()
 	siteStores.pluginSettings = pluginsettings.New(cfg.settings, environmentOf(cfg.getenv), cfg.logger)
 	return siteStores, nil
 }
@@ -169,16 +169,11 @@ func (s site) close() {
 	s.release()
 }
 
-// pluginDeps returns what the site lends every plugin alike, no address on SQLite.
-func pluginDeps(cfg siteConfig, siteStores site, accounts sdk.AccountReader) sdk.Deps {
-	databaseURL := cfg.databaseURL
-	if onSQLite(databaseURL) {
-		databaseURL = ""
-	}
+// pluginDeps returns what the site lends every plugin alike.
+func (s site) pluginDeps() sdk.Deps {
 	return sdk.Deps{
-		DatabaseURL: databaseURL,
-		DB:          siteStores.pluginShare,
-		Content:     contentbridge.New(siteStores.content, siteStores.registry, siteStores.library, siteStores.settings),
-		Accounts:    accounts,
+		DB:       s.pluginShare,
+		Content:  contentbridge.New(s.content, s.registry, s.library, s.settings),
+		Accounts: s.accounts,
 	}
 }

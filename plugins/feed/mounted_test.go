@@ -12,7 +12,6 @@ import (
 	"github.com/gopherium/framework/pluginkit"
 
 	"github.com/gopherium/gophenberg/internal/server"
-	"github.com/gopherium/gophenberg/sdk"
 	"github.com/gopherium/gophenberg/sdk/sdktest"
 )
 
@@ -22,7 +21,7 @@ const stopGrace = time.Minute
 func TestFeedAnswersThroughTheServerWithoutASession(t *testing.T) {
 	t.Parallel()
 
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Published Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Published Post", "<p>Body</p>"))
 	plugin := mustRegister(t, posts, sdktest.NewSettings(t, "."))
 	host := pluginkit.NewHost(plugin)
 	handler := server.NewServer(server.Config{
@@ -41,15 +40,15 @@ func TestFeedAnswersThroughTheServerWithoutASession(t *testing.T) {
 	}
 }
 
-// mountedFeedLink returns the channel link the mounted feed serves a peer claiming HTTPS.
-func mountedFeedLink(t *testing.T, trusted []string, peer string) string {
+// mountedFeedBody returns the feed the server answers a peer that claims HTTPS.
+func mountedFeedBody(t *testing.T, trustedProxies []string, peer string) string {
 	t.Helper()
-	posts := &stubPosts{posts: []sdk.Item{samplePost("A Published Post", "<p>Body</p>")}}
+	posts := sdktest.NewContent(samplePost("A Published Post", "<p>Body</p>"))
 	host := pluginkit.NewHost(mustRegister(t, posts, sdktest.NewSettings(t, ".")))
 	handler := server.NewServer(server.Config{
 		Plugins:           host.Routes(),
 		PluginPublicPaths: host.PublicPaths(),
-		TrustedProxies:    trusted,
+		TrustedProxies:    trustedProxies,
 	})
 	request := httptest.NewRequest(http.MethodGet, "/api/plugins/feed/rss.xml", nil)
 	request.Host = "example.com"
@@ -68,7 +67,7 @@ func mountedFeedLink(t *testing.T, trusted []string, peer string) string {
 func TestFeedIgnoresAForwardedProtocolFromAnUntrustedPeer(t *testing.T) {
 	t.Parallel()
 
-	body := mountedFeedLink(t, nil, "203.0.113.5:9999")
+	body := mountedFeedBody(t, nil, "203.0.113.5:9999")
 
 	if strings.Contains(body, "https://example.com") {
 		t.Errorf("body = %q, want the spoofed protocol ignored", body)
@@ -81,7 +80,7 @@ func TestFeedIgnoresAForwardedProtocolFromAnUntrustedPeer(t *testing.T) {
 func TestFeedHonorsAForwardedProtocolFromATrustedProxy(t *testing.T) {
 	t.Parallel()
 
-	body := mountedFeedLink(t, []string{"10.0.0.0/8"}, "10.1.2.3:9999")
+	body := mountedFeedBody(t, []string{"10.0.0.0/8"}, "10.1.2.3:9999")
 
 	if !strings.Contains(body, "https://example.com") {
 		t.Errorf("body = %q, want the trusted proxy's protocol honored", body)
@@ -91,7 +90,7 @@ func TestFeedHonorsAForwardedProtocolFromATrustedProxy(t *testing.T) {
 func TestFeedStartsAndStopsWithItsHost(t *testing.T) {
 	t.Parallel()
 
-	host := pluginkit.NewHost(mustRegister(t, &stubPosts{}, sdktest.NewSettings(t, ".")))
+	host := pluginkit.NewHost(mustRegister(t, sdktest.NewContent(), sdktest.NewSettings(t, ".")))
 
 	if err := host.Start(t.Context(), stopGrace); err != nil {
 		t.Fatalf("Start() error = %v, want nil", err)
@@ -105,7 +104,7 @@ func TestFeedStartsAndStopsWithItsHost(t *testing.T) {
 func TestServerStillGuardsTheRestOfThePlugin(t *testing.T) {
 	t.Parallel()
 
-	plugin := mustRegister(t, &stubPosts{}, sdktest.NewSettings(t, "."))
+	plugin := mustRegister(t, sdktest.NewContent(), sdktest.NewSettings(t, "."))
 	host := pluginkit.NewHost(plugin)
 	handler := server.NewServer(server.Config{
 		Plugins:           host.Routes(),

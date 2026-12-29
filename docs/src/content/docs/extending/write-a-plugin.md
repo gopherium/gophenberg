@@ -76,9 +76,9 @@ generated wiring, such as a Go keyword, `err` or `plugins`. The
 [pluginkit docs](https://docs.gopherium.org/plugins/wiring-and-manifests/#ids-the-generator-refuses)
 list them all. The id also names the plugin's commands, so
 `help`, `list`, `version`, `check`, `serve`, `migrate`, `seed`,
-`account`, `about`, `update`, `server`, `plugin`, `theme`, `setup`,
-`build` and `health` are refused too. Those names belong to the
-command line.
+`account`, `about`, `update`, `server`, `database`, `plugin`,
+`theme`, `setup`, `build`, `health` and `dev` are rejected too. The
+command line keeps those words for itself.
 
 The ids `db`, `query`, `tx`, `start`, `hook`, `hook-save`,
 `hook-timed` and `migration` are rejected as well. A plugin under
@@ -223,5 +223,5 @@ fakes the kit lends your other tests.
 ## One honest boundary
 
 Compiling a plugin in is a trust decision. The SDK is a clean
-interface, not a sandbox: `deps.DB` and `deps.DatabaseURL` reach the
-same database the core uses. Review what you compile in.
+interface, not a sandbox: `deps.DB` reaches the same database the core
+uses. Review what you compile in.

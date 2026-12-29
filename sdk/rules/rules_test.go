@@ -18,7 +18,7 @@ func TestSettingsPrefixStartsEveryPluginSettingVariable(t *testing.T) {
 func TestEachListHoldsTheRulesTheSiteApplies(t *testing.T) {
 	t.Parallel()
 
-	for name, testCase := range map[string]struct {
+	for name, tc := range map[string]struct {
 		list func() []string
 		want []string
 	}{
@@ -26,15 +26,15 @@ func TestEachListHoldsTheRulesTheSiteApplies(t *testing.T) {
 		"CoreSettings":          {list: CoreSettings, want: []string{"TRUSTED_PROXIES"}},
 		"ReservedIDs": {list: ReservedIDs, want: []string{
 			"help", "list", "version", "check", "serve", "migrate", "seed", "account", "about", "core",
-			"update", "server", "plugin", "theme", "setup", "build", "health",
+			"update", "server", "database", "plugin", "theme", "setup", "build", "health", "dev",
 			"db", "query", "tx", "start", "hook", "hook-save", "hook-timed", "migration",
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := testCase.list(); !slices.Equal(got, testCase.want) {
-				t.Errorf("%s() = %q, want %q", name, got, testCase.want)
+			if got := tc.list(); !slices.Equal(got, tc.want) {
+				t.Errorf("%s() = %q, want %q", name, got, tc.want)
 			}
 		})
 	}

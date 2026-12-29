@@ -26,6 +26,7 @@ type Types interface {
 
 // reader reads published content for plugins through the content store.
 type reader struct {
+	sdk.HostOnly
 	store    content.Store
 	types    Types
 	library  served.Library

@@ -83,9 +83,7 @@ func (r *pluginRun) newDeps() sdk.Deps {
 	r.shares = append(r.shares, share)
 	r.accountReaders = append(r.accountReaders, accounts)
 	r.settingsReaders = append(r.settingsReaders, reader)
-	return sdk.Deps{
-		DatabaseURL: unreachableDatabaseURL, DB: share, Content: NewContent(), Accounts: accounts, Settings: reader,
-	}
+	return sdk.Deps{DB: share, Content: NewContent(), Accounts: accounts, Settings: reader}
 }
 
 // registerOverClosedFakes returns register with the share and the accounts it is lent opened once it returns.

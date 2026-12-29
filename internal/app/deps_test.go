@@ -73,8 +73,8 @@ func TestOpenSiteWithPluginsRegistersEachPluginWithoutMigrating(t *testing.T) {
 	if !slices.Contains(idsOf(siteStores.registered), "keeper") {
 		t.Errorf("registered = %v, want the keeper plugin among them", idsOf(siteStores.registered))
 	}
-	if keeperDeps.DatabaseURL != databaseURL || keeperDeps.Content == nil {
-		t.Errorf("plugins were handed %q and %v, want the address and a content reader", keeperDeps.DatabaseURL,
+	if keeperDeps.DB == nil || keeperDeps.Content == nil {
+		t.Errorf("plugins were handed %v and %v, want a database share and a content reader", keeperDeps.DB,
 			keeperDeps.Content)
 	}
 	if keeperDeps.Settings == nil {
@@ -318,16 +318,6 @@ func TestCheckedSwapsTheRegisterOfARejectedPluginAlone(t *testing.T) {
 	}
 	if kept, err := plugins[0].Register(sdk.Deps{}); kept != idle("notes") || err != nil {
 		t.Errorf("the compiled Register of notes = %v, %v, want it left as it was", kept, err)
-	}
-}
-
-func TestPluginsAreLentNoDatabaseAddressOnSQLite(t *testing.T) {
-	t.Parallel()
-
-	deps := pluginDeps(siteConfig{databaseURL: sqliteAddress}, site{pluginShare: &pluginShare{isSQLite: true}}, nil)
-
-	if deps.DatabaseURL != "" {
-		t.Errorf("DatabaseURL = %q, want no address lent on a SQLite database", deps.DatabaseURL)
 	}
 }
 

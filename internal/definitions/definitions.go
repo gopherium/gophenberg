@@ -28,6 +28,7 @@ var _ sdk.TypeRegistrar = (*Registrar)(nil)
 
 // Registrar carries one plugin's declarations into the content registry, skipping what the site already holds.
 type Registrar struct {
+	sdk.HostOnly
 	registry *content.Registry
 	origin   string
 	skipped  []Held

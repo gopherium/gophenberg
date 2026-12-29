@@ -16,6 +16,7 @@ var _ sdk.ContentReader = (*Content)(nil)
 
 // Content is a content reader that answers the items it holds and records each request.
 type Content struct {
+	sdk.HostOnly
 	mu       sync.Mutex
 	items    []encodedItem
 	readErr  error
