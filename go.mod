@@ -23,7 +23,7 @@ require (
 	github.com/gopherium/framework/mailkit v0.1.0
 	github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd
 	github.com/gopherium/framework/pluginkit/link v0.0.0-20261227234556-836a5f25eb5e
-	github.com/gopherium/gophenberg/sdk v0.6.1-0.20261225235516-3992454fcf99
+	github.com/gopherium/gophenberg/sdk v0.6.1-0.20261229001908-d58e12c432f3
 	github.com/gopherium/gophenberg/sdk/sdktest v0.0.0-00010101000000-000000000000
 	github.com/gopherium/gouncer v0.5.0
 	github.com/gopherium/gouncer/authkit v0.25.0
