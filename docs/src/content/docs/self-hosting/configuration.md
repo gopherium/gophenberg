@@ -1770,6 +1770,6 @@ slash, with repeated slashes or with a page number gets the same
 `/hello-world/page/1` all go to `/hello-world`. Page 0 answers
 `404`, and content stored at the address asked for stays there, so a
 page stored at `/pages/about/page/1` answers at that address. While
-a theme serves the site, Gophenberg sends these redirects too. Only
-a plain number from 2 up, such as `/hello-world/page/2`, is left to
-the theme.
+a theme serves the site, Gophenberg sends these redirects too, except
+for a plain page number from 2 up, such as `/hello-world/page/2`. The
+theme answers that one, and page 0.
