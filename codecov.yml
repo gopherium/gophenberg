@@ -27,6 +27,7 @@ ignore:
   - internal/content/contenttest
   - internal/media/mediatest
   - internal/cron/crontest
+  - internal/pluginbuild/pluginbuildtest
   - "**/*_gen.go"
 
 comment:
