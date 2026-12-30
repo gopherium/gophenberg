@@ -126,14 +126,14 @@ func (f folderFiles) write(t testing.TB, folder string) {
 	}
 }
 
-// writeFile writes body into file while no process starts, which would inherit the open file and keep it busy.
+// writeFile writes body into file while no process starts.
 func writeFile(file string, body []byte, mode fs.FileMode) error {
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
 	return os.WriteFile(file, body, mode)
 }
 
-// WriteScript writes a script a person can run into file, never while a process starts.
+// WriteScript writes script into file as a program everyone can run while no process starts.
 func WriteScript(file, script string) error {
 	return writeFile(file, []byte(script), 0o755)
 }

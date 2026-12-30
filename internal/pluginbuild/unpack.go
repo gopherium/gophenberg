@@ -76,7 +76,7 @@ func modeOf(header *tar.Header) fs.FileMode {
 	return 0o644
 }
 
-// writeFile writes the entry the reader is at into the new file name while no process starts and keeps the file busy.
+// writeFile writes the entry the reader is at into the new file name while no process starts.
 func (u *unpacker) writeFile(name string, mode fs.FileMode) error {
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()

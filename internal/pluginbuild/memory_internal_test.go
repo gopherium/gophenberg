@@ -19,15 +19,15 @@ func TestCheckFreeMemoryAddsTheMemoryAndTheSwapThatAreFree(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	enough := checkFreeMemory(memoryFile, 100<<20, "THE_SETTING")
-	tooLittle := checkFreeMemory(memoryFile, 101<<20, "THE_SETTING")
+	enoughFreeErr := checkFreeMemory(memoryFile, 100<<20, "THE_SETTING")
+	tooLittleFreeErr := checkFreeMemory(memoryFile, 101<<20, "THE_SETTING")
 
-	if enough != nil {
-		t.Errorf("checkFreeMemory() with 100 MB of 100 MB free = %v, want nil", enough)
+	if enoughFreeErr != nil {
+		t.Errorf("checkFreeMemory() with 100 MB of 100 MB free = %v, want nil", enoughFreeErr)
 	}
 	want := "a link needs the 101 MB that THE_SETTING names, and this machine has 100 MB of memory and swap free"
-	if tooLittle == nil || !strings.Contains(tooLittle.Error(), want) {
-		t.Errorf("checkFreeMemory() with 101 MB of 100 MB free = %v, want it to say %q", tooLittle, want)
+	if tooLittleFreeErr == nil || !strings.Contains(tooLittleFreeErr.Error(), want) {
+		t.Errorf("checkFreeMemory() with 101 MB of 100 MB free = %v, want it to say %q", tooLittleFreeErr, want)
 	}
 }
 

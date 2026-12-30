@@ -30,10 +30,11 @@ import (
 // release is the version the sites of the tests run.
 const release = "0.21.0"
 
-// The plugins the test repository offers.
 var (
+	// events is the first plugin the test repository offers.
 	events = pluginbuildtest.Plugin{ID: "events", Version: "1.0.0"}
-	forms  = pluginbuildtest.Plugin{ID: "forms", Version: "2.0.0"}
+	// forms is the second plugin the test repository offers.
+	forms = pluginbuildtest.Plugin{ID: "forms", Version: "2.0.0"}
 )
 
 // siteFixture is a site on an install root, and the plugin repository and the update site it reads.
@@ -175,7 +176,7 @@ func (f *siteFixture) wantProgram(change pluginbuild.Change, plugins ...pluginbu
 	}
 }
 
-// writeScript writes an executable script into file while no process starts, which would keep the file busy.
+// writeScript writes script into file as a program everyone can run, or fails the test.
 func writeScript(t *testing.T, file, script string) {
 	t.Helper()
 	if err := pluginbuildtest.WriteScript(file, script); err != nil {

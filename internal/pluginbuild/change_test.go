@@ -18,10 +18,11 @@ import (
 	"github.com/gopherium/gophenberg/internal/pluginbuild/pluginbuildtest"
 )
 
-// The versions that come after the ones the test repository offers first.
 var (
+	// newerEvents is the version of events that comes after the one the test repository offers first.
 	newerEvents = pluginbuildtest.Plugin{ID: "events", Version: "1.1.0"}
-	newerForms  = pluginbuildtest.Plugin{ID: "forms", Version: "2.1.0"}
+	// newerForms is the version of forms that comes after the one the test repository offers first.
+	newerForms = pluginbuildtest.Plugin{ID: "forms", Version: "2.1.0"}
 )
 
 // wantSummary fails the test unless change says summary, one line for each plugin, and nothing else.
@@ -192,9 +193,9 @@ func TestUpdateAllKeepsAPluginItCannotUpdateAndSaysWhy(t *testing.T) {
 	f := newSiteFixture(t, events, forms)
 	f.repository.ClosePlugin("events", "it deletes files")
 
-	unchanged, err := f.site().UpdateAll(t.Context())
-	if err != nil || unchanged.SiteBuild != nil {
-		t.Fatalf("UpdateAll() = %+v, %v, want no build and no error", unchanged, err)
+	changeWithNothingNewer, err := f.site().UpdateAll(t.Context())
+	if err != nil || changeWithNothingNewer.SiteBuild != nil {
+		t.Fatalf("UpdateAll() = %+v, %v, want no build and no error", changeWithNothingNewer, err)
 	}
 	f.repository.Offer(newerForms)
 	change, err := f.site().UpdateAll(t.Context())
@@ -202,13 +203,13 @@ func TestUpdateAllKeepsAPluginItCannotUpdateAndSaysWhy(t *testing.T) {
 		t.Fatalf("UpdateAll() error = %v, want a change", err)
 	}
 
-	if want := []string{"no other plugin has an update"}; !slices.Equal(unchanged.Summary, want) {
-		t.Errorf("with nothing newer the change says %q, want %q", unchanged.Summary, want)
+	if want := []string{"no other plugin has an update"}; !slices.Equal(changeWithNothingNewer.Summary, want) {
+		t.Errorf("with nothing newer the change says %q, want %q", changeWithNothingNewer.Summary, want)
 	}
 	if want := []string{"updated the plugin forms from 2.0.0 to 2.1.0"}; !slices.Equal(change.Summary, want) {
 		t.Errorf("the change says %q, want %q", change.Summary, want)
 	}
-	for _, warnings := range [][]error{unchanged.Warnings, change.Warnings} {
+	for _, warnings := range [][]error{changeWithNothingNewer.Warnings, change.Warnings} {
 		if len(warnings) != 1 || !errors.Is(warnings[0], catalog.ErrPluginClosed) {
 			t.Fatalf("the warnings are %v, want one that says the plugin was closed", warnings)
 		}

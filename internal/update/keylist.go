@@ -25,7 +25,7 @@ var (
 	errNoPluginKeys = errors.New("update: the update site names no keys for plugins yet")
 )
 
-// knownRoles are the roles an update of the core reads a listed key under, so a wrong plugin key never stops one.
+// knownRoles are the roles an update of the core reads a listed key under.
 var knownRoles = []Role{RoleRelease, RoleStandby, RoleTimestamp}
 
 // PluginKeys are the keys that may sign the files of a plugin repository: its lists, and its timestamp file.
