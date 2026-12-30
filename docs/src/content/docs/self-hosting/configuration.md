@@ -102,6 +102,8 @@ so it takes the default.
 | `GOPHENBERG_CRON_LEASE` | No | `1m` | How long a run holds its job so no other run takes it, above the time limit. Also the longest the server waits for the database to list or hand over a job |
 | `GOPHENBERG_CRON_STOP_GRACE` | No | `2s` | How long a stop gives a running cron job to end and record itself |
 | `GOPHENBERG_SESSION_SWEEP_INTERVAL` | No | `1h` | How often expired sessions and expired account links are swept |
+| `GOPHENBERG_AUTO_DRAFT_CLEANUP_INTERVAL` | No | `24h` | How often the site deletes old auto-drafts, the new items nobody saved |
+| `GOPHENBERG_AUTO_DRAFT_MAX_AGE` | No | `168h` | How old an auto-draft must be before the site deletes it, seven days by default. Write it in hours, such as `336h` for 14 days |
 | `GOPHENBERG_COMMAND_RECORD_TIMEOUT` | No | `5s` | How long an account command has to store the record of a change it applied, see [the commands](/self-hosting/commands/) |
 | `GOPHENBERG_COMMAND_RECORDS_LIMIT` | No | `50` | How many records `account:records` lists when its `-limit` flag names no other |
 | `GOPHENBERG_UPDATE_CHECKS` | No | `true` | Whether the site checks for a newer Gophenberg on its own. `update:check` and the admin still check when asked |
@@ -1423,6 +1425,7 @@ The server refuses to start, and says why, when:
 - Any of the theme timings, HTTP timeouts, shutdown graces, cron job
   timings, update timings, the upload timeout, the backup download
   write timeout, `GOPHENBERG_INVITE_TTL`,
+  `GOPHENBERG_AUTO_DRAFT_MAX_AGE`,
   `GOPHENBERG_PLUGIN_MIGRATION_TIMEOUT`,
   `GOPHENBERG_PLUGIN_START_BUDGET`, `GOPHENBERG_PLUGIN_HOOK_BUDGET`,
   `GOPHENBERG_PLUGIN_HOOK_SAVE_BUDGET` or

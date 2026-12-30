@@ -694,11 +694,12 @@ another write holds for longer than the save budget is left out and
 logged, so the plugin may not hear its new path at all.
 
 Writes visitors never see call no plugin: creating an item, an
-autosave, an edit to a draft, a restore from the trash and emptying
-the trash. The site calls the hook after the write is saved, so a
-plugin that fails cannot undo the save. The changes of one item reach
-plugins in the order they were saved, since the next write of that
-item waits until the plugins heard the last one:
+autosave, an edit to a draft, a restore from the trash, emptying the
+trash and the daily delete of new items nobody saved. The site calls
+the hook after the write is saved, so a plugin that fails cannot undo
+the save. The changes of one item reach plugins in the order they were
+saved, since the next write of that item waits until the plugins heard
+the last one:
 
 ```go
 // ContentChanged frees the seats of an event visitors can no longer book.
