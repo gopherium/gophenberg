@@ -368,7 +368,9 @@ func TestASiteWhoseOutputNobodyReadsStopsInOrder(t *testing.T) {
 	if output, err := build(t.Context(), t, s, notesPlugin(t, notesGoMod).folder); err != nil {
 		t.Fatalf("build() = %v, saying %s", err, output)
 	}
-	command := exec.Command(s.path(programName), "serve")
+	ctx, cancel := context.WithTimeout(t.Context(), answerLimit)
+	t.Cleanup(cancel)
+	command := exec.CommandContext(ctx, s.path(programName), "serve")
 	command.Env = []string{"GOPHENBERG_ADDR=localhost:8082"}
 	input, inputErr := command.StdinPipe()
 	output, outputErr := command.StdoutPipe()
@@ -395,11 +397,11 @@ func TestAHelperStartedWhileThePluginIsLoadedHoldsNoBuildUp(t *testing.T) {
 	t.Parallel()
 
 	for hasGroup, isLeftRunning := range map[string]bool{"false": false, "true": true} {
-		s, folder := newSite(t), notesPlugin(t, notesGoMod).folder
+		s, folder, helperFolder := newSite(t), notesPlugin(t, notesGoMod).folder, t.TempDir()
 		writeFiles(t, folder, map[string]string{
 			"helper.go": strings.Replace(helperSource, "HASGROUP", hasGroup, 1),
-			"init.go": "package notes\n\nimport \"os\"\n\n" +
-				"func init() { _ = os.WriteFile(\"helper.txt\", []byte(startHelper()), 0o600) }\n",
+			"init.go": "package notes\n\nimport \"os\"\n\nfunc init() { _ = os.WriteFile(" +
+				strconv.Quote(filepath.Join(helperFolder, "helper.txt")) + ", []byte(startHelper()), 0o600) }\n",
 		})
 
 		output, err := build(t.Context(), t, s, folder)
@@ -407,7 +409,7 @@ func TestAHelperStartedWhileThePluginIsLoadedHoldsNoBuildUp(t *testing.T) {
 		if err != nil {
 			t.Fatalf("build() = %v, saying %s", err, output)
 		}
-		pid, err := strconv.Atoi(strings.TrimPrefix(databaseText(t, s.folder, "helper.txt"), "with helper "))
+		pid, err := strconv.Atoi(strings.TrimPrefix(databaseText(t, helperFolder, "helper.txt"), "with helper "))
 		if err != nil {
 			t.Fatalf("reading the number of the helper: %v", err)
 		}

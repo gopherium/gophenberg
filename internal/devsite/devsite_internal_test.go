@@ -36,7 +36,7 @@ func startRun(t *testing.T, cfg Config) *commandRun {
 	}()
 	t.Cleanup(func() {
 		cancel()
-		<-done
+		nextValue(t, done, "end of the command")
 	})
 	return run
 }
@@ -83,8 +83,15 @@ func freeAddress(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("finding a free address: %v", err)
 	}
-	defer func() { _ = listener.Close() }()
-	return listener.Addr().String()
+	_ = listener.Close()
+	address := listener.Addr().String()
+	for {
+		connection, err := net.Dial("tcp", address)
+		if err != nil {
+			return address
+		}
+		_ = connection.Close()
+	}
 }
 
 // relativePath returns the path that leads from the folder the tests run in to folder.
@@ -375,10 +382,13 @@ func TestARunThatIsStoppedWhileItFillsTheSiteEndsWithNoError(t *testing.T) {
 	startedFile := filepath.Join(t.TempDir(), "started")
 	cfg.Program = writeScript(t, "echo > "+startedFile, "exec sleep 600")
 	run := startRun(t, cfg)
+	limit := time.After(answerLimit)
 	for _, err := os.Stat(startedFile); err != nil; _, err = os.Stat(startedFile) {
 		select {
 		case err := <-run.result:
 			t.Fatalf("Run() = %v before it filled the site", err)
+		case <-limit:
+			t.Fatalf("the command did not start to fill the site within %v", answerLimit)
 		case <-time.After(time.Millisecond):
 		}
 	}
