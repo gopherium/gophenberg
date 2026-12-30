@@ -258,13 +258,33 @@ func TestOnlyAStartAfterTheMigrationsMakesTheCopyOutdated(t *testing.T) {
 	for step, want := range map[string]bool{
 		"": true, "start": true, "register": false, "types": false, "routes": false, "migrate": false,
 	} {
-		r := &runner{cfg: Config{Stdout: io.Discard}, process: &siteProcess{}}
+		report := startReport{pausedStep: step}
+		for name, end := range map[string]func(r *runner){
+			"a report that was read":            func(r *runner) { r.handleStart(t.Context(), report) },
+			"a report that came during a build": func(r *runner) { r.stopSite() },
+		} {
+			r := &runner{cfg: Config{Stdout: io.Discard}, process: &siteProcess{startReports: make(chan startReport, 1)}}
+			r.process.startReports <- report
 
-		r.handleStart(t.Context(), startReport{pausedStep: step})
+			end(r)
 
-		if got := r.database.isCopyOutdated; got != want {
-			t.Errorf("isCopyOutdated after a pause at the step %q = %t, want %t", step, got, want)
+			if got := r.database.isCopyOutdated; got != want {
+				t.Errorf("isCopyOutdated after %s with a pause at the step %q = %t, want %t", name, step, got, want)
+			}
 		}
+	}
+}
+
+func TestACopyStaysOutdatedWhenALaterStartIsPausedEarlier(t *testing.T) {
+	t.Parallel()
+
+	r := &runner{cfg: Config{Stdout: io.Discard}, process: &siteProcess{}}
+	r.handleStart(t.Context(), startReport{})
+
+	r.handleStart(t.Context(), startReport{pausedStep: "register"})
+
+	if !r.database.isCopyOutdated {
+		t.Error("isCopyOutdated after a good start and a pause at the step register = false, want true")
 	}
 }
 

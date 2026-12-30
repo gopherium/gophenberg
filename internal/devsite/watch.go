@@ -136,8 +136,13 @@ func (r *runner) stopSite() {
 	r.clearProcess()
 }
 
-// clearProcess notes that no site runs, so nothing waits for its start.
+// clearProcess notes that no site runs, taking the report of a start nobody read yet.
 func (r *runner) clearProcess() {
+	select {
+	case report := <-r.process.startReports:
+		r.noteStart(report)
+	default:
+	}
 	r.process, r.startNoticeTimer = &siteProcess{}, nil
 }
 
@@ -182,10 +187,15 @@ func (r *runner) handleStart(ctx context.Context, report startReport) {
 		}
 		return
 	}
+	r.noteStart(report)
+	r.reportStart(report)
+}
+
+// noteStart notes that the copy of the database is outdated if the start of report ran all migration files.
+func (r *runner) noteStart(report startReport) {
 	if slices.Contains([]string{"", string(pluginkit.StepStart)}, report.pausedStep) {
 		r.database.isCopyOutdated = true
 	}
-	r.reportStart(report)
 }
 
 // hasChangedFile reports whether report is a pause for a migration file that changed after it ran.
