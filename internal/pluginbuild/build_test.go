@@ -100,6 +100,52 @@ func TestABuildTheSiteHoldsNeedsNoDiskSpaceAndNoMemory(t *testing.T) {
 	}
 }
 
+func TestABuildThatCannotRunAsksForTheDiskSpaceOfANewProgram(t *testing.T) {
+	t.Parallel()
+
+	for name, damage := range programDamages {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newSiteFixture(t)
+			if err := damage(f.layout.Binary(f.repository.LinkBuild(f.layout, events))); err != nil {
+				t.Fatal(err)
+			}
+
+			if got, want := f.installChange("events").SiteBuild.DiskBytes, f.programSize(); got != want {
+				t.Errorf("the build asks for %d bytes, want %d", got, want)
+			}
+		})
+	}
+}
+
+func TestABuildAsksForTheDiskSpaceOfWhatIsDamaged(t *testing.T) {
+	t.Parallel()
+
+	siteWithChangedStore, siteWithChangedPlugin := newSiteFixture(t, events, forms), newSiteFixture(t, events, forms)
+	err := errors.Join(
+		inputDamages["a changed store"](siteWithChangedStore), inputDamages["a changed plugin"](siteWithChangedPlugin),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	storeChange, storeErr := siteWithChangedStore.site().Remove(t.Context(), "events")
+	pluginChange, pluginErr := siteWithChangedPlugin.site().Remove(t.Context(), "events")
+
+	if err := errors.Join(storeErr, pluginErr); err != nil {
+		t.Fatalf("Remove() error = %v, want a change", err)
+	}
+	wantBytes := siteWithChangedStore.archiveBytes(true) + siteWithChangedStore.programSize()
+	if got := storeChange.SiteBuild.DiskBytes; got != wantBytes {
+		t.Errorf("with a changed store the link asks for %d bytes, want %d", got, wantBytes)
+	}
+	wantBytes = siteWithChangedPlugin.archiveBytes(false, forms) + siteWithChangedPlugin.programSize()
+	if got := pluginChange.SiteBuild.DiskBytes; got != wantBytes {
+		t.Errorf("with a changed plugin the link asks for %d bytes, want %d", got, wantBytes)
+	}
+}
+
 func TestABuildNeedsTheRunningProgram(t *testing.T) {
 	t.Parallel()
 
@@ -164,6 +210,13 @@ func TestALinkSaysWhatItDownloadsAndLinks(t *testing.T) {
 	}
 }
 
+// programDamages are what can be wrong with the program of a build a site holds, by name.
+var programDamages = map[string]func(program string) error{
+	"no program":           os.Remove,
+	"an empty program":     func(program string) error { return os.Truncate(program, 0) },
+	"a program that fails": func(program string) error { return pluginbuildtest.WriteScript(program, failingScript) },
+}
+
 // inputDamages are what can be wrong with the files a site keeps for its links, by name.
 var inputDamages = map[string]func(f *siteFixture) error{
 	"no store": func(f *siteFixture) error { return os.RemoveAll(filepath.Join(f.layout.Root, "store")) },
@@ -213,10 +266,11 @@ func TestARemovalStopsWhenNobodyHasWhatTheSiteLacks(t *testing.T) {
 	t.Parallel()
 
 	siteWithoutRepository, siteWithShortList := newSiteFixture(t, events, forms), newSiteFixture(t, events, forms)
-	for _, f := range []*siteFixture{siteWithoutRepository, siteWithShortList} {
-		if err := inputDamages["no plugin"](f); err != nil {
-			t.Fatal(err)
-		}
+	err := errors.Join(
+		inputDamages["a changed plugin"](siteWithoutRepository), inputDamages["no plugin"](siteWithShortList),
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 	siteWithoutRepository.repository.Stop()
 	repository := siteWithShortList.repository
@@ -231,17 +285,17 @@ func TestARemovalStopsWhenNobodyHasWhatTheSiteLacks(t *testing.T) {
 	wantError(t, shortListErr, "the list has no build of the plugin forms 2.0.0 that this site was linked with")
 }
 
-func TestARemovalWithADamagedFileStopsWhileTheRepositoryIsDown(t *testing.T) {
+func TestALinkStopsAtAFileDamagedMeanwhileWhenTheRepositoryIsDown(t *testing.T) {
 	t.Parallel()
 
 	f := newSiteFixture(t, events, forms)
-	if err := inputDamages["a changed store"](f); err != nil {
-		t.Fatal(err)
-	}
 	f.repository.Stop()
 	change, err := f.site().Remove(t.Context(), "events")
 	if err != nil {
-		t.Fatalf("Remove() error = %v, want the damage found by the link alone", err)
+		t.Fatalf("Remove() error = %v, want a change", err)
+	}
+	if err := inputDamages["a changed store"](f); err != nil {
+		t.Fatal(err)
 	}
 
 	_, err = f.writeProgram(change)
@@ -342,7 +396,7 @@ var linkFailures = map[string]linkFailure{
 				f.t.Fatal(err)
 			}
 		},
-		text: "file exists",
+		text: "not a directory",
 	},
 }
 
@@ -470,6 +524,11 @@ func TestTheCheckSaysNothingOfThePluginsWhenTheRunningProgramFailsToo(t *testing
 		t.Errorf("the check says %q, want %q", got, want)
 	}
 }
+
+const (
+	// failingScript is a program that fails its check.
+	failingScript = "#!/bin/sh\nexit 1\n"
+)
 
 func TestTheCheckStopsAProgramThatDoesNotEndInTime(t *testing.T) {
 	t.Parallel()

@@ -4,9 +4,7 @@ package pluginbuild
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -45,7 +43,9 @@ func (s Site) siteBuild(ctx context.Context, inputs buildInputs) (*updater.SiteB
 	l.name = version.LinkedBuildName(s.version(),
 		link.InputsChecksum(s.version(), platform(), inputs.storeChecksum, inputs.plugins...))
 	siteBuild := &updater.SiteBuild{Name: l.name, WriteProgram: l.writeProgram, Check: s.checkProgram}
-	if pathExists(s.layout().Build(l.name)) {
+	job := s.Job
+	job.SiteBuild = siteBuild
+	if job.CheckSiteBuild(ctx) == nil {
 		return siteBuild, nil
 	}
 	err := checkFreeMemory(memoryFile, s.Settings.MinFreeMemory, s.Settings.names.Key("PLUGIN_LINK_MEMORY_MB"))
@@ -56,13 +56,7 @@ func (s Site) siteBuild(ctx context.Context, inputs buildInputs) (*updater.SiteB
 	return siteBuild, err
 }
 
-// pathExists reports whether there is a file or folder at path.
-func pathExists(path string) bool {
-	_, err := os.Lstat(path)
-	return !errors.Is(err, fs.ErrNotExist)
-}
-
-// diskBytes returns how many bytes the link may write: a program like the running one, and each folder the site lacks.
+// diskBytes returns how many bytes the link may write: a program like the running one, and each input to download.
 func (l *linker) diskBytes(ctx context.Context) (int64, error) {
 	info, err := os.Stat(l.site.layout().Binary(l.site.Job.RunningBuild))
 	if err != nil {
@@ -74,7 +68,7 @@ func (l *linker) diskBytes(ctx context.Context) (int64, error) {
 		inputs = append(inputs, l.pluginInput(plugin))
 	}
 	for _, input := range inputs {
-		if pathExists(input.folder) {
+		if input.check() == nil {
 			continue
 		}
 		archive, err := l.archiveOf(ctx, input)

@@ -138,6 +138,35 @@ func TestCheckSiteBuildSupportNamesWhyAnInstallCannotSwitchToItsOwnBuilds(t *tes
 	}
 }
 
+func TestCheckSiteBuildNamesWhyAnInstallHasNoProgramOfTheBuild(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct{ program, text string }{
+		"a program of the build":     {program: linkedProgram(linkedBuild)},
+		"no program":                 {text: "its about -json failed"},
+		"a program of other plugins": {program: linkedProgram(otherLinkedBuild), text: "its about -json names version"},
+		"a program with no answer":   {program: silentProgram, text: "its about -json did not answer within 3s"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newJobFixture(t)
+			f.env["GOPHENBERG_UPDATE_VERIFY_TIMEOUT"] = "3s"
+			if tc.program != "" {
+				f.placeProgram(linkedBuild, tc.program)
+			}
+
+			err := f.linkedBuildJob(&programWriter{}).CheckSiteBuild(t.Context())
+
+			if tc.text != "" {
+				wantRefused(t, err, "updater: rejected the build of Gophenberg "+linkedBuild+", "+tc.text)
+			} else if err != nil {
+				t.Errorf("CheckSiteBuild() = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestFileDownloadFetchesAFileItsCheckTakes(t *testing.T) {
 	t.Parallel()
 

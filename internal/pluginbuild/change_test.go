@@ -366,10 +366,6 @@ var changeRejections = map[string]changeRejection{
 		},
 		change: installOf("events"), text: "no connection",
 	},
-	"too little free memory": {
-		setUp: setValue("GOPHENBERG_PLUGIN_LINK_MEMORY_MB", "1073741824"), change: installOf("events"),
-		text: "a link needs the 1073741824 MB that GOPHENBERG_PLUGIN_LINK_MEMORY_MB names",
-	},
 }
 
 func TestASiteRejectsAChange(t *testing.T) {

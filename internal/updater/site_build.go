@@ -64,6 +64,12 @@ func (j Job) CheckSiteBuildSupport() error {
 	return cmp.Or(r.checkNoCustomBuild(), r.checkInstallRoot())
 }
 
+// CheckSiteBuild returns why the install of the job has no program that answers as its site build, nil if it has one.
+func (j Job) CheckSiteBuild(ctx context.Context) error {
+	r := &run{job: j}
+	return r.checkSiteBuild(ctx, j.Settings.Layout().Binary(r.targetBuild()))
+}
+
 // checkNoCustomBuild rejects a site build while a custom build runs, whose own plugins the site build does not hold.
 func (r *run) checkNoCustomBuild() error {
 	if r.job.Stamp == officialStamp || r.job.Stamp == linkedStamp {

@@ -22,6 +22,8 @@ import (
 type linkInput struct {
 	// name is what people call it, and folder is where the site keeps it.
 	name, folder string
+	// check returns why the site has no usable copy of it, nil when it has one.
+	check func() error
 	// archiveIn returns where a list says to download it.
 	archiveIn func(list *catalog.List) (catalog.Archive, error)
 }
@@ -31,6 +33,10 @@ func (l *linker) storeInput() linkInput {
 	release := l.site.version()
 	return linkInput{
 		name: "the store of Gophenberg " + release, folder: l.site.layout().Store(release, l.storeChecksum),
+		check: func() error {
+			_, err := l.readStoreFolder()
+			return err
+		},
 		archiveIn: func(list *catalog.List) (catalog.Archive, error) {
 			return storeArchive(list, release, l.storeChecksum)
 		},
@@ -41,37 +47,48 @@ func (l *linker) storeInput() linkInput {
 func (l *linker) pluginInput(plugin link.LinkedPlugin) linkInput {
 	return linkInput{
 		name: "the plugin " + nameOf(plugin), folder: l.site.layout().Plugin(plugin),
+		check: func() error {
+			_, err := l.readPluginFolder(plugin)
+			return err
+		},
 		archiveIn: func(list *catalog.List) (catalog.Archive, error) { return pluginArchive(list, plugin) },
 	}
 }
 
+// readStoreFolder returns the store of the link from the folder the site keeps it in.
+func (l *linker) readStoreFolder() (*link.Store, error) {
+	folder := l.site.layout().Store(l.site.version(), l.storeChecksum)
+	store, err := link.ReadStore(folder)
+	if err == nil && store.Checksum != l.storeChecksum {
+		err = fmt.Errorf("pluginbuild: %s holds the store %.12s, not the one the list names", folder, store.Checksum)
+	}
+	return store, err
+}
+
+// readPluginFolder returns the compiled plugin from the folder the site keeps linkedPlugin in.
+func (l *linker) readPluginFolder(linkedPlugin link.LinkedPlugin) (*link.Plugin, error) {
+	folder := l.site.layout().Plugin(linkedPlugin)
+	plugin, err := link.ReadPlugin(folder)
+	if err != nil {
+		return nil, err
+	}
+	pluginInFolder := link.LinkedPlugin{ID: plugin.ID, Version: plugin.Version, Checksum: plugin.Checksum}
+	if pluginInFolder != linkedPlugin {
+		return nil, fmt.Errorf("pluginbuild: %s holds %s in the build %.12s, not the one the list names", folder,
+			nameOf(pluginInFolder), pluginInFolder.Checksum)
+	}
+	return plugin, nil
+}
+
 // readStore returns the store of the link, downloaded again when the site has no usable copy.
 func (l *linker) readStore(ctx context.Context) (*link.Store, error) {
-	input := l.storeInput()
-	return readInput(ctx, l, input, func() (*link.Store, error) {
-		store, err := link.ReadStore(input.folder)
-		if err == nil && store.Checksum != l.storeChecksum {
-			err = fmt.Errorf("pluginbuild: %s holds the store %.12s, not the one the list names", input.folder, store.Checksum)
-		}
-		return store, err
-	})
+	return readInput(ctx, l, l.storeInput(), l.readStoreFolder)
 }
 
 // readPlugin returns the compiled plugin, downloaded again when the site has no usable copy, once the site can run it.
 func (l *linker) readPlugin(ctx context.Context, linkedPlugin link.LinkedPlugin) (*link.Plugin, error) {
 	input := l.pluginInput(linkedPlugin)
-	plugin, err := readInput(ctx, l, input, func() (*link.Plugin, error) {
-		plugin, err := link.ReadPlugin(input.folder)
-		if err != nil {
-			return nil, err
-		}
-		inFolder := link.LinkedPlugin{ID: plugin.ID, Version: plugin.Version, Checksum: plugin.Checksum}
-		if inFolder != linkedPlugin {
-			return nil, fmt.Errorf("pluginbuild: %s holds %s in the build %.12s, not the one the list names", input.folder,
-				nameOf(inFolder), inFolder.Checksum)
-		}
-		return plugin, nil
-	})
+	plugin, err := readInput(ctx, l, input, func() (*link.Plugin, error) { return l.readPluginFolder(linkedPlugin) })
 	if err != nil {
 		return nil, err
 	}
@@ -109,16 +126,14 @@ func (l *linker) download(ctx context.Context, input linkInput) error {
 	if err != nil {
 		return err
 	}
-	parentFolder, name := filepath.Split(input.folder)
-	packedFile := filepath.Join(parentFolder, "."+name+".tar.gz")
-	partialFolder := filepath.Join(parentFolder, "."+name+".partial")
-	if err := cmp.Or(os.MkdirAll(parentFolder, 0o755), os.RemoveAll(partialFolder)); err != nil {
+	archiveFile, partialFolder := updater.LinkInputDownload(input.folder)
+	if err := cmp.Or(os.MkdirAll(filepath.Dir(input.folder), 0o755), os.RemoveAll(partialFolder)); err != nil {
 		return fmt.Errorf("pluginbuild: %w", err)
 	}
-	defer func() { _, _ = os.Remove(packedFile), os.RemoveAll(partialFolder) }()
+	defer func() { _, _ = os.Remove(archiveFile), os.RemoveAll(partialFolder) }()
 	l.site.report("downloading %s, %d MB at most", input.name, (archive.Size+1<<20-1)>>20)
 	file, err := updater.FileDownload{
-		Address: archive.URL, Check: checksumCheck(archive.Checksum), Partial: packedFile, Cap: archive.Size,
+		Address: archive.URL, Check: checksumCheck(archive.Checksum), Partial: archiveFile, Cap: archive.Size,
 		Client: updater.NewClient(l.site.Job.Settings.DownloadTimeout),
 	}.Fetch(ctx)
 	if err != nil {
