@@ -10,6 +10,7 @@ import (
 	"net"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,15 +141,19 @@ func sitesFolderOf(env gonsole.Env, home string) (string, error) {
 	return folder, nil
 }
 
-// loopbackAddress returns address, or an error when another computer could reach it.
+// loopbackAddress returns address, or an error when another computer could reach it or it has no number of a port.
 func loopbackAddress(address string) (string, error) {
-	host, _, err := net.SplitHostPort(address)
+	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return "", err
+	}
+	portNumber, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || portNumber == 0 {
+		return "", fmt.Errorf("%q has no port from 1 to 65535, so name one, such as localhost:8082", address)
 	}
 	if host != "localhost" && !net.ParseIP(host).IsLoopback() {
 		return "", fmt.Errorf("%q can be reached from outside this computer, and the site has a login everybody "+
 			"knows, so name a local address such as localhost:8082", address)
 	}
-	return address, nil
+	return net.JoinHostPort(host, strconv.FormatUint(portNumber, 10)), nil
 }

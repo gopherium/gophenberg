@@ -112,9 +112,13 @@ func TestOptionsReadEveryValueOfTheAuthor(t *testing.T) {
 func TestOptionsTakeEveryLoopbackAddress(t *testing.T) {
 	t.Parallel()
 
-	for _, address := range []string{"localhost:8082", "127.0.0.1:8082", "127.8.8.8:8082", "[::1]:8082"} {
-		if _, err := optionsOf(environment{"HOME": "/home/maria", "GOPHENBERG_ADDR": address}); err != nil {
-			t.Errorf("optionsOf() with the address %s = %v, want it taken", address, err)
+	for address, want := range map[string]string{
+		"localhost:8082": "localhost:8082", "127.0.0.1:08082": "127.0.0.1:8082", "127.8.8.8:1": "127.8.8.8:1",
+		"[::1]:65535": "[::1]:65535",
+	} {
+		got, err := optionsOf(environment{"HOME": "/home/maria", "GOPHENBERG_ADDR": address})
+		if err != nil || got.address != want {
+			t.Errorf("optionsOf() with the address %s = %q, %v, want %q", address, got.address, err, want)
 		}
 	}
 }
@@ -130,6 +134,11 @@ func TestOptionsRejectAValueByItsName(t *testing.T) {
 		"a server's address": {environment{"GOPHENBERG_ADDR": "0.0.0.0:8081"}, "such as localhost:8082"},
 		"a name":             {environment{"GOPHENBERG_ADDR": "example.com:8081"}, "GOPHENBERG_ADDR: "},
 		"no port":            {environment{"GOPHENBERG_ADDR": "localhost"}, "GOPHENBERG_ADDR: address localhost: missing"},
+		"an empty port": {environment{"GOPHENBERG_ADDR": "localhost:"},
+			"GOPHENBERG_ADDR: \"localhost:\" has no port from 1 to 65535, so name one, such as localhost:8082"},
+		"the port zero":      {environment{"GOPHENBERG_ADDR": "localhost:0"}, "\"localhost:0\" has no port from 1 to 65535"},
+		"a word as the port": {environment{"GOPHENBERG_ADDR": "localhost:http"}, "has no port from 1 to 65535"},
+		"a port too high":    {environment{"GOPHENBERG_ADDR": "localhost:65536"}, "has no port from 1 to 65535"},
 		"no home":            {environment{}, "HOME is not set, so name the folder that holds the sites in GOPHENBERG_DEV"},
 		"a relative folder": {environment{"GOPHENBERG_DEV_DIR": "sites"},
 			"GOPHENBERG_DEV_DIR: must be an absolute path, got \"sites\""},
