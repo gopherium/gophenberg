@@ -129,8 +129,9 @@ func (o options) checkSitesFolder(pluginFolder string) error {
 // sitesFolderOf returns the folder that holds one folder for each site, by default inside home.
 func sitesFolderOf(env gonsole.Env, home string) (string, error) {
 	folder := env.Value("DEV_DIR")
-	if folder == "" && home == "" {
-		return "", fmt.Errorf("HOME is not set, so name the folder that holds the sites in %s", env.Key("DEV_DIR"))
+	if folder == "" && !filepath.IsAbs(home) {
+		return "", fmt.Errorf("HOME: must be an absolute path, got %q, so name the folder that holds the sites in %s", home,
+			env.Key("DEV_DIR"))
 	}
 	if folder == "" {
 		return filepath.Join(home, ".gophenberg", "dev"), nil
