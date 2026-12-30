@@ -4,6 +4,7 @@ unleash:
   exclude-files:
     - '(^|/)db/(db|models|[a-z]+\.sql)\.go$'
     - '(^|/)testdb\.go$'
+    - '(^|/)internal/devsite/'
     - '(^|/)internal/content/contenttest/'
     - '(^|/)internal/media/mediatest/'
     - '(^|/)internal/cron/crontest/'
