@@ -77,7 +77,7 @@ func (s *siteFlags) check(command string) error {
 	return nil
 }
 
-// keyList reads the key list of the clone as a site does at now, refusing one naming other keys than the flags.
+// keyList reads the key list of the clone as a site does at now, refusing one naming other core keys than the flags.
 func (s *siteFlags) keyList(now time.Time) (update.KeyList, error) {
 	pinned, err := listedKeys(s.pins)
 	if err != nil {
@@ -91,7 +91,7 @@ func (s *siteFlags) keyList(now time.Time) (update.KeyList, error) {
 	if err != nil {
 		return update.KeyList{}, err
 	}
-	if !slices.Equal(sortedKeys(list.Keys), sortedKeys(pinned)) {
+	if !slices.Equal(sortedKeys(coreKeys(list.Keys)), sortedKeys(pinned)) {
 		return update.KeyList{}, fmt.Errorf("refused the key list of %s, which does not name exactly the keys "+
 			"-release, -standby and -timestamp name", s.clone)
 	}
@@ -104,6 +104,13 @@ func (s *siteFlags) trustedRoots() []*ecdsa.PublicKey {
 		return update.Roots()
 	}
 	return s.roots
+}
+
+// coreKeys returns a copy of keys without those that sign the files of a plugin repository.
+func coreKeys(keys []update.ListedKey) []update.ListedKey {
+	return slices.DeleteFunc(slices.Clone(keys), func(key update.ListedKey) bool {
+		return key.Role == update.RolePluginList || key.Role == update.RolePluginTimestamp
+	})
 }
 
 // sortedKeys returns a copy of keys sorted by role, then by Multikey.
