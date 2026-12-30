@@ -85,7 +85,11 @@ func FetchKeyList(ctx context.Context, cfg Config, store Settings) (KeyList, err
 	if err := notOlder("key list", list.Serial, stamp.Keys, namedByTimestamp); err != nil {
 		return KeyList{}, err
 	}
-	return list, raiseSerials(ctx, store, src, Serials{Keys: list.Serial})
+	newestSerials, err := raiseSerials(ctx, store, src, Serials{Keys: list.Serial})
+	if err != nil {
+		return KeyList{}, err
+	}
+	return list, notOlder("key list", list.Serial, newestSerials.Keys, takenBefore)
 }
 
 // verifiedFiles fetches and verifies the key list, the timestamp file and the index, rejecting older serials.

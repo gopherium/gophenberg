@@ -137,6 +137,23 @@ func TestFetchKeyListRejectsAnOlderList(t *testing.T) {
 	wantRefused(t, err, "key list of serial 4, older than serial 5 the timestamp file names")
 }
 
+func TestFetchKeyListRejectsAListOlderThanTheOneAnotherCommandTookMeanwhile(t *testing.T) {
+	t.Parallel()
+
+	k := newKeys(t)
+	server, store := newUpdateServer(t, k, ""), newStore()
+	store.meanwhile = func(m *memoryStore) {
+		m.values["update_serials"] = string(marshal(t, takenSerials{Keys: map[string]int64{server.site(): 6}}))
+	}
+
+	_, err := update.FetchKeyList(t.Context(), server.config(k), store)
+
+	wantRefused(t, err, "key list of serial 5, older than serial 6 taken before")
+	if got := storedSerials(t, store, server, "stable"); got.Keys != 6 {
+		t.Errorf("the store holds the serials %+v, want the newer one kept", got)
+	}
+}
+
 func TestFetchKeyListNeedsNoIndexOfTheChannel(t *testing.T) {
 	t.Parallel()
 
