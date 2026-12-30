@@ -145,7 +145,7 @@ func TestALockThatFailsForAnotherReasonSaysWhy(t *testing.T) {
 	}
 }
 
-func TestANewSiteIsSeededOnceByTheProgram(t *testing.T) {
+func TestASiteIsSeededByTheProgramOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 
 	s := newSite(t)
@@ -153,12 +153,15 @@ func TestANewSiteIsSeededOnceByTheProgram(t *testing.T) {
 	environ := []string{"DATABASE=" + s.path(databaseName)}
 
 	for run := range 2 {
-		if err := s.seed(t.Context(), program, environ); err != nil {
-			t.Errorf("seed()in run %d = %v, want none", run, err)
+		if isSeeded := s.isSeeded(); isSeeded != (run > 0) {
+			t.Errorf("isSeeded() before run %d = %t, want it only after the first", run, isSeeded)
 		}
-	}
-	if got := databaseText(t, s.folder, databaseName); got != "seed -yes\n" {
-		t.Errorf("the program wrote %q, want one run of seed -yes on an empty file", got)
+		if err := s.seed(t.Context(), program, environ); err != nil {
+			t.Errorf("seed() in run %d = %v, want none", run, err)
+		}
+		if got := databaseText(t, s.folder, databaseName); got != "seed -yes\n" {
+			t.Errorf("the database holds %q after run %d, want that of one seed -yes", got, run)
+		}
 	}
 }
 
@@ -166,16 +169,25 @@ func TestASiteWhoseSeedFailedIsSeededFromTheStartTheNextTime(t *testing.T) {
 	t.Parallel()
 
 	s := newSite(t)
+	writeFiles(t, s.folder, map[string]string{seededMarkerName: "", "site.db-wal": "a post", "data/media/a.png": ""})
 	environ := []string{"DATABASE=" + s.path(databaseName)}
 	failingProgram := writeScript(t, `echo half >> "$DATABASE"`, "echo no room left", "exit 1")
 
 	err := s.seed(t.Context(), failingProgram, environ)
 
 	if err == nil || !strings.Contains(err.Error(), "filling the new site: exit status 1\nno room left") {
-		t.Errorf("seed()= %v, want what the program said", err)
+		t.Errorf("seed() = %v, want what the program said", err)
+	}
+	if s.isSeeded() {
+		t.Error("isSeeded() after a seed that failed = true, want false")
+	}
+	for _, name := range []string{"site.db-wal", dataFolderName} {
+		if _, err := os.Stat(s.path(name)); err == nil {
+			t.Errorf("%s from before the seed is still there, want it gone", name)
+		}
 	}
 	if err := s.seed(t.Context(), writeScript(t, `echo whole >> "$DATABASE"`), environ); err != nil {
-		t.Errorf("the next seed()= %v, want none", err)
+		t.Errorf("the next seed() = %v, want none", err)
 	}
 	if got := databaseText(t, s.folder, databaseName); got != "whole\n" {
 		t.Errorf("the database holds %q, want nothing of the run that failed", got)
@@ -188,7 +200,7 @@ func TestASiteWithoutAFolderCannotBeSeeded(t *testing.T) {
 	s := siteOf(notesPluginIn("/home/maria/notes"), t.TempDir())
 
 	if err := s.seed(t.Context(), writeScript(t, "exit 0"), nil); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("seed()= %v, want that the folder is missing", err)
+		t.Errorf("seed() = %v, want that the folder is missing", err)
 	}
 }
 

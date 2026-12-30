@@ -215,6 +215,32 @@ func TestTheContentStaysUntilAReset(t *testing.T) {
 	}
 }
 
+func TestAResetThatFindsNoSourceKeepsTheContent(t *testing.T) {
+	t.Parallel()
+
+	for name, change := range map[string]func(cfg *Config){
+		"a folder that is gone":       func(cfg *Config) { cfg.CoreFolder = filepath.Join(cfg.CoreFolder, "gone") },
+		"a release that is not there": func(cfg *Config) { cfg.CoreFolder, cfg.Release = "", "0.0.0-none" },
+	} {
+		cfg := notesConfig(t, notesPlugin(t, notesGoMod).folder)
+		cfg.Reset = true
+		change(&cfg)
+		r, err := newRunner(cfg)
+		if err != nil {
+			t.Fatalf("newRunner() with %s = %v, want a runner", name, err)
+		}
+		writeFiles(t, r.site.folder, map[string]string{databaseName: "typed yesterday", seededMarkerName: ""})
+
+		if err := runError(t, cfg); err == nil {
+			t.Errorf("Run() with %s = nil, want an error", name)
+		}
+
+		if got := databaseText(t, r.site.folder, databaseName); got != "typed yesterday" {
+			t.Errorf("the database holds %q after a reset with %s, want what the author typed", got, name)
+		}
+	}
+}
+
 func TestASecondRunLeavesTheSiteOfTheFirstAlone(t *testing.T) {
 	t.Parallel()
 

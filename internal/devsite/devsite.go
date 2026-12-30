@@ -128,15 +128,15 @@ func (r *runner) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if r.cfg.Reset {
-		err = r.site.reset()
-	}
-	if err := errors.Join(err, r.site.prepareFolders(r.cfg.Admin)); err != nil {
+	if err := r.site.prepareFolders(r.cfg.Admin); err != nil {
 		return err
 	}
 	r.announceBuild()
 	if r.source, err = r.findCore(ctx); err != nil {
 		return err
+	}
+	if r.site.isSeeded() && !r.cfg.Reset {
+		return nil
 	}
 	return r.site.seed(ctx, r.cfg.Program, r.siteEnviron(r.authorEnvironment))
 }

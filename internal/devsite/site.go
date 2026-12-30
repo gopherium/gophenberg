@@ -102,11 +102,14 @@ func (s site) databaseURL() string {
 	return "sqlite:" + s.path(databaseName)
 }
 
-// seed gives a site without content the demo content of program.
+// isSeeded reports whether the site got its demo content.
+func (s site) isSeeded() bool {
+	_, err := os.Stat(s.path(seededMarkerName))
+	return err == nil
+}
+
+// seed replaces all content of the site with the demo content of program.
 func (s site) seed(ctx context.Context, program string, environ []string) error {
-	if _, err := os.Stat(s.path(seededMarkerName)); err == nil {
-		return nil
-	}
 	if err := errors.Join(s.reset(), os.WriteFile(s.path(databaseName), nil, 0o600)); err != nil {
 		return err
 	}
