@@ -22,6 +22,12 @@ var blockDelimiter = regexp.MustCompile(
 // mediaAddressPattern matches an http, https or relative address of a media file, spaces before it included.
 var mediaAddressPattern = regexp.MustCompile(`(?i)^\s*(?:https?:|[^:]*(?:[/?#]|$))`)
 
+// emptyPattern matches the value of an attribute written without one.
+var emptyPattern = regexp.MustCompile(`^$`)
+
+// linkRelationPattern matches a list of link relations of which none starts with op, as opener does.
+var linkRelationPattern = regexp.MustCompile(`(?i)^\s*(?:(?:[^o\s]|o[^p\s])\S*\s*)*$`)
+
 // policy is the markup a public page may carry.
 var policy = newPolicy()
 
@@ -34,11 +40,16 @@ func newPolicy() *bluemonday.Policy {
 	p.AllowElements(
 		"p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "cite", "pre", "code",
 		"ul", "ol", "li", "dl", "dt", "dd", "figure", "figcaption", "div", "span", "details", "summary",
-		"strong", "em", "b", "i", "u", "s", "del", "ins", "mark", "sub", "sup", "kbd", "small",
+		"header", "main", "section", "article", "aside", "footer",
+		"strong", "em", "b", "i", "u", "s", "del", "ins", "mark", "sub", "sup", "kbd", "small", "bdo",
 		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
 		"br", "hr",
 	)
+	p.AllowNoAttrs().OnElements("main")
 	p.AllowAttrs("href", "target").OnElements("a")
+	p.AllowAttrs("rel").Matching(linkRelationPattern).OnElements("a")
+	p.AllowAttrs("download").Matching(emptyPattern).OnElements("a")
+	p.AllowAttrs("type").OnElements("button")
 	p.AllowAttrs("src", "alt", "width", "height", "loading", "decoding", "srcset", "sizes").OnElements("img")
 	p.AllowAttrs("src", "controls", "autoplay", "loop", "muted", "preload").OnElements("audio", "video")
 	p.AllowAttrs("width", "height", "playsinline").OnElements("video")
@@ -47,8 +58,9 @@ func newPolicy() *bluemonday.Policy {
 	p.AllowAttrs("type", "media").OnElements("source")
 	p.AllowAttrs("src", "kind", "srclang", "label", "default").OnElements("track")
 	p.AllowAttrs("colspan", "rowspan").OnElements("td", "th")
+	p.AllowAttrs("scope").OnElements("th")
 	p.AllowAttrs("start", "reversed", "type").OnElements("ol")
-	p.AllowAttrs("open").OnElements("details")
+	p.AllowAttrs("open", "name").OnElements("details")
 	p.AllowAttrs("class", "id", "style", "title", "lang", "dir").Globally()
 	p.AllowAttrs("role", "aria-hidden", "aria-label", "aria-labelledby", "aria-describedby").Globally()
 	return p
