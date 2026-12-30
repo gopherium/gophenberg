@@ -451,7 +451,10 @@ var typeSequences = map[string]sequence{
 		run: func(ctx context.Context, s *Store, _ content.Recheck) (any, error) {
 			return nil, s.Delete(ctx, "person")
 		},
-		golden: []step{sent("DeleteContentType", keyed{"person"})},
+		golden: []step{
+			begun, sent("LockContentType", keyed{"person"}), sent("DeleteAutoDraftsOfType", keyed{"person"}),
+			sent("DeleteContentType", keyed{"person"}), committed,
+		},
 	},
 	"Nested": {
 		run: func(ctx context.Context, s *Store, _ content.Recheck) (any, error) {

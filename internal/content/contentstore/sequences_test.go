@@ -615,6 +615,16 @@ var trashSequences = map[string]sequence{
 		},
 		kept: counted[int]{Items: 1, Total: 1},
 	},
+	"DeleteAutoDrafts": {
+		stocked: siteWith(func(stocked *shelf) {
+			stocked.items[0].Status, stocked.items[1].Status = "auto-draft", "auto-draft"
+		}),
+		run: func(ctx context.Context, s *Store) (any, error) {
+			return valued(s.DeleteAutoDrafts(ctx, editedAt))
+		},
+		golden: []step{sent("DeleteAutoDrafts", editedAt)},
+		kept:   2,
+	},
 }
 
 // storedRowAt returns the row as the shelf stocked it, last written at the stamp.

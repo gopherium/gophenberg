@@ -38,6 +38,9 @@ WHERE key = @key
 RETURNING key, singular_label, plural_label, route_word, hierarchical, revisions,
     revision_cap, page_kind, is_default, active, created_at, updated_at, origin, description;
 
+-- name: DeleteAutoDraftsOfType :exec
+DELETE FROM core_content WHERE type = @type AND status = 'auto-draft';
+
 -- name: DeleteContentType :execrows
 DELETE FROM core_content_types WHERE key = @key;
 

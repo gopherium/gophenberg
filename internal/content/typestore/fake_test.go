@@ -440,6 +440,11 @@ func (q fakeQueries) CountNestedContent(_ context.Context, key string) (int64, e
 	return answer(q, "CountNestedContent", keyed{key}, q.fake.shelf.nested[key], nil)
 }
 
+// DeleteAutoDraftsOfType answers with the auto-drafts removed.
+func (q fakeQueries) DeleteAutoDraftsOfType(_ context.Context, key string) error {
+	return q.send("DeleteAutoDraftsOfType", keyed{key})
+}
+
 // DeleteContentType answers with how many stored types hold the key.
 func (q fakeQueries) DeleteContentType(_ context.Context, key string) (int64, error) {
 	return answer(q, "DeleteContentType", keyed{key}, q.fake.shelf.typesUnder(key), nil)

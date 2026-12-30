@@ -497,6 +497,10 @@ var wraps = map[string]wrapCase{
 		"DeleteContent", func(ctx context.Context, s *Store) error { return s.Delete(ctx, helloID) },
 		"postgres: delete content: ",
 	},
+	"DeleteAutoDrafts when the auto-drafts are not removed": {
+		"DeleteAutoDrafts", func(ctx context.Context, s *Store) error { return errOf(s.DeleteAutoDrafts(ctx, editedAt)) },
+		"postgres: delete auto-drafts: ",
+	},
 	"Revisions when the revisions do not read": {
 		"ListRevisions", func(ctx context.Context, s *Store) error { return errOf(s.Revisions(ctx, helloID)) },
 		"postgres: list revisions: ",

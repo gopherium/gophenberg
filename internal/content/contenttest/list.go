@@ -30,7 +30,7 @@ var listCases = []Case{
 	{"ListDefaultsToNewestPublicationFirst", listDefaultsToNewestPublicationFirst},
 	{"ListNamesTheAccountThatWroteEachItem", listNamesTheAccountThatWroteEachItem},
 	{"ListKeepsOnlyTheStatusesItIsGiven", listKeepsOnlyTheStatusesItIsGiven},
-	{"ListKeepsEveryStatusWhenItNamesNone", listKeepsEveryStatusWhenItNamesNone},
+	{"ListKeepsEveryStatusButAutoDraftWhenItNamesNone", listKeepsEveryStatusButAutoDraftWhenItNamesNone},
 	{"ListKeepsOnlyTheAuthorsItIsGiven", listKeepsOnlyTheAuthorsItIsGiven},
 	{"ListKeepsTheItemsDatedBeforeAndAfterADay", listKeepsTheItemsDatedBeforeAndAfterADay},
 	{"ListDatesAnUnpublishedItemByItsLastChange", listDatesAnUnpublishedItemByItsLastChange},
@@ -367,16 +367,18 @@ func listKeepsOnlyTheStatusesItIsGiven(t *testing.T, s Stores) {
 	}
 }
 
-// listKeepsEveryStatusWhenItNamesNone keeps every status, the trash included, when the filter names none.
-func listKeepsEveryStatusWhenItNamesNone(t *testing.T, s Stores) {
+// listKeepsEveryStatusButAutoDraftWhenItNamesNone keeps every status but auto-draft when the filter names none.
+func listKeepsEveryStatusButAutoDraftWhenItNamesNone(t *testing.T, s Stores) {
 	author := s.AddAuthor(t, DefaultAuthor)
 	MustCreate(t, s.Content, "Draft", author)
 	Trash(t, s.Content, MustCreate(t, s.Content, "Trashed", author))
+	MustCreateAutoDraft(t, s.Content, PostType(), "Not Saved", author, time.Now().UTC())
 
 	titles, total := listed(t, s.Content, content.Filter{})
 
-	if total != 2 || len(titles) != 2 {
-		t.Errorf("listed %v of %d, want every status kept, the trash included", titles, total)
+	slices.Sort(titles)
+	if total != 2 || !slices.Equal(titles, []string{"Draft", "Trashed"}) {
+		t.Errorf("listed %v of %d, want the draft and the trashed post without the auto-draft", titles, total)
 	}
 }
 

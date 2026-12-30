@@ -265,6 +265,9 @@ WHERE type = @type AND status = 'trash'
 -- name: CountTrash :one
 SELECT count(*) FROM core_content p WHERE p.type = @type AND p.status = 'trash';
 
+-- name: DeleteAutoDrafts :execrows
+DELETE FROM core_content WHERE status = 'auto-draft' AND created_at < @created_before;
+
 -- name: CountContentByAuthor :many
 SELECT p.author_id, count(*) AS total
 FROM core_content p
@@ -378,7 +381,8 @@ SELECT key FROM core_content_fields ORDER BY key;
 SELECT fields FROM core_content WHERE id = @id;
 
 -- name: TypesOfContent :many
-SELECT id, type FROM core_content WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+SELECT id, type FROM core_content
+WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND status <> 'auto-draft';
 
 -- name: ClearRelationsOfField :exec
 DELETE FROM core_content_relations WHERE from_id = @from_id AND field_id = @field_id;
