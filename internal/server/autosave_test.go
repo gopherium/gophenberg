@@ -15,6 +15,7 @@ import (
 
 type autosaveBody struct {
 	Target    string    `json:"target"`
+	Status    string    `json:"status"`
 	ContentID uuid.UUID `json:"content_id"`
 	Title     string    `json:"title"`
 	Content   string    `json:"content"`
@@ -226,8 +227,8 @@ func TestAutosaveParksAPublishedPostOfTheRequester(t *testing.T) {
 	)
 
 	body := decodeBody[autosaveBody](t, recorder)
-	if body.Target != "autosave" {
-		t.Errorf("target = %q, want a published post to park the buffer", body.Target)
+	if body.Target != "autosave" || body.Status != "published" {
+		t.Errorf("answered %+v, want the buffer parked beside a published post", body)
 	}
 	if posts.posts[published.ID].Title != "Published" {
 		t.Errorf("stored title = %q, want the published post untouched", posts.posts[published.ID].Title)

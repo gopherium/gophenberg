@@ -159,25 +159,33 @@ func (s *fakePostStore) List(_ context.Context, f content.Filter) ([]content.Lis
 	if s.listErr != nil {
 		return nil, 0, s.listErr
 	}
-	matched := make([]content.ListedItem, 0, len(s.posts))
+	matchingPosts := make([]content.ListedItem, 0, len(s.posts))
 	for _, p := range s.ordered() {
 		if p.Type != f.Type {
 			continue
 		}
-		if len(f.Statuses) > 0 && !slices.Contains(f.Statuses, p.Status) {
+		if !slices.Contains(statusesOf(f), p.Status) {
 			continue
 		}
 		if f.Search != "" && !strings.Contains(strings.ToLower(p.Title), strings.ToLower(f.Search)) {
 			continue
 		}
 		p.Content = ""
-		matched = append(matched, content.ListedItem{
+		matchingPosts = append(matchingPosts, content.ListedItem{
 			Content: p, AuthorName: s.authors[p.AuthorID], ParentTitle: s.parentTitle(p),
 		})
 	}
-	total := len(matched)
+	total := len(matchingPosts)
 	start := min((f.Page-1)*f.PerPage, total)
-	return matched[start:min(start+f.PerPage, total)], total, nil
+	return matchingPosts[start:min(start+f.PerPage, total)], total, nil
+}
+
+// statusesOf returns the statuses the filter names, or every one a listing holds when it names none.
+func statusesOf(f content.Filter) []content.Status {
+	if len(f.Statuses) == 0 {
+		return content.ListedStatuses()
+	}
+	return f.Statuses
 }
 
 // parentTitle returns the title of the stored post's parent, empty at the top level.
@@ -289,6 +297,18 @@ func (s *fakePostStore) EmptyTrash(_ context.Context, typeKey string, author *uu
 		deleted++
 	}
 	return deleted, kept, nil
+}
+
+// DeleteAutoDrafts removes the auto-drafts created before the given time and returns how many.
+func (s *fakePostStore) DeleteAutoDrafts(_ context.Context, createdBefore time.Time) (int, error) {
+	deleted := 0
+	for id, p := range s.posts {
+		if p.Status == content.StatusAutoDraft && p.CreatedAt.Before(createdBefore) {
+			delete(s.posts, id)
+			deleted++
+		}
+	}
+	return deleted, nil
 }
 
 // Revisions returns the post's stored revisions newest first, without content.
