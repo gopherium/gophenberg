@@ -309,7 +309,8 @@ func (l Layout) prune(keep int) {
 	previous, _ := l.Named(Previous)
 	sparedNames := []string{current, previous, version.CoreVersionOf(current)}
 	countsByStamp := map[string]int{}
-	for _, name := range l.builds() {
+	names, _ := l.builds()
+	for _, name := range names {
 		stamp, hasProgram := stampOf(name), l.hasProgram(name)
 		if hasProgram {
 			countsByStamp[stamp]++
@@ -328,8 +329,8 @@ func (l Layout) hasProgram(name string) bool {
 }
 
 // builds returns the name of each build folder, the highest version first and the last written first within a version.
-func (l Layout) builds() []string {
-	entries, _ := os.ReadDir(filepath.Join(l.Root, versionsFolder))
+func (l Layout) builds() ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(l.Root, versionsFolder))
 	entries = slices.DeleteFunc(entries, func(entry fs.DirEntry) bool {
 		return !entry.IsDir() || !version.Valid(entry.Name())
 	})
@@ -341,7 +342,7 @@ func (l Layout) builds() []string {
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
-	return names
+	return names, err
 }
 
 // modTimeOf returns when the folder of entry was last written to, the zero time for one deleted since it was listed.

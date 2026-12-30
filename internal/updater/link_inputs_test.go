@@ -111,9 +111,12 @@ func TestAKeptUpdateDeletesTheLinkInputsNoBuildNeeds(t *testing.T) {
 	f, build := linkedSwitch(t)
 	olderBuild := running + "-plugins-b81d04c65e2f"
 	placeLinkedBuildIn(t, f.layout, olderBuild, formsPlugin)
-	store := f.layout.Store(offered, storeChecksum)
-	makeFolders(t, store, f.layout.Plugin(eventsPlugin), f.layout.Plugin(formsPlugin),
-		f.layout.Store(running, otherStoreChecksum), filepath.Join(filepath.Dir(store), ".half.partial"))
+	archiveFile, partialFolder := updater.LinkInputDownload(f.layout.Plugin(formsPlugin))
+	makeFolders(t, f.layout.Store(offered, storeChecksum), f.layout.Plugin(eventsPlugin), f.layout.Plugin(formsPlugin),
+		f.layout.Store(running, otherStoreChecksum), partialFolder)
+	if err := os.WriteFile(archiveFile, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	f.keepUpdate(build)
 
@@ -123,19 +126,74 @@ func TestAKeptUpdateDeletesTheLinkInputsNoBuildNeeds(t *testing.T) {
 	}
 }
 
-func TestAKeptUpdateDeletesNoLinkInputWhileARecordCannotBeRead(t *testing.T) {
+func TestAKeptUpdateDeletesNothingButLinkInputs(t *testing.T) {
 	t.Parallel()
 
 	f, build := linkedSwitch(t)
-	if err := os.Remove(f.layout.Binary(build) + ".link-record.json"); err != nil {
-		t.Fatal(err)
+	uploads := []string{"plugins/2026", "plugins/photo-5c0ffee", "store/.trash", "store/2026", "store/holiday.partial"}
+	for _, path := range uploads {
+		makeFolders(t, filepath.Join(f.layout.Root, path))
 	}
-	makeFolders(t, f.layout.Store(offered, storeChecksum), f.layout.Plugin(formsPlugin))
 
 	f.keepUpdate(build)
 
-	if got := linkInputFolders(t, f.layout); len(got) != 2 {
-		t.Errorf("the install root holds %q, want both folders kept", got)
+	if got := linkInputFolders(t, f.layout); !slices.Equal(got, uploads) {
+		t.Errorf("the install root holds %q, want %q", got, uploads)
+	}
+}
+
+func TestAKeptUpdateDeletesNoLinkInputWhileItCannotTellWhatTheBuildsNeed(t *testing.T) {
+	t.Parallel()
+
+	for name, hide := range map[string]func(t *testing.T, layout updater.Layout, build string){
+		"a build with no record": func(t *testing.T, layout updater.Layout, build string) {
+			if err := os.Remove(layout.Binary(build) + ".link-record.json"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a folder of builds it cannot list": func(t *testing.T, layout updater.Layout, build string) {
+			denied(t, filepath.Dir(layout.Build(build)), 0o300)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f, build := linkedSwitch(t)
+			makeFolders(t, f.layout.Store(offered, storeChecksum), f.layout.Plugin(formsPlugin))
+			hide(t, f.layout, build)
+
+			f.keepUpdate(build)
+
+			if got := linkInputFolders(t, f.layout); len(got) != 2 {
+				t.Errorf("the install root holds %q, want both folders kept", got)
+			}
+		})
+	}
+}
+
+func TestIsLinkInputKnowsWhatALinkKeepsFromOtherFiles(t *testing.T) {
+	t.Parallel()
+
+	layout := updater.Layout{Root: "/opt/gophenberg"}
+	for _, folder := range []string{layout.Store("0.21.0-rc.1", storeChecksum), layout.Plugin(eventsPlugin)} {
+		archiveFile, partialFolder := updater.LinkInputDownload(folder)
+		for _, path := range []string{folder, archiveFile, partialFolder} {
+			if name := filepath.Base(path); !updater.IsLinkInput(name) {
+				t.Errorf("IsLinkInput(%q) = false, want true", name)
+			}
+			if got, want := filepath.Dir(path), filepath.Dir(folder); got != want {
+				t.Errorf("%s is in %s, want %s", path, got, want)
+			}
+		}
+	}
+	for _, name := range []string{
+		"2026", "photo.jpg", "-aaaaaaaaaaaa", "events-1.0.0-aaaaaaaaaaa", "events-1.0.0-aaaaaaaaaaaaa",
+		"events-1.0.0-AAAAAAAAAAAA", "events-1.0.0-aaaaaaaaaaaa.jpg", "events-1.0.0-aaaaaaaaaaaa.partial",
+		".events-1.0.0-aaaaaaaaaaaa", ".events-1.0.0-aaaaaaaaaaaa.tar", ".events-1.0.0-aaaaaaaaaaaa.tar.gz.jpg",
+	} {
+		if updater.IsLinkInput(name) {
+			t.Errorf("IsLinkInput(%q) = true, want false", name)
+		}
 	}
 }
 
