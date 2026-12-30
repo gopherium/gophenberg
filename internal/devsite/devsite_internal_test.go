@@ -253,6 +253,28 @@ func TestAResetThatFindsNoSourceKeepsTheContent(t *testing.T) {
 	}
 }
 
+func TestAResetThatIsStoppedBeforeItDeletesKeepsTheContent(t *testing.T) {
+	t.Parallel()
+
+	cfg := notesConfig(t, notesPlugin(t, notesGoMod).folder)
+	cfg.Reset = true
+	r, err := newRunner(cfg)
+	if err != nil {
+		t.Fatalf("newRunner() = %v, want a runner", err)
+	}
+	writeFiles(t, r.site.folder, map[string]string{databaseName: "typed yesterday", seededMarkerName: ""})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if err := Run(ctx, cfg); err != nil {
+		t.Errorf("Run() = %v after its context ended, want none", err)
+	}
+
+	if got := databaseText(t, r.site.folder, databaseName); got != "typed yesterday" {
+		t.Errorf("the database holds %q after a reset that was stopped, want what the author typed", got)
+	}
+}
+
 func TestASecondRunLeavesTheSiteOfTheFirstAlone(t *testing.T) {
 	t.Parallel()
 

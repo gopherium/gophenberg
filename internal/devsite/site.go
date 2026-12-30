@@ -108,8 +108,11 @@ func (s site) isSeeded() bool {
 	return err == nil
 }
 
-// seed replaces all content of the site with the demo content of program.
+// seed replaces all content of the site with the demo content of program, unless ctx ended.
 func (s site) seed(ctx context.Context, program string, environ []string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := errors.Join(s.reset(), os.WriteFile(s.path(databaseName), nil, 0o600)); err != nil {
 		return err
 	}
