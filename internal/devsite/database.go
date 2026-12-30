@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -44,6 +45,9 @@ type database struct {
 	isCopyOutdated bool
 }
 
+// renaming is a file that gets another name in its folder.
+type renaming struct{ from, to string }
+
 // copyBeforeNewFiles copies the database before a start that runs new ones of files, unless the last copy is needed.
 func (d *database) copyBeforeNewFiles(ctx context.Context, files migrationFiles) error {
 	version, err := d.recordedVersion(ctx)
@@ -74,24 +78,49 @@ func (d *database) restoreCopy() (string, error) {
 		return "", err
 	}
 	replacedName := time.Now().Format(replacedDatabaseLayout)
-	for _, move := range []struct{ from, to string }{{databaseName, replacedName}, {nextDatabaseName, databaseName}} {
-		if err := moveDatabase(d.folder, move.from, move.to); err != nil {
-			return "", err
-		}
+	if err := replaceDatabase(d.folder, replacedName); err != nil {
+		return "", err
 	}
 	d.version, d.isCopyOutdated = d.copyVersion, false
 	return replacedName, nil
 }
 
-// moveDatabase renames the database called from in folder to the name to, together with its log.
-func moveDatabase(folder, from, to string) error {
-	for _, suffix := range []string{"", walSuffix, shmSuffix} {
-		err := os.Rename(filepath.Join(folder, from+suffix), filepath.Join(folder, to+suffix))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("replacing the database of the site: %w", err)
+// replaceDatabase renames the site's database in folder to replacedName and puts the next one there, or does neither.
+func replaceDatabase(folder, replacedName string) error {
+	var renamings []renaming
+	for _, names := range []renaming{{databaseName, replacedName}, {nextDatabaseName, databaseName}} {
+		for _, suffix := range []string{"", walSuffix, shmSuffix} {
+			renamings = append(renamings, renaming{from: names.from + suffix, to: names.to + suffix})
 		}
 	}
+	if err := renameAll(folder, renamings); err != nil {
+		return fmt.Errorf("replacing the database of the site: %w", err)
+	}
 	return nil
+}
+
+// renameAll does renamings in folder one after the other, or none of them when one fails.
+func renameAll(folder string, renamings []renaming) error {
+	for index, file := range renamings {
+		err := renameIfThere(folder, file.from, file.to)
+		if err == nil {
+			continue
+		}
+		for _, renamedFile := range slices.Backward(renamings[:index]) {
+			err = errors.Join(err, renameIfThere(folder, renamedFile.to, renamedFile.from))
+		}
+		return err
+	}
+	return nil
+}
+
+// renameIfThere renames the file called from in folder to the name to, if it is there.
+func renameIfThere(folder, from, to string) error {
+	err := os.Rename(filepath.Join(folder, from), filepath.Join(folder, to))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // copyDatabase copies the database called from in folder to the name to, together with its log.

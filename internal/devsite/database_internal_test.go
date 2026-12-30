@@ -334,6 +334,58 @@ func TestADatabaseThatCannotBeMovedStays(t *testing.T) {
 	}
 }
 
+func TestADatabaseIsReplacedWithItsWholeLogOrNotAtAll(t *testing.T) {
+	t.Parallel()
+
+	const replacedName = "site-replaced.db"
+	textByName := map[string]string{
+		databaseName: "posts", databaseName + walSuffix: "last post", databaseName + shmSuffix: "index",
+		nextDatabaseName: "older posts", nextDatabaseName + walSuffix: "older last post",
+	}
+	for _, suffix := range []string{"", walSuffix, shmSuffix} {
+		folder := t.TempDir()
+		writeFiles(t, folder, textByName)
+		writeFiles(t, folder, map[string]string{replacedName + suffix + "/file": ""})
+
+		err := replaceDatabase(folder, replacedName)
+
+		if err == nil || !strings.Contains(err.Error(), "replacing the database of the site: ") ||
+			strings.Count(err.Error(), "rename ") != 1 {
+			t.Errorf("replaceDatabase() with a folder at %s = %v, want the one move that failed", replacedName+suffix, err)
+		}
+		for name, want := range textByName {
+			if got := databaseText(t, folder, name); got != want {
+				t.Errorf("%s holds %q after the move to %s failed, want %q", name, got, replacedName+suffix, want)
+			}
+		}
+	}
+}
+
+func TestRenamingsAreUndoneFromTheLastToTheFirst(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	writeFiles(t, folder, map[string]string{
+		databaseName: "posts", nextDatabaseName: "older posts", databaseCopyName: "a copy", "taken/file": "",
+	})
+
+	err := renameAll(folder, []renaming{
+		{from: databaseName, to: "site-replaced.db"}, {from: nextDatabaseName, to: databaseName},
+		{from: databaseCopyName, to: "taken"},
+	})
+
+	if err == nil {
+		t.Error("renameAll() to the name of a folder = nil, want an error")
+	}
+	for name, want := range map[string]string{
+		databaseName: "posts", nextDatabaseName: "older posts", databaseCopyName: "a copy", "site-replaced.db": "missing",
+	} {
+		if got := databaseText(t, folder, name); got != want {
+			t.Errorf("%s holds %q after the last renaming failed, want %q", name, got, want)
+		}
+	}
+}
+
 func TestADatabaseStaysWhenItsCopyCannotBeRead(t *testing.T) {
 	t.Parallel()
 
