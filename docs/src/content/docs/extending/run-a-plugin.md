@@ -186,7 +186,9 @@ your repository.
 Of the settings of Gophenberg, the command takes two kinds from the
 file, [its own](/self-hosting/configuration/#the-settings-of-dev) and
 those whose name starts with `GOPHENBERG_PLUGIN_`. So a
-`GOPHENBERG_DATABASE_URL` there is never used. Any other variable, such
+`GOPHENBERG_DATABASE_URL` there is never used. The command also leaves
+out `PORT`, and builds with its own values of `CGO_ENABLED`, `GOWORK`,
+`GO111MODULE`, `GOOS`, `GOARCH` and `GOTMPDIR`. Any other variable, such
 as `GOFLAGS`, reaches the build and the site as it is.
 
 **A migration file you still write.** A site runs each
@@ -201,7 +203,8 @@ The migration files changed after they ran, so the site goes back to the databas
 ```
 
 What you saved in the admin after the file ran is then only in the
-replaced database, which stays in the folder of the site.
+replaced database, which stays in the folder of the site. Uploaded files
+are not part of the copy, so an image you deleted since then stays gone.
 
 This works for the files you added last, until you stop the command.
 For any other file, undo the change or start with a new site. When you
@@ -212,7 +215,9 @@ The command then says what to do.
 plugin changes. It does not look at tests, at files whose name ends
 with `~` or `.log`, or at the folders `node_modules`, `vendor` and
 `testdata`. It also leaves out files and folders whose name starts with
-a dot, except `.env`.
+a dot, except `.env`, and folders that are links. Go never packs a
+folder behind a link into a module, so keep the code of the plugin in
+folders of its own.
 
 ## The files of the site
 
@@ -282,7 +287,8 @@ Then name the clone with `-core`, in the plugin's folder:
 ```
 
 The site then has the SDK of the clone too. The folder below `dist` is
-named after your system, such as `darwin_arm64`.
+named after your system, such as `darwin_arm64`. The command stops when
+the clone is too old for the program.
 
 ## If you know wp-env
 
