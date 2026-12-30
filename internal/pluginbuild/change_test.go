@@ -5,6 +5,7 @@ package pluginbuild_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -452,36 +453,39 @@ func TestASiteRejectsAListOlderThanTheLastOneItRead(t *testing.T) {
 	}
 }
 
-// concurrentStore is a site setting store in which another command keeps newerSerials right before this one does.
+// concurrentStore is a site setting store in which another command keeps otherSerials right before this one does.
 type concurrentStore struct {
 	*memoryStore
-	newerSerials string
+	otherSerials string
 }
 
-// Update stores what change returns for the values of keys, the newer serials among them.
+// Update stores what change returns for the values of keys, the serials of the other command among them.
 func (c concurrentStore) Update(
 	ctx context.Context, keys []string, change func(map[string]string) (map[string]string, error),
 ) error {
 	if slices.Contains(keys, "plugin_list_serials") {
-		c.values["plugin_list_serials"] = c.newerSerials
+		c.values["plugin_list_serials"] = c.otherSerials
 	}
 	return c.memoryStore.Update(ctx, keys, change)
 }
 
-func TestASiteKeepsTheNewestSerialOfTwoCommandsAtOnce(t *testing.T) {
+func TestASiteRejectsAListOlderThanTheOneAnotherCommandReadMeanwhile(t *testing.T) {
 	t.Parallel()
 
-	f := newSiteFixture(t)
-	newerSerials := `{"` + f.repository.Address + `":70}`
-	site := f.site()
-	site.Job.Store = concurrentStore{memoryStore: f.store, newerSerials: newerSerials}
+	for otherSerial, wantErr := range map[int64]error{1: nil, 2: catalog.ErrOlderList} {
+		f := newSiteFixture(t)
+		otherSerials := fmt.Sprintf(`{%q:%d}`, f.repository.Address, otherSerial)
+		site := f.site()
+		site.Job.Store = concurrentStore{memoryStore: f.store, otherSerials: otherSerials}
 
-	if _, err := site.Install(t.Context(), "events"); err != nil {
-		t.Fatalf("Install() error = %v, want a change", err)
-	}
+		_, err := site.Install(t.Context(), "events")
 
-	if got := f.store.values["plugin_list_serials"]; got != newerSerials {
-		t.Errorf("the site keeps the serials %s, want %s", got, newerSerials)
+		if !errors.Is(err, wantErr) {
+			t.Errorf("Install() of the list 1 beside the list %d: error = %v, want %v", otherSerial, err, wantErr)
+		}
+		if got := f.store.values["plugin_list_serials"]; got != otherSerials {
+			t.Errorf("the site keeps the serials %s, want %s", got, otherSerials)
+		}
 	}
 }
 

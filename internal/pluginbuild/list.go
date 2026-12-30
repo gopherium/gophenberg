@@ -52,7 +52,7 @@ func (s Site) fetchFittingList(ctx context.Context, record link.Record) (fitting
 	return fittingList{list: list, storeChecksum: store.Checksum}, nil
 }
 
-// fetchList returns the newest list of the plugin repository and keeps its serial, so no older one is taken after it.
+// fetchList returns the newest list of the plugin repository, rejecting one older than before and keeping its serial.
 func (s Site) fetchList(ctx context.Context) (*catalog.List, error) {
 	if s.Settings.Repository == nil {
 		return nil, fmt.Errorf("pluginbuild: %s is empty, so set it to the address of a plugin repository",
@@ -92,11 +92,14 @@ func (s Site) fetchNewerList(ctx context.Context, keys update.PluginKeys) (*cata
 	return list, s.keepSerial(ctx, address, list.Serial)
 }
 
-// keepSerial keeps serial as that of the last list read from the repository at address, unless a newer one is kept.
+// keepSerial keeps serial as that of the last list read from the repository at address, rejecting an older one.
 func (s Site) keepSerial(ctx context.Context, address string, serial int64) error {
 	err := s.Job.Store.Update(ctx, []string{serialsKey}, func(values map[string]string) (map[string]string, error) {
 		serials := serialsFrom(values[serialsKey])
-		serials[address] = max(serials[address], serial)
+		if lastSerial := serials[address]; serial < lastSerial {
+			return nil, fmt.Errorf("%s: %w: the list %d after the list %d", address, catalog.ErrOlderList, serial, lastSerial)
+		}
+		serials[address] = serial
 		body, _ := json.Marshal(serials)
 		return map[string]string{serialsKey: string(body)}, nil
 	})
