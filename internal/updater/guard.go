@@ -291,13 +291,14 @@ func loopback(address string) string {
 	return net.JoinHostPort(net.IPv6loopback.String(), port)
 }
 
-// commit writes the step the passed start check settles the update at, then deletes the builds the site need not keep.
+// commit writes the step the passed start check settles the update at, then deletes what the site need not keep.
 func (g *Guard) commit() error {
 	g.state.Step, g.state.Refused = g.settledStep, refusedBuildsWithout(g.state.Refused, g.runningBuild)
 	if err := g.layout.WriteState(g.state); err != nil {
 		return err
 	}
 	g.layout.prune(g.settings.VersionsKept)
+	g.layout.pruneLinkInputs(version.CoreVersionOf(g.runningBuild))
 	g.logger.Info(settledLogs[g.settledStep], "version", g.state.To, "from", g.state.From)
 	return nil
 }
@@ -308,7 +309,8 @@ func (l Layout) prune(keep int) {
 	previous, _ := l.Named(Previous)
 	sparedNames := []string{current, previous, version.CoreVersionOf(current)}
 	countsByStamp := map[string]int{}
-	for _, name := range l.builds() {
+	names, _ := l.builds()
+	for _, name := range names {
 		stamp, hasProgram := stampOf(name), l.hasProgram(name)
 		if hasProgram {
 			countsByStamp[stamp]++
@@ -327,8 +329,8 @@ func (l Layout) hasProgram(name string) bool {
 }
 
 // builds returns the name of each build folder, the highest version first and the last written first within a version.
-func (l Layout) builds() []string {
-	entries, _ := os.ReadDir(filepath.Join(l.Root, versionsFolder))
+func (l Layout) builds() ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(l.Root, versionsFolder))
 	entries = slices.DeleteFunc(entries, func(entry fs.DirEntry) bool {
 		return !entry.IsDir() || !version.Valid(entry.Name())
 	})
@@ -340,7 +342,7 @@ func (l Layout) builds() []string {
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
-	return names
+	return names, err
 }
 
 // modTimeOf returns when the folder of entry was last written to, the zero time for one deleted since it was listed.

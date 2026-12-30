@@ -122,6 +122,9 @@ so it takes the default.
 | `GOPHENBERG_UPDATE_ATTEMPTS` | No | `3` | How many times the build an update switched to may try to start. The next start goes back to the build before it, or stays down when the update raised the minimum version and its new build reached the database |
 | `GOPHENBERG_UPDATE_VERIFY_TIMEOUT` | No | `1m` | How long the first start of a new build has to check itself: the server listens, then `/admin/` and `/api/locale` answer 200 and `/` answers below 500 over loopback. `server:install` reads its own from [the server settings](#the-server-settings) |
 | `GOPHENBERG_UPDATE_VERSIONS_KEEP` | No | `2` | How many of the newest builds the `versions` folder keeps once a new build passes its check. The builds the `current` and `previous` links name always stay |
+| `GOPHENBERG_PLUGIN_REPOSITORY_URL` | No | | The address of the plugin repository that [`plugin:install`](/self-hosting/commands/#plugininstall) and `plugin:update` take plugins from. It must be `https`, or `http` on a loopback host such as `localhost`. The key list of the update site names the keys that sign its list of plugins |
+| `GOPHENBERG_PLUGIN_LIST_CAP_MB` | No | `32` | The most megabytes the site downloads for the list of plugins |
+| `GOPHENBERG_PLUGIN_LINK_MEMORY_MB` | No | `320` | How many megabytes of memory and swap must be free before the site links a program with plugins. `0` checks nothing |
 | `GOPHENBERG_PLUGIN_FEED__TITLE` | No | `Gophenberg` | The RSS channel title, a [plugin setting](#plugin-settings) |
 | `GOPHENBERG_PLUGIN_FEED__ITEMS` | No | `20` | How many posts the RSS feed carries, a [plugin setting](#plugin-settings) |
 

@@ -148,6 +148,7 @@ func initializeOperatorCommands(t *testing.T, engine operatorEngine) func(*godog
 		initializeUpdateChecks(sc, s)
 		initializeCoreUpdates(sc, s)
 		initializeBuildSwitches(sc, s)
+		initializePluginInstalls(sc, s)
 		initializeDatabaseWait(sc, s)
 		initializeDatabaseOwner(sc, s)
 		initializePluginPausing(sc, s)

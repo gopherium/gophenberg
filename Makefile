@@ -5,7 +5,7 @@
 	brick-link brick-sync brick-pack brick-unlink keygen build-release release-archives release-store
 
 # The root module packages make cover and make cover-app test, outside generated code, test helpers and SQLite.
-BACKEND_COVERPKGS = $(shell go list ./... | grep -v -e /internal/postgres/db -e /internal/sqlite -e /internal/testdb -e /internal/content/contenttest -e /internal/media/mediatest -e /internal/cron/crontest)
+BACKEND_COVERPKGS = $(shell go list ./... | grep -v -e /internal/postgres/db -e /internal/sqlite -e /internal/testdb -e /internal/content/contenttest -e /internal/media/mediatest -e /internal/cron/crontest -e /internal/pluginbuild/pluginbuildtest)
 # The packages make cover-app tests, both programs and the feature suite.
 APP_COVERPKGS = $(filter %/cmd/gophenberg %/cmd/gophenberg-examples %/internal/app %/test/features,$(BACKEND_COVERPKGS))
 # The backend packages make cover tests, all but those of make cover-app.

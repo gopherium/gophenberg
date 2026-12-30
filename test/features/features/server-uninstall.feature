@@ -116,6 +116,8 @@ Feature: Remove Gophenberg from a Linux server
   Scenario: With -yes it removes the service, Caddy's site, the command and the builds and keeps the data
     Given server:install installed Gophenberg for example.com on the server
     And the file /opt/gophenberg/media/2026/10/photo.jpg holds the line "a photo of Maria Perez's garden"
+    And the file /opt/gophenberg/store/0.21.0-6b86b273ff34/store.json holds the line "the store of a version"
+    And the file /opt/gophenberg/plugins/events-1.0.0-d4735e3a265e/plugin.json holds the line "a plugin of the site"
     When the operator runs "server:uninstall -yes"
     Then the run succeeds
     And the run ran these programs, the checks' own left out:
@@ -144,6 +146,8 @@ Feature: Remove Gophenberg from a Linux server
       /usr/local/lib/gophenberg
       /opt/gophenberg/versions
       /opt/gophenberg/downloads
+      /opt/gophenberg/store
+      /opt/gophenberg/plugins
       /opt/gophenberg/current
       """
     And the server still holds these paths:
@@ -163,6 +167,27 @@ Feature: Remove Gophenberg from a Linux server
     And the install record marks only these steps ended: server-env, packages, user, database, admin
     And the install record owns only these pieces: postgresql, caddy, /opt/gophenberg
     And the install record holds no SHA-256 of a Caddyfile
+
+  Scenario: A folder of plugin files stays once it holds anything else
+    Given server:install installed Gophenberg for example.com on the server
+    And the file /opt/gophenberg/store/0.21.0-6b86b273ff34/store.json holds the line "the store of a version"
+    And the file /opt/gophenberg/store/2026/10/photo.jpg holds the line "a photo of Maria Perez's garden"
+    And the file /opt/gophenberg/plugins/events-1.0.0-d4735e3a265e/plugin.json holds the line "a plugin of the site"
+    When the operator runs "server:uninstall -yes"
+    Then the run succeeds
+    And the run prints:
+      """
+        /opt/gophenberg/store, since it holds more than the files plugins are linked from
+      """
+    And the server still holds these paths:
+      """
+      /opt/gophenberg/store/0.21.0-6b86b273ff34/store.json
+      /opt/gophenberg/store/2026/10/photo.jpg
+      """
+    And the server holds nothing at /opt/gophenberg/plugins
+    When the operator runs "server:uninstall -yes -delete-data"
+    Then the run succeeds
+    And the server holds nothing at /opt/gophenberg
 
   Scenario: Units systemd already let go of once the site stopped count as cleared, and the run goes on
     Given server:install installed Gophenberg for example.com on the server

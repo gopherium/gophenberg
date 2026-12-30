@@ -30,6 +30,10 @@ const (
 	RoleStandby Role = "standby"
 	// RoleTimestamp signs the timestamp file that keeps the indexes fresh.
 	RoleTimestamp Role = "timestamp"
+	// RolePluginList signs the lists of a plugin repository.
+	RolePluginList Role = "plugin-list"
+	// RolePluginTimestamp signs the timestamp file that keeps those lists fresh.
+	RolePluginTimestamp Role = "plugin-timestamp"
 )
 
 // ListedKey is one key the key list names, with what it may sign.

@@ -56,11 +56,11 @@ func Choose(ctx context.Context, cfg Config, store Settings, named string) (Chos
 	if err != nil {
 		return Chosen{}, err
 	}
-	files, err := cfg.verified(ctx, taken)
+	files, err := cfg.verifiedFiles(ctx, taken)
 	if err != nil {
 		return Chosen{}, notTakenError{err: err}
 	}
-	if err := raiseSerials(ctx, store, sourceOf(cfg), files.serials()); err != nil {
+	if _, err := raiseSerials(ctx, store, sourceOf(cfg), files.serials()); err != nil {
 		return Chosen{}, err
 	}
 	offer, err := files.index.pick(cfg.Site, named)

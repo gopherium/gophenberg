@@ -55,7 +55,7 @@ func exitCodeOf(err error) int {
 	switch {
 	case errors.As(err, &updater.CheckError{}):
 		return exitFailedCheck
-	case errors.As(err, &restartError{}):
+	case errors.As(err, &restartError{}), errors.As(err, &updater.SwitchedError{}):
 		return exitRestart
 	}
 	return 0

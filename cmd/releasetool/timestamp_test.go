@@ -178,6 +178,21 @@ func TestTimestampTakesTheKeysInAnyOrder(t *testing.T) {
 	}
 }
 
+func TestTimestampTakesAKeyListThatNamesTheKeysOfAPluginRepositoryToo(t *testing.T) {
+	t.Parallel()
+
+	site := newTestSite(t)
+	list := site.keyList()
+	for _, role := range []update.Role{update.RolePluginList, update.RolePluginTimestamp} {
+		list.Keys = append(list.Keys, update.ListedKey{Role: role, Multikey: signerMultikey(t)})
+	}
+	site.putKeyList(list, site.root)
+
+	if got := site.run("timestamp", "-valid", "168h"); got.code != 0 {
+		t.Errorf("timestamp over a key list with keys for plugins = %d, %q, want 0", got.code, got.stderr)
+	}
+}
+
 func TestTimestampRefusesAKeyListNamingOtherKeys(t *testing.T) {
 	t.Parallel()
 

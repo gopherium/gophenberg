@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/gopherium/framework/goncierge"
 	"github.com/gopherium/framework/gonsole"
@@ -13,6 +14,7 @@ import (
 	"github.com/gopherium/framework/pluginkit"
 
 	"github.com/gopherium/gophenberg/internal/installer"
+	"github.com/gopherium/gophenberg/internal/pluginbuild"
 	"github.com/gopherium/gophenberg/internal/version"
 	"github.com/gopherium/gophenberg/sdk"
 )
@@ -45,10 +47,11 @@ func commandLine(getenv func(string) string, thisBinary binary, exits *exitCodes
 	roles := goncierge.New()
 	accountCommandsConfig := accountConfig(roles, getenv)
 	siteHolder := &siteStoresHolder{}
-	operatorCommands := append(
-		updateCommands(getenv, exits, thisBinary), serverCommands(installer.RealMachine())...,
+	operatorCommands := slices.Concat(
+		updateCommands(getenv, exits, thisBinary), pluginCommands(getenv, exits, thisBinary),
+		serverCommands(installer.RealMachine()),
+		[]gonsole.Command{databaseBackupCommand(), databaseOwnerCommand(getenv)},
 	)
-	operatorCommands = append(operatorCommands, databaseBackupCommand(), databaseOwnerCommand(getenv))
 	return gonsole.Program{
 		Name:       "gophenberg",
 		Title:      "Gophenberg",
@@ -88,6 +91,9 @@ func validate(cfg accounts.Config) func(context.Context, gonsole.Call) error {
 			return err
 		}
 		if _, err := inviteSenderFrom(settings, slog.New(slog.DiscardHandler)); err != nil {
+			return err
+		}
+		if _, err := pluginbuild.SettingsFrom(call.Env); err != nil {
 			return err
 		}
 		if onSQLite(settings.databaseURL) {

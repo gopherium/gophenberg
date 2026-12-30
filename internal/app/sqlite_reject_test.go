@@ -160,6 +160,9 @@ func TestAPaddedSQLiteAddressPicksSQLiteForEveryCommand(t *testing.T) {
 		wantStderr string
 	}{
 		{emptyFileGetenv, []string{"update:apply"}, gonsole.ExitFailed, "update:apply: " + errPostgresOnly.Error()},
+		{emptyFileGetenv, []string{"plugin:install", "events"}, gonsole.ExitFailed,
+			"plugin:install: " + errPostgresOnly.Error()},
+		{emptyFileGetenv, []string{"plugin:list"}, gonsole.ExitFailed, "plugin:list: " + errPostgresOnly.Error()},
 		{emptyFileGetenv, []string{"account:list"}, gonsole.ExitDone, ""},
 		{missingFileGetenv, []string{"account:role", "author@example.com", "editor", "-yes", "-as", "admin@example.com"},
 			gonsole.ExitFailed, namingTheMissingFile(missingPath)},

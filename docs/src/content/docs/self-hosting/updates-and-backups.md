@@ -557,7 +557,7 @@ site from the command line, an administrator can start the same
 update from the admin, and the first start of the new build checks
 itself and goes back on its own when it fails.
 
-Three kinds of install keep the manual steps:
+Four kinds of install keep the manual steps:
 
 - **The Docker image**, and any install where `GOPHENBERG_INSTALL_ROOT`
   is empty. Update it as [updating](#updating) shows. `update:apply`
@@ -567,6 +567,12 @@ Three kinds of install keep the manual steps:
   `custom build`. An official archive would replace it without the
   plugins you built into it, so `update:apply` and the admin refuse and
   ask you to rebuild it on the new version.
+- **A site with plugins from a plugin repository**, since an official
+  archive has none of them either. Remove each one with
+  [`plugin:remove`](/self-hosting/commands/#pluginremove), update, then
+  install them again with
+  [`plugin:install`](/self-hosting/commands/#plugininstall). What the
+  plugins stored stays in the database all the while.
 - **A site on SQLite**, since only a PostgreSQL site updates itself
   for now. `update:apply` and the admin say so. Update it as
   [updating a site on SQLite](#updating-a-site-on-sqlite) shows.
@@ -636,6 +642,22 @@ build is one rename, so a sudden stop leaves the old link or the new
 one, never half of each. The user Gophenberg runs as needs read and
 write access to the whole install root. Leave `state/update.json` to
 Gophenberg, since the next start reads it.
+
+A site that installs a plugin with
+[`plugin:install`](/self-hosting/commands/#plugininstall) holds three
+more things in the install root:
+
+```text
+/opt/gophenberg/
+  versions/1.4.1-plugins-3fa9c1d2e4b7/gophenberg    a build that holds plugins
+  store/                                            the compiled parts of Gophenberg
+  plugins/                                          the compiled files of each plugin
+```
+
+The end of the build's name comes from its plugins and their versions,
+so the same plugins always give the same name. The switch to such a
+build works like an update. It has the same backup, the same boot guard
+and the same way back.
 
 [Install on a Linux server](/self-hosting/server-install/) sets up
 the install root for you. To set one up by hand, unpack the archive of

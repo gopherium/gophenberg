@@ -110,7 +110,7 @@ linters:
         linters:
           - cyclop
           - gocognit
-      - path: internal/(content/contenttest|media/mediatest|cron/crontest)/
+      - path: internal/(content/contenttest|media/mediatest|cron/crontest|pluginbuild/pluginbuildtest)/
         linters:
           - cyclop
           - gocognit

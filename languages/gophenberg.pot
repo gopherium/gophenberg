@@ -1001,6 +1001,9 @@ msgstr ""
 msgid "Gophenberg cannot start this update: %(reason)s"
 msgstr ""
 
+msgid "Gophenberg cannot update while this site has plugins from a plugin repository. Remove them first and install them again after the update."
+msgstr ""
+
 msgid "Gophenberg checked for updates moments ago. Try again later."
 msgstr ""
 

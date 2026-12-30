@@ -86,8 +86,13 @@ func ReasonOf(err error) Reason {
 
 // checkOfficialBuild rejects an archive for a binary the release workflow did not build, whose plugins it would drop.
 func (r *run) checkOfficialBuild() error {
-	if r.job.Stamp == officialStamp {
+	switch r.job.Stamp {
+	case officialStamp:
 		return nil
+	case linkedStamp:
+		return cannotUpdateError{reason: LinkedBuild, message: "updater: this is a linked build of Gophenberg " +
+			r.runningVersion() + ", which an official archive would replace without the plugins of this site, so remove " +
+			"them first with plugin:remove and install them again after the update"}
 	}
 	return cannotUpdateError{reason: CustomBuild, message: fmt.Sprintf("updater: this is a %s build of Gophenberg "+
 		"%s, which an official archive would replace without the plugins built into it, so rebuild it on Gophenberg %s",
@@ -240,10 +245,7 @@ func (r *run) backupHint() string {
 // checkFreeDisk rejects an install root or data folder whose disk cannot hold what the job writes and the margin.
 func (r *run) checkFreeDisk() error {
 	settings := r.job.Settings
-	bytesNeeded := settings.DiskMargin
-	if r.writesProgram() {
-		bytesNeeded += settings.DownloadCap
-	}
+	bytesNeeded := settings.DiskMargin + r.programBytes()
 	if r.backsUp() {
 		bytesNeeded += r.server.size
 	}

@@ -52,6 +52,11 @@ Available commands:
  database
   database:backup        back up the SQLite file into the backups folder
   database:create-owner  create the role the site logs in as and give it the database, as a superuser
+ plugin
+  plugin:install         install a plugin from the plugin repository, then ask for a restart
+  plugin:list            list the plugins of this site and whether each one runs
+  plugin:remove          remove a plugin and keep what it stored, then ask for a restart
+  plugin:update          update one plugin, or all of them, then ask for a restart
  server
   server:install         install Gophenberg on this Linux server with PostgreSQL, Caddy and a systemd service
   server:uninstall       remove what server:install set up on this server, keeping the site's data unless -delete-data
@@ -71,7 +76,9 @@ Every command is described at https://docs.gophenberg.org/self-hosting/commands/
   colon, such as `account`. You always type the full name, such as
   `account:list`.
 - A heading with the word `plugin` beside it holds the commands one
-  plugin offers. They are named after the plugin's id.
+  plugin offers. They are named after the plugin's id. The heading
+  that says only `plugin` holds the site's own commands that install,
+  list, remove and update plugins.
 - A `Not loaded:` part at the end names each plugin that failed to
   register, and why, such as a bad `GOPHENBERG_PLUGIN_FEED__ITEMS`. The
   listing still exits with code 0, but `check`, `migrate`,
@@ -98,7 +105,8 @@ Flags:
 ```
 
 A word in angle brackets is an argument the command needs, in that
-order. `[flags]` means the command takes the flags listed below it.
+order. With square brackets around it, as in `plugin:update [<id>]`,
+you may leave it out. `[flags]` means the command takes the flags listed below it.
 The word after a flag, such as `email` in `-as email`, says what value
 that flag wants. Flags can go before or after the arguments.
 
@@ -109,7 +117,7 @@ that flag wants. Flags can go before or after the arguments.
 | `0` | The command finished, printed a help page, or ended a dry run |
 | `1` | The command ran and failed |
 | `2` | The command line was misused, such as an unknown command, a missing argument or a missing flag |
-| `75` | `update:apply` or `update:rollback` pointed `current` at another build, or `serve` stopped once an update started from the admin did, so restart Gophenberg to start it |
+| `75` | `update:apply`, `update:rollback`, `plugin:install`, `plugin:remove` or `plugin:update` pointed `current` at another build, or `serve` stopped once an update started from the admin did, so restart Gophenberg to start it |
 | `76` | `serve` started a new build that failed its start check after an update, see [the boot guard](/self-hosting/updates-and-backups/#the-boot-guard) |
 
 Every error goes to standard error, on a line that starts with
@@ -133,18 +141,19 @@ When `GOPHENBERG_DATABASE_URL` names a SQLite file, such as
 | A plugin command that names a capability | Checks the account in `-as`, then runs, as on PostgreSQL |
 | `database:backup` | Copies the file into the backups folder, see [database:backup](#databasebackup) |
 | `database:create-owner` | Exits with code 1 before it opens anything, since a SQLite file has no roles |
+| Every `plugin:` command | Exits with code 1 before it opens anything |
 | `update:apply` | Exits with code 1 before it opens anything |
 | `update:check` | Works as on PostgreSQL. It migrates the file first |
 | `update:rollback` and `update:status` | Work as on PostgreSQL, since they never open the database. With an install root, `update:status` also lists the SQLite backups beside the dumps |
 
-`database:create-owner` and `update:apply` stop and name what they
-need:
+`database:create-owner`, `update:apply` and every `plugin:` command
+stop and name what they need:
 
 ```text
 gophenberg: update:apply: this command runs only on a PostgreSQL database, so GOPHENBERG_DATABASE_URL must name one
 ```
 
-`database:create-owner` says its own name in place of `update:apply:`.
+Each of the others says its own name in place of `update:apply:`.
 
 `serve`, `seed -yes` and `account:create-admin` migrate the file
 first, and every other account command and every plugin command opens
@@ -650,6 +659,160 @@ The compose file from [Install](/self-hosting/install/) runs this
 command for you. A server install made by
 [`server:install`](#serverinstall) needs no such step, because it
 already creates a plain role.
+
+### plugin:install
+
+```text
+gophenberg plugin:install [flags] <id>
+```
+
+Installs a plugin from the plugin repository that
+`GOPHENBERG_PLUGIN_REPOSITORY_URL` names, then asks you to restart the
+site. A plugin repository is a web address with a signed list of
+plugins. On a server that `install.sh` set up, run:
+
+```sh
+sudo gophenberg plugin:install events
+```
+
+A plugin is Go code, and Go puts all code into one program. So the
+command makes a new `gophenberg` program that holds your plugins, and
+the site switches to it the way it switches to an update. The server
+needs no Go compiler, since the repository offers every part compiled
+already. The command downloads the parts and links them, which means
+it joins them into one program:
+
+```text
+downloading the store of Gophenberg 1.4.1, 76 MB at most
+downloading the plugin events 1.0.0, 1 MB at most
+linking Gophenberg 1.4.1 with events 1.0.0
+installed the plugin events 1.0.0
+switched from Gophenberg 1.4.1 to 1.4.1-plugins-3fa9c1d2e4b7, and the database backup is /opt/gophenberg/backups/1.4.1-plugins-20261020T120000Z.dump
+gophenberg: restart Gophenberg to start 1.4.1-plugins-3fa9c1d2e4b7
+gophenberg: restarted the site to start the new build
+```
+
+The store holds the compiled parts of one version of Gophenberg. It
+takes about 300 MB of disk. Only the first plugin downloads it, and
+the next one uses it again.
+
+The command works in these steps, and the site keeps serving:
+
+1. **Choose.** It reads the signed list of the repository and takes
+   the newest version of the plugin that fits your Gophenberg. The
+   plugins you have keep their versions.
+2. **Plan.** It checks what `update:apply` checks before it changes
+   anything, such as write access to the install root, `pg_dump`, free
+   disk and no other update.
+3. **Download.** It downloads what the server lacks into `store/` and
+   `plugins/`, and checks each file against the checksum in the list.
+4. **Link.** It links the new program into `versions/`, then runs its
+   `about` and its `check`. So a plugin that misses a setting stops
+   the command here, before the site changes. When the program that
+   runs fails its own `check` too, the command prints the error and
+   goes on.
+5. **Switch.** It backs up the database, points `previous` at the
+   build that runs and `current` at the new one, and ends with exit
+   code 75.
+
+After the restart the new build checks itself, and the site goes back
+to the build before it when that fails, see
+[the boot guard](/self-hosting/updates-and-backups/#the-boot-guard).
+[`plugin:list`](#pluginlist) says whether the plugin runs.
+
+It ends with exit code 1 and says why, before the site changes, for:
+
+- a plugin the list does not have, or one the repository closed
+- a plugin with no version for your Gophenberg
+- a plugin that needs another plugin, or that does not run on
+  PostgreSQL
+- a list older than the last one the site read. A web cache can answer
+  with an old list for a while, so try again in ten minutes
+- a custom build, and an install with no install root such as the
+  Docker image
+- a server with less than 320 MB of memory and swap free, since a link
+  with less takes minutes and slows the site down.
+  `GOPHENBERG_PLUGIN_LINK_MEMORY_MB` changes the number
+- a build with the same plugins that failed its start check, or that
+  you took back. `-retry` takes it again
+
+A plugin you have already changes nothing and ends with exit code 0,
+even when the repository has a newer version of it.
+[`plugin:update`](#pluginupdate) takes that one.
+
+You can stop the command with Ctrl+C. When you do, or when your
+connection to the server ends, before the switch, the site stays as it
+was, and the same command can run again.
+
+### plugin:list
+
+```text
+gophenberg plugin:list [flags]
+```
+
+Lists the plugins of the site, one line each, with the version and
+whether it runs. It reads the database and never the repository:
+
+```text
+events 1.0.0 is paused, it failed at the step migrate: no table
+feed 0.0.1 is active, built into Gophenberg
+```
+
+A plugin with `built into Gophenberg` came with the program. You
+installed the others. [A paused plugin](/guides/plugins/#a-paused-plugin)
+explains the steps. When the last change of the plugins waits for a
+restart, or the site went back from it, one more line says so:
+
+```text
+last update: from 1.4.1 to 1.4.1-plugins-3fa9c1d2e4b7, the new build failed its start check, so current names 1.4.1 again
+```
+
+With `-json` it answers one document that holds `plugins`, a list in
+which each plugin has `id`, `name`, `description`, `version`,
+`status`, `paused_step`, `paused_reason`, `has_settings` and
+`built_in`.
+
+### plugin:remove
+
+```text
+gophenberg plugin:remove [flags] <id>
+```
+
+Removes a plugin you installed. It links a program without it, or goes
+back to the official build when it was the last one, then switches to
+it as [`plugin:install`](#plugininstall) does.
+
+The tables, the settings and the content of the plugin stay in the
+database. Install the plugin again and it finds them. No command
+deletes them yet.
+
+It needs no plugin repository while the server still has the files of
+the other plugins, so it works when the repository is down. It also
+works when a plugin keeps the site from starting. `-retry` does the
+same as in `plugin:install`.
+
+A plugin the site does not have, and one built into Gophenberg, stop
+it with exit code 1. The error names the plugins you can remove.
+
+### plugin:update
+
+```text
+gophenberg plugin:update [flags] [<id>]
+```
+
+Updates the plugin you name to the newest version that fits your
+Gophenberg, or every plugin you installed when you name none. All of
+them change in one switch, as in [`plugin:install`](#plugininstall).
+When nothing is newer, it says so and ends with exit code 0.
+
+When you name none and the repository closed a plugin or has no version
+for your Gophenberg, that plugin stays as it is. The command prints why
+and updates the others. When you name that plugin, it is an error with
+exit code 1.
+
+When the update of several plugins fails, update them one at a time to
+find the one that fails. `-retry` does the same as in
+`plugin:install`.
 
 ### server:install
 
@@ -1226,8 +1389,10 @@ Add `-yes` to remove what it lists. The run then ends with
   reloads, or restarts when the install never ended its caddy step,
   such as after a first run that stopped at `caddy validate` or a
   Caddy restart that failed.
-- The builds go, and so do the `previous` link and
-  `state/update.json` when they are there.
+- The builds go, and so do the `previous` link, `state/update.json`
+  and the `store` and `plugins` folders when they are there. A `store`
+  or `plugins` folder with a file or folder of yours in it stays, and
+  the list says so.
 - Each folder it empties goes too, and the list names the folder in
   place of the last thing in it, such as `/usr/local/lib/gophenberg`
   for the installer's own copy. A folder that holds anything else,
@@ -1382,8 +1547,8 @@ gophenberg: restart Gophenberg to start 1.4.1
   hand.
 
 Before it changes anything it refuses, with exit code 1 and what to
-do: a custom build, an install with no install root such as the
-Docker image, a release with no archive for this platform, a release
+do: a custom build, a build with plugins from a repository, an install
+with no install root such as the Docker image, a release with no archive for this platform, a release
 that needs a newer PostgreSQL, an active theme that does not load or
 that the release does not serve, a `current` link that does not name
 the build that runs, an update that still waits for its first start,

@@ -62,8 +62,8 @@ github.com/gopherium/framework/dbkit/sqlite v0.5.1-0.20261224233354-5f039c1b0425
 github.com/gopherium/framework/dbkit/sqlite v0.5.1-0.20261224233354-5f039c1b0425/go.mod h1:+XjwGC7ZMU47nhMDSIVUVuax6+ucCGH4Tb+STp+IiF4=
 github.com/gopherium/framework/goncierge v0.1.0 h1:9Zn2zxAuWTrhKeMEHNSncAb1jmjFrkEpVYXGdZrxTG8=
 github.com/gopherium/framework/goncierge v0.1.0/go.mod h1:ekTJKyCbU0s659tjHvH/sjEZfPp2S4iuOGaLRRULZuA=
-github.com/gopherium/framework/gonsole v0.9.0 h1:GGj5pZvBN1zmpDlSGJGWuQkel1bRjopkxxVn0g2G86k=
-github.com/gopherium/framework/gonsole v0.9.0/go.mod h1:keqZ5KgjJtgqPsWWOo/FT/0uKzK+xek4Dkj29R50t70=
+github.com/gopherium/framework/gonsole v0.9.1-0.20261229132545-ebbb17a9c1fe h1:PhJl1U+FL251t8CgshtdLwxEw3f27el/G2HNpcWMM5k=
+github.com/gopherium/framework/gonsole v0.9.1-0.20261229132545-ebbb17a9c1fe/go.mod h1:XpOWEfgHWERb2wsmZLryfVdO+gKPyWoBh0xAwPA8eCM=
 github.com/gopherium/framework/gonsole/auth v0.9.0 h1:k8mP0Uzbqio2KS4jw4n3+VHcaCde7q2fJdw/aCywHKo=
 github.com/gopherium/framework/gonsole/auth v0.9.0/go.mod h1:Lms8wUhRpxvQd3M8kv1tpMS9Pox0Qh/M+1j4HjLq8PE=
 github.com/gopherium/framework/gonsole/auth/postgres v0.2.0 h1:cGYiPUUfa0arwnvLdnWJshgLU/oXF+gYRAhZUvqc8nM=
@@ -74,8 +74,10 @@ github.com/gopherium/framework/mailkit v0.1.0 h1:A1xm46dpo/zYrzV+Owa2W4Y0QJ1TBDN
 github.com/gopherium/framework/mailkit v0.1.0/go.mod h1:iI4n+UOwJPLzczDBhJVmkd69euIIhxeVMhHJi+nRShg=
 github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd h1:xwtkdRCwweXyOnF1IFkP0gfPmnf3brqKF/bpeeoIL7A=
 github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd/go.mod h1:pI7U5qODcfPMs6AOaH7yXNPQWre5X7jdBKZVB4vhoAs=
-github.com/gopherium/framework/pluginkit/link v0.0.0-20261227234556-836a5f25eb5e h1:+XsTbM6HPkKh7A+dQidqenbEzcWvp6knfwXXNY/Ef0k=
-github.com/gopherium/framework/pluginkit/link v0.0.0-20261227234556-836a5f25eb5e/go.mod h1:gYC/ssi/zmksYVDE185zmE4pWdmvBFqvedRJEGPg+1A=
+github.com/gopherium/framework/pluginkit/catalog v0.0.0-20261229132545-ebbb17a9c1fe h1:JHoK7o4gapMDh90EU28cHcITPYniG1EliSpkH2PFmLA=
+github.com/gopherium/framework/pluginkit/catalog v0.0.0-20261229132545-ebbb17a9c1fe/go.mod h1:heeo7SSiuSGbDDbJ0O5CTLl6i/dWtkSMQwj5T6yjy3k=
+github.com/gopherium/framework/pluginkit/link v0.0.0-20261229132545-ebbb17a9c1fe h1:GbIVb7dt+zf0Ln/6m5PathgRSMJjLrl0X691nyT1q7w=
+github.com/gopherium/framework/pluginkit/link v0.0.0-20261229132545-ebbb17a9c1fe/go.mod h1:gYC/ssi/zmksYVDE185zmE4pWdmvBFqvedRJEGPg+1A=
 github.com/gopherium/gouncer v0.5.0 h1:rHiZfXmwhTgTaEgvFfq5csDmRyfbGtHIk8ySwS+Pyco=
 github.com/gopherium/gouncer v0.5.0/go.mod h1:iSBOmf12rLo9oIsXeDK4qvZ7qpO5MVMvOuHASl2gMdY=
 github.com/gopherium/gouncer/authkit v0.25.0 h1:eTsvvyJjDwkmZFUVaqE1sYptGZsbQeDMF19BxAUyzP8=

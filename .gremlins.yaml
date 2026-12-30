@@ -7,6 +7,7 @@ unleash:
     - '(^|/)internal/content/contenttest/'
     - '(^|/)internal/media/mediatest/'
     - '(^|/)internal/cron/crontest/'
+    - '(^|/)internal/pluginbuild/pluginbuildtest/'
     - '(^|/)cmd/'
     - '^plugins/'
     - '^examples/'

@@ -4,11 +4,12 @@ description: Seeing which plugins the site runs, changing their settings, and wh
 ---
 
 A plugin adds a feature to Gophenberg, such as the
-[RSS feed](/reference/rss-feed/). Every plugin is built into the
-`gophenberg` program, so there is nothing to upload, and each one
-runs from the first start. The **Plugins** screen lists them, says
-whether each one runs, says why one stopped, and opens the settings
-of each plugin that has some.
+[RSS feed](/reference/rss-feed/). Some plugins come with Gophenberg
+and run from the first start. Whoever runs the server can install
+more, see [adding and removing a plugin](#adding-and-removing-a-plugin).
+The **Plugins** screen lists them all, says whether each one runs,
+says why one stopped, and opens the settings of each plugin that has
+some.
 
 ## The list of plugins
 
@@ -79,9 +80,29 @@ answer, the screen says *The plugins could not be loaded.* in place
 of the list.
 
 **Settings** is the only action a row offers. You cannot turn a
-plugin off or on, add one or delete one from the admin. To add or
-remove a plugin, build the `gophenberg` program with or without it,
-as [write a plugin](/extending/write-a-plugin/) shows.
+plugin off or on, add one or delete one from the admin.
+
+## Adding and removing a plugin
+
+Whoever runs the server adds and removes plugins with commands. This
+works on a [server install](/self-hosting/server-install/) that names
+a plugin repository in `GOPHENBERG_PLUGIN_REPOSITORY_URL`:
+
+| Command | What it does |
+| --- | --- |
+| [`plugin:install events`](/self-hosting/commands/#plugininstall) | Installs the plugin `events` |
+| [`plugin:update`](/self-hosting/commands/#pluginupdate) | Updates every plugin installed this way, or the one you name |
+| [`plugin:remove events`](/self-hosting/commands/#pluginremove) | Removes the plugin and keeps what it stored |
+| [`plugin:list`](/self-hosting/commands/#pluginlist) | Lists the plugins and whether each one runs |
+
+On a server that `install.sh` set up, put `sudo gophenberg` in front,
+such as `sudo gophenberg plugin:install events`. The site restarts to
+take the change, and goes back to the build before it when the new one
+does not start.
+
+On any other install, or for a plugin of your own, build the
+`gophenberg` program with or without the plugin, as
+[write a plugin](/extending/write-a-plugin/) shows.
 
 ## The settings of a plugin
 

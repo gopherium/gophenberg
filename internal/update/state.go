@@ -126,16 +126,18 @@ func (done outcome) over(held taken, stored Result, src source) (Result, map[str
 	return result, values
 }
 
-// raiseSerials stores serials as the ones taken from src in one update, keeping any later serial stored now.
-func raiseSerials(ctx context.Context, store Settings, src source, serials Serials) error {
+// raiseSerials stores and returns the later of each serial of serials and the matching one taken from src before.
+func raiseSerials(ctx context.Context, store Settings, src source, serials Serials) (Serials, error) {
+	var newestSerials Serials
 	err := store.Update(ctx, []string{serialsKey}, func(values map[string]string) (map[string]string, error) {
-		held, _ := stateFrom(values)
-		return map[string]string{serialsKey: written(held.with(src, held.of(src).latest(serials)))}, nil
+		takenSerials, _ := stateFrom(values)
+		newestSerials = takenSerials.of(src).latest(serials)
+		return map[string]string{serialsKey: written(takenSerials.with(src, newestSerials))}, nil
 	})
 	if err != nil {
-		return fmt.Errorf("update: store the serials taken: %w", err)
+		return Serials{}, fmt.Errorf("update: store the serials taken: %w", err)
 	}
-	return nil
+	return newestSerials, nil
 }
 
 // newerThan reports whether either serial comes after the matching one of other.

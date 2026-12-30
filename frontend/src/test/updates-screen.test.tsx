@@ -353,6 +353,12 @@ test('claims no update is available while the only version on offer is one this 
 test.each([
 	['no install root', 'no_install_root', 'This install of Gophenberg has no install root, so it updates by hand.'],
 	['a custom build', 'custom_build', 'This is a custom build of Gophenberg, so it updates by hand.'],
+	[
+		'plugins from a repository',
+		'linked_build',
+		'Gophenberg cannot update while this site has plugins from a plugin repository. ' +
+			'Remove them first and install them again after the update.',
+	],
 	['a SQLite file', 'sqlite_site', 'This site keeps its data in a SQLite file, so it updates by hand.'],
 	['a reason a newer server names', 'a_reason_from_the_future', 'This install of Gophenberg updates by hand.'],
 ])('shows the steps by hand in place of the button for an install with %s', async (_condition, reason, message) => {
