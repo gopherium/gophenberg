@@ -403,7 +403,7 @@ answers the front page listing, and no item can be stored at
 `404 {"error":"content: not found"}`, and so does a page number below
 one or holding a sign other than the digits 0 to 9, such as `/page/+2`.
 The resolver reads `/page/1` and `/page/02` as pages 1 and 2,
-while the built-in renderer redirects them to `/` and `/page/2`, as
+while the public site redirects them to `/` and `/page/2`, as
 [what the binary serves where](/self-hosting/configuration/#what-the-binary-serves-where)
 describes.
 
@@ -448,8 +448,9 @@ curl "https://example.com/api/content/v1/resolve?path=/categories/news"
 
 An item filed under the term through two different fields is listed
 once. Term pages paginate behind `/page/{n}` like archives, and a
-page suffix on an ordinary single item stays `404` here, while the
-built-in renderer redirects it to the item's own address.
+page suffix on an ordinary single item stays `404` here. The public
+site redirects it to the item's own address, but while a theme serves
+the site, a plain number from 2 up is left to the theme.
 
 Item answers carry an `ETag` computed over the whole served answer.
 Send it back as `If-None-Match` and an unchanged answer comes back

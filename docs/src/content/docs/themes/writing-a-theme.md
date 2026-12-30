@@ -25,14 +25,11 @@ export default defineConfig({
 })
 ```
 
-Leave Astro's `trailingSlash` option at its default. While your
-theme starts or after it crashes, the built-in renderer answers
-instead and sends an address that ends in a slash, like `/pages/` or
-`/hello-world/`, to the address without it. Browsers do not keep
-that redirect, but a cache set to ignore the site's own headers
-does, and a theme that sends `/pages` back to `/pages/` would then
-trap the visitors behind that cache in a loop. The kit stops the
-build when the option is `'always'`.
+Leave Astro's `trailingSlash` option at its default. The kit stops
+the build when the option is `'always'`. Gophenberg asks a theme
+whether it is ready at an address that does not end in a slash, and
+a theme built that way does not answer there, so it would never
+serve.
 
 `src/theme.ts` declares what your theme provides:
 
@@ -84,11 +81,31 @@ Your own pages coexist with them: `src/pages/about.astro` serves
 read the [content API](/reference/content-api/) directly. For your
 own 404 and 500 pages, write the `NotFound` and `ServerError`
 layouts. A `src/pages/404.astro` or `src/pages/500.astro` collides
-with the kit's routes.
+with the kit's routes, and a page of your own at `/page/1` is never
+reached, see [redirects](#redirects).
 
 While your theme serves, `/404` and a direct request for `/500`
 show its 404 page, even when an item is stored at that address.
 Give such an item another address.
+
+## Redirects
+
+Gophenberg gives each post, each page and each page of a listing one
+address, and moves a visit there before your theme sees it. `/page/1`
+goes to `/`, `/page/02` goes to `/page/2` and `/hello-world/` goes to
+`/hello-world`, as
+[what the binary serves where](/self-hosting/configuration/#what-the-binary-serves-where)
+describes. Two things follow for your theme:
+
+- **Page 1 is the listing's own address.** `/page/1` moves to `/` and
+  `/pages/page/1` to `/pages`, also when your theme has a page of its
+  own there. So when your theme has its own front page, show the newest
+  posts on it or on another page of your own.
+- **Never redirect to an address Gophenberg moves.** That is one that
+  ends in a slash, page 1 or a page number with leading zeros. A
+  theme that sends `/hello-world` to `/hello-world/`, in
+  `astro.config.mjs` or in its own code, gets the visit sent back, and
+  the browser stops with too many redirects.
 
 ## The layouts
 

@@ -44,18 +44,20 @@ type Theme interface {
 	Target() string
 }
 
-// themedSite returns the handler serving the public site through a healthy theme, or the renderer.
-func themedSite(theme Theme, renderer http.Handler, wait time.Duration) http.Handler {
+// themedSite returns the handler serving the public site through the redirect and a healthy theme, or the renderer.
+func themedSite(
+	theme Theme, renderer http.Handler, canonicalRedirect func(http.Handler) http.Handler, wait time.Duration,
+) http.Handler {
 	if theme == nil {
 		return renderer
 	}
 	if wait == 0 {
 		wait = themeHeaderTimeout
 	}
-	proxy := themeProxy(theme, renderer, wait)
+	themeHandler := canonicalRedirect(themeProxy(theme, renderer, wait))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if theme.Healthy() {
-			proxy.ServeHTTP(w, r)
+			themeHandler.ServeHTTP(w, r)
 			return
 		}
 		if theme.Held() {

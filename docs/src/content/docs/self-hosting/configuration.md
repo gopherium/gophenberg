@@ -1755,13 +1755,14 @@ hook.
 The last row answering 404 from outside is correct behavior, not
 an outage.
 
-The built-in renderer gives each page of a listing one address. A
-visit to page 1, to a page number with leading zeros or to a
-listing address that ends in a slash gets a `301` redirect to the
-plain address, with the query kept. So `/page/1` goes to `/`,
-`/page/02` goes to `/page/2` and `/pages/` goes to `/pages`. Only a
-`GET` or `HEAD` is redirected, and a listing page stays where it
-was asked when other content is stored at its plain address.
+Each page of a listing has one address. A visit to page 1, to a page
+number with leading zeros or to a listing address that ends in a
+slash gets a `301` redirect to the plain address, with the query
+kept. So `/page/1` goes to `/`, `/page/02` goes to `/page/2` and
+`/pages/` goes to `/pages`. Only a `GET` or `HEAD` is redirected, and
+a listing page stays where it was asked when other content is stored
+at its plain address. While a theme serves the site, Gophenberg sends
+the same redirect before the theme sees the visit.
 
 Each post and page has one address too. A visit with a trailing
 slash, with repeated slashes or with a page number gets the same
@@ -1769,4 +1770,6 @@ slash, with repeated slashes or with a page number gets the same
 `/hello-world/page/1` all go to `/hello-world`. Page 0 answers
 `404`, and content stored at the address asked for stays there, so a
 page stored at `/pages/about/page/1` answers at that address. While
-a theme serves the site, the theme answers these addresses itself.
+a theme serves the site, Gophenberg sends these redirects too, except
+for a plain page number from 2 up, such as `/hello-world/page/2`. The
+theme answers that one, and page 0.

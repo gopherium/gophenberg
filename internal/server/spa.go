@@ -107,6 +107,14 @@ func builtInSite(cfg Config, types *content.Registry) http.Handler {
 	})
 }
 
+// canonicalRedirectOf returns the redirect to the one address, which moves nothing without a content and a type store.
+func canonicalRedirectOf(cfg Config, resolver *content.Resolver) func(http.Handler) http.Handler {
+	if cfg.Content == nil || cfg.Types == nil {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return publicsite.CanonicalRedirect(resolver)
+}
+
 // respondNotFound reports that nothing lives at the address.
 func respondNotFound(w http.ResponseWriter, _ *http.Request) {
 	authkit.RespondError(w, http.StatusNotFound, authkit.ErrorResponse{

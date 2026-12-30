@@ -18,7 +18,9 @@ a theme.
 
 **A theme** is a small [Astro](https://astro.build) project you
 build and install next to the binary. Gophenberg runs it as a
-supervised Node process and forwards public requests to it.
+supervised Node process and forwards public requests to it. First it
+[sends each visit to its one address](/themes/writing-a-theme/#redirects),
+so `/page/1` goes to `/` whatever the theme does.
 
 ## When a theme misbehaves
 

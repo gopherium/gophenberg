@@ -141,20 +141,24 @@ func fallbackRenderer() http.Handler {
 func TestThemedSiteWaitsTheDefaultWhenTheWaitArrivesAsZero(t *testing.T) {
 	t.Parallel()
 
-	const silence = 200 * time.Millisecond
+	const themeDelay = 200 * time.Millisecond
 
-	theme := readyTheme{target: withheldHeaders(t, silence).URL}
+	theme := readyTheme{target: withheldHeaders(t, themeDelay).URL}
 	renderer := fallbackRenderer()
+	noRedirect := canonicalRedirectOf(Config{}, nil)
 
-	defaulted := httptest.NewRecorder()
-	themedSite(theme, renderer, 0).ServeHTTP(defaulted, httptest.NewRequest(http.MethodGet, "/", nil))
-	impatient := httptest.NewRecorder()
-	themedSite(theme, renderer, time.Millisecond).ServeHTTP(impatient, httptest.NewRequest(http.MethodGet, "/", nil))
+	defaultWaitResponse := httptest.NewRecorder()
+	themedSite(theme, renderer, noRedirect, 0).ServeHTTP(
+		defaultWaitResponse, httptest.NewRequest(http.MethodGet, "/", nil))
+	shortWaitResponse := httptest.NewRecorder()
+	themedSite(theme, renderer, noRedirect, time.Millisecond).ServeHTTP(
+		shortWaitResponse, httptest.NewRequest(http.MethodGet, "/", nil))
 
-	if got := defaulted.Body.String(); got != themeAnswer {
-		t.Errorf("themedSite(theme, renderer, 0) body = %q, want %q after %v of silence", got, themeAnswer, silence)
+	if got := defaultWaitResponse.Body.String(); got != themeAnswer {
+		t.Errorf("themedSite(theme, renderer, noRedirect, 0) body = %q, want %q after %v of silence",
+			got, themeAnswer, themeDelay)
 	}
-	if got := impatient.Body.String(); got != rendererAnswer {
-		t.Errorf("themedSite(theme, renderer, 1ms) body = %q, want %q", got, rendererAnswer)
+	if got := shortWaitResponse.Body.String(); got != rendererAnswer {
+		t.Errorf("themedSite(theme, renderer, noRedirect, 1ms) body = %q, want %q", got, rendererAnswer)
 	}
 }

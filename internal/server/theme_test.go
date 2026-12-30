@@ -223,7 +223,7 @@ func TestAddressesNearTheReservedOnesStillReachTheTheme(t *testing.T) {
 	handler := themedServer(t, stubTheme{target: upstream.URL, healthy: true}, nil)
 
 	paths := []string{
-		"//hello-world",
+		"//notes",
 		"/_gophenberg-notes",
 		"/notes/_gophenberg",
 		"/.well-known/security.txt",
@@ -231,11 +231,11 @@ func TestAddressesNearTheReservedOnesStillReachTheTheme(t *testing.T) {
 		"/100%25-pure",
 		"/caf%25C3%25A9",
 		"/a%2fb",
-		"/x/../hello-world",
-		"/hello-world/.",
-		"/a%2f..%2fhello-world",
+		"/x/../notes",
+		"/notes/.",
+		"/a%2f..%2fnotes",
 		"/hello-world?x=/../_gophenberg/health",
-		"/%2fhello-world",
+		"/%2fnotes",
 		"/%2f_gophenberg-notes",
 		"/notes%2f_gophenberg",
 		"/a%2fb/../hello-world",

@@ -159,12 +159,12 @@ func New(cfg Config) http.Handler {
 
 // ServeHTTP renders the page the request addresses.
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	held, err := s.addresses.Resolve(r.Context(), r.URL.Path)
+	address, err := s.addresses.Resolve(r.Context(), r.URL.Path)
+	if target := redirectTarget(r, s.addresses, address, err); target != "" {
+		serveRedirect(w, r, target)
+		return
+	}
 	if errors.Is(err, content.ErrNotFound) {
-		if moved := pagedItemTarget(r, err); moved != "" {
-			serveRedirect(w, r, moved)
-			return
-		}
 		s.serveNotFound(w, r)
 		return
 	}
@@ -172,47 +172,48 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serveError(w)
 		return
 	}
-	if moved := s.redirectTarget(r, held); moved != "" {
-		serveRedirect(w, r, moved)
+	if address.Kind == content.KindItem {
+		s.serveItem(w, r, address.Item)
 		return
 	}
-	if held.Kind == content.KindItem {
-		s.serveItem(w, r, held.Item)
+	if address.Kind == content.KindArchive {
+		s.serveList(w, r, address.Type, address.Page)
 		return
 	}
-	if held.Kind == content.KindArchive {
-		s.serveList(w, r, held.Type, held.Page)
-		return
-	}
-	s.serveTerm(w, r, held)
+	s.serveTerm(w, r, address)
 }
 
-// redirectTarget returns the one address a read moves to, empty when it stays where it was asked.
-func (s *site) redirectTarget(r *http.Request, held content.Address) string {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+// redirectTarget returns the one address a resolved read moves to, empty when it stays where it was asked.
+func redirectTarget(r *http.Request, resolver *content.Resolver, address content.Address, resolveErr error) string {
+	if !isGetOrHead(r.Method) {
 		return ""
 	}
-	canonical := canonicalAddress(held)
-	if canonical == r.URL.Path {
+	if resolveErr != nil {
+		return pagedItemTarget(resolveErr)
+	}
+	target := canonicalAddress(address)
+	if target == r.URL.Path {
 		return ""
 	}
-	there, err := s.addresses.Resolve(r.Context(), canonical)
-	if err != nil || !sameListing(there, held) {
+	targetAddress, err := resolver.Resolve(r.Context(), target)
+	if err != nil || !sameListing(targetAddress, address) {
 		return ""
 	}
-	return canonical
+	return target
 }
 
-// pagedItemTarget returns the plain address of the post or page a read asks a page number of, empty when there is none.
-func pagedItemTarget(r *http.Request, miss error) string {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+// isGetOrHead reports whether the method is GET or HEAD.
+func isGetOrHead(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead
+}
+
+// pagedItemTarget returns the plain address of the post or page behind a page number, empty when there is none.
+func pagedItemTarget(resolveErr error) string {
+	var pagedItemErr *content.PagedItemError
+	if !errors.As(resolveErr, &pagedItemErr) {
 		return ""
 	}
-	var paged *content.PagedItemError
-	if !errors.As(miss, &paged) {
-		return ""
-	}
-	return "/" + paged.Item.Path
+	return "/" + pagedItemErr.Item.Path
 }
 
 // canonicalAddress returns the one address a post, page or listing page answers at.
@@ -230,6 +231,24 @@ func canonicalAddress(held content.Address) string {
 // sameListing reports whether both addresses hold the same item or the same page of the same listing.
 func sameListing(a, b content.Address) bool {
 	return a.Kind == b.Kind && a.Type.Key == b.Type.Key && a.Item.ID == b.Item.ID && a.Page == b.Page
+}
+
+// CanonicalRedirect returns middleware sending a listing, post or page to its one address before the next handler.
+func CanonicalRedirect(resolver *content.Resolver) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !isGetOrHead(r.Method) || content.IsCanonicalForm(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			address, err := resolver.Resolve(r.Context(), r.URL.Path)
+			if target := redirectTarget(r, resolver, address, err); target != "" {
+				serveRedirect(w, r, target)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // serveRedirect answers with a permanent redirect to the address and the request's query, with no body.
