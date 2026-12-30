@@ -4,6 +4,7 @@ package pluginbuild
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os/exec"
@@ -33,17 +34,31 @@ func checkManifest(manifest wire.Manifest) error {
 	return nil
 }
 
-// checkProgram rejects the new program in programFile when it fails its own check and the running program does not.
+// checkProgram rejects the new program in programFile unless it passes its check or the running program fails it too.
 func (s Site) checkProgram(ctx context.Context, programFile string) error {
 	output, err := s.runCheck(ctx, programFile)
-	if err == nil || ctx.Err() != nil {
-		return err
-	}
-	if _, runningErr := s.runCheck(ctx, s.layout().Binary(s.Job.RunningBuild)); runningErr != nil {
-		s.report("the new program fails its check, and so does the running one, so the plugins may be fine: %s", output)
+	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("pluginbuild: the new program fails its check, which the running one passes: %s: %w", output, err)
+	if !isExitError(err) {
+		return fmt.Errorf("pluginbuild: the check of the new program did not finish: %w", err)
+	}
+	_, runningErr := s.runCheck(ctx, s.layout().Binary(s.Job.RunningBuild))
+	switch {
+	case runningErr == nil:
+		return fmt.Errorf("pluginbuild: the new program fails its check, which the running one passes: %s: %w", output, err)
+	case !isExitError(runningErr):
+		return fmt.Errorf("pluginbuild: the new program fails its check: %s, and the check of the running one did not "+
+			"finish: %w", output, runningErr)
+	}
+	s.report("the new program fails its check, and so does the running one, so the plugins may be fine: %s", output)
+	return nil
+}
+
+// isExitError reports whether err says how a program ended, by an exit code or a signal.
+func isExitError(err error) bool {
+	_, isExit := errors.AsType[*exec.ExitError](err)
+	return isExit
 }
 
 // runCheck runs the check command of the program in programFile within the verify timeout and returns what it printed.

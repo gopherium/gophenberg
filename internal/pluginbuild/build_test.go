@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gopherium/framework/pluginkit/catalog"
 	"github.com/gopherium/framework/pluginkit/link"
@@ -509,7 +510,7 @@ func TestTheCheckSaysNothingOfThePluginsWhenTheRunningProgramFailsToo(t *testing
 
 	f := newSiteFixture(t)
 	change := f.installChange("events")
-	f.placeProgram(release, "#!/bin/sh\necho 'no database'\nexit 1\n")
+	f.placeOfficialProgram("#!/bin/sh\necho 'no database'\nexit 1\n")
 	program := filepath.Join(t.TempDir(), "gophenberg")
 	writeScript(t, program, "#!/bin/sh\necho 'no database either'\nexit 1\n")
 
@@ -528,21 +529,64 @@ func TestTheCheckSaysNothingOfThePluginsWhenTheRunningProgramFailsToo(t *testing
 const (
 	// failingScript is a program that fails its check.
 	failingScript = "#!/bin/sh\nexit 1\n"
+	// endlessScript is a program that runs longer than a check may take.
+	endlessScript = "#!/bin/sh\nexec sleep 30\n"
 )
 
-func TestTheCheckStopsAProgramThatDoesNotEndInTime(t *testing.T) {
+func TestTheCheckRejectsAProgramWhenACheckDoesNotEndInTime(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct{ newScript, runningScript string }{
+		"the new program beside one that passes": {newScript: endlessScript, runningScript: "#!/bin/sh\n"},
+		"the new program beside one that fails":  {newScript: endlessScript, runningScript: failingScript},
+		"the running program":                    {newScript: failingScript, runningScript: endlessScript},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newSiteFixture(t)
+			f.env["GOPHENBERG_UPDATE_VERIFY_TIMEOUT"] = "3s"
+			change := f.installChange("events")
+			f.placeOfficialProgram(tc.runningScript)
+			program := filepath.Join(t.TempDir(), "gophenberg")
+			writeScript(t, program, tc.newScript)
+
+			err := change.SiteBuild.Check(t.Context(), program)
+
+			wantError(t, err, "did not finish")
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("Check() error = %v, want %v", err, context.DeadlineExceeded)
+			}
+		})
+	}
+}
+
+// cancelOnceThere calls cancel once there is a file at path, and gives up when ctx ends.
+func cancelOnceThere(ctx context.Context, cancel context.CancelFunc, path string) {
+	for ctx.Err() == nil {
+		if _, err := os.Stat(path); err == nil {
+			cancel()
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestACheckStoppedAtTheRunningProgramEndsWithWhyItStopped(t *testing.T) {
 	t.Parallel()
 
 	f := newSiteFixture(t)
-	f.env["GOPHENBERG_UPDATE_VERIFY_TIMEOUT"] = "3s"
 	change := f.installChange("events")
-	program := filepath.Join(t.TempDir(), "gophenberg")
-	writeScript(t, program, "#!/bin/sh\nexec sleep 30\n")
+	startFile, program := filepath.Join(t.TempDir(), "start"), filepath.Join(t.TempDir(), "gophenberg")
+	f.placeOfficialProgram("#!/bin/sh\n: > '" + startFile + "'\nexec sleep 30\n")
+	writeScript(t, program, failingScript)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go cancelOnceThere(ctx, cancel, startFile)
 
-	err := change.SiteBuild.Check(t.Context(), program)
+	err := change.SiteBuild.Check(ctx, program)
 
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("Check() error = %v, want %v", err, context.DeadlineExceeded)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Check() error = %v, want %v", err, context.Canceled)
 	}
 }
 

@@ -120,7 +120,7 @@ func TestRemoveOfTheLastPluginGoesBackToTheOfficialBuild(t *testing.T) {
 	if build := change.SiteBuild; build.Name != release || build.WriteProgram != nil || build.DiskBytes != 0 {
 		t.Errorf("Remove() has the build %+v, want the official one, which the site holds", build)
 	}
-	f.placeProgram(release, "#!/bin/sh\necho 'no database'\nexit 1\n")
+	f.placeOfficialProgram("#!/bin/sh\necho 'no database'\nexit 1\n")
 	checkErr := change.SiteBuild.Check(t.Context(), f.layout.Binary(release))
 	wantError(t, checkErr, "the new program fails its check, which the running one passes: no database")
 }

@@ -67,7 +67,7 @@ func newSiteFixture(t *testing.T, installedPlugins ...pluginbuildtest.Plugin) *s
 		"GOPHENBERG_PLUGIN_LINK_MEMORY_MB": "0",
 	}
 	f.publishKeyList(f.repository.ListedKeys()...)
-	f.placeProgram(release, "#!/bin/sh\n")
+	f.placeOfficialProgram("#!/bin/sh\n")
 	if len(installedPlugins) > 0 {
 		f.runningBuild = f.repository.LinkBuild(f.layout, installedPlugins...)
 	}
@@ -113,13 +113,13 @@ func marshal(t *testing.T, v any) []byte {
 	return body
 }
 
-// placeProgram writes script as the program of the build called name.
-func (f *siteFixture) placeProgram(name, script string) {
+// placeOfficialProgram writes script as the program of the official build of release.
+func (f *siteFixture) placeOfficialProgram(script string) {
 	f.t.Helper()
-	if err := os.MkdirAll(f.layout.Build(name), 0o755); err != nil {
+	if err := os.MkdirAll(f.layout.Build(release), 0o755); err != nil {
 		f.t.Fatal(err)
 	}
-	writeScript(f.t, f.layout.Binary(name), script)
+	writeScript(f.t, f.layout.Binary(release), script)
 }
 
 // site returns the site under the settings of the fixture.
