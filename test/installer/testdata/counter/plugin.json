@@ -1,0 +1,8 @@
+{
+	"id": "counter",
+	"name": "Counter",
+	"description": "Counts visits in a table of its own.",
+	"version": "0.1.0",
+	"backend": "example.com/counter",
+	"engines": ["postgres"]
+}

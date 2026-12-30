@@ -23,6 +23,12 @@ scripts="$work/deploy"
 keys="$work/keys"
 records="$work/records"
 tool="$work/releasetool"
+plugin_module=example.com/counter
+plugin_source="$repo/test/installer/testdata/counter"
+plugin_compiler="$work/compileplugin"
+module_proxy="$work/module-proxy"
+plugin_repository="$site/plugins"
+plugin_repository_url="http://127.0.0.1:$update_port/plugins"
 cookies="$work/cookies.txt"
 caddy_root="$work/caddy-root.crt"
 password_file="$RUNNER_TEMP/admin-password"
@@ -529,7 +535,7 @@ archive() {
 	echo "$work/dist-$1/$(archive_name "$1")"
 }
 
-# build_archives builds the official linux/amd64 archives A, B and D from the checkout, each under its own version.
+# build_archives builds the official linux/amd64 archives A, B and D from the checkout as those versions, and D's store.
 build_archives() {
 	local version
 	for version in "$a" "$b" "$d"; do
@@ -537,7 +543,13 @@ build_archives() {
 		make -C "$repo" release-archives RELEASE_TARGETS=linux/amd64 RELEASE_STAMP=official \
 			RELEASE_DIR="$work/dist-$version"
 	done
+	make -C "$repo" release-store RELEASE_DIR="$work/dist-$d"
 	printf '%s\n' "$base" > "$repo/internal/version/VERSION"
+}
+
+# store_folder prints where the store of D is, which the test plugin is compiled against.
+store_folder() {
+	echo "$work/dist-$d/gophenberg-store_${d}_linux_amd64"
 }
 
 # pack_stub packs C1, whose gophenberg answers about -json with B's release.json as C1 and exits 1 on serve.
@@ -598,18 +610,99 @@ make_update_site() {
 	openssl rand -hex 32 > "$keys/root-passphrase"
 	"$tool" keygen -curve p256 -out "$keys/root.pem" -passphrase-file "$keys/root-passphrase" \
 		-iterations "$root_key_iterations" | awk '$1 == "multikey" { print $2 }' > "$keys/root.multikey"
-	for role in release standby timestamp; do
+	for role in release standby timestamp plugin-list plugin-timestamp; do
 		"$tool" keygen -curve ed25519 -out "$keys/$role.pem" | awk '$1 == "multikey" { print $2 }' \
 			> "$keys/$role.multikey"
 	done
 	"$tool" keys -release "$(multikey release)" -standby "$(multikey standby)" -timestamp "$(multikey timestamp)" \
-		> "$site/v1/keys.json"
+		-plugin-list "$(multikey plugin-list)" -plugin-timestamp "$(multikey plugin-timestamp)" > "$site/v1/keys.json"
 	"$tool" sign-keys -key "$keys/root.pem" -passphrase-file "$keys/root-passphrase" "$site/v1/keys.json"
 	for version in "$a" "$b" "$d" "$c1"; do
 		publish "$version"
 	done
 	offer "$a"
 	offer "$b"
+}
+
+# write_plugin_module writes the version given of the test plugin's module where the go command downloads it from.
+write_plugin_module() {
+	local folder="$module_proxy/$plugin_module/@v" source="$work/module-$1/$plugin_module@v$1" sdk_version
+	sdk_version="$(cd "$repo" && GOWORK=off go list -m -f '{{.Version}}' github.com/gopherium/gophenberg/sdk)"
+	mkdir -p "$folder" "$source"
+	cp -R "$plugin_source/." "$source"
+	jq --arg version "$1" '.version = $version' "$plugin_source/plugin.json" > "$source/plugin.json"
+	printf 'module %s\n\ngo %s\n\nrequire github.com/gopherium/gophenberg/sdk %s\n' "$plugin_module" \
+		"$(cd "$repo" && GOWORK=off go list -m -f '{{.GoVersion}}')" "$sdk_version" > "$source/go.mod"
+	cp "$source/go.mod" "$folder/v$1.mod"
+	printf '{"Version":"v%s"}\n' "$1" > "$folder/v$1.info"
+	(cd "$work/module-$1" && zip -q -r -D "$folder/v$1.zip" .)
+}
+
+# compile_plugin compiles the version given of the test plugin against D's store and packs it for the plugin repository.
+compile_plugin() {
+	local folder="$work/plugin-$1" module_cache
+	module_cache="$(go env GOMODCACHE)"
+	write_plugin_module "$1"
+	GOMODCACHE="$work/plugin-module-cache" GONOSUMDB="$plugin_module" \
+		GOPROXY="file://$module_proxy,file://$module_cache/cache/download,https://proxy.golang.org" \
+		"$plugin_compiler" "$(store_folder)" "$plugin_module" "v$1" "$folder"
+	(cd "$folder" && tar -czf "$plugin_repository/counter_$1.tar.gz" -- *)
+}
+
+# make_plugin_repository copies D's store into the plugin repository and compiles three versions of the test plugin.
+make_plugin_repository() {
+	local version
+	mkdir -p "$plugin_repository/v1/lists"
+	cp "$(store_folder).tar.gz" "$plugin_repository/store.tar.gz"
+	GOWORK=off go -C "$repo" build -o "$plugin_compiler" ./test/installer/testdata/compileplugin
+	for version in 0.1.0 0.2.0 0.3.0; do
+		compile_plugin "$version"
+	done
+}
+
+# archive_json prints what a plugin list says of the archive given, which packs the folder given.
+archive_json() {
+	jq -n --arg url "$plugin_repository_url/$1" --argjson size "$(stat -c %s "$plugin_repository/$1")" \
+		--argjson unpacked_size "$(find "$2" -type f -printf '%s\n' | awk '{ total += $1 } END { print total }')" \
+		--arg checksum "$(checksum_of "$plugin_repository/$1")" \
+		'{url: $url, size: $size, unpacked_size: $unpacked_size, checksum: $checksum}'
+}
+
+# plugin_version_json prints what a plugin list says of the version given of the test plugin.
+plugin_version_json() {
+	jq -n --arg version "$1" --arg store_checksum "$(checksum_of "$(store_folder)/store.json")" \
+		--arg checksum "$(checksum_of "$work/plugin-$1/compiled-plugin.json")" \
+		--argjson archive "$(archive_json "counter_$1.tar.gz" "$work/plugin-$1")" \
+		'{version: $version, builds: [{store_checksum: $store_checksum, checksum: $checksum, archive: $archive}]}'
+}
+
+# sign_plugin_file writes standard input to the file named second, signed with the key of the role named first.
+sign_plugin_file() {
+	local content="$work/$1.json"
+	cat > "$content"
+	rm -f "$content.sig"
+	"$tool" sign -key "$keys/$1.pem" "$content"
+	cat "$content.sig" "$content" > "$2"
+}
+
+# offer_plugins publishes a list with D's store and the versions given of the test plugin, newest first.
+offer_plugins() {
+	local serial expires list version
+	serial="$(date +%s)"
+	expires="$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ)"
+	list="$plugin_repository/v1/lists/$serial.txt"
+	for version in "$@"; do
+		plugin_version_json "$version"
+	done | jq -s --argjson serial "$serial" --arg expires "$expires" --arg version "$d" \
+		--arg checksum "$(checksum_of "$(store_folder)/store.json")" \
+		--argjson archive "$(archive_json store.tar.gz "$(store_folder)")" \
+		'{type: "list", format: 1, serial: $serial, expires: $expires,
+			stores: [{version: $version, platform: "linux/amd64", checksum: $checksum, archive: $archive}],
+			plugins: [{id: "counter", name: "Counter", versions: .}]}' | sign_plugin_file plugin-list "$list"
+	jq -n --argjson serial "$serial" --arg expires "$expires" --argjson size "$(stat -c %s "$list")" \
+		--arg checksum "$(checksum_of "$list")" \
+		'{type: "timestamp", format: 1, serial: $serial, expires: $expires, size: $size, checksum: $checksum}' |
+		sign_plugin_file plugin-timestamp "$plugin_repository/v1/timestamp.txt"
 }
 
 # serve_update_site serves the local update site on the loopback address in the background.
@@ -933,6 +1026,84 @@ scenario_start_limit() {
 	finish
 }
 
+# count_visit sends the test plugin one visit through Caddy with no session.
+count_visit() {
+	curl -s --max-time 30 --cacert "$caddy_root" --data '' "$@" "https://$domain/api/plugins/counter/visits"
+}
+
+# check_plugin stops unless the test plugin is active in the version given and answers a visit with the count given.
+check_plugin() {
+	local answer
+	logged plugin-list as_site plugin:list || fail "plugin:list did not end with exit 0"
+	has_line "$out/plugin-list.out" "counter $1 is active"
+	answer="$(count_visit || true)"
+	[ "$answer" = "$1 $2" ] || fail "the test plugin answered $answer, want $1 $2"
+}
+
+# change_plugins runs the plugin command given through sudo, which must print the text given, and waits for its build.
+change_plugins() {
+	local text="$1" name="${2/:/-}"
+	shift
+	logged "$name" sudo gophenberg "$@" || fail "sudo gophenberg $* did not end with exit 0"
+	grep -qF -- "$text" "$out/$name.out" || fail "sudo gophenberg $* did not print $text"
+	wait_until settled committed "$d"
+	rolled_back 0
+}
+
+# scenario_plugin_install installs the test plugin from the plugin repository, which then keeps a visit in its table.
+scenario_plugin_install() {
+	begin "a plugin from a repository"
+	offer_plugins 0.1.0
+	add_site_line "GOPHENBERG_PLUGIN_REPOSITORY_URL=$plugin_repository_url"
+	change_plugins "installed the plugin counter 0.1.0" plugin:install counter
+	check_plugin 0.1.0 1
+	owned_as "$install_root/store" "$site_owner" 755
+	owned_as "$install_root/plugins" "$site_owner" 755
+	finish
+}
+
+# scenario_plugin_update updates the test plugin, which keeps its visits.
+scenario_plugin_update() {
+	begin "an update of a plugin"
+	offer_plugins 0.2.0 0.1.0
+	change_plugins "updated the plugin counter from 0.1.0 to 0.2.0" plugin:update counter
+	check_plugin 0.2.0 2
+	finish
+}
+
+# scenario_broken_plugin updates the test plugin to a version that ends the program, and the site goes back by itself.
+scenario_broken_plugin() {
+	begin "a plugin that ends the program"
+	offer_plugins 0.3.0 0.2.0 0.1.0
+	logged broken-plugin sudo gophenberg plugin:update ||
+		fail "sudo gophenberg plugin:update did not end with exit 0"
+	wait_until settled rolled-back "$d"
+	journal gophenberg.service > "$work/journal.txt"
+	grep -q 'status=76' "$work/journal.txt" || fail "the journal shows no exit status 76 of the build with counter 0.3.0"
+	rolled_back 1
+	check_plugin 0.2.0 3
+	if logged broken-plugin-again sudo gophenberg plugin:update counter; then
+		fail "a second plugin:update counter went through without -retry"
+	fi
+	grep -q -- -retry "$out/broken-plugin-again.out" "$out/broken-plugin-again.err" ||
+		fail "the second plugin:update counter does not name -retry"
+	finish
+}
+
+# scenario_plugin_removal removes the test plugin, then installs it again and finds its visits kept.
+scenario_plugin_removal() {
+	begin "a removal of a plugin"
+	change_plugins "removed the plugin counter 0.2.0, and its tables, settings and content stay in the database" \
+		plugin:remove counter
+	[ "$(as_site about -json | jq -r .stamp)" = official ] || fail "the site runs no official build without the plugin"
+	[ "$(count_visit -o /dev/null -w '%{http_code}' || true)" = 404 ] ||
+		fail "the address of the removed plugin does not answer 404"
+	offer_plugins 0.2.0 0.1.0
+	change_plugins "installed the plugin counter 0.2.0" plugin:install counter
+	check_plugin 0.2.0 4
+	finish
+}
+
 # scenario_uninstall runs sudo gophenberg server:uninstall -yes and checks what it removed and what it kept.
 scenario_uninstall() {
 	local path
@@ -942,7 +1113,7 @@ scenario_uninstall() {
 		"$units/caddy.service.d/gophenberg.conf" /etc/caddy/gophenberg.caddy /etc/caddy/Caddyfile.before-gophenberg \
 		/usr/local/share/gophenberg/maintenance /usr/local/share/gophenberg "$command_path" "$installer_copy" \
 		/usr/local/lib/gophenberg "$install_root/versions" "$install_root/downloads" "$install_root/current" \
-		"$install_root/previous" "$install_root/state/update.json"; do
+		"$install_root/previous" "$install_root/state/update.json" "$install_root/store" "$install_root/plugins"; do
 		gone "$path"
 	done
 	[ "$(sum_of /etc/caddy/Caddyfile)" = "$(cat "$work/package-caddyfile.sum")" ] ||
@@ -983,6 +1154,7 @@ run() {
 	build_archives
 	pack_stub
 	make_update_site
+	make_plugin_repository
 	serve_update_site
 	echo "=== the archives and the local update site took ${SECONDS}s"
 	cd / || fail "cannot change to /"
@@ -998,6 +1170,10 @@ run() {
 	scenario_late_database_after_update
 	scenario_late_database_at_boot
 	scenario_start_limit
+	scenario_plugin_install
+	scenario_plugin_update
+	scenario_broken_plugin
+	scenario_plugin_removal
 	scenario_uninstall
 	scenario_reinstall
 	echo "=== every scenario passed, and the run took ${SECONDS}s"
