@@ -513,7 +513,7 @@ func (u *removing) openRoot() (*os.Root, error) {
 	return u.system.OpenRoot(name)
 }
 
-// planBuilt lists each of builtNames the install root holds, removed through its tree.
+// planBuilt lists each of builtNames the install root holds, removed through its tree or kept for other files in it.
 func (u *removing) planBuilt() error {
 	for _, name := range builtNames {
 		built := spot{tree: u.tree, name: name, path: filepath.Join(u.settings.Root, name)}
@@ -524,10 +524,25 @@ func (u *removing) planBuilt() error {
 		if err != nil {
 			return fmt.Errorf("installer: cannot tell whether %s is there: %w", built.path, err)
 		}
+		if !u.deleteData && u.holdsOtherFiles(name) {
+			u.kept = append(u.kept, built.path+", since it holds more than the files plugins are linked from")
+			continue
+		}
 		u.removed = append(u.removed, built.path)
 		u.then(built.remove)
 	}
 	return nil
+}
+
+// holdsOtherFiles reports whether name is the store or plugins folder and is not known to hold link inputs alone.
+func (u *removing) holdsOtherFiles(name string) bool {
+	if name != updater.StoreFolder && name != updater.PluginsFolder {
+		return false
+	}
+	entries, err := fs.ReadDir(u.tree.FS(), name)
+	return err != nil || slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+		return !updater.IsLinkInput(entry.Name())
+	})
 }
 
 // planData lists the database, the install root, server.env and the site's user, removed with -delete-data, else kept.

@@ -972,6 +972,43 @@ func TestUninstallRemovesThroughTheInstallTreeFollowingNoLink(t *testing.T) {
 	wantNothingAt(t, server, "/opt/gophenberg")
 }
 
+func TestUninstallKeepsAStoreFolderThatLeadsOutOfTheInstallRoot(t *testing.T) {
+	t.Parallel()
+
+	server := firstInstalled(t)
+	server.write("/srv/outside/0.21.0-3f9a2b7c81de/store.json", "{}\n")
+	server.link("/opt/gophenberg/store", "/srv/outside")
+
+	stdout, _, err := uninstallOn(server, nil, true, false)
+
+	if err != nil {
+		t.Fatalf("Uninstall() = %v, want the store kept", err)
+	}
+	want := "/opt/gophenberg/store, since it holds more than the files plugins are linked from"
+	if !strings.Contains(stdout, want) {
+		t.Errorf("Uninstall() printed %q, want it to say %q", stdout, want)
+	}
+	wantThere(t, server, "/opt/gophenberg/store", "/srv/outside/0.21.0-3f9a2b7c81de/store.json")
+}
+
+func TestUninstallWithDeleteDataListsNoStoreFolderAsKept(t *testing.T) {
+	t.Parallel()
+
+	server := firstInstalled(t)
+	server.write("/opt/gophenberg/store/2026/photo.jpg", "a photo\n")
+
+	stdout, _, err := uninstallOn(server, nil, true, true)
+
+	if err != nil {
+		t.Fatalf("Uninstall() = %v, want the store removed", err)
+	}
+	removedList, keptList, _ := strings.Cut(stdout, "server:uninstall keeps:")
+	if !strings.Contains(removedList, "gophenberg/store\n") || strings.Contains(keptList, "gophenberg/store") {
+		t.Errorf("Uninstall() printed\n%s\nwant the store listed as removed alone", stdout)
+	}
+	wantNothingAt(t, server, "/opt/gophenberg")
+}
+
 func TestUninstallRefusesAnUpdateStateItCannotReachInsideTheInstallRoot(t *testing.T) {
 	t.Parallel()
 

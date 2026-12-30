@@ -1390,7 +1390,9 @@ Add `-yes` to remove what it lists. The run then ends with
   such as after a first run that stopped at `caddy validate` or a
   Caddy restart that failed.
 - The builds go, and so do the `previous` link, `state/update.json`
-  and the `store` and `plugins` folders when they are there.
+  and the `store` and `plugins` folders when they are there. A `store`
+  or `plugins` folder with a file or folder of yours in it stays, and
+  the list says so.
 - Each folder it empties goes too, and the list names the folder in
   place of the last thing in it, such as `/usr/local/lib/gophenberg`
   for the installer's own copy. A folder that holds anything else,
