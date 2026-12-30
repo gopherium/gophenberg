@@ -8,10 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/semver"
+
+	"github.com/gopherium/gophenberg/internal/version"
 )
 
 const (
@@ -21,6 +26,8 @@ const (
 	sdkPath = corePath + "/sdk"
 	// sdkTestPath is the path of the Go module that holds the test kit.
 	sdkTestPath = sdkPath + "/sdktest"
+	// versionFile is the file in the source of Gophenberg that holds its version.
+	versionFile = "internal/version/VERSION"
 )
 
 // core is the source of Gophenberg a site is built from, its release empty when the author named the folder.
@@ -33,7 +40,8 @@ type core struct {
 // coreIn returns the source of Gophenberg in folder, that of release unless it is empty.
 func coreIn(folder, release string) (core, error) {
 	goMod, err := readGoMod(folder)
-	if err != nil || goMod.Module.Mod.Path != corePath {
+	isGophenberg := err == nil && goMod.Go != nil && goMod.Module.Mod.Path == corePath
+	if !isGophenberg {
 		return core{}, fmt.Errorf("%s does not hold the source of Gophenberg", folder)
 	}
 	return core{folder: folder, goMod: goMod, release: release}, nil
@@ -54,6 +62,19 @@ func downloadCore(ctx context.Context, tools toolchain, folder, release string) 
 		return core{}, fmt.Errorf("downloading the source of Gophenberg %s: %w", release, err)
 	}
 	return coreIn(download.Dir, release)
+}
+
+// checkVersion returns an error when c is too old for the database this program gives a new site.
+func (c core) checkVersion() error {
+	text, err := os.ReadFile(filepath.Join(c.folder, filepath.FromSlash(versionFile)))
+	if err != nil {
+		return err
+	}
+	if coreVersion := strings.TrimSpace(string(text)); version.Before(coreVersion, version.Minimum()) {
+		return fmt.Errorf("%s holds Gophenberg %s, and this program makes sites for %s or newer, so get a newer source",
+			c.folder, coreVersion, version.Minimum())
+	}
+	return nil
 }
 
 // requiredVersion returns the version of the module at path that goMod requires, empty when it requires none.

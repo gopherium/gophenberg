@@ -243,6 +243,7 @@ func TestAFolderWithoutTheSourceOfGophenbergIsNoCore(t *testing.T) {
 
 	for name, folder := range map[string]string{
 		"no go.mod": t.TempDir(), "another module": pluginFolder(t, notesGoMod, ""),
+		"no version of Go": pluginFolder(t, "module github.com/gopherium/gophenberg\n", ""),
 	} {
 		if _, err := coreIn(folder, ""); err == nil || err.Error() != folder+" does not hold the source of Gophenberg" {
 			t.Errorf("coreIn() of a folder with %s = %v, want that it holds no source of Gophenberg", name, err)

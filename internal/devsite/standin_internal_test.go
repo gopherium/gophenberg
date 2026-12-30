@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/zip"
+
+	"github.com/gopherium/gophenberg/internal/version"
 )
 
 // standInRelease is the version of Gophenberg the file proxy of the tests holds.
@@ -215,9 +217,10 @@ func standInCore(t *testing.T) string {
 		"go.mod": "module github.com/gopherium/gophenberg\n\ngo 1.27\n\nrequire (\n" +
 			"\tgithub.com/gopherium/framework/pluginkit " + pluginkitVersion(t) + "\n" +
 			"\tgithub.com/gopherium/gophenberg/sdk " + standInSDK + "\n)\n",
-		"cmd/gophenberg/main.go": standInMain,
-		"internal/app/app.go":    standInApp,
-		"plugins/feed/feed.go":   feedSource,
+		"cmd/gophenberg/main.go":   standInMain,
+		"internal/app/app.go":      standInApp,
+		"internal/version/VERSION": version.Minimum() + "\n",
+		"plugins/feed/feed.go":     feedSource,
 		"plugins/feed/plugin.json": `{"id": "feed", "name": "Feed", ` +
 			`"backend": "github.com/gopherium/gophenberg/plugins/feed"}`,
 		"sdk/go.mod":         "module github.com/gopherium/gophenberg/sdk\n\ngo 1.27\n",
@@ -259,8 +262,8 @@ func goEnv(t *testing.T, name string) string {
 	return strings.TrimSpace(string(value))
 }
 
-// publish writes the module in folder into the file proxy at proxyFolder under version.
-func publish(t *testing.T, proxyFolder, folder, version string) {
+// publish writes the module in folder into the file proxy at proxyFolder under moduleVersion.
+func publish(t *testing.T, proxyFolder, folder, moduleVersion string) {
 	t.Helper()
 
 	goMod, err := readGoMod(folder)
@@ -270,14 +273,14 @@ func publish(t *testing.T, proxyFolder, folder, version string) {
 	goModText, _ := os.ReadFile(filepath.Join(folder, goModName))
 	path := goMod.Module.Mod.Path
 	writeFiles(t, proxyFolder, map[string]string{
-		path + "/@v/" + version + ".info": `{"Version": "` + version + `", "Time": "2026-03-04T10:00:00Z"}`,
-		path + "/@v/" + version + ".mod":  string(goModText),
+		path + "/@v/" + moduleVersion + ".info": `{"Version": "` + moduleVersion + `", "Time": "2026-03-04T10:00:00Z"}`,
+		path + "/@v/" + moduleVersion + ".mod":  string(goModText),
 	})
-	archive, err := os.Create(filepath.Join(proxyFolder, path, "@v", version+".zip"))
+	archive, err := os.Create(filepath.Join(proxyFolder, path, "@v", moduleVersion+".zip"))
 	if err != nil {
 		t.Fatalf("creating the archive of %s: %v", path, err)
 	}
-	if err := zip.CreateFromDir(archive, module.Version{Path: path, Version: version}, folder); err != nil {
+	if err := zip.CreateFromDir(archive, module.Version{Path: path, Version: moduleVersion}, folder); err != nil {
 		t.Fatalf("packing %s: %v", path, err)
 	}
 	if err := archive.Close(); err != nil {

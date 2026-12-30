@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gopherium/gophenberg/internal/version"
 )
 
 // commandRun is one run of the command that a test watches.
@@ -221,6 +223,9 @@ func TestAResetThatFindsNoSourceKeepsTheContent(t *testing.T) {
 	for name, change := range map[string]func(cfg *Config){
 		"a folder that is gone":       func(cfg *Config) { cfg.CoreFolder = filepath.Join(cfg.CoreFolder, "gone") },
 		"a release that is not there": func(cfg *Config) { cfg.CoreFolder, cfg.Release = "", "0.0.0-none" },
+		"a source that is too old": func(cfg *Config) {
+			writeFiles(t, cfg.CoreFolder, map[string]string{versionFile: "0.1.0\n"})
+		},
 	} {
 		cfg := notesConfig(t, notesPlugin(t, notesGoMod).folder)
 		cfg.Reset = true
@@ -325,6 +330,12 @@ func TestARunThatCannotStartSaysWhy(t *testing.T) {
 			"no such file or directory"},
 		"a source of nothing": {func(cfg *Config) { cfg.CoreFolder = folderOfNothing },
 			"does not hold the source of Gophenberg"},
+		"a source that is too old": {func(cfg *Config) {
+			writeFiles(t, cfg.CoreFolder, map[string]string{versionFile: "0.1.0\n"})
+		}, "holds Gophenberg 0.1.0, and this program makes sites for " + version.Minimum() + " or newer"},
+		"a source with no version": {func(cfg *Config) {
+			removeFile(t, cfg.CoreFolder, versionFile)
+		}, versionFile + ": no such file or directory"},
 		"a release that is not there": {func(cfg *Config) { cfg.CoreFolder, cfg.Release = "", "0.0.0-none" },
 			"downloading the source of Gophenberg 0.0.0-none: "},
 		"a missing admin": {func(cfg *Config) { cfg.Admin = os.DirFS(filepath.Join(folderOfNothing, "gone")) },

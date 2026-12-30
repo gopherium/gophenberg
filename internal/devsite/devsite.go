@@ -202,7 +202,11 @@ func (r *runner) findCore(ctx context.Context) (core, error) {
 	if err != nil {
 		return core{}, err
 	}
-	return coreIn(folder, "")
+	source, err := coreIn(folder, "")
+	if err != nil {
+		return core{}, err
+	}
+	return source, source.checkVersion()
 }
 
 // siteEnviron returns the environment of the site with the variables of authorEnvironment.
