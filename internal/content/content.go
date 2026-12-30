@@ -106,6 +106,16 @@ func New(t Type, parent *Content, title string, authorID uuid.UUID) (Content, er
 	}, nil
 }
 
+// NewAutoDraft returns an auto-draft [Content] of the given type at its top level, slugged after its title.
+func NewAutoDraft(t Type, title string, authorID uuid.UUID) (Content, error) {
+	c, err := New(t, nil, title, authorID)
+	if err != nil {
+		return Content{}, err
+	}
+	c.Status = StatusAutoDraft
+	return c, nil
+}
+
 // Slugify returns title as a URL slug, or [untitledSlug] when it holds no
 // slug characters.
 func Slugify(title string) string {

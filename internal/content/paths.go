@@ -143,27 +143,27 @@ func depthOf(path, routeWord string) int {
 // parent, or the reason it has no place.
 func placeUnder(t Type, parent *Content, slug string, height int) (string, *uuid.UUID, error) {
 	prefix := t.RouteWord
-	var held *uuid.UUID
+	var parentID *uuid.UUID
 	if parent != nil {
-		if err := admits(t, *parent, height); err != nil {
+		if err := validateParent(t, *parent, height); err != nil {
 			return "", nil, err
 		}
 		prefix = parent.Path
-		held = &parent.ID
+		parentID = &parent.ID
 	}
 	path := AddressUnder(prefix, slug)
 	if err := guardAddress(path); err != nil {
 		return "", nil, err
 	}
-	return path, held, nil
+	return path, parentID, nil
 }
 
-// admits returns the reason the parent cannot hold content of the type carrying height.
-func admits(t Type, parent Content, height int) error {
+// validateParent returns the reason the parent cannot hold content of the type carrying height.
+func validateParent(t Type, parent Content, height int) error {
 	if !t.Hierarchical {
 		return ErrNotHierarchical
 	}
-	if parent.Type != t.Key {
+	if parent.Type != t.Key || parent.Status == StatusAutoDraft {
 		return ErrParentType
 	}
 	if parent.Status == StatusTrash {

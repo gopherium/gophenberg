@@ -27,6 +27,7 @@ func TestParseStatusAcceptsEveryStoredStatus(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []content.Status{
+		content.StatusAutoDraft,
 		content.StatusDraft,
 		content.StatusPending,
 		content.StatusPrivate,
@@ -91,7 +92,8 @@ func TestTransitionMatrix(t *testing.T) {
 	editable := []content.Status{
 		content.StatusDraft, content.StatusPending, content.StatusPrivate, content.StatusPublished,
 	}
-	all := append(append([]content.Status{}, editable...), content.StatusScheduled, content.StatusTrash)
+	all := append(append([]content.Status{}, editable...),
+		content.StatusAutoDraft, content.StatusScheduled, content.StatusTrash)
 
 	for _, from := range all {
 		for _, to := range all {
@@ -122,7 +124,30 @@ func wantsTransition(from, to content.Status) bool {
 	if to == content.StatusScheduled || to == content.StatusTrash || from == content.StatusTrash {
 		return false
 	}
-	return true
+	return to != content.StatusAutoDraft
+}
+
+func TestListedStatusesHoldsEveryStatusButAutoDraft(t *testing.T) {
+	t.Parallel()
+
+	want := []content.Status{
+		content.StatusDraft, content.StatusPending, content.StatusPrivate,
+		content.StatusScheduled, content.StatusPublished, content.StatusTrash,
+	}
+
+	if got := content.ListedStatuses(); !slices.Equal(got, want) {
+		t.Errorf("ListedStatuses() = %v, want %v", got, want)
+	}
+}
+
+func TestListedStatusesReturnsAListTheCallerMayChange(t *testing.T) {
+	t.Parallel()
+
+	content.ListedStatuses()[0] = content.StatusAutoDraft
+
+	if got := content.ListedStatuses()[0]; got != content.StatusDraft {
+		t.Errorf("ListedStatuses() starts with %q after a caller changed its copy, want %q", got, content.StatusDraft)
+	}
 }
 
 func TestTransitionStampsPublishedAtOnce(t *testing.T) {
@@ -223,7 +248,7 @@ func TestEditableAllowsAnItemOutOfTheTrash(t *testing.T) {
 	t.Parallel()
 
 	statuses := []content.Status{
-		content.StatusDraft, content.StatusPending, content.StatusPrivate,
+		content.StatusAutoDraft, content.StatusDraft, content.StatusPending, content.StatusPrivate,
 		content.StatusScheduled, content.StatusPublished,
 	}
 	for _, status := range statuses {

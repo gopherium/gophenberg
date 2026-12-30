@@ -185,6 +185,37 @@ func TestNewRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestNewAutoDraftReturnsAnAutoDraftAtTheTopLevel(t *testing.T) {
+	t.Parallel()
+
+	author := uuid.Must(uuid.NewV7())
+
+	p, err := content.NewAutoDraft(postType(), "", author)
+
+	if err != nil {
+		t.Fatalf("NewAutoDraft() error = %v, want nil", err)
+	}
+	if p.Status != content.StatusAutoDraft {
+		t.Errorf("Status = %q, want %q", p.Status, content.StatusAutoDraft)
+	}
+	if p.ParentID != nil || p.Path != "untitled" {
+		t.Errorf("ParentID, Path = %v, %q, want no parent and the path untitled", p.ParentID, p.Path)
+	}
+	if p.ID == uuid.Nil || p.AuthorID != author || p.PublishedAt != nil {
+		t.Errorf("NewAutoDraft() = %+v, want an id, the author and no publication date", p)
+	}
+}
+
+func TestNewAutoDraftReportsTheErrorNewReports(t *testing.T) {
+	t.Parallel()
+
+	p, err := content.NewAutoDraft(postType(), "", uuid.Nil)
+
+	if !errors.Is(err, content.ErrInvalidAuthor) || p.Status != "" {
+		t.Errorf("NewAutoDraft() with no author = %+v, %v, want nothing and %v", p, err, content.ErrInvalidAuthor)
+	}
+}
+
 func TestUnknownTypeNamesTheTypeItWasAskedFor(t *testing.T) {
 	t.Parallel()
 
