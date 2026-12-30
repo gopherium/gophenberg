@@ -5,6 +5,7 @@ package devsite
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
 )
 
 // notesPlugin returns the plugin notes in a new folder with goMod as its go.mod.
@@ -75,7 +77,7 @@ func TestASiteFromAFolderTakesTheWholeCoreFromThere(t *testing.T) {
 	}
 }
 
-func TestASiteFromAReleaseRequiresThatRelease(t *testing.T) {
+func TestASiteFromAReleaseTakesThatReleaseAlone(t *testing.T) {
 	t.Parallel()
 
 	source, err := coreIn(standInCore(t), standInRelease)
@@ -92,8 +94,15 @@ func TestASiteFromAReleaseRequiresThatRelease(t *testing.T) {
 	if got := requiredVersion(goMod, corePath); got != "v"+standInRelease {
 		t.Errorf("the site requires Gophenberg %q, want v%s", got, standInRelease)
 	}
-	if got := replacements(goMod); len(got) != 1 || got["example.com/notes"] != p.folder {
-		t.Errorf("the site replaces %v, want the plugin alone", got)
+	replacedModules := map[string]module.Version{}
+	for _, replace := range goMod.Replace {
+		replacedModules[replace.Old.Path] = replace.New
+	}
+	want := map[string]module.Version{
+		"example.com/notes": {Path: p.folder}, corePath: {Path: corePath, Version: "v" + standInRelease},
+	}
+	if !maps.Equal(replacedModules, want) {
+		t.Errorf("the site replaces %v, want %v", replacedModules, want)
 	}
 }
 

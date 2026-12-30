@@ -462,7 +462,7 @@ func TestAReleaseIsDownloadedAndBuiltFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("downloadCore() = %v, want the release", err)
 	}
-	p := notesPlugin(t, notesGoMod)
+	p := notesPlugin(t, notesGoMod+"\nrequire github.com/gopherium/gophenberg v0.99.0\n")
 	if err := writeModule(s.path(moduleFolderName), source, p); err != nil {
 		t.Fatalf("writing the module of the site: %v", err)
 	}

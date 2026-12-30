@@ -108,7 +108,7 @@ func wiringOf(folder string, source core) wire.Config {
 	return cfg
 }
 
-// siteGoMod returns the go.mod of authorPlugin's site on source, with the SDK of source too when it is a folder.
+// siteGoMod returns the go.mod of authorPlugin's site on source alone, with its SDK too when source is a folder.
 func siteGoMod(source core, authorPlugin plugin) []byte {
 	goMod := new(modfile.File)
 	_ = goMod.AddModuleStmt(sitePath)
@@ -121,6 +121,8 @@ func siteGoMod(source core, authorPlugin plugin) []byte {
 		_ = goMod.AddReplace(corePath, "", source.folder, "")
 		_ = goMod.AddReplace(sdkPath, "", filepath.Join(source.folder, "sdk"), "")
 		_ = goMod.AddReplace(sdkTestPath, "", filepath.Join(source.folder, "sdk", "sdktest"), "")
+	} else {
+		_ = goMod.AddReplace(corePath, "", corePath, "v"+source.release)
 	}
 	text, _ := goMod.Format()
 	return text
