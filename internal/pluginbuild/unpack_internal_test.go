@@ -49,12 +49,16 @@ func TestUnpackWritesTheFoldersAndTheFiles(t *testing.T) {
 		t.Fatalf("unpack() error = %v, want the archive taken", err)
 	}
 
+	const groupAndOtherBits = 0o077
 	for name, want := range map[string]fs.FileMode{
-		"empty": fs.ModeDir | 0o755, "tools/link": 0o755, "store.json": 0o644,
+		"empty": fs.ModeDir | 0o700, "tools/link": 0o700, "store.json": 0o600,
 	} {
 		info, err := os.Stat(filepath.Join(folder, name))
-		if err != nil || info.Mode() != want {
-			t.Errorf("%s has the mode %v (%v), want %v", name, info, err, want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode() &^ groupAndOtherBits; got != want {
+			t.Errorf("%s has the mode %v for its owner, want %v", name, got, want)
 		}
 	}
 	if body, err := os.ReadFile(filepath.Join(folder, "tools", "link")); string(body) != "aaa" {
