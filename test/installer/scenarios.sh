@@ -643,7 +643,7 @@ compile_plugin() {
 	local folder="$work/plugin-$1" module_cache
 	module_cache="$(go env GOMODCACHE)"
 	write_plugin_module "$1"
-	GOMODCACHE="$work/plugin-module-cache" GONOSUMDB="$plugin_module" \
+	GOMODCACHE="$work/plugin-module-cache" GOSUMDB=off \
 		GOPROXY="file://$module_proxy,file://$module_cache/cache/download,https://proxy.golang.org" \
 		"$plugin_compiler" "$(store_folder)" "$plugin_module" "v$1" "$folder"
 	(cd "$folder" && tar -czf "$plugin_repository/counter_$1.tar.gz" -- *)
