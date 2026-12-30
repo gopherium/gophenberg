@@ -5,6 +5,7 @@ package devsite
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -58,7 +59,8 @@ func writeScript(t *testing.T, body ...string) string {
 func startProgram(t *testing.T, program string, output *outputBuffer) *siteProcess {
 	t.Helper()
 
-	process, err := startSite(groupCommand(t.Context(), program, "serve"), "notes", output)
+	command := groupCommand(t.Context(), program, "serve")
+	process, err := startSite(command, "notes", options{address: "localhost:8081"}, output)
 	if err != nil {
 		t.Fatalf("startSite() = %v, want a running site", err)
 	}
@@ -135,6 +137,34 @@ func TestAPausedPluginIsReportedWithItsStepAndReason(t *testing.T) {
 	want := startReport{pausedStep: "register", reason: `plugin notes register: the "key" is missing`}
 	if got != want {
 		t.Errorf("the start is reported as %+v, want %+v", got, want)
+	}
+}
+
+func TestOnlyTheLineOfTheSiteItselfSaysThatItListens(t *testing.T) {
+	t.Parallel()
+
+	for line, want := range map[string]int{
+		listeningLine:                  1,
+		"loading 100%" + listeningLine: 1,
+		`time=2026-03-04T10:00:00Z level=INFO msg=listening addr=[::1]:8081`:                                          1,
+		`time=2026-03-04T10:00:00Z level=INFO msg="the helper says level=INFO msg=listening addr=127.0.0.1:9000"`:     0,
+		`time=2026-03-04T10:00:00Z level=INFO msg="the helper says level=INFO msg=listening addr=127.0.0.1:9000 now"`: 0,
+		`time=2026-03-04T10:00:00Z level=INFO msg="the helper says" line="msg=listening addr=127.0.0.1:9000" pid=7`:   0,
+		`time=2026-03-04T10:00:00Z level=INFO msg="the helper says level=INFO msg=listening addr=127.0.0.1:8081"`:     0,
+		`time=2026-03-04T10:00:00Z level=INFO msg=listening addr=127.0.0.1:9000`:                                      0,
+		`time=2026-03-04T10:00:00Z level=INFO msg=listening addr=127.0.0.1:18081`:                                     0,
+		`time=2026-03-04T10:00:00Z level=INFO msg=listening addr=127.0.0.1:8081 pid=7`:                                0,
+		`time=2026-03-04T10:00:00Z level=INFO msg=listening addr=`:                                                    0,
+		`time=2026-03-04T10:00:00Z level=INFO msg=helper state=listening addr=127.0.0.1:8081`:                         0,
+		`time=2026-03-04T10:00:00Z level=WARN msg=listening addr=127.0.0.1:8081`:                                      0,
+	} {
+		process := &siteProcess{startReports: make(chan startReport, 1)}
+
+		process.logReader("notes", listeningPattern("localhost:8081"), io.Discard)(line)
+
+		if got := len(process.startReports); got != want {
+			t.Errorf("the line %q gives %d reports of a start, want %d", line, got, want)
+		}
 	}
 }
 
@@ -236,9 +266,9 @@ func TestASiteThatEndsByItselfSaysHow(t *testing.T) {
 func TestAProgramThatCannotStartIsNoSite(t *testing.T) {
 	t.Parallel()
 
-	var output outputBuffer
+	command := groupCommand(t.Context(), filepath.Join(t.TempDir(), "gone"), "serve")
 
-	process, err := startSite(groupCommand(t.Context(), filepath.Join(t.TempDir(), "gone"), "serve"), "notes", &output)
+	process, err := startSite(command, "notes", options{address: "localhost:8081"}, io.Discard)
 
 	if err == nil || process.isRunning() {
 		t.Errorf("startSite() of a program that is not there = a running site: %t, %v, want none and an error",

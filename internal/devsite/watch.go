@@ -122,7 +122,7 @@ func (r *runner) restartOnCopy(ctx context.Context) error {
 func (r *runner) startSite(ctx context.Context) error {
 	command := r.site.command(context.WithoutCancel(ctx), r.lastStart.environ, r.site.path(programName), "serve")
 	command.WaitDelay = r.options.stopLimit()
-	process, err := startSite(command, r.plugin.manifest.ID, r.cfg.Stderr)
+	process, err := startSite(command, r.plugin.manifest.ID, r.options, r.cfg.Stderr)
 	r.process, r.startNoticeTimer = process, time.After(r.options.startNotice)
 	return err
 }

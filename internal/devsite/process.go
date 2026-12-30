@@ -8,19 +8,16 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"os/exec"
 	"regexp"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 )
 
 // pausedPattern matches the line a site logs for a plugin it pauses: the plugin, the step and the reason.
 var pausedPattern = regexp.MustCompile(`msg="plugin paused" plugin=(\S+) step=(\S+) error=(.+)$`)
-
-// listeningMark is in the line a site logs once it answers.
-const listeningMark = "msg=listening addr="
 
 // startReport is how a start went for the plugin: the step it was paused at and why, both empty when it is active.
 type startReport struct {
@@ -57,13 +54,13 @@ func killGroup(command *exec.Cmd) error {
 	return syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
 }
 
-// startSite starts command, one of groupCommand, as the site of the plugin id, passing its log on to output.
-func startSite(command *exec.Cmd, id string, output io.Writer) (*siteProcess, error) {
+// startSite starts command, one of groupCommand, as the site of the plugin id under o, passing its log on to output.
+func startSite(command *exec.Cmd, id string, o options, output io.Writer) (*siteProcess, error) {
 	input, _ := command.StdinPipe()
 	process := &siteProcess{
 		command: command, input: input, startReports: make(chan startReport, 1), done: make(chan struct{}),
 	}
-	log := &lineWriter{handle: process.logReader(id, output)}
+	log := &lineWriter{handle: process.logReader(id, listeningPattern(o.address), output)}
 	command.Stdout, command.Stderr = log, log
 	if err := command.Start(); err != nil {
 		return &siteProcess{}, err
@@ -77,8 +74,14 @@ func startSite(command *exec.Cmd, id string, output io.Writer) (*siteProcess, er
 	return process, nil
 }
 
-// logReader returns what passes each line of the site's log on to output and reports the start of the plugin id.
-func (p *siteProcess) logReader(id string, output io.Writer) func(string) {
+// listeningPattern returns the pattern of the line the site at address logs once it answers.
+func listeningPattern(address string) *regexp.Regexp {
+	_, port, _ := net.SplitHostPort(address)
+	return regexp.MustCompile(`level=INFO msg=listening addr=[^\s"]+:` + port + `$`)
+}
+
+// logReader returns what passes the site's log on to output and reports the start of the plugin id at answerPattern.
+func (p *siteProcess) logReader(id string, answerPattern *regexp.Regexp, output io.Writer) func(string) {
 	var report startReport
 	isReported := false
 	return func(line string) {
@@ -87,7 +90,7 @@ func (p *siteProcess) logReader(id string, output io.Writer) func(string) {
 			reason, _ := strconv.Unquote(match[3])
 			report = startReport{pausedStep: match[2], reason: cmp.Or(reason, match[3])}
 		}
-		if strings.Contains(line, listeningMark) && !isReported {
+		if answerPattern.MatchString(line) && !isReported {
 			isReported = true
 			p.startReports <- report
 		}

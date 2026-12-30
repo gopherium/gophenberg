@@ -293,8 +293,10 @@ func TestABuiltSiteHoldsThePlugin(t *testing.T) {
 		t.Fatalf("build() = %v, saying %s", err, output)
 	}
 
+	command := groupCommand(t.Context(), s.path(programName), "serve")
+	command.Env = []string{"GOPHENBERG_ADDR=localhost:8082"}
 	var output outputBuffer
-	process, err := startSite(groupCommand(t.Context(), s.path(programName), "serve"), "notes", &output)
+	process, err := startSite(command, "notes", options{address: "localhost:8082"}, &output)
 	if err != nil {
 		t.Fatalf("starting the site: %v", err)
 	}
@@ -339,11 +341,11 @@ func TestASiteEndsAfterItsInputWithAllItStarted(t *testing.T) {
 	for _, hang := range []string{"", "yes"} {
 		command := groupCommand(t.Context(), s.path(programName), "serve")
 		command.Env = []string{
-			"GOPHENBERG_PLUGIN_NOTES__HANG=" + hang, "GOPHENBERG_DEV_STOP_LIMIT=20ms",
+			"GOPHENBERG_ADDR=localhost:8082", "GOPHENBERG_PLUGIN_NOTES__HANG=" + hang, "GOPHENBERG_DEV_STOP_LIMIT=20ms",
 			"PATH=" + os.Getenv("PATH"),
 		}
 		run := &commandRun{}
-		process, err := startSite(command, "notes", &run.stderr)
+		process, err := startSite(command, "notes", options{address: "localhost:8082"}, &run.stderr)
 		if err != nil {
 			t.Fatalf("starting the site: %v", err)
 		}
@@ -367,13 +369,14 @@ func TestASiteWhoseOutputNobodyReadsStopsInOrder(t *testing.T) {
 		t.Fatalf("build() = %v, saying %s", err, output)
 	}
 	command := exec.Command(s.path(programName), "serve")
+	command.Env = []string{"GOPHENBERG_ADDR=localhost:8082"}
 	input, inputErr := command.StdinPipe()
 	output, outputErr := command.StdoutPipe()
 	if err := errors.Join(inputErr, outputErr, command.Start()); err != nil {
 		t.Fatalf("starting the site: %v", err)
 	}
 	lines := bufio.NewScanner(output)
-	for lines.Scan() && !strings.Contains(lines.Text(), listeningMark) {
+	for lines.Scan() && !listeningPattern("localhost:8082").MatchString(lines.Text()) {
 	}
 	if err := errors.Join(lines.Err(), output.Close()); err != nil {
 		t.Fatalf("closing the output of the site: %v", err)
