@@ -104,25 +104,25 @@ func (s *memoryContent) holdTargets(c content.Content, before content.Values) er
 	}
 	kept := content.HeldIdentities(declared.Fields, before)
 	for _, ft := range pointing {
-		if err := s.targetsAllowed(ft, kept[ft.Field.ID]); err != nil {
+		if err := s.validateTargets(ft, kept[ft.Field.ID]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// targetsAllowed reports whether every target the field names may be stored.
-func (s *memoryContent) targetsAllowed(ft content.FieldTargets, kept map[uuid.UUID]bool) error {
-	for _, target := range ft.Targets {
-		held, found := s.items[target]
-		if !found {
-			if kept[target] {
+// validateTargets reports whether every target the field names may be stored.
+func (s *memoryContent) validateTargets(fieldTargets content.FieldTargets, keptIDs map[uuid.UUID]bool) error {
+	for _, target := range fieldTargets.Targets {
+		stored, found := s.items[target]
+		if !found || stored.Status == content.StatusAutoDraft {
+			if keptIDs[target] {
 				continue
 			}
 			return fmt.Errorf("%w: %s", content.ErrTargetNotFound, target)
 		}
-		if held.Type != ft.Field.RelatesTo {
-			return fmt.Errorf("%w: %s holds %s", content.ErrTargetType, ft.Field.Key, held.Type)
+		if stored.Type != fieldTargets.Field.RelatesTo {
+			return fmt.Errorf("%w: %s holds %s", content.ErrTargetType, fieldTargets.Field.Key, stored.Type)
 		}
 	}
 	return nil
@@ -430,7 +430,7 @@ func (s *memoryContent) fileable(c content.Content) (string, error) {
 	if err := s.nestable(c); err != nil {
 		return "", err
 	}
-	return s.parentHolds(*c.ParentID, c.ID)
+	return s.parentPath(*c.ParentID, c.ID)
 }
 
 // movable returns the prefix an edit files the item under, its type's route word at the top, or why it may not move.
@@ -444,7 +444,7 @@ func (s *memoryContent) movable(c, stored content.Content) (string, error) {
 	if sameParent(stored.ParentID, c.ParentID) {
 		return content.AddressPrefix(c.Path, c.Slug), nil
 	}
-	return s.parentHolds(*c.ParentID, c.ID)
+	return s.parentPath(*c.ParentID, c.ID)
 }
 
 // routeWordOf returns the stored type's route word, or the error naming a type it lacks, the caller holding the lock.
@@ -456,16 +456,16 @@ func (s *memoryContent) routeWordOf(key string) (string, error) {
 	return held.RouteWord, nil
 }
 
-// parentHolds returns the parent's address, refusing one gone, in the trash, or under the item.
-func (s *memoryContent) parentHolds(id, child uuid.UUID) (string, error) {
-	parent, found := s.items[id]
-	if !found {
+// parentPath returns the parent's address, unless it is gone, an auto-draft, in the trash or under the item.
+func (s *memoryContent) parentPath(parentID, childID uuid.UUID) (string, error) {
+	parent, found := s.items[parentID]
+	if !found || parent.Status == content.StatusAutoDraft {
 		return "", content.ErrParentType
 	}
 	if parent.Status == content.StatusTrash {
 		return "", content.ErrParentTrashed
 	}
-	if s.chainHolds(id, child) {
+	if s.chainHolds(parentID, childID) {
 		return "", content.ErrCycle
 	}
 	return parent.Path, nil
@@ -707,7 +707,7 @@ func (s *memoryContent) List(_ context.Context, f content.Filter) ([]content.Lis
 	defer s.mu.Unlock()
 	matched := make([]content.ListedItem, 0, len(s.items))
 	for _, stored := range s.items {
-		if stored.Type == f.Type && keeps(f, stored) && narrowed(stored.Fields, f.Fields) {
+		if stored.Type == f.Type && matchesFilter(f, stored) && narrowed(stored.Fields, f.Fields) {
 			matched = append(matched, s.listed(stored))
 		}
 	}
@@ -728,17 +728,20 @@ func (s *memoryContent) listed(stored content.Content) content.ListedItem {
 	}
 }
 
-// keeps reports whether the item stands within the statuses, authors, dates and words the filter narrows to.
-func keeps(f content.Filter, item content.Content) bool {
-	at := listDate(item)
+// matchesFilter reports whether the item stands within the statuses, authors, dates and words the filter narrows to.
+func matchesFilter(f content.Filter, item content.Content) bool {
+	if len(f.Statuses) == 0 {
+		f.Statuses = content.ListedStatuses()
+	}
+	listedAt := listDate(item)
 	switch {
-	case len(f.Statuses) > 0 && !slices.Contains(f.Statuses, item.Status):
+	case !slices.Contains(f.Statuses, item.Status):
 		return false
 	case len(f.Authors) > 0 && !slices.Contains(f.Authors, item.AuthorID):
 		return false
 	case slices.Contains(f.ExcludeAuthors, item.AuthorID):
 		return false
-	case f.Before != nil && !at.Before(*f.Before), f.After != nil && !at.After(*f.After):
+	case f.Before != nil && !listedAt.Before(*f.Before), f.After != nil && !listedAt.After(*f.After):
 		return false
 	}
 	search := strings.ToLower(f.Search)

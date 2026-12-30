@@ -1003,7 +1003,7 @@ func (s *memoryTypes) handRootOver(at time.Time) (typeCarry, error) {
 	return typeCarry{}, nil
 }
 
-// Delete removes the type, or reports it missing, still holding content or still targeted by a stored relation field.
+// Delete removes the type and its auto-drafts, or reports it missing, still in use or targeted by a relation field.
 func (s *memoryTypes) Delete(ctx context.Context, key string) error {
 	if s.holdsContent(ctx, key) {
 		return content.ErrTypeInUse
@@ -1016,6 +1016,9 @@ func (s *memoryTypes) Delete(ctx context.Context, key string) error {
 				return err
 			}
 			s.types = append(s.types[:i], s.types[i+1:]...)
+			if s.content != nil {
+				s.content.deleteAutoDraftsOfType(key)
+			}
 			return nil
 		}
 	}
@@ -1040,7 +1043,7 @@ func (s *memoryTypes) Nested(ctx context.Context, key string) (int, error) {
 	return held, nil
 }
 
-// holdsContent reports whether the scenario's content store holds items of the type.
+// holdsContent reports whether the scenario's content store holds items of the type other than auto-drafts.
 func (s *memoryTypes) holdsContent(ctx context.Context, key string) bool {
 	if s.content == nil {
 		return false
