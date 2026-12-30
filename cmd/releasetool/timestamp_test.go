@@ -246,7 +246,7 @@ func TestTimestampRefusesAKeyListASiteRefuses(t *testing.T) {
 		}, "reading the update site"},
 		"a -release that is no Ed25519 key": {func(site *testSite) []string {
 			return append(site.flags(), "-release", p256Multikey(t))
-		}, "refused -release"},
+		}, "rejected -release"},
 	} {
 		site := newTestSite(t)
 		args := tc.arrange(site)

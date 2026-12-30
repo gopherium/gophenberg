@@ -45,9 +45,9 @@ func keyFlags(flags *flag.FlagSet) map[update.Role]*string {
 	}
 }
 
-// missingKey reports whether -release, -standby or -timestamp was left out.
-func missingKey(named map[update.Role]*string) bool {
-	return slices.ContainsFunc(listedRoles, func(role update.Role) bool { return *named[role] == "" })
+// isKeyMissing reports whether the flag of one of roles was left out.
+func isKeyMissing(multikeys map[update.Role]*string, roles []update.Role) bool {
+	return slices.ContainsFunc(roles, func(role update.Role) bool { return *multikeys[role] == "" })
 }
 
 // String returns an empty string.
@@ -68,9 +68,9 @@ func (r *rootFlags) Set(value string) error {
 	return nil
 }
 
-// check refuses flags that leave out the clone or one of its three keys.
+// check rejects flags that leave out the clone or one of its three keys.
 func (s *siteFlags) check(command string) error {
-	if s.clone == "" || missingKey(s.pins) {
+	if s.clone == "" || isKeyMissing(s.pins, coreRoles) {
 		return usageError{command + " needs -site, a clone of the update site, and -release, -standby and " +
 			"-timestamp, the Multikeys its key list names"}
 	}
@@ -79,7 +79,7 @@ func (s *siteFlags) check(command string) error {
 
 // keyList reads the key list of the clone as a site does at now, refusing one naming other core keys than the flags.
 func (s *siteFlags) keyList(now time.Time) (update.KeyList, error) {
-	pinned, err := listedKeys(s.pins)
+	pinned, err := listedKeys(s.pins, coreRoles)
 	if err != nil {
 		return update.KeyList{}, err
 	}
@@ -109,7 +109,7 @@ func (s *siteFlags) trustedRoots() []*ecdsa.PublicKey {
 // coreKeys returns a copy of keys without those that sign the files of a plugin repository.
 func coreKeys(keys []update.ListedKey) []update.ListedKey {
 	return slices.DeleteFunc(slices.Clone(keys), func(key update.ListedKey) bool {
-		return key.Role == update.RolePluginList || key.Role == update.RolePluginTimestamp
+		return slices.Contains(pluginRoles, key.Role)
 	})
 }
 

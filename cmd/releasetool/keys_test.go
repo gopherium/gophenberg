@@ -82,6 +82,38 @@ func TestKeysWritesAKeyListOfTheReleaseKeyTheStandbyAndTheTimestampKey(t *testin
 	}
 }
 
+func TestKeysAddsTheKeysOfAPluginRepository(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	listKey, timestampKey := signerMultikey(t), signerMultikey(t)
+
+	got := runTool("keys", "-release", signerMultikey(t), "-standby", signerMultikey(t), "-timestamp",
+		signerMultikey(t), "-plugin-list", listKey, "-plugin-timestamp", timestampKey)
+
+	if got.code != 0 {
+		t.Fatalf("keys with the keys of a plugin repository = %d, %q, want 0", got.code, got.stderr)
+	}
+	keyList, root := writeFile(t, dir, "keys.json", got.stdout), newTestP256(t)
+	got = runTool("sign-keys", "-key", writeFile(t, dir, "root.pem", plainPEM(t, root)), keyList)
+	if got.code != 0 {
+		t.Fatalf("sign-keys = %d, %q, want 0", got.code, got.stderr)
+	}
+	list, err := readList(t, keyList, root)
+	if err != nil {
+		t.Fatalf("the signed key list = %v, want a site to take it", err)
+	}
+	want := []update.ListedKey{
+		{Role: update.RolePluginList, Multikey: listKey}, {Role: update.RolePluginTimestamp, Multikey: timestampKey},
+	}
+	if len(list.Keys) != 5 || !slices.Equal(list.Keys[3:], want) {
+		t.Errorf("keys listed %+v, want the two plugin keys after the three core keys", list.Keys)
+	}
+	if pluginKeys, err := list.PluginKeys(); err != nil || len(pluginKeys.List) != 1 || len(pluginKeys.Timestamp) != 1 {
+		t.Errorf("PluginKeys() = %+v, %v, want one key for each role", pluginKeys, err)
+	}
+}
+
 func TestKeysTakesASerialAndAValidity(t *testing.T) {
 	t.Parallel()
 
@@ -102,7 +134,7 @@ func TestKeysTakesASerialAndAValidity(t *testing.T) {
 func TestKeysRefusesAMissingOrWrongKey(t *testing.T) {
 	t.Parallel()
 
-	release, standby, timestamp := signerMultikey(t), signerMultikey(t), signerMultikey(t)
+	release, standby, timestamp, pluginKey := signerMultikey(t), signerMultikey(t), signerMultikey(t), signerMultikey(t)
 	keys := func(release, standby, timestamp string, more ...string) []string {
 		return append([]string{"-release", release, "-standby", standby, "-timestamp", timestamp}, more...)
 	}
@@ -121,6 +153,16 @@ func TestKeysRefusesAMissingOrWrongKey(t *testing.T) {
 		"the release key as the timestamp key": {args: keys(release, standby, release), code: 1},
 		"the release key as the standby":       {args: keys(release, release, timestamp), code: 1},
 		"a flag it does not know":              {args: []string{"-root", release}, code: 2},
+		"a plugin list key alone": {
+			args: keys(release, standby, timestamp, "-plugin-list", pluginKey), code: 2},
+		"a plugin timestamp key alone": {
+			args: keys(release, standby, timestamp, "-plugin-timestamp", pluginKey), code: 2},
+		"a plugin list key on P-256": {
+			args: keys(release, standby, timestamp, "-plugin-list", p256Multikey(t), "-plugin-timestamp", pluginKey), code: 1},
+		"the release key as the plugin list key": {
+			args: keys(release, standby, timestamp, "-plugin-list", release, "-plugin-timestamp", pluginKey), code: 1},
+		"one key for both plugin roles": {
+			args: keys(release, standby, timestamp, "-plugin-list", pluginKey, "-plugin-timestamp", pluginKey), code: 1},
 	} {
 		if got := runTool(append([]string{"keys"}, tc.args...)...); got.code != tc.code {
 			t.Errorf("keys with %s = %d, %q, want %d", name, got.code, got.stderr, tc.code)
