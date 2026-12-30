@@ -326,7 +326,7 @@ func TestAFailedBuildNamesTheFileAsTheAuthorKnowsIt(t *testing.T) {
 	}
 }
 
-func TestASiteThatDoesNotStopEndsAfterItsInputWithAllItStarted(t *testing.T) {
+func TestASiteEndsAfterItsInputWithAllItStarted(t *testing.T) {
 	t.Parallel()
 
 	s, folder := newSite(t), notesPlugin(t, notesGoMod).folder
@@ -336,24 +336,27 @@ func TestASiteThatDoesNotStopEndsAfterItsInputWithAllItStarted(t *testing.T) {
 	if output, err := build(t.Context(), t, s, folder); err != nil {
 		t.Fatalf("build() = %v, saying %s", err, output)
 	}
-	command := groupCommand(t.Context(), s.path(programName), "serve")
-	command.Env = []string{
-		"GOPHENBERG_PLUGIN_NOTES__HANG=yes", "GOPHENBERG_DEV_STOP_LIMIT=20ms", "PATH=" + os.Getenv("PATH"),
-	}
-	run := &commandRun{}
-	process, err := startSite(command, "notes", &run.stderr)
-	if err != nil {
-		t.Fatalf("starting the site: %v", err)
-	}
-	t.Cleanup(func() { _ = killGroup(process.command) })
-	nextValue(t, process.startReports, "report of the start")
+	for _, hang := range []string{"", "yes"} {
+		command := groupCommand(t.Context(), s.path(programName), "serve")
+		command.Env = []string{
+			"GOPHENBERG_PLUGIN_NOTES__HANG=" + hang, "GOPHENBERG_DEV_STOP_LIMIT=20ms",
+			"PATH=" + os.Getenv("PATH"),
+		}
+		run := &commandRun{}
+		process, err := startSite(command, "notes", &run.stderr)
+		if err != nil {
+			t.Fatalf("starting the site: %v", err)
+		}
+		t.Cleanup(func() { _ = killGroup(process.command) })
+		nextValue(t, process.startReports, "report of the start")
 
-	if err := process.input.Close(); err != nil {
-		t.Fatalf("closing the input of the site: %v", err)
-	}
+		if err := process.input.Close(); err != nil {
+			t.Fatalf("closing the input of the site: %v", err)
+		}
 
-	awaitGone(t, run.helperPID(t))
-	nextValue(t, process.done, "end of the site")
+		awaitGone(t, run.helperPID(t))
+		nextValue(t, process.done, "end of the site")
+	}
 }
 
 func TestASiteWhoseOutputNobodyReadsStopsInOrder(t *testing.T) {

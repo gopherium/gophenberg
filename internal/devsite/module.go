@@ -33,12 +33,14 @@ const stopSource = `package main
 import (
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 )
 
-// init stops the site when its input ends, killing it when it still runs after the stop limit.
+// init stops the site when its input ends, killing all that still runs in its process group after the stop limit.
 func init() {
 	if len(os.Args) < 2 || os.Args[1] != "serve" {
 		return
@@ -47,11 +49,11 @@ func init() {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
-		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 		if err == nil {
-			time.Sleep(stopLimit)
-			_ = syscall.Kill(-os.Getpid(), syscall.SIGKILL)
+			wholeSeconds := strconv.Itoa(int(stopLimit.Seconds()) + 1)
+			_ = exec.Command("/bin/sh", "-c", "sleep "+wholeSeconds+" && kill -9 0").Start()
 		}
+		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	}()
 }
 `
