@@ -5,8 +5,8 @@ description: How a plugin ships numbered SQL files for its own tables, and how t
 
 A plugin can keep its data in tables of its own. It ships SQL files
 that create them, and the site runs those files for it. This page
-shows how, with the example plugin in
-[`examples/events`](https://github.com/gopherium/gophenberg/tree/main/examples/events),
+shows how, with the example plugin
+[`gophenberg-events`](https://github.com/gopherium/gophenberg-events),
 which keeps reservations for events.
 
 ## Migration files
@@ -25,7 +25,7 @@ a file marked `-- +goose ENVSUB ON`, since a file runs as it is
 written, with nothing taken from the site's environment.
 
 The example ships one file,
-[`00001_create_reservations.sql`](https://github.com/gopherium/gophenberg/blob/main/examples/events/migrations/shared/00001_create_reservations.sql).
+[`00001_create_reservations.sql`](https://github.com/gopherium/gophenberg-events/blob/main/migrations/shared/00001_create_reservations.sql).
 It creates the table `plugin_events__reservations` and an index on
 it.
 
@@ -251,16 +251,18 @@ short, see [the database](/extending/the-plugin-sdk/#the-database).
 
 ## Try the example
 
-Only the development command `cmd/gophenberg-examples` carries the
-plugins under `examples/`, so no release ships `events`. Start it on
-the database [local development](/start/local-development/) sets up:
+You need Go and the `gophenberg` program, see
+[run a plugin](/extending/run-a-plugin/). Get the example's code and
+run it on a site of its own, which keeps its data in SQLite:
 
 ```sh
-make serve-examples
+git clone https://github.com/gopherium/gophenberg-events.git
+cd gophenberg-events
+gophenberg dev
 ```
 
-The log shows `plugin migrations ran` for `events`. Reserve 3 seats,
-then read the total:
+The log shows `plugin migrations ran` for `events`. In a second
+terminal, reserve 3 seats, then read the total:
 
 ```sh
 curl -i -X POST http://localhost:8081/api/plugins/events/reservations -H 'Content-Type: application/json' -d '{"event":"gophercon","seats":3}'
@@ -270,11 +272,10 @@ curl 'http://localhost:8081/api/plugins/events/reservations?event=gophercon'
 The first answers 201, and the second `{"event":"gophercon","seats":3}`.
 A reservation of more seats than the setting `max_seats`, 4 by
 default, answers 400 with `seats must be from 1 to 4`. Stop the site
-and start it again. The total is still there, and the log shows no new
-run for `events`.
+with Ctrl+C and run `gophenberg dev` again. The total is still there,
+and the log shows no new run for `events`.
 
 :::caution
-The example's write route takes reservations with no sign-in, so it
-is for development only, and a later release adds a form token and a
-limit.
+The example takes reservations with no sign-in, and nothing limits how
+often. Do not use it on a public site.
 :::
