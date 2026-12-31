@@ -33,10 +33,13 @@ const (
 	StatusTrash     Status = "trash"
 )
 
-// listedStatuses are the statuses a listing holds when it names none, in the order an error lists them.
+// listedStatuses are the statuses a listing holds when it names none.
 var listedStatuses = []Status{
 	StatusDraft, StatusPending, StatusPrivate, StatusScheduled, StatusPublished, StatusTrash,
 }
+
+// allStatuses are the statuses a content item may hold, in the order an error lists them.
+var allStatuses = append(ListedStatuses(), StatusAutoDraft)
 
 // ListedStatuses returns the statuses a listing holds when it names none.
 func ListedStatuses() []Status {
@@ -46,10 +49,7 @@ func ListedStatuses() []Status {
 // ParseStatus returns the [Status] named by value, or [ErrInvalidStatus].
 func ParseStatus(value string) (Status, error) {
 	status := Status(value)
-	if status == StatusAutoDraft {
-		return status, nil
-	}
-	if err := validateAllowedValue(status, listedStatuses, ErrInvalidStatus, "status_unknown"); err != nil {
+	if err := validateAllowedValue(status, allStatuses, ErrInvalidStatus, "status_unknown"); err != nil {
 		return "", err
 	}
 	return status, nil
