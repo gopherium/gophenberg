@@ -225,8 +225,8 @@ func TestTheBackupJobRunsUnderItsOwnTimeLimit(t *testing.T) {
 	jobs := cronOf(settings, sqliteStores(siteConfig{handle: sqliteDB, fieldDepth: 4}), logger,
 		backup.jobs(schedule)...)
 
-	if report, err := jobs.runs.RunNow(); err != nil || report.Ran != 2 {
-		t.Fatalf("RunNow() = %+v, %v, want the sweep and the backup run once", report, err)
+	if report, err := jobs.runs.RunNow(); err != nil || report.Ran != 3 {
+		t.Fatalf("RunNow() = %+v, %v, want both cleanups and the backup run once", report, err)
 	}
 	if timeToDeadline <= 19*time.Minute || timeToDeadline > 20*time.Minute {
 		t.Errorf("the backup ran with %s left, want its own 20m past the runner's %s", timeToDeadline, settings.timeLimit)

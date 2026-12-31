@@ -160,6 +160,11 @@ func (q contentQueries) CountTrash(ctx context.Context, typeKey string) (int64, 
 	return q.queries.CountTrash(ctx, typeKey)
 }
 
+// DeleteAutoDrafts removes the auto-drafts created before the given time and returns how many.
+func (q contentQueries) DeleteAutoDrafts(ctx context.Context, createdBefore time.Time) (int64, error) {
+	return q.queries.DeleteAutoDrafts(ctx, createdBefore)
+}
+
 // CountContentByAuthor returns how many published and private items of the type each author wrote.
 func (q contentQueries) CountContentByAuthor(ctx context.Context, typeKey string) ([]contentstore.AuthorCount, error) {
 	rows, err := q.queries.CountContentByAuthor(ctx, typeKey)

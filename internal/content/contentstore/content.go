@@ -210,8 +210,11 @@ func (s *Store) listRows(
 	return s.backend.Pool.ListNestedContent(ctx, page)
 }
 
-// narrowing returns the arguments the shared list and count queries narrow the filter by.
+// narrowing returns what the list and count queries narrow by, every status but auto-draft when the filter names none.
 func narrowing(f content.Filter) Narrowing {
+	if len(f.Statuses) == 0 {
+		f.Statuses = content.ListedStatuses()
+	}
 	statuses := make([]string, 0, len(f.Statuses))
 	for _, status := range f.Statuses {
 		statuses = append(statuses, string(status))
@@ -427,7 +430,7 @@ func fileable(ctx context.Context, queries Queries, c content.Content) (string, 
 	if err := nestable(ctx, queries, c); err != nil {
 		return "", err
 	}
-	return parentHolds(ctx, queries, *c.ParentID, c.ID)
+	return lockParentPath(ctx, queries, *c.ParentID, c.ID)
 }
 
 // routeWordOf returns the route word the type answers under, held against a type edit until the write ends.
@@ -470,23 +473,26 @@ func movedUnder(ctx context.Context, queries Queries, c content.Content) (string
 	if !nests {
 		return "", content.ErrNotHierarchical
 	}
-	return parentHolds(ctx, queries, *c.ParentID, c.ID)
+	return lockParentPath(ctx, queries, *c.ParentID, c.ID)
 }
 
-// parentHolds locks the parent and every item above it, returning its address unless gone, trashed or under the item.
-func parentHolds(ctx context.Context, queries Queries, id, child uuid.UUID) (string, error) {
-	if err := queries.LockAncestors(ctx, id); err != nil {
+// lockParentPath locks the parent and the items above it and returns its address, unless it may not hold the item.
+func lockParentPath(ctx context.Context, queries Queries, parentID, childID uuid.UUID) (string, error) {
+	if err := queries.LockAncestors(ctx, parentID); err != nil {
 		return "", err
 	}
-	parent, err := queries.LockParent(ctx, id, child)
+	parent, err := queries.LockParent(ctx, parentID, childID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", content.ErrParentType
 	}
 	if err != nil {
 		return "", err
 	}
-	if content.Status(parent.Status) == content.StatusTrash {
+	switch content.Status(parent.Status) {
+	case content.StatusTrash:
 		return "", content.ErrParentTrashed
+	case content.StatusAutoDraft:
+		return "", content.ErrParentType
 	}
 	if parent.HoldsChild {
 		return "", content.ErrCycle

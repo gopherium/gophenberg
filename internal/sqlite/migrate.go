@@ -60,7 +60,7 @@ func Migrate(ctx context.Context, db *sql.DB, opts MigrateOptions) error {
 		return err
 	}
 	err := dbsqlite.Migrate(ctx, db, dbsqlite.Migrations{
-		Table: versionTable, FS: migrationSource, LockWait: opts.LockWait, LockPoll: opts.LockPoll,
+		Table: versionTable, FS: migrationSource, Go: goMigrations(), LockWait: opts.LockWait, LockPoll: opts.LockPoll,
 	})
 	if err != nil {
 		return fmt.Errorf("sqlite: apply migrations: %w", dbsqlite.Classify(err))

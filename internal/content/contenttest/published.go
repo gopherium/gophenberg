@@ -69,6 +69,7 @@ func findsAPublishedPostByAddress(t *testing.T, s Stores) {
 func hidesEveryStatusButPublished(t *testing.T, s Stores) {
 	author := s.AddAuthor(t, DefaultAuthor)
 	statuses := []content.Status{
+		content.StatusAutoDraft,
 		content.StatusDraft,
 		content.StatusPending,
 		content.StatusPrivate,

@@ -256,17 +256,26 @@ func (s *Store) handRootOver(ctx context.Context, queries Queries, at time.Time)
 	return carryContent(ctx, queries, oldDefault, row.RouteWord)
 }
 
-// Delete removes the type, or reports it missing or still in use.
+// Delete removes the type and its auto-drafts, or reports it missing or still in use.
 func (s *Store) Delete(ctx context.Context, key string) error {
-	rows, err := s.backend.Pool.DeleteContentType(ctx, key)
-	if held := s.errorFor(typeDeleteErrors, err); held != nil {
-		return held
+	err := s.backend.InTx(ctx, func(queries Queries) error {
+		if _, err := queries.LockContentType(ctx, key); err != nil {
+			return err
+		}
+		if err := queries.DeleteAutoDraftsOfType(ctx, key); err != nil {
+			return err
+		}
+		_, err := queries.DeleteContentType(ctx, key)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return content.ErrTypeNotFound
+	}
+	if brokenRule := s.errorFor(typeDeleteErrors, err); brokenRule != nil {
+		return brokenRule
 	}
 	if err != nil {
 		return fmt.Errorf("%s: delete content type: %w", s.backend.Engine, err)
-	}
-	if rows == 0 {
-		return content.ErrTypeNotFound
 	}
 	return nil
 }

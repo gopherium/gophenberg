@@ -37,7 +37,7 @@ var ErrSlugTaken = errors.New("content: slug taken")
 // slugMaxLength bounds a generated slug in characters.
 const slugMaxLength = 200
 
-// untitledSlug is the slug of a content item whose title yields no slug characters.
+// untitledSlug is the slug of an auto-draft and of a content item whose title yields no slug characters.
 const untitledSlug = "untitled"
 
 // untitledSlugPattern matches [untitledSlug] beside the numbers, the id and the trash marks a store adds to it.
@@ -104,6 +104,16 @@ func New(t Type, parent *Content, title string, authorID uuid.UUID) (Content, er
 		CreatedAt: now,
 		UpdatedAt: now,
 	}, nil
+}
+
+// NewAutoDraft returns an auto-draft [Content] of the given type at its top level, slugged [untitledSlug].
+func NewAutoDraft(t Type, title string, authorID uuid.UUID) (Content, error) {
+	c, err := New(t, nil, "", authorID)
+	if err != nil {
+		return Content{}, err
+	}
+	c.Title, c.Status = title, StatusAutoDraft
+	return c, nil
 }
 
 // Slugify returns title as a URL slug, or [untitledSlug] when it holds no

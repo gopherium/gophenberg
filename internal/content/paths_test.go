@@ -375,6 +375,33 @@ func TestReparentRefusesAParentOnItsWayOut(t *testing.T) {
 	}
 }
 
+func TestNewRejectsAnAutoDraftAsTheParent(t *testing.T) {
+	t.Parallel()
+
+	about := mustNew(t, pageType(), nil, "About")
+	about.Status = content.StatusAutoDraft
+
+	_, err := content.New(pageType(), &about, "Team", uuid.Must(uuid.NewV7()))
+
+	if !errors.Is(err, content.ErrParentType) {
+		t.Fatalf("New under an auto-draft error = %v, want %v", err, content.ErrParentType)
+	}
+}
+
+func TestReparentRejectsAnAutoDraftAsTheParent(t *testing.T) {
+	t.Parallel()
+
+	about := mustNew(t, pageType(), nil, "About")
+	team := mustNew(t, pageType(), nil, "Team")
+	about.Status = content.StatusAutoDraft
+
+	_, err := content.Reparent(pageType(), team, &about, 0)
+
+	if !errors.Is(err, content.ErrParentType) {
+		t.Fatalf("Reparent under an auto-draft error = %v, want %v", err, content.ErrParentType)
+	}
+}
+
 func TestReparentCarriesTheItemUnderItsNewParent(t *testing.T) {
 	t.Parallel()
 

@@ -265,6 +265,12 @@ var helloAutosave = content.Revision{
 	Title: "Hello there", Content: "<p>Hello there</p>", Excerpt: "There", CreatedAt: editedAt,
 }
 
+// helloAutosaveRow is what storing the autosave of the post binds.
+var helloAutosaveRow = RevisionRow{
+	ID: autosaveID, ContentID: helloID, AuthorID: editorID, Title: "Hello there",
+	Content: "<p>Hello there</p>", Excerpt: "There", Fields: content.Values{}, CreatedAt: editedAt,
+}
+
 // valued returns the answer of a method with its value boxed.
 func valued[T any](value T, err error) (any, error) {
 	return value, err
@@ -615,6 +621,16 @@ var trashSequences = map[string]sequence{
 		},
 		kept: counted[int]{Items: 1, Total: 1},
 	},
+	"DeleteAutoDrafts": {
+		stocked: siteWith(func(stocked *shelf) {
+			stocked.items[0].Status, stocked.items[1].Status = "auto-draft", "auto-draft"
+		}),
+		run: func(ctx context.Context, s *Store) (any, error) {
+			return valued(s.DeleteAutoDrafts(ctx, editedAt))
+		},
+		golden: []step{sent("DeleteAutoDrafts", editedAt)},
+		kept:   2,
+	},
 }
 
 // storedRowAt returns the row as the shelf stocked it, last written at the stamp.
@@ -648,17 +664,8 @@ var revisionSequences = map[string]sequence{
 		},
 	},
 	"SaveAutosave": {
-		run: func(ctx context.Context, s *Store) (any, error) {
-			return valued(s.SaveAutosave(ctx, helloAutosave))
-		},
-		golden: []step{
-			begun, on("LockContent", helloID),
-			sent("UpsertAutosave", RevisionRow{
-				ID: autosaveID, ContentID: helloID, AuthorID: editorID, Title: "Hello there",
-				Content: "<p>Hello there</p>", Excerpt: "There", Fields: content.Values{}, CreatedAt: editedAt,
-			}),
-			committed,
-		},
+		run:    autosaveHello,
+		golden: []step{begun, on("LockContent", helloID), sent("UpsertAutosave", helloAutosaveRow), committed},
 		kept: content.Revision{
 			ID: autosaveID, ContentID: helloID, Kind: content.RevisionKindAutosave, AuthorID: editorID,
 			Title: "Hello there", Content: "<p>Hello there</p>", Excerpt: "There", Fields: content.Values{},

@@ -22,6 +22,7 @@ const (
 
 type autosaveResponse struct {
 	Target    string         `json:"target"`
+	Status    content.Status `json:"status"`
 	ContentID uuid.UUID      `json:"content_id"`
 	Title     string         `json:"title"`
 	Content   string         `json:"content"`
@@ -99,34 +100,36 @@ func (s *server) handleAutosaveSave() http.HandlerFunc {
 			respondDomainError(w, err)
 			return
 		}
-		scalars, bounded, err := s.bufferedValues(r, stored, req)
+		scalars, areInBounds, err := s.bufferedValues(r, stored, req)
 		if err != nil {
 			respondDomainError(w, err)
 			return
 		}
 		req.Fields = scalars
-		s.storeBuffer(w, r, stored, req, authkit.IdentityFromContext(r.Context()).ID, bounded)
+		s.storeBuffer(w, r, stored, req, authkit.IdentityFromContext(r.Context()).ID, areInBounds)
 	}
 }
 
 // storeBuffer writes the buffer to the item, parks it, or leaves words the item already holds.
 func (s *server) storeBuffer(
 	w http.ResponseWriter, r *http.Request, stored content.Content, req autosaveRequest,
-	authorID uuid.UUID, bounded bool,
+	authorID uuid.UUID, areInBounds bool,
 ) {
 	if holdsBuffer(stored, req) {
 		if req.UpdatedAt.Equal(stored.UpdatedAt) {
 			s.clearParkedBuffer(w, r, stored, authorID)
 			return
 		}
-		authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetAutosave, stored.ID,
-			req.Title, req.Content, req.Excerpt, bufferValues(stored, req), stored.UpdatedAt))
+		authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetAutosave, stored))
 		return
 	}
 	buffer := stored
 	buffer.Title, buffer.Content, buffer.Excerpt = req.Title, req.Content, req.Excerpt
 	buffer.Fields = bufferValues(stored, req)
-	if bounded && writesInPlace(stored, authorID, *req.UpdatedAt) {
+	if stored.Status == content.StatusAutoDraft {
+		buffer.Status = content.StatusDraft
+	}
+	if areInBounds && writesInPlace(buffer, authorID, *req.UpdatedAt) {
 		s.saveBufferToContent(w, r, buffer, stored.UpdatedAt)
 		return
 	}
@@ -141,8 +144,7 @@ func (s *server) clearParkedBuffer(
 		respondDomainError(w, err)
 		return
 	}
-	authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetPost, c.ID,
-		c.Title, c.Content, c.Excerpt, c.Fields, c.UpdatedAt))
+	authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetPost, c))
 }
 
 // saveBufferToContent writes the buffer to the item itself.
@@ -155,8 +157,7 @@ func (s *server) saveBufferToContent(
 		respondDomainError(w, err)
 		return
 	}
-	authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetPost, updated.ID,
-		updated.Title, updated.Content, updated.Excerpt, updated.Fields, updated.UpdatedAt))
+	authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetPost, updated))
 }
 
 // parkBufferAsAutosave stores the buffer as the author's autosave.
@@ -173,8 +174,7 @@ func (s *server) parkBufferAsAutosave(
 		respondDomainError(w, err)
 		return
 	}
-	authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetAutosave, saved.ContentID,
-		saved.Title, saved.Content, saved.Excerpt, saved.Fields, saved.CreatedAt))
+	authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetAutosave, autosavedContent(buffer, saved)))
 }
 
 // handleAutosaveGet returns an http.HandlerFunc responding with the requester's autosave.
@@ -187,7 +187,8 @@ func (s *server) handleAutosaveGet() http.HandlerFunc {
 			})
 			return
 		}
-		if _, err := s.content.ByID(r.Context(), id); err != nil {
+		stored, err := s.content.ByID(r.Context(), id)
+		if err != nil {
 			respondDomainError(w, err)
 			return
 		}
@@ -197,24 +198,28 @@ func (s *server) handleAutosaveGet() http.HandlerFunc {
 			respondDomainError(w, err)
 			return
 		}
-		authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetAutosave, autosave.ContentID,
-			autosave.Title, autosave.Content, autosave.Excerpt, autosave.Fields, autosave.CreatedAt))
+		authkit.Respond(w, http.StatusOK, newAutosaveResponse(autosaveTargetAutosave, autosavedContent(stored, autosave)))
 	}
 }
 
-// newAutosaveResponse builds an autosaveResponse, normalizing the timestamp to UTC.
-func newAutosaveResponse(
-	target string, contentID uuid.UUID, title, body, excerpt string,
-	fields content.Values, savedAt time.Time,
-) autosaveResponse {
+// autosavedContent returns the item with the words of the autosave, last changed when it was saved.
+func autosavedContent(c content.Content, autosave content.Revision) content.Content {
+	c.Title, c.Content, c.Excerpt, c.Fields = autosave.Title, autosave.Content, autosave.Excerpt, autosave.Fields
+	c.UpdatedAt = autosave.CreatedAt
+	return c
+}
+
+// newAutosaveResponse builds an autosaveResponse from the item, saved when it was last changed.
+func newAutosaveResponse(target string, c content.Content) autosaveResponse {
 	return autosaveResponse{
 		Target:    target,
-		ContentID: contentID,
-		Title:     title,
-		Content:   body,
-		Excerpt:   excerpt,
-		Fields:    heldValues(fields),
-		SavedAt:   savedAt.UTC(),
+		Status:    c.Status,
+		ContentID: c.ID,
+		Title:     c.Title,
+		Content:   c.Content,
+		Excerpt:   c.Excerpt,
+		Fields:    heldValues(c.Fields),
+		SavedAt:   c.UpdatedAt.UTC(),
 	}
 }
 

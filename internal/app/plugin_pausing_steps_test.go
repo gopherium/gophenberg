@@ -124,6 +124,7 @@ func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operator
 	scenario.bindRoutePanics(scenarioContext)
 	scenario.bindHooks(scenarioContext)
 	scenario.bindContentChanges(scenarioContext)
+	scenario.bindAutoDraftCleanup(scenarioContext)
 	scenario.bindSettings(scenarioContext)
 	scenario.bindMigrations(scenarioContext)
 }

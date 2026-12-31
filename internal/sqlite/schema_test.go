@@ -214,7 +214,7 @@ func TestSchemaTakesEveryValueItsChecksAllow(t *testing.T) {
 
 	db := withRows(t)
 
-	for _, status := range []string{"draft", "pending", "private", "scheduled", "published", "trash"} {
+	for _, status := range []string{"auto-draft", "draft", "pending", "private", "scheduled", "published", "trash"} {
 		mustExec(t, db, "UPDATE core_content SET status = ?, published_at = 1", status)
 	}
 	mustExec(t, db, insertRevision, accountID)

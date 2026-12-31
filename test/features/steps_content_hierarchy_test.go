@@ -28,10 +28,16 @@ func theNestingTypeExists(ctx context.Context, key, singular, plural, routeWord 
 
 // storeItem stores content of the type under an optional parent and remembers it.
 func storeItem(w *world, contentType, title, parentID string) error {
-	body := map[string]any{"type": contentType, "title": title}
+	body := map[string]any{"type": contentType}
 	if parentID != "" {
 		body["parent_id"] = parentID
 	}
+	return storeContent(w, title, body)
+}
+
+// storeContent stores the body under the title and remembers what the server stored.
+func storeContent(w *world, title string, body map[string]any) error {
+	body["title"] = title
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("building the request: %w", err)

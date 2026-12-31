@@ -36,11 +36,7 @@ func databaseBeforePauseSteps(t *testing.T) (*sql.DB, *goose.Provider) {
 	if err := authkitsqlite.Migrate(t.Context(), database, opts); err != nil {
 		t.Fatalf("migrating the account tables: %v", err)
 	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migrationSource,
-		goose.WithTableName(versionTable), goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatalf("building the migration runner: %v", err)
-	}
+	provider := coreProvider(t, database)
 	if _, err := provider.UpTo(t.Context(), pauseStepVersion-1); err != nil {
 		t.Fatalf("migrating to the shape before pause steps: %v", err)
 	}

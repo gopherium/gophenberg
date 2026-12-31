@@ -38,6 +38,7 @@ type ItemQueries interface {
 	DeleteContent(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteTrash(ctx context.Context, typeKey string, author *uuid.UUID) (int64, error)
 	CountTrash(ctx context.Context, typeKey string) (int64, error)
+	DeleteAutoDrafts(ctx context.Context, createdBefore time.Time) (int64, error)
 	CountContentByAuthor(ctx context.Context, typeKey string) ([]AuthorCount, error)
 }
 

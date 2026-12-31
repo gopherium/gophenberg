@@ -16,11 +16,12 @@ Feature: The content list
     When the administrator lists the posts with the status "draft,published"
     Then the list holds "Morning Notes" and "Evening Draft"
 
-  Scenario: A list naming no status keeps every status
+  Scenario: A list naming no status keeps every status but auto-draft
     Given a signed in administrator
     And the published post "Morning Notes"
     And the post "Old Idea"
     And the administrator trashes "Old Idea"
+    And the auto-draft "Opened and left"
     When the administrator lists the posts
     Then the list holds "Morning Notes" and "Old Idea"
 

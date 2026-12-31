@@ -118,6 +118,10 @@ func TestContentList(t *testing.T) {
 	runFeature(t, "features/content-list.feature", initializeContentList)
 }
 
+func TestAutoDrafts(t *testing.T) {
+	runFeature(t, "features/auto-drafts.feature", initializeAutoDrafts)
+}
+
 func TestContentServing(t *testing.T) {
 	runFeature(t, "features/content-serving.feature", initializeContentServing)
 }

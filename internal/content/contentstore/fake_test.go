@@ -512,6 +512,14 @@ func (q fakeQueries) CountTrash(_ context.Context, typeKey string) (int64, error
 	return answer(q, "CountTrash", keyed{typeKey}, q.fake.shelf.trashOf(typeKey, nil)-q.fake.swept, nil)
 }
 
+// DeleteAutoDrafts answers with how many auto-drafts created before the given time the shelf holds.
+func (q fakeQueries) DeleteAutoDrafts(_ context.Context, createdBefore time.Time) (int64, error) {
+	deleted := rowsMatching(q.fake.shelf.items, func(row ContentRow) bool {
+		return row.Status == "auto-draft" && row.CreatedAt.Before(createdBefore)
+	})
+	return answer(q, "DeleteAutoDrafts", createdBefore, deleted, nil)
+}
+
 // CountContentByAuthor answers with the counts the shelf holds.
 func (q fakeQueries) CountContentByAuthor(_ context.Context, typeKey string) ([]AuthorCount, error) {
 	return answer(q, "CountContentByAuthor", keyed{typeKey}, q.fake.shelf.byAuthor, nil)

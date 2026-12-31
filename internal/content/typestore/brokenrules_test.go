@@ -290,6 +290,11 @@ func (q stubQueries) CountNestedContent(context.Context, string) (int64, error) 
 	return 0, q.fails("CountNestedContent")
 }
 
+// DeleteAutoDraftsOfType answers with the auto-drafts removed.
+func (q stubQueries) DeleteAutoDraftsOfType(context.Context, string) error {
+	return q.fails("DeleteAutoDraftsOfType")
+}
+
 // DeleteContentType answers with one type gone.
 func (q stubQueries) DeleteContentType(context.Context, string) (int64, error) {
 	return 1, q.fails("DeleteContentType")
@@ -718,11 +723,6 @@ func TestEachStepWrapsAFailedStatementInTodaysText(t *testing.T) {
 			func(ctx context.Context, s *Store) error { return errOf(s.Create(ctx, content.Type{Key: "book"})) },
 			"postgres: create content type" + gone,
 		},
-		"Delete when the type is not removed": {
-			stubQueries{failing: "DeleteContentType"},
-			func(ctx context.Context, s *Store) error { return s.Delete(ctx, "book") },
-			"postgres: delete content type" + gone,
-		},
 		"Nested when the count does not read": {
 			stubQueries{failing: "CountNestedContent"},
 			func(ctx context.Context, s *Store) error { return errOf(s.Nested(ctx, "book")) },
@@ -907,6 +907,28 @@ func TestEachStepWrapsAFailedStatementInTodaysText(t *testing.T) {
 
 				if want := underEngine(engine, test.want); err == nil || err.Error() != want {
 					t.Errorf("error = %v, want %q", err, want)
+				}
+				if !errors.Is(err, errConnectionGone) {
+					t.Errorf("errors.Is(%v, %v) = false, want the failure carried", err, errConnectionGone)
+				}
+			})
+		}
+	}
+}
+
+func TestDeleteWrapsEachFailedStatement(t *testing.T) {
+	t.Parallel()
+
+	for _, statement := range []string{"LockContentType", "DeleteAutoDraftsOfType", "DeleteContentType"} {
+		for _, engine := range everyEngine {
+			t.Run(statement+" under "+engine.String(), func(t *testing.T) {
+				t.Parallel()
+
+				err := stubbedStore(engine, stubQueries{failing: statement, failure: errConnectionGone}).Delete(t.Context(), "book")
+
+				want := underEngine(engine, "postgres: delete content type: "+errConnectionGone.Error())
+				if err == nil || err.Error() != want {
+					t.Errorf("Delete() error = %v, want %q", err, want)
 				}
 				if !errors.Is(err, errConnectionGone) {
 					t.Errorf("errors.Is(%v, %v) = false, want the failure carried", err, errConnectionGone)

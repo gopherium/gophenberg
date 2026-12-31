@@ -255,7 +255,7 @@ var typeArms = map[string]arm{
 		run: func(ctx context.Context, s *Store) (any, error) {
 			return nil, s.Delete(ctx, "film")
 		},
-		log:  []step{sent("DeleteContentType", keyed{"film"})},
+		log:  []step{begun, sent("LockContentType", keyed{"film"}), rolledBack},
 		ends: content.ErrTypeNotFound,
 	},
 	"Nested answers how many items of the type nest": {

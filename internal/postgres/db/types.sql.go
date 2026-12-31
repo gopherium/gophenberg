@@ -387,6 +387,15 @@ func (q *Queries) CreateSubContentField(ctx context.Context, arg CreateSubConten
 	return i, err
 }
 
+const deleteAutoDraftsOfType = `-- name: DeleteAutoDraftsOfType :exec
+DELETE FROM core.content AS p WHERE p.type = $1 AND p.status = 'auto-draft'
+`
+
+func (q *Queries) DeleteAutoDraftsOfType(ctx context.Context, type_ string) error {
+	_, err := q.db.Exec(ctx, deleteAutoDraftsOfType, type_)
+	return err
+}
+
 const deleteContentField = `-- name: DeleteContentField :execrows
 DELETE FROM core.content_fields
 WHERE group_id = $1 AND key = $2 AND parent_field_id IS NULL

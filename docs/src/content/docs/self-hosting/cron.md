@@ -139,7 +139,7 @@ then it keeps its hold and runs again once its hold runs out.
 
 ## The jobs that ship
 
-Gophenberg ships three cron jobs.
+Gophenberg ships four cron jobs.
 
 **`core/session-sweep`.** Every `GOPHENBERG_SESSION_SWEEP_INTERVAL`,
 one hour unless set, it deletes expired sessions and expired invite,
@@ -151,6 +151,14 @@ It logs what it removed as `reaped expired sessions` and
 at Warn, not Error, as `cron job failed` with `job=core/session-sweep`,
 in place of the older `reap expired sessions` and
 `reap expired tokens` lines.
+
+**`core/auto-draft-cleanup`.** Every
+`GOPHENBERG_AUTO_DRAFT_CLEANUP_INTERVAL`, 24 hours unless set, it deletes
+the auto-drafts older than `GOPHENBERG_AUTO_DRAFT_MAX_AGE`, seven days
+unless set. An auto-draft is a new item that nobody has saved yet, and
+no list shows it. WordPress deletes its own auto-drafts the same way.
+When the job deletes any, it logs `deleted old auto-drafts` with their
+number.
 
 **`core/update-check`.** Every `GOPHENBERG_UPDATE_CHECK_INTERVAL`, 12
 hours unless set, it asks the update site for a newer Gophenberg and

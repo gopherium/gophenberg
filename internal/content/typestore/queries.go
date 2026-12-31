@@ -26,6 +26,7 @@ type TypeQueries interface {
 	RetypeContentPaths(ctx context.Context, t TypeRow, was string) ([]string, error)
 	CountContentOutsideRouteWord(ctx context.Context, key, was string) (OutsideRow, error)
 	CountNestedContent(ctx context.Context, key string) (int64, error)
+	DeleteAutoDraftsOfType(ctx context.Context, key string) error
 	DeleteContentType(ctx context.Context, key string) (int64, error)
 	AdoptContentType(ctx context.Context, key string, at time.Time) (int64, error)
 	TypeKeys(ctx context.Context) ([]string, error)

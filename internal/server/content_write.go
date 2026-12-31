@@ -19,6 +19,38 @@ import (
 	"github.com/gopherium/gophenberg/internal/content"
 )
 
+// contentCreateRequest carries the fields a new item starts with.
+type contentCreateRequest struct {
+	Type     string         `json:"type"`
+	Status   string         `json:"status"`
+	Title    string         `json:"title"`
+	Content  string         `json:"content"`
+	Excerpt  string         `json:"excerpt"`
+	ParentID *uuid.UUID     `json:"parent_id"`
+	Fields   content.Values `json:"fields"`
+}
+
+// newContent returns a new item with the status the request names, a draft when it names none.
+func (req contentCreateRequest) newContent(
+	contentType content.Type, parent *content.Content, authorID uuid.UUID,
+) (content.Content, error) {
+	if req.Status == "" || req.Status == string(content.StatusDraft) {
+		return content.New(contentType, parent, req.Title, authorID)
+	}
+	if _, err := content.ParseStatus(req.Status); err != nil {
+		return content.Content{}, err
+	}
+	if req.Status != string(content.StatusAutoDraft) {
+		return content.Content{}, content.Refuse(content.ErrInvalidTransition, "",
+			"content: a new item starts as a draft or an auto-draft", nil)
+	}
+	if parent != nil {
+		return content.Content{}, content.Refuse(content.ErrInvalidTransition, "",
+			"content: an auto-draft takes no parent", nil)
+	}
+	return content.NewAutoDraft(contentType, req.Title, authorID)
+}
+
 // contentPatchRequest carries the version the edit was prepared against and the
 // editable fields, where a nil field is unchanged.
 type contentPatchRequest struct {
@@ -90,18 +122,12 @@ func (req contentPatchRequest) applySnapshotted(c *content.Content) bool {
 	return changed
 }
 
-// applyContentStatus transitions the item to the requested status, reporting
-// whether the status moved.
+// applyContentStatus transitions the item to the status the save leaves it with,
+// reporting whether the status moved.
 func applyContentStatus(c *content.Content, raw *string) (bool, error) {
-	if raw == nil {
-		return false, nil
-	}
-	status, err := content.ParseStatus(*raw)
-	if err != nil {
+	status, err := statusAfterSave(c.Status, raw)
+	if err != nil || status == c.Status {
 		return false, err
-	}
-	if status == c.Status {
-		return false, nil
 	}
 	if err := c.Transition(status); err != nil {
 		return false, err
@@ -109,18 +135,26 @@ func applyContentStatus(c *content.Content, raw *string) (bool, error) {
 	return true, nil
 }
 
-// handleContentCreate returns an http.HandlerFunc storing a draft authored by the requester.
-func (s *server) handleContentCreate() http.HandlerFunc {
-	type request struct {
-		Type     string         `json:"type"`
-		Title    string         `json:"title"`
-		Content  string         `json:"content"`
-		Excerpt  string         `json:"excerpt"`
-		ParentID *uuid.UUID     `json:"parent_id"`
-		Fields   content.Values `json:"fields"`
+// statusAfterSave returns the status the save names, the stored one when it names none, and draft for an auto-draft.
+func statusAfterSave(storedStatus content.Status, raw *string) (content.Status, error) {
+	status := storedStatus
+	if raw != nil {
+		parsed, err := content.ParseStatus(*raw)
+		if err != nil {
+			return "", err
+		}
+		status = parsed
 	}
+	if storedStatus == content.StatusAutoDraft && status == content.StatusAutoDraft {
+		return content.StatusDraft, nil
+	}
+	return status, nil
+}
+
+// handleContentCreate returns an http.HandlerFunc storing a draft or an auto-draft authored by the requester.
+func (s *server) handleContentCreate() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		req, err := authkit.Decode[request](w, r)
+		req, err := authkit.Decode[contentCreateRequest](w, r)
 		if err != nil {
 			authkit.RespondError(w, http.StatusBadRequest, authkit.ErrorResponse{
 				Message: "malformed json", Code: "body_malformed",
@@ -138,7 +172,7 @@ func (s *server) handleContentCreate() http.HandlerFunc {
 			return
 		}
 		identity := authkit.IdentityFromContext(r.Context())
-		c, err := content.New(contentType, parent, req.Title, identity.ID)
+		c, err := req.newContent(contentType, parent, identity.ID)
 		if err != nil {
 			respondDomainError(w, err)
 			return
@@ -424,8 +458,8 @@ func sameParent(held, asked *uuid.UUID) bool {
 	return *held == *asked
 }
 
-// revisionFor snapshots the previous item when its type keeps revisions and
-// the snapshotted fields changed.
+// revisionFor snapshots the previous item when its type keeps a revision of it
+// and the snapshotted fields changed.
 func (s *server) revisionFor(
 	r *http.Request, previous content.Content, contentChanged bool,
 ) (*content.Revision, int, error) {
@@ -433,7 +467,7 @@ func (s *server) revisionFor(
 	if err != nil {
 		return nil, 0, err
 	}
-	if !contentChanged || !contentType.Revisions {
+	if !contentChanged || !keepsRevisionOf(contentType, previous) {
 		return nil, 0, nil
 	}
 	identity := authkit.IdentityFromContext(r.Context())
@@ -442,6 +476,11 @@ func (s *server) revisionFor(
 		return nil, 0, err
 	}
 	return &revision, contentType.RevisionCap, nil
+}
+
+// keepsRevisionOf reports whether the type keeps the item a save changed as a revision, never an auto-draft.
+func keepsRevisionOf(contentType content.Type, previous content.Content) bool {
+	return contentType.Revisions && previous.Status != content.StatusAutoDraft
 }
 
 // typeAsked returns the active type the request names, or the registry's default when it names none.

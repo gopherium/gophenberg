@@ -22,18 +22,23 @@ import (
 // sessionSweepJob names the core job that sweeps expired sessions, expired account links and the accounts they leave.
 const sessionSweepJob = "core/session-sweep"
 
+// autoDraftCleanupJob names the core job that deletes the auto-drafts nobody saved.
+const autoDraftCleanupJob = "core/auto-draft-cleanup"
+
 // minSecretLength is the fewest characters a cron secret may hold.
 const minSecretLength = 32
 
 // cronSettings carries the settings of the cron jobs.
 type cronSettings struct {
-	secret     string
-	onVisits   bool
-	pace       time.Duration
-	timeLimit  time.Duration
-	lease      time.Duration
-	stopGrace  time.Duration
-	sweepEvery time.Duration
+	secret                   string
+	onVisits                 bool
+	pace                     time.Duration
+	timeLimit                time.Duration
+	lease                    time.Duration
+	stopGrace                time.Duration
+	sessionSweepInterval     time.Duration
+	autoDraftCleanupInterval time.Duration
+	autoDraftMaxAge          time.Duration
 }
 
 // cronSettingsFrom reads the cron job settings, refusing a short secret, a site no trigger reaches and a short lease.
@@ -48,28 +53,30 @@ func cronSettingsFrom(env gonsole.Env) (cronSettings, error) {
 	return held, nil
 }
 
-// cronTimingsFrom reads the five cron job durations, each above zero, and refuses a lease not above the time limit.
-func cronTimingsFrom(env gonsole.Env, held *cronSettings) error {
-	for _, asked := range []struct {
+// cronTimingsFrom reads the durations of the cron jobs, each above zero, and rejects a lease not above the time limit.
+func cronTimingsFrom(env gonsole.Env, settings *cronSettings) error {
+	for _, timing := range []struct {
 		name     string
 		fallback time.Duration
-		into     *time.Duration
+		target   *time.Duration
 	}{
-		{"CRON_VISIT_PACE", time.Minute, &held.pace},
-		{"CRON_TIME_LIMIT", 30 * time.Second, &held.timeLimit},
-		{"CRON_LEASE", time.Minute, &held.lease},
-		{"CRON_STOP_GRACE", 2 * time.Second, &held.stopGrace},
-		{"SESSION_SWEEP_INTERVAL", time.Hour, &held.sweepEvery},
+		{"CRON_VISIT_PACE", time.Minute, &settings.pace},
+		{"CRON_TIME_LIMIT", 30 * time.Second, &settings.timeLimit},
+		{"CRON_LEASE", time.Minute, &settings.lease},
+		{"CRON_STOP_GRACE", 2 * time.Second, &settings.stopGrace},
+		{"SESSION_SWEEP_INTERVAL", time.Hour, &settings.sessionSweepInterval},
+		{"AUTO_DRAFT_CLEANUP_INTERVAL", 24 * time.Hour, &settings.autoDraftCleanupInterval},
+		{"AUTO_DRAFT_MAX_AGE", 7 * 24 * time.Hour, &settings.autoDraftMaxAge},
 	} {
-		stood, err := env.Duration(asked.name, asked.fallback)
+		duration, err := env.Duration(timing.name, timing.fallback)
 		if err != nil {
 			return err
 		}
-		*asked.into = stood
+		*timing.target = duration
 	}
-	if held.lease <= held.timeLimit {
+	if settings.lease <= settings.timeLimit {
 		return fmt.Errorf("%s: must stand above %s, got %v",
-			env.Key("CRON_LEASE"), env.Key("CRON_TIME_LIMIT"), held.lease)
+			env.Key("CRON_LEASE"), env.Key("CRON_TIME_LIMIT"), settings.lease)
 	}
 	return nil
 }
@@ -99,11 +106,14 @@ type siteCron struct {
 	stopGrace time.Duration
 }
 
-// cronOf returns the site's cron jobs over the cron store the site holds: the session sweep, then the more jobs given.
-func cronOf(settings cronSettings, built site, logger *slog.Logger, more ...cron.Job) siteCron {
+// cronOf returns the site's cron jobs over the cron store the site holds: the two cleanups, then the other jobs given.
+func cronOf(settings cronSettings, siteStores site, logger *slog.Logger, otherJobs ...cron.Job) siteCron {
 	runner := cron.New(cron.Config{
-		Jobs:      append([]cron.Job{sessionSweep(built.users, settings.sweepEvery, logger)}, more...),
-		Store:     built.cronStore,
+		Jobs: append([]cron.Job{
+			sessionSweep(siteStores.users, settings.sessionSweepInterval, logger),
+			autoDraftCleanup(siteStores.content, settings.autoDraftCleanupInterval, settings.autoDraftMaxAge, logger),
+		}, otherJobs...),
+		Store:     siteStores.cronStore,
 		TimeLimit: settings.timeLimit,
 		Lease:     settings.lease,
 		Logger:    logger,
@@ -112,8 +122,8 @@ func cronOf(settings cronSettings, built site, logger *slog.Logger, more ...cron
 }
 
 // sessionSweep returns the job that deletes expired sessions and account links at the time the runner hands it.
-func sessionSweep(store authkit.SessionReaper, every time.Duration, logger *slog.Logger) cron.Job {
-	return cron.Job{Name: sessionSweepJob, Every: every, Run: func(ctx context.Context, now time.Time) error {
+func sessionSweep(store authkit.SessionReaper, interval time.Duration, logger *slog.Logger) cron.Job {
+	return cron.Job{Name: sessionSweepJob, Every: interval, Run: func(ctx context.Context, now time.Time) error {
 		sessions, tokens, err := authkit.Sweep(ctx, store, now)
 		logSwept(logger, sessions, tokens)
 		return err
@@ -128,6 +138,22 @@ func logSwept(logger *slog.Logger, sessions, tokens int64) {
 	if tokens > 0 {
 		logger.Info("reaped expired tokens", "count", tokens)
 	}
+}
+
+// autoDraftDeleter deletes the auto-drafts created before a time and returns how many.
+type autoDraftDeleter interface {
+	DeleteAutoDrafts(ctx context.Context, createdBefore time.Time) (int, error)
+}
+
+// autoDraftCleanup returns the job that deletes the auto-drafts older than maxAge at the time the runner hands it.
+func autoDraftCleanup(store autoDraftDeleter, interval, maxAge time.Duration, logger *slog.Logger) cron.Job {
+	return cron.Job{Name: autoDraftCleanupJob, Every: interval, Run: func(ctx context.Context, now time.Time) error {
+		deleted, err := store.DeleteAutoDrafts(ctx, now.Add(-maxAge))
+		if deleted > 0 {
+			logger.Info("deleted old auto-drafts", "count", deleted)
+		}
+		return err
+	}}
 }
 
 // serverOf returns the HTTP server for handler, cutting the cron runs as soon as it begins to shut down.

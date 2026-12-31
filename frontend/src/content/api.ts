@@ -5,6 +5,9 @@ import { z } from 'zod'
 
 import { codeText, errorText } from '../i18n/errors'
 
+/** The status of a new post nobody saved yet. */
+export const AUTO_DRAFT = 'auto-draft'
+
 const postSchema = z.object({
 	id: z.string(),
 	type: z.string(),

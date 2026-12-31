@@ -550,6 +550,7 @@ func initializeContentList(sc *godog.ScenarioContext) {
 		theNestingTypeExists,
 	)
 	sc.Given(`^the post "([^"]*)"$`, thePostExists)
+	sc.Given(`^the auto-draft "([^"]*)"$`, theAutoDraftExists)
 	sc.Given(`^the published post "([^"]*)"$`, thePublishedPost)
 	sc.Given(`^the private post "([^"]*)"$`, thePrivatePost)
 	sc.Given(`^the page "([^"]*)"$`, thePageExists)

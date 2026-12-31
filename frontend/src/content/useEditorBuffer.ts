@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
 import { useMemo, useState } from 'react'
 
-import { savePost } from './api'
+import { AUTO_DRAFT, savePost } from './api'
 import type { Autosave, PostChanges, PostDetail, SaveOutcome } from './api'
 import { holdWrite } from './postWrites'
 import type { ContentField } from './types'
@@ -72,8 +72,9 @@ type PostValues = PanelValues & Pick<EditorBuffer, 'title' | 'content'>
 export function useEditorBuffer(postId: string, post: PostDetail, declaredFields: ContentField[] = []): EditorBuffer {
 	const client = useQueryClient()
 	const toaster = useToaster()
+	const openingStatus = post.status === AUTO_DRAFT ? 'draft' : post.status
 	const [title, setTitle] = useState(post.title)
-	const [status, setStatus] = useState(post.status)
+	const [status, setStatus] = useState(openingStatus)
 	const [typedSlug, setTypedSlug] = useState<string | null>(null)
 	const [parentId, setParentId] = useState(post.parentId)
 	const [excerpt, setExcerpt] = useState(post.excerpt)
@@ -88,7 +89,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		slug: post.slug,
 		parentId: post.parentId,
 		excerpt: post.excerpt,
-		status: post.status,
+		status: openingStatus,
 		fields: post.fields,
 		publishedAt: post.publishedAt,
 	}))

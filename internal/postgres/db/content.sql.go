@@ -312,6 +312,18 @@ func (q *Queries) CreateRevision(ctx context.Context, arg CreateRevisionParams) 
 	return err
 }
 
+const deleteAutoDrafts = `-- name: DeleteAutoDrafts :execrows
+DELETE FROM core.content AS p WHERE p.status = 'auto-draft' AND p.created_at < $1
+`
+
+func (q *Queries) DeleteAutoDrafts(ctx context.Context, createdBefore time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAutoDrafts, createdBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteAutosave = `-- name: DeleteAutosave :exec
 DELETE FROM core.content_revisions AS r
 WHERE r.content_id = $1 AND r.author_id = $2 AND r.kind = 'autosave'
@@ -1390,7 +1402,7 @@ func (q *Queries) TrashContent(ctx context.Context, arg TrashContentParams) (Cor
 }
 
 const typesOfContent = `-- name: TypesOfContent :many
-SELECT id, type FROM core.content WHERE id = ANY($1::uuid[])
+SELECT id, type FROM core.content WHERE id = ANY($1::uuid[]) AND status <> 'auto-draft'
 `
 
 type TypesOfContentRow struct {

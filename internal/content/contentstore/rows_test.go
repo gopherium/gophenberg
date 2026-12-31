@@ -5,6 +5,7 @@ package contentstore
 import (
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -283,16 +284,20 @@ func TestNarrowingCopiesEveryTermAndKeepsTheSearchAsTyped(t *testing.T) {
 	}
 }
 
-func TestNarrowingOfAnEmptyFilterNarrowsByEmptyListsAndAnEmptyObject(t *testing.T) {
+func TestNarrowingOfAnEmptyFilterNarrowsByEveryStatusButAutoDraft(t *testing.T) {
 	t.Parallel()
 
 	got := narrowing(content.Filter{})
 
-	if got.Statuses == nil || got.Authors == nil || got.ExcludedAuthors == nil {
-		t.Errorf("narrowing() = %+v, want empty lists, never nil", got)
+	want := []string{"draft", "pending", "private", "scheduled", "published", "trash"}
+	if !slices.Equal(got.Statuses, want) {
+		t.Errorf("Statuses = %v, want %v", got.Statuses, want)
 	}
-	if len(got.Statuses)+len(got.Authors)+len(got.ExcludedAuthors) != 0 {
-		t.Errorf("narrowing() = %+v, want empty lists", got)
+	if got.Authors == nil || got.ExcludedAuthors == nil {
+		t.Errorf("narrowing() = %+v, want empty lists of authors, never nil", got)
+	}
+	if len(got.Authors)+len(got.ExcludedAuthors) != 0 {
+		t.Errorf("narrowing() = %+v, want empty lists of authors", got)
 	}
 	if string(got.FieldFilter) != "{}" {
 		t.Errorf("FieldFilter = %s, want {}", got.FieldFilter)

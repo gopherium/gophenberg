@@ -24,6 +24,8 @@ import (
 	authkitpg "github.com/gopherium/gouncer/authkit/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/gopherium/gophenberg/internal/content"
+	"github.com/gopherium/gophenberg/internal/content/contenttest"
 	"github.com/gopherium/gophenberg/internal/cron"
 	"github.com/gopherium/gophenberg/internal/postgres"
 	"github.com/gopherium/gophenberg/internal/server"
@@ -52,7 +54,8 @@ func TestCronSettingsTakeTheirDefaults(t *testing.T) {
 	}
 	want := cronSettings{
 		onVisits: true, pace: time.Minute, timeLimit: 30 * time.Second, lease: time.Minute,
-		stopGrace: 2 * time.Second, sweepEvery: time.Hour,
+		stopGrace: 2 * time.Second, sessionSweepInterval: time.Hour,
+		autoDraftCleanupInterval: 24 * time.Hour, autoDraftMaxAge: 7 * 24 * time.Hour,
 	}
 	if got != want {
 		t.Errorf("cron job settings = %+v, want %+v", got, want)
@@ -63,20 +66,23 @@ func TestCronSettingsReadEachSetting(t *testing.T) {
 	t.Parallel()
 
 	got, err := cronSettingsWith(map[string]string{
-		"GOPHENBERG_CRON_SECRET":            longSecret,
-		"GOPHENBERG_CRON_ON_VISITS":         "false",
-		"GOPHENBERG_CRON_VISIT_PACE":        "5m",
-		"GOPHENBERG_CRON_TIME_LIMIT":        "10s",
-		"GOPHENBERG_CRON_LEASE":             "20s",
-		"GOPHENBERG_CRON_STOP_GRACE":        "1s",
-		"GOPHENBERG_SESSION_SWEEP_INTERVAL": "30m",
+		"GOPHENBERG_CRON_SECRET":                 longSecret,
+		"GOPHENBERG_CRON_ON_VISITS":              "false",
+		"GOPHENBERG_CRON_VISIT_PACE":             "5m",
+		"GOPHENBERG_CRON_TIME_LIMIT":             "10s",
+		"GOPHENBERG_CRON_LEASE":                  "20s",
+		"GOPHENBERG_CRON_STOP_GRACE":             "1s",
+		"GOPHENBERG_SESSION_SWEEP_INTERVAL":      "30m",
+		"GOPHENBERG_AUTO_DRAFT_CLEANUP_INTERVAL": "12h",
+		"GOPHENBERG_AUTO_DRAFT_MAX_AGE":          "48h",
 	})
 	if err != nil {
 		t.Fatalf("loadRunConfig() error = %v", err)
 	}
 	want := cronSettings{
 		secret: longSecret, pace: 5 * time.Minute, timeLimit: 10 * time.Second, lease: 20 * time.Second,
-		stopGrace: time.Second, sweepEvery: 30 * time.Minute,
+		stopGrace: time.Second, sessionSweepInterval: 30 * time.Minute,
+		autoDraftCleanupInterval: 12 * time.Hour, autoDraftMaxAge: 48 * time.Hour,
 	}
 	if got != want {
 		t.Errorf("cron job settings = %+v, want %+v", got, want)
@@ -101,6 +107,19 @@ func TestCronSettingsRefuseADurationNotAboveZero(t *testing.T) {
 	_, err := cronSettingsWith(map[string]string{"GOPHENBERG_CRON_VISIT_PACE": "0s"})
 	if err == nil || !strings.Contains(err.Error(), "GOPHENBERG_CRON_VISIT_PACE") {
 		t.Errorf("loadRunConfig() error = %v, want the pace refused by its name", err)
+	}
+}
+
+func TestCronSettingsRejectAnAutoDraftTimingByItsName(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"GOPHENBERG_AUTO_DRAFT_CLEANUP_INTERVAL", "GOPHENBERG_AUTO_DRAFT_MAX_AGE"} {
+		for _, value := range []string{"0s", "-1h", "7", "7d", "soon"} {
+			_, err := cronSettingsWith(map[string]string{name: value})
+			if err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("loadRunConfig() with %s=%s error = %v, want one naming the setting", name, value, err)
+			}
+		}
 	}
 }
 
@@ -312,16 +331,17 @@ func (quietJobs) RunDue(context.Context) (cron.Report, error) {
 	return cron.Report{}, nil
 }
 
-// futureStore is a cron store whose session sweep falls due an hour from now, counting each read of its slots.
+// futureStore is a cron store whose two cleanups fall due an hour from now, counting each read of its slots.
 type futureStore struct {
 	cron.Store
 	reads atomic.Int32
 }
 
-// Slots counts one read and holds the session sweep an hour off.
+// Slots counts one read and holds both cleanups an hour off.
 func (s *futureStore) Slots(context.Context) ([]cron.Slot, error) {
 	s.reads.Add(1)
-	return []cron.Slot{{Name: sessionSweepJob, NextRun: time.Now().Add(time.Hour)}}, nil
+	nextRun := time.Now().Add(time.Hour)
+	return []cron.Slot{{Name: sessionSweepJob, NextRun: nextRun}, {Name: autoDraftCleanupJob, NextRun: nextRun}}, nil
 }
 
 func TestCronRunsOverTheStoreTheSiteHolds(t *testing.T) {
@@ -392,7 +412,7 @@ func TestTheServerCutsTheCronJobsWhenItBeginsToShutDown(t *testing.T) {
 	}
 }
 
-func TestRunRunsTheSessionSweepFromTheCronAddress(t *testing.T) {
+func TestRunRunsTheCleanupsFromTheCronAddress(t *testing.T) {
 	t.Parallel()
 
 	databaseURL := emptyDatabaseURL(t)
@@ -416,13 +436,13 @@ func TestRunRunsTheSessionSweepFromTheCronAddress(t *testing.T) {
 
 	answer := cronCallTo(t, base)
 
-	if !strings.Contains(answer, `"ran":1`) {
-		t.Errorf("the cron call answered %s, want the session sweep run once", answer)
+	if !strings.Contains(answer, `"ran":2`) {
+		t.Errorf("the cron call answered %s, want both cleanups run once", answer)
 	}
-	var left int
+	var expiredSessionCount int
 	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM auth.sessions WHERE expires_at < now()").
-		Scan(&left); err != nil || left != 0 {
-		t.Errorf("%d expired sessions left after the cron call (%v), want none", left, err)
+		Scan(&expiredSessionCount); err != nil || expiredSessionCount != 0 {
+		t.Errorf("%d expired sessions left after the cron call (%v), want none", expiredSessionCount, err)
 	}
 	cancel()
 	<-done
@@ -457,6 +477,17 @@ func storeExpiredSession(t *testing.T, users gouncer.Store) {
 	}); err != nil {
 		t.Fatalf("storing the expired session: %v", err)
 	}
+}
+
+// storeOldAutoDraft stores an auto-draft created eight days ago by the account that is stored.
+func storeOldAutoDraft(t *testing.T, siteStores site) content.Content {
+	t.Helper()
+	account, err := siteStores.users.UserByEmail(t.Context(), "maria@example.com")
+	if err != nil {
+		t.Fatalf("reading the account: %v", err)
+	}
+	return contenttest.MustCreateAutoDraft(t, siteStores.content, contenttest.PostType(), "", account.ID,
+		time.Now().UTC().Add(-8*24*time.Hour))
 }
 
 // cronCallTo posts the cron call holding the test secret to the site at base and returns its answer.
@@ -502,12 +533,13 @@ func TestTheSessionSweepRunsAsACronJobOnPostgres(t *testing.T) {
 	}
 }
 
-func TestTheSessionSweepRunsAsACronJobOnSQLite(t *testing.T) {
+func TestTheCleanupsRunAsCronJobsOnSQLite(t *testing.T) {
 	t.Parallel()
 
 	path := migratedSQLiteFile(t)
 	siteStores := sqliteStores(siteConfig{handle: openSQLiteFile(t, path), fieldDepth: 4})
 	storeExpiredSession(t, siteStores.users)
+	oldPost := storeOldAutoDraft(t, siteStores)
 	settings, err := cronSettingsWith(nil)
 	if err != nil {
 		t.Fatalf("cronSettingsWith() error = %v", err)
@@ -517,20 +549,31 @@ func TestTheSessionSweepRunsAsACronJobOnSQLite(t *testing.T) {
 	firstReport, err := jobs.runs.RunNow()
 	secondReport, secondErr := jobs.runs.RunNow()
 
-	if err != nil || firstReport.Ran != 1 {
-		t.Fatalf("the first RunNow() = %+v, %v, want the sweep run once", firstReport, err)
+	if err != nil || firstReport.Ran != 2 {
+		t.Fatalf("the first RunNow() = %+v, %v, want each cleanup run once", firstReport, err)
 	}
 	if secondErr != nil || secondReport.Ran != 0 {
-		t.Errorf("the second RunNow() = %+v, %v, want nothing run while the sweep is not due", secondReport, secondErr)
+		t.Errorf("the second RunNow() = %+v, %v, want nothing run while no cleanup is due", secondReport, secondErr)
+	}
+	for name, interval := range map[string]time.Duration{
+		sessionSweepJob: settings.sessionSweepInterval, autoDraftCleanupJob: settings.autoDraftCleanupInterval,
+	} {
+		nextRun, err := cron.NextRun(t.Context(), siteStores.cronStore, name)
+		if err != nil || time.Until(nextRun).Round(time.Hour) != interval {
+			t.Errorf("%s runs again in %v (%v), want %v", name, time.Until(nextRun), err, interval)
+		}
+	}
+	if _, err := siteStores.content.ByID(t.Context(), oldPost.ID); !errors.Is(err, content.ErrNotFound) {
+		t.Errorf("ByID() after the cleanup error = %v, want the old auto-draft gone", err)
 	}
 	secondHandle := openSQLiteFile(t, path)
-	if jobCount := cronJobCount(t, secondHandle); jobCount != 1 {
-		t.Errorf("a second handle on the file reads %d cron jobs, want the session sweep's one", jobCount)
+	if jobCount := cronJobCount(t, secondHandle); jobCount != 2 {
+		t.Errorf("a second handle on the file reads %d cron jobs, want one for each cleanup", jobCount)
 	}
 	var sessionCount int
 	if err := secondHandle.QueryRowContext(t.Context(), "SELECT count(*) FROM auth_sessions").
 		Scan(&sessionCount); err != nil || sessionCount != 0 {
-		t.Errorf("%d sessions left after the sweep (%v), want the expired one gone", sessionCount, err)
+		t.Errorf("%d sessions left after the cleanup (%v), want the expired one gone", sessionCount, err)
 	}
 }
 
@@ -550,11 +593,11 @@ func TestTheBackupJobRunsAsACronJobOnSQLite(t *testing.T) {
 	firstReport, err := jobs.runs.RunNow()
 	secondReport, secondErr := jobs.runs.RunNow()
 
-	if err != nil || firstReport.Ran != 2 {
-		t.Fatalf("the first RunNow() = %+v, %v, want the sweep and the backup run once", firstReport, err)
+	if err != nil || firstReport.Ran != 3 {
+		t.Fatalf("the first RunNow() = %+v, %v, want both cleanups and the backup run once", firstReport, err)
 	}
 	if secondErr != nil || secondReport.Ran != 0 {
-		t.Errorf("the second RunNow() = %+v, %v, want nothing run while neither job is due", secondReport, secondErr)
+		t.Errorf("the second RunNow() = %+v, %v, want nothing run while no job is due", secondReport, secondErr)
 	}
 	backups := scheduledBackupsIn(t, backupsBeside(path))
 	if len(backups) != 1 {
@@ -565,7 +608,7 @@ func TestTheBackupJobRunsAsACronJobOnSQLite(t *testing.T) {
 		t.Errorf("the scheduled backup records %+v as its last migration, want the file as %+v left it",
 			lastMigrationBuild, thisBuild())
 	}
-	if jobCount := cronJobCount(t, openSQLiteFile(t, path)); jobCount != 2 {
-		t.Errorf("a second handle on the file reads %d cron jobs, want the sweep's and the backup's", jobCount)
+	if jobCount := cronJobCount(t, openSQLiteFile(t, path)); jobCount != 3 {
+		t.Errorf("a second handle on the file reads %d cron jobs, want the two cleanups' and the backup's", jobCount)
 	}
 }

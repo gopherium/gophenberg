@@ -50,10 +50,10 @@ var typeFaults = []typeFault{
 		unarranged(func(t *testing.T, types *sqlite.TypeStore) error {
 			return ignoreValue(types.Nested(t.Context(), content.TypePost))
 		})},
-	{"DeleteContentType from Delete", db.DeleteContentType, "sqlite: delete content type: ",
-		withCar(func(t *testing.T, types *sqlite.TypeStore, car content.Type) error {
-			return types.Delete(t.Context(), car.Key)
-		})},
+	{"LockContentType from Delete", db.LockContentType, "sqlite: delete content type: ", withCar(deleteCar)},
+	{"DeleteAutoDraftsOfType from Delete", db.DeleteAutoDraftsOfType, "sqlite: delete content type: ",
+		withCar(deleteCar)},
+	{"DeleteContentType from Delete", db.DeleteContentType, "sqlite: delete content type: ", withCar(deleteCar)},
 	{"AdoptContentType from AdoptType", db.AdoptContentType, "sqlite: adopt content type: ",
 		unarranged(func(t *testing.T, types *sqlite.TypeStore) error {
 			return types.AdoptType(t.Context(), content.TypePost)
@@ -192,6 +192,11 @@ func deletedRelation(t *testing.T, site typedSite) func() error {
 func relabelCar(t *testing.T, types *sqlite.TypeStore, car content.Type) error {
 	car.PluralLabel, car.UpdatedAt = "Motor cars", writtenAt
 	return ignoreValue(types.Update(t.Context(), car))
+}
+
+// deleteCar removes the car type.
+func deleteCar(t *testing.T, types *sqlite.TypeStore, car content.Type) error {
+	return types.Delete(t.Context(), car.Key)
 }
 
 // retypeCar moves the car type onto another route word.

@@ -52,11 +52,11 @@ func underPageWord(stocked *shelf) {
 	stocked.words["page"] = content.PageWord
 }
 
-// filedUnder returns a new page the site does not hold yet, filed under the parent, carrying the identity given.
-func filedUnder(id, parent uuid.UUID, fields content.Values) content.Content {
+// childPage returns a new page under the parent, with the id given and no field values.
+func childPage(id, parentID uuid.UUID) content.Content {
 	return content.Content{
-		ID: id, Type: "page", ParentID: idOf(parent), Status: content.StatusDraft, Slug: "history", Title: "History",
-		Path: "history", AuthorID: writerID, Fields: fields, CreatedAt: editedAt, UpdatedAt: editedAt,
+		ID: id, Type: "page", ParentID: idOf(parentID), Status: content.StatusDraft, Slug: "history", Title: "History",
+		Path: "history", AuthorID: writerID, CreatedAt: editedAt, UpdatedAt: editedAt,
 	}
 }
 
@@ -187,7 +187,7 @@ var createArms = map[string]arm{
 	},
 	"Create under a trashed parent is refused": {
 		run: func(ctx context.Context, s *Store) (any, error) {
-			return valued(s.Create(ctx, filedUnder(newID, contactID, nil)))
+			return valued(s.Create(ctx, childPage(newID, contactID)))
 		},
 		log: []step{
 			begun, sent("LockTypeNesting", keyed{"page"}), on("LockAncestors", contactID),
@@ -195,9 +195,20 @@ var createArms = map[string]arm{
 		},
 		ends: content.ErrParentTrashed,
 	},
+	"Create under an auto-draft answers the parent type": {
+		stocked: siteWith(func(stocked *shelf) { stocked.items[3].Status = "auto-draft" }),
+		run: func(ctx context.Context, s *Store) (any, error) {
+			return valued(s.Create(ctx, childPage(newID, contactID)))
+		},
+		log: []step{
+			begun, sent("LockTypeNesting", keyed{"page"}), on("LockAncestors", contactID),
+			sent("LockParent", parenting{ID: contactID, Child: newID}), rolledBack,
+		},
+		ends: content.ErrParentType,
+	},
 	"Create under a parent no row holds answers the parent type": {
 		run: func(ctx context.Context, s *Store) (any, error) {
-			return valued(s.Create(ctx, filedUnder(newID, unknownID, nil)))
+			return valued(s.Create(ctx, childPage(newID, unknownID)))
 		},
 		log: []step{
 			begun, sent("LockTypeNesting", keyed{"page"}), on("LockAncestors", unknownID),
@@ -207,7 +218,7 @@ var createArms = map[string]arm{
 	},
 	"Create under an item it already stands above is a cycle": {
 		run: func(ctx context.Context, s *Store) (any, error) {
-			return valued(s.Create(ctx, filedUnder(aboutID, teamID, nil)))
+			return valued(s.Create(ctx, childPage(aboutID, teamID)))
 		},
 		log: []step{
 			begun, sent("LockTypeNesting", keyed{"page"}), on("LockAncestors", teamID),
@@ -762,6 +773,52 @@ var revisionArms = map[string]arm{
 		log:  []step{begun, on("LockContent", contactID), rolledBack},
 		ends: content.ErrTrashed,
 	},
+	"SaveAutosave on an auto-draft makes it a draft": {
+		stocked: helloAsAutoDraft,
+		run:     autosaveHello,
+		log: []step{
+			begun, on("LockContent", helloID), sent("UpdateContent", helloAsDraft()),
+			sent("UpsertAutosave", helloAutosaveRow), committed,
+		},
+	},
+	"SaveAutosave on an auto-draft that does not become a draft stores no autosave": {
+		stocked: helloAsAutoDraft,
+		prepare: func(f *fakeBackend) { f.breaks["UpdateContent"] = errConnectionGone },
+		run:     autosaveHello,
+		log:     []step{begun, on("LockContent", helloID), sent("UpdateContent", helloAsDraft()), rolledBack},
+		ends:    errConnectionGone,
+		text:    "sqlite: save autosave: " + errConnectionGone.Error(),
+	},
+	"SaveAutosave that stores no autosave leaves the auto-draft as it is": {
+		stocked: helloAsAutoDraft,
+		prepare: func(f *fakeBackend) { f.breaks["UpsertAutosave"] = errConnectionGone },
+		run:     autosaveHello,
+		log: []step{
+			begun, on("LockContent", helloID), sent("UpdateContent", helloAsDraft()),
+			sent("UpsertAutosave", helloAutosaveRow), rolledBack,
+		},
+		ends: errConnectionGone,
+		text: "sqlite: save autosave: " + errConnectionGone.Error(),
+	},
+}
+
+// helloAsAutoDraft returns the site shelf holding the post as an auto-draft.
+func helloAsAutoDraft() shelf {
+	stocked := site()
+	stocked.items[5].Status = "auto-draft"
+	return stocked
+}
+
+// helloAsDraft returns what storing the post as a draft binds, all else as the shelf holds it.
+func helloAsDraft() editing {
+	row := site().items[5]
+	row.Status = "draft"
+	return editing{Row: row, Expected: shelvedAt}
+}
+
+// autosaveHello stores the editor's autosave of the post.
+func autosaveHello(ctx context.Context, s *Store) (any, error) {
+	return valued(s.SaveAutosave(ctx, helloAutosave))
 }
 
 // arms holds every branch the golden lists leave out.

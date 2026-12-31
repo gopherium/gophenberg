@@ -4,6 +4,7 @@ package content
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,9 +21,10 @@ var ErrTrashed = errors.New("content: the item is in the trash")
 // Status is the publication state of a content item.
 type Status string
 
-// The statuses a content item may hold. Scheduled is stored but unreachable
-// until a publish worker exists.
+// The statuses a content item may hold. An auto-draft is a new item nobody saved
+// yet. Scheduled is stored but unreachable until a publish worker exists.
 const (
+	StatusAutoDraft Status = "auto-draft"
 	StatusDraft     Status = "draft"
 	StatusPending   Status = "pending"
 	StatusPrivate   Status = "private"
@@ -31,15 +33,23 @@ const (
 	StatusTrash     Status = "trash"
 )
 
-// storedStatuses are the statuses the CMS stores, in the order an error lists them.
-var storedStatuses = []Status{
+// listedStatuses are the statuses a listing holds when it names none.
+var listedStatuses = []Status{
 	StatusDraft, StatusPending, StatusPrivate, StatusScheduled, StatusPublished, StatusTrash,
+}
+
+// allStatuses are the statuses a content item may hold, in the order an error lists them.
+var allStatuses = append(ListedStatuses(), StatusAutoDraft)
+
+// ListedStatuses returns the statuses a listing holds when it names none.
+func ListedStatuses() []Status {
+	return slices.Clone(listedStatuses)
 }
 
 // ParseStatus returns the [Status] named by value, or [ErrInvalidStatus].
 func ParseStatus(value string) (Status, error) {
 	status := Status(value)
-	if err := validateAllowedValue(status, storedStatuses, ErrInvalidStatus, "status_unknown"); err != nil {
+	if err := validateAllowedValue(status, allStatuses, ErrInvalidStatus, "status_unknown"); err != nil {
 		return "", err
 	}
 	return status, nil
@@ -85,7 +95,7 @@ func (c *Content) canTransition(to Status) bool {
 	if to == StatusScheduled || to == StatusTrash || c.Status == StatusTrash {
 		return false
 	}
-	return true
+	return to != StatusAutoDraft
 }
 
 // Editable reports [ErrTrashed] when the item is in the trash.

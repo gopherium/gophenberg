@@ -12,7 +12,6 @@ import (
 	dbsqlite "github.com/gopherium/framework/dbkit/sqlite"
 	"github.com/gopherium/framework/dbkit/sqlite/sqlitetest"
 	authkitsqlite "github.com/gopherium/gouncer/authkit/sqlite"
-	"github.com/pressly/goose/v3"
 )
 
 // lockOptions are the lock settings of a take that has no other take to wait for.
@@ -78,11 +77,7 @@ func TestTheBaselineRollsBackOverAStoredPostAndAppliesAgain(t *testing.T) {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, migrationSource,
-		goose.WithTableName(versionTable), goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		t.Fatalf("building the migration runner: %v", err)
-	}
+	provider := coreProvider(t, db)
 	tables := `SELECT count(*) FILTER (WHERE name LIKE 'core\_%' ESCAPE '\' AND name <> ?), ` +
 		`count(*) FILTER (WHERE name = 'auth_users') FROM sqlite_schema WHERE type = 'table'`
 

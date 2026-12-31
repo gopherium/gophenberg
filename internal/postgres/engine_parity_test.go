@@ -111,8 +111,8 @@ var (
 	checkTwins = map[string]sqlTwin{
 		"content_status_check": {
 			postgres: "CHECK ((status = ANY (ARRAY['draft'::text, 'pending'::text, 'private'::text, " +
-				"'scheduled'::text, 'published'::text, 'trash'::text])))",
-			sqlite: "status IN ('draft', 'pending', 'private', 'scheduled', 'published', 'trash')",
+				"'scheduled'::text, 'published'::text, 'trash'::text, 'auto-draft'::text])))",
+			sqlite: "status IN ('draft', 'pending', 'private', 'scheduled', 'published', 'trash', 'auto-draft')",
 		},
 		"content_published_needs_date": {
 			postgres: "CHECK (((status <> ALL (ARRAY['scheduled'::text, 'published'::text])) OR " +

@@ -4,7 +4,7 @@ import { cleanForSlug } from '@wordpress/url'
 
 import type { Post } from './api'
 
-/** Matches the slug of a post stored without a title, with the numbers, the id and the trash marks the server adds. */
+/** Matches the slug "untitled", with the numbers, the id and the trash marks the server adds. */
 const UNTITLED_SLUG_PATTERN = /^untitled(-\d+)*(-[0-9a-f]{32})?(-trashed-[a-z0-9]{8})*$/
 
 /**
@@ -17,7 +17,7 @@ function slugOfTitle(title: string): string {
 }
 
 /**
- * Returns the slug the admin shows, that of the title until a post stored without one is published or made private.
+ * Returns the slug the admin shows, that of the title until a post slugged "untitled" is published or made private.
  * @param post - The slug, the title, the status and the publication date of the post.
  * @returns The slug to show.
  */

@@ -84,6 +84,10 @@ var contentFaults = []contentFault{
 		}},
 	{"DeleteTrash from EmptyTrash", db.DeleteTrash, "sqlite: empty the trash: ", unstoredPost, emptyTrash},
 	{"CountTrash from EmptyTrash", db.CountTrash, "sqlite: empty the trash: ", unstoredPost, emptyTrash},
+	{"DeleteAutoDrafts from DeleteAutoDrafts", db.DeleteAutoDrafts, "sqlite: delete auto-drafts: ", unstoredPost,
+		func(t *testing.T, store *sqlite.ContentStore, _ content.Content) error {
+			return ignoreValue(store.DeleteAutoDrafts(t.Context(), writtenAt))
+		}},
 	{"CountContentByAuthor from CountsByAuthor", db.CountContentByAuthor, "sqlite: count content by author: ",
 		unstoredPost, func(t *testing.T, store *sqlite.ContentStore, item content.Content) error {
 			return ignoreValue(store.CountsByAuthor(t.Context(), item.Type))

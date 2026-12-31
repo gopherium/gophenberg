@@ -240,6 +240,9 @@ WHERE p.type = @type AND p.status = 'trash'
 -- name: CountTrash :one
 SELECT count(*) FROM core.content p WHERE p.type = @type AND p.status = 'trash';
 
+-- name: DeleteAutoDrafts :execrows
+DELETE FROM core.content AS p WHERE p.status = 'auto-draft' AND p.created_at < @created_before;
+
 -- name: CountContentByAuthor :many
 SELECT p.author_id, count(*) AS total
 FROM core.content p
@@ -370,7 +373,7 @@ FOR KEY SHARE;
 SELECT fields FROM core.content WHERE id = @id;
 
 -- name: TypesOfContent :many
-SELECT id, type FROM core.content WHERE id = ANY(@ids::uuid[]);
+SELECT id, type FROM core.content WHERE id = ANY(@ids::uuid[]) AND status <> 'auto-draft';
 
 -- name: ClearRelationsOfField :exec
 DELETE FROM core.content_relations WHERE from_id = @from_id AND field_id = @field_id;

@@ -151,7 +151,8 @@ func TestUnknownKindOrStatusNamesTheAllowedValues(t *testing.T) {
 				return err
 			},
 			sentinel: content.ErrInvalidStatus,
-			wantJSON: `{"allowed":["draft","pending","private","scheduled","published","trash"],"value":"archived"}`,
+			wantJSON: `{"allowed":["draft","pending","private","scheduled","published","trash","auto-draft"],` +
+				`"value":"archived"}`,
 		},
 	}
 

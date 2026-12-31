@@ -127,6 +127,11 @@ func (q typeQueries) CountNestedContent(ctx context.Context, key string) (int64,
 	return q.queries.CountNestedContent(ctx, key)
 }
 
+// DeleteAutoDraftsOfType removes the auto-drafts of the type under the key.
+func (q typeQueries) DeleteAutoDraftsOfType(ctx context.Context, key string) error {
+	return q.queries.DeleteAutoDraftsOfType(ctx, key)
+}
+
 // DeleteContentType removes the type under the key and returns how many rows it removed.
 func (q typeQueries) DeleteContentType(ctx context.Context, key string) (int64, error) {
 	return q.queries.DeleteContentType(ctx, key)
