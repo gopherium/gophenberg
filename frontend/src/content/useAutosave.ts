@@ -266,15 +266,29 @@ function sendAfterWrites(
 }
 
 /**
+ * Tells whether an autosave wrote new words to the post itself.
+ * @param buffer - The buffer the words came from.
+ * @param outcome - Where the words landed and when the server saved them.
+ * @returns Whether the post has changed since the version of the buffer.
+ */
+function hasChangedPost(buffer: AutosaveableBuffer, outcome: AutosaveOutcome): boolean {
+	return outcome.target === AUTOSAVE_TARGET_POST && outcome.savedAt !== buffer.version
+}
+
+/**
  * Returns the cached post with what an autosave changed in the post itself.
  * @param cachedPost - The post before the autosave.
+ * @param buffer - The buffer the words came from.
  * @param outcome - Where the words landed, what the server holds there and the status the post has now.
- * @param hasChangedPost - Whether the autosave wrote new words to the post.
  * @returns The post, its words unchanged when the autosave wrote none to it.
  */
-function postAfterAutosave(cachedPost: PostDetail, outcome: AutosaveOutcome, hasChangedPost: boolean): PostDetail {
+function postAfterAutosave(
+	cachedPost: PostDetail,
+	buffer: AutosaveableBuffer,
+	outcome: AutosaveOutcome,
+): PostDetail {
 	const status = (cachedPost.status === AUTO_DRAFT && outcome.status) || cachedPost.status
-	if (!hasChangedPost) {
+	if (!hasChangedPost(buffer, outcome)) {
 		return { ...cachedPost, status }
 	}
 	return {
@@ -301,16 +315,14 @@ function applyAutosave(
 	buffer: AutosaveableBuffer,
 	outcome: AutosaveOutcome,
 ): void {
-	const hasChangedPost = outcome.target === AUTOSAVE_TARGET_POST && outcome.savedAt !== buffer.version
-	if (!hasChangedPost && !buffer.isAutoDraft) {
-		return
-	}
-	if (hasChangedPost) {
+	if (hasChangedPost(buffer, outcome)) {
 		buffer.adoptAutosave(outcome)
+	} else if (!buffer.isAutoDraft) {
+		return
 	}
 	client.setQueryData<PostDetail>(
 		['post', postId],
-		(cachedPost) => cachedPost && postAfterAutosave(cachedPost, outcome, hasChangedPost),
+		(cachedPost) => cachedPost && postAfterAutosave(cachedPost, buffer, outcome),
 	)
 	void client.invalidateQueries({ queryKey: ['posts'] })
 }
