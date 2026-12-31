@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Notice, speak } from '@gophenberg/frontend-sdk'
+import { parse, serializeAndClean } from '@gophenberg/frontend-sdk/editor'
 import { __ } from '@wordpress/i18n'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 
 import { fetchAutosave } from './api'
 import type { Autosave, PostDetail } from './api'
 import { changedFieldValues } from './fieldValues'
 import { writesSettled } from './postWrites'
+
+/**
+ * Returns stored content the way the editor writes it.
+ * @param storedContent - The content as the server holds it.
+ * @returns The content the editor would save when nothing changed.
+ */
+function editorContentOf(storedContent: string): string {
+	return serializeAndClean(parse(storedContent))
+}
 
 /**
  * Reports whether the post already stores every value of an autosave.
@@ -19,9 +29,9 @@ import { writesSettled } from './postWrites'
 function isAutosaveStoredInPost(autosave: Autosave, post: PostDetail): boolean {
 	return (
 		autosave.title === post.title &&
-		autosave.content === post.content &&
 		autosave.excerpt === post.excerpt &&
-		Object.keys(changedFieldValues(autosave.fields, post.fields)).length === 0
+		Object.keys(changedFieldValues(autosave.fields, post.fields)).length === 0 &&
+		editorContentOf(autosave.content) === editorContentOf(post.content)
 	)
 }
 
@@ -32,11 +42,11 @@ function isAutosaveStoredInPost(autosave: Autosave, post: PostDetail): boolean {
  * @returns The autosave to offer, or nothing.
  */
 function autosaveToOffer(autosave: Autosave | null | undefined, post: PostDetail): Autosave | null {
-	if (autosave === null || autosave === undefined || isAutosaveStoredInPost(autosave, post)) {
+	if (autosave === null || autosave === undefined) {
 		return null
 	}
 	const isCurrent = autosave.savedAt === post.updatedAt || Date.parse(autosave.savedAt) > Date.parse(post.updatedAt)
-	return isCurrent ? autosave : null
+	return isCurrent && !isAutosaveStoredInPost(autosave, post) ? autosave : null
 }
 
 /**
@@ -62,7 +72,8 @@ export function RestoreBanner({
 		staleTime: 'static',
 		gcTime: 0,
 	})
-	const offeredAutosave = isRestored ? null : autosaveToOffer(autosaveQuery.data, storedPost)
+	const newerAutosave = useMemo(() => autosaveToOffer(autosaveQuery.data, storedPost), [autosaveQuery.data, storedPost])
+	const offeredAutosave = isRestored ? null : newerAutosave
 	const message = __('The browser kept an unsaved version of this post.', 'gophenberg')
 	useEffect(() => {
 		if (offeredAutosave !== null) {
