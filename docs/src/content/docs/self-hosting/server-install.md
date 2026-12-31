@@ -95,8 +95,8 @@ sudo sh -c 'curl -fsSL https://updates.gophenberg.org/install.sh | GOPHENBERG_SE
 This section lists what `install.sh` checks before it hands over, in
 order. The script at `https://updates.gophenberg.org/install.sh` names
 one release, the newest stable one, and the SHA-256 of its two Linux
-archives. Each stable release writes these into the script and signs
-it.
+archives, one for each processor. Each stable release writes these into
+the script and signs it.
 
 1. It arrived whole. All its work runs inside one function that the
    last line calls, so a download cut off part way runs nothing. A copy

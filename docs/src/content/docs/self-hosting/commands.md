@@ -696,13 +696,13 @@ sudo gophenberg plugin:install events
 
 A plugin is Go code, and Go puts all code into one program. So the
 command makes a new `gophenberg` program that holds your plugins, and
-the site switches to it the way it switches to an update. The server
-needs no Go compiler, since the repository offers every part compiled
-already. The command downloads the parts and links them, which means
-it joins them into one program:
+the site switches to it the way it switches to an update. You do not
+install Go on the server, since every part is compiled already and the
+store brings the compiler and the linker of Go. The command downloads
+the parts and links them, which means it joins them into one program:
 
 ```text
-downloading the store of Gophenberg 1.4.1, 76 MB at most
+downloading the store of Gophenberg 1.4.1, 78 MB at most
 downloading the plugin events 1.0.0, 1 MB at most
 linking Gophenberg 1.4.1 with events 1.0.0
 installed the plugin events 1.0.0
@@ -711,9 +711,9 @@ gophenberg: restart Gophenberg to start 1.4.1-plugins-3fa9c1d2e4b7
 gophenberg: restarted the site to start the new build
 ```
 
-The store holds the compiled parts of one version of Gophenberg. It
-takes about 300 MB of disk. Only the first plugin downloads it, and
-the next one uses it again.
+The store holds the compiled parts of one version of Gophenberg, with
+the compiler and the linker of Go. It takes about 300 MB of disk. Only
+the first plugin downloads it, and the next one uses it again.
 
 The command works in these steps, and the site keeps serving:
 

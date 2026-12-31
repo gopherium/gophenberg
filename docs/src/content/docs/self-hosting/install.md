@@ -187,9 +187,21 @@ Every release also publishes the binary itself, packed for Linux on
 `amd64` and `arm64` and for macOS on Apple chips, such as
 `gophenberg_%VERSION%_linux_amd64.tar.gz`. An archive holds the
 `gophenberg` binary with the admin inside, `release.json`, which
-`gophenberg about -json` also prints, and the license files. Beside
-each archive the release carries a `.sig` file with its signature, and
-`SHA256SUMS` lists the SHA-256 of every archive.
+`gophenberg about -json` also prints, and the license files.
+
+A release also publishes two stores,
+`gophenberg-store_%VERSION%_linux_amd64.tar.gz` and
+`gophenberg-store_%VERSION%_linux_arm64.tar.gz`. A store holds the
+compiled parts of that version, the compiler and the linker of Go, and
+the license files. A server uses it to
+[install a plugin](/self-hosting/commands/#plugininstall), and that
+command downloads the store by itself. A store holds no `gophenberg`
+program, so you do not need one to run Gophenberg.
+
+Beside each archive and each store the release carries a `.sig` file
+with its signature, and `SHA256SUMS` lists the SHA-256 of every archive
+and every store. You check a store the same way as an archive, with its
+own name in the commands below.
 
 Before you run a binary you downloaded, check who signed it. A release
 is signed by one of two keys, the release key or the standby, a second
@@ -225,9 +237,10 @@ openssl pkeyutl -verify -pubin -inkey release.pub.pem -rawin -in digest.bin -sig
 
 Three other checks reach the same answer another way:
 
-- `sha256sum -c SHA256SUMS --ignore-missing` compares each archive you
-  downloaded with the list. Check `SHA256SUMS.sig` first, the same way
-  as an archive, so you know the list itself came from the release.
+- `sha256sum -c SHA256SUMS --ignore-missing` compares each archive and
+  each store you downloaded with the list. Check `SHA256SUMS.sig` first,
+  the same way as an archive, so you know the list itself came from the
+  release.
 - From a checkout of the repository,
   `go run ./cmd/releasetool verify -public z6MkhzygKXb6Xx7PB1NZsPhuNamiHiinZcaBijQZKMFYgWc3 gophenberg_%VERSION%_linux_amd64.tar.gz`
   checks the signature in one step. The long `z6Mk` text is the same

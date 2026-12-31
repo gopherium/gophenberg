@@ -19,9 +19,11 @@ Camargo.
 
 The admin frontend and the theme kit build on WordPress packages,
 such as the Gutenberg editor, which are licensed GPL-2.0-or-later.
-A built artifact that bundles them, the compiled admin in the
-container image or a built theme, combines Apache-2.0 code with
-GPL code.
+A built artifact that bundles them combines Apache-2.0 code with
+GPL code. The compiled admin is one, and it is in the container
+image, in each release archive and in each
+[store](/self-hosting/install/#check-a-download). A built theme is
+another.
 
 The combination is lawful because GPL-2.0-or-later allows applying
 GPL-3.0, and Apache-2.0 is compatible with GPL-3.0. The practical
