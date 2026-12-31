@@ -360,10 +360,14 @@ func (s *fakePostStore) DeleteRevision(_ context.Context, postID, revisionID uui
 	return content.ErrRevisionNotFound
 }
 
-// SaveAutosave stores the author's autosave, replacing any earlier one.
+// SaveAutosave stores the author's autosave, replacing any earlier one, and makes an auto-draft a draft.
 func (s *fakePostStore) SaveAutosave(_ context.Context, autosave content.Revision) (content.Revision, error) {
 	if s.saveAutosaveErr != nil {
 		return content.Revision{}, s.saveAutosaveErr
+	}
+	if p := s.posts[autosave.ContentID]; p.Status == content.StatusAutoDraft {
+		p.Status = content.StatusDraft
+		s.posts[p.ID] = p
 	}
 	for i, r := range s.revisions {
 		if r.Kind == content.RevisionKindAutosave && r.ContentID == autosave.ContentID && r.AuthorID == autosave.AuthorID {

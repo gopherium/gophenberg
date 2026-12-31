@@ -126,28 +126,14 @@ func (s *server) storeBuffer(
 	buffer := stored
 	buffer.Title, buffer.Content, buffer.Excerpt = req.Title, req.Content, req.Excerpt
 	buffer.Fields = bufferValues(stored, req)
-	if stored.Status == content.StatusAutoDraft && stored.AuthorID == authorID {
+	if stored.Status == content.StatusAutoDraft {
 		buffer.Status = content.StatusDraft
 	}
 	if areInBounds && writesInPlace(buffer, authorID, *req.UpdatedAt) {
 		s.saveBufferToContent(w, r, buffer, stored.UpdatedAt)
 		return
 	}
-	if err := s.saveStatus(r, stored, buffer.Status); err != nil {
-		respondDomainError(w, err)
-		return
-	}
 	s.parkBufferAsAutosave(w, r, buffer, authorID)
-}
-
-// saveStatus stores the item under the status when it is another one, its version unchanged.
-func (s *server) saveStatus(r *http.Request, stored content.Content, status content.Status) error {
-	if stored.Status == status {
-		return nil
-	}
-	stored.Status = status
-	_, err := s.content.Update(r.Context(), stored, stored.UpdatedAt, nil, 0)
-	return err
 }
 
 // clearParkedBuffer removes the author's parked buffer and reports the item as it stands.

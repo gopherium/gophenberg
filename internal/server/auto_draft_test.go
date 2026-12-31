@@ -263,7 +263,7 @@ func TestAutosaveWithoutNewWordsLeavesAnAutoDraftAsItIs(t *testing.T) {
 	}
 }
 
-func TestAutosaveOnAnotherAuthorsAutoDraftLeavesItsStatus(t *testing.T) {
+func TestAutosaveOnAnotherAuthorsAutoDraftParksTheWordsBesideADraft(t *testing.T) {
 	t.Parallel()
 
 	handler, posts, _ := authedPostServer(t)
@@ -272,11 +272,15 @@ func TestAutosaveOnAnotherAuthorsAutoDraftLeavesItsStatus(t *testing.T) {
 	recorder := doRequest(t, handler, http.MethodPost, "/api/content/"+autoDraft.ID.String()+"/autosave",
 		autosavePayload(t, autoDraft.UpdatedAt))
 
-	if body := decodeBody[autosaveBody](t, recorder); body.Target != "autosave" || body.Status != "auto-draft" {
-		t.Errorf("answered %+v, want the words parked beside an auto-draft", body)
+	if body := decodeBody[autosaveBody](t, recorder); body.Target != "autosave" || body.Status != "draft" {
+		t.Errorf("answered %+v, want the words parked beside a draft", body)
 	}
-	if stored := posts.posts[autoDraft.ID]; stored.Status != content.StatusAutoDraft || len(autosavesOf(posts)) != 1 {
-		t.Errorf("stored %+v with %d autosaves, want the auto-draft and the parked words", stored, len(autosavesOf(posts)))
+	stored := posts.posts[autoDraft.ID]
+	if stored.Status != content.StatusDraft || stored.Title != "" || !stored.UpdatedAt.Equal(autoDraft.UpdatedAt) {
+		t.Errorf("stored %+v, want a draft with its old words and its old version", stored)
+	}
+	if autosaves := autosavesOf(posts); len(autosaves) != 1 || autosaves[0].Title != "Buffered" {
+		t.Errorf("autosaves = %+v, want the words parked", autosaves)
 	}
 }
 
@@ -324,12 +328,12 @@ func TestAutosaveFromAnOlderVersionSavesTheAutoDraftAsADraft(t *testing.T) {
 	}
 }
 
-func TestAutosaveReportsAnAutoDraftItCannotSave(t *testing.T) {
+func TestAutosaveThatParksNothingLeavesTheAutoDraftAsItIs(t *testing.T) {
 	t.Parallel()
 
 	handler, posts, ada := authedPostServer(t)
 	autoDraft := posts.add(newAutoDraft(t, ada.ID))
-	posts.updateErr = context.DeadlineExceeded
+	posts.saveAutosaveErr = context.DeadlineExceeded
 
 	recorder := doRequest(t, handler, http.MethodPost, "/api/content/"+autoDraft.ID.String()+"/autosave",
 		autosavePayload(t, autoDraft.UpdatedAt.Add(-time.Minute)))
@@ -337,22 +341,24 @@ func TestAutosaveReportsAnAutoDraftItCannotSave(t *testing.T) {
 	if recorder.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
 	}
-	if autosaves := autosavesOf(posts); len(autosaves) != 0 {
-		t.Errorf("autosaves = %+v, want nothing parked beside an auto-draft", autosaves)
+	if stored := posts.posts[autoDraft.ID]; stored.Status != content.StatusAutoDraft {
+		t.Errorf("stored %+v, want the auto-draft as it was", stored)
 	}
 }
 
 func TestAutosaveGetAnswersTheStatusOfThePost(t *testing.T) {
 	t.Parallel()
 
-	handler, posts, _ := authedPostServer(t)
-	autoDraft := posts.add(newAutoDraft(t, uuid.Must(uuid.NewV7())))
-	doRequest(t, handler, http.MethodPost, "/api/content/"+autoDraft.ID.String()+"/autosave",
-		autosavePayload(t, autoDraft.UpdatedAt))
+	handler, posts, ada := authedPostServer(t)
+	pendingPost := newPost(t, "Hello", ada.ID)
+	pendingPost.Status = content.StatusPending
+	stored := posts.add(pendingPost)
+	doRequest(t, handler, http.MethodPost, "/api/content/"+stored.ID.String()+"/autosave",
+		autosavePayload(t, stored.UpdatedAt))
 
-	recorder := doRequest(t, handler, http.MethodGet, "/api/content/"+autoDraft.ID.String()+"/autosave", "")
+	recorder := doRequest(t, handler, http.MethodGet, "/api/content/"+stored.ID.String()+"/autosave", "")
 
-	if body := decodeBody[autosaveBody](t, recorder); body.Title != "Buffered" || body.Status != "auto-draft" {
-		t.Errorf("answered %+v, want the parked words and the status auto-draft", body)
+	if body := decodeBody[autosaveBody](t, recorder); body.Title != "Buffered" || body.Status != "pending" {
+		t.Errorf("answered %+v, want the parked words and the status pending", body)
 	}
 }
