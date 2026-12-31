@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useToaster } from '@gopherium/godmin'
-import { parse, serialize, useStateWithHistory } from '@gophenberg/frontend-sdk/editor'
+import { parse, serializeAndClean, useStateWithHistory } from '@gophenberg/frontend-sdk/editor'
 import type { Block } from '@gophenberg/frontend-sdk/editor'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
@@ -21,6 +21,7 @@ export interface EditorBuffer {
 	content: string
 	status: string
 	savedStatus: string
+	isAutoDraft: boolean
 	slug: string
 	parentId: string | null
 	excerpt: string
@@ -72,7 +73,8 @@ type PostValues = PanelValues & Pick<EditorBuffer, 'title' | 'content'>
 export function useEditorBuffer(postId: string, post: PostDetail, declaredFields: ContentField[] = []): EditorBuffer {
 	const client = useQueryClient()
 	const toaster = useToaster()
-	const openingStatus = post.status === AUTO_DRAFT ? 'draft' : post.status
+	const isAutoDraft = post.status === AUTO_DRAFT
+	const openingStatus = isAutoDraft ? 'draft' : post.status
 	const [title, setTitle] = useState(post.title)
 	const [status, setStatus] = useState(openingStatus)
 	const [typedSlug, setTypedSlug] = useState<string | null>(null)
@@ -85,7 +87,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const [openingBlocks] = useState(() => parse(post.content))
 	const [savedValues, setSavedValues] = useState(() => ({
 		title: post.title,
-		content: serialize(openingBlocks),
+		content: serializeAndClean(openingBlocks),
 		slug: post.slug,
 		parentId: post.parentId,
 		excerpt: post.excerpt,
@@ -96,7 +98,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const slugToSave = typedSlug ?? savedValues.slug
 	const history = useStateWithHistory<Block[]>(openingBlocks)
 	const blocks = history.value as Block[]
-	const content = useMemo(() => serialize(blocks), [blocks])
+	const content = useMemo(() => serializeAndClean(blocks), [blocks])
 	const saveMutation = useMutation({
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
 		onMutate: (): PanelValuesAtStart => ({
@@ -149,6 +151,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		content,
 		status,
 		savedStatus: savedValues.status,
+		isAutoDraft,
 		slug: typedSlug ?? shownSlug({ ...savedValues, title }),
 		parentId,
 		excerpt,

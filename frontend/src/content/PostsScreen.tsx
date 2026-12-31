@@ -59,7 +59,7 @@ import { useContentType } from './useContentType'
 /** The rows a list holds before its first page arrives. */
 const NO_POSTS: Post[] = []
 
-/** The statuses the All tab asks for: every one but the trash. */
+/** The statuses the All tab asks for: every one but the trash and the posts nobody saved yet. */
 const ALL_TAB_STATUSES = 'draft,pending,private,scheduled,published'
 
 /**
@@ -306,13 +306,13 @@ function PostsTable(props: {
 
 /**
  * Renders the add button of a list, its failure shown in a toast like the failure of any write.
- * @param props - The type the list shows, the mutation creating a draft of it, shared by both add buttons, and the
- *   button size, compact when absent, as a page header button.
+ * @param props - The type the list shows, the mutation creating an auto-draft of it, shared by both add buttons, and
+ *   the button size, compact when absent, as a page header button.
  * @returns The add button.
  */
-function AddNewButton({ contentType, createDraftMutation, size = 'compact' }: {
+function AddNewButton({ contentType, createAutoDraftMutation, size = 'compact' }: {
 	contentType: ContentType
-	createDraftMutation: ReturnType<typeof useAddNew>
+	createAutoDraftMutation: ReturnType<typeof useAddNew>
 	size?: 'compact' | 'default'
 }) {
 	const toaster = useToaster()
@@ -320,8 +320,8 @@ function AddNewButton({ contentType, createDraftMutation, size = 'compact' }: {
 		<Button
 			variant="solid"
 			size={size}
-			loading={createDraftMutation.isPending}
-			onClick={() => createDraftMutation.mutate(undefined, { onError: (failure) => toaster.show(failure.message) })}
+			loading={createAutoDraftMutation.isPending}
+			onClick={() => createAutoDraftMutation.mutate(undefined, { onError: (failure) => toaster.show(failure.message) })}
 		>
 			{addLabelOf(contentType)}
 		</Button>
@@ -384,7 +384,7 @@ export function PostsScreen() {
 	const session = useSession().data
 	const isEmptyTrashOffered = offersEmptyTrash(status, postsQuery.data, trashTotal, session)
 	const trashEmptying = useTrashEmptying(contentType.key, isEmptyTrashOffered, run)
-	const createDraftMutation = useAddNew(contentType)
+	const createAutoDraftMutation = useAddNew(contentType)
 	return (
 		<Page
 			title={pluralOf(contentType)}
@@ -392,7 +392,9 @@ export function PostsScreen() {
 			subtitle={isRegistryPending ? undefined : subtitleOf(contentType)}
 			actions={
 				<>
-					{isTypeRegistered ? <AddNewButton contentType={contentType} createDraftMutation={createDraftMutation} /> : null}
+					{isTypeRegistered ? (
+						<AddNewButton contentType={contentType} createAutoDraftMutation={createAutoDraftMutation} />
+					) : null}
 					{isEmptyTrashOffered ? (
 						<MoreOptionsMenu key={contentType.key} isBusy={trashEmptying.isEmptying}>
 							<Menu.Item onClick={trashEmptying.openConfirm}>
@@ -413,7 +415,7 @@ export function PostsScreen() {
 				postsQuery={postsQuery}
 				isRegistryPending={isRegistryPending}
 				addButton={isTypeRegistered ? (
-					<AddNewButton contentType={contentType} createDraftMutation={createDraftMutation} size="default" />
+					<AddNewButton contentType={contentType} createAutoDraftMutation={createAutoDraftMutation} size="default" />
 				) : null}
 				list={list}
 				view={view}

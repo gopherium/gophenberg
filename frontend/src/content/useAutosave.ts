@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 
-import { autosavePost } from './api'
+import { AUTO_DRAFT, autosavePost } from './api'
 import type { Autosave, AutosaveBuffer, AutosaveOutcome, PostDetail } from './api'
 import { heldWrites, holdWrite, writesSettled } from './postWrites'
 
@@ -15,6 +15,7 @@ const AUTOSAVE_TARGET_POST = 'post'
 
 /** The editing buffer an autosave sends, with what it needs to follow the server. */
 type AutosaveableBuffer = AutosaveBuffer & {
+	isAutoDraft: boolean
 	shownFields: Record<string, unknown>
 	isDirty: boolean
 	isSaving: boolean
@@ -265,11 +266,33 @@ function sendAfterWrites(
 }
 
 /**
- * Brings the buffer and the cached post in line with an autosave the server wrote into the post itself.
+ * Returns the cached post with what an autosave changed in the post itself.
+ * @param cachedPost - The post before the autosave.
+ * @param outcome - Where the words landed, what the server holds there and the status the post has now.
+ * @returns The post, its words unchanged when the server kept them apart from it.
+ */
+function postAfterAutosave(cachedPost: PostDetail, outcome: AutosaveOutcome): PostDetail {
+	const status = (cachedPost.status === AUTO_DRAFT && outcome.status) || cachedPost.status
+	if (outcome.target !== AUTOSAVE_TARGET_POST) {
+		return { ...cachedPost, status }
+	}
+	return {
+		...cachedPost,
+		status,
+		title: outcome.title,
+		content: outcome.content,
+		excerpt: outcome.excerpt,
+		fields: { ...cachedPost.fields, ...outcome.fields },
+		updatedAt: outcome.savedAt,
+	}
+}
+
+/**
+ * Brings the buffer, the cached post and the lists in line with what an autosave changed in the post itself.
  * @param client - The query client caching the post.
  * @param postId - The post the words belong to.
  * @param buffer - The buffer the words came from.
- * @param outcome - Where the words landed and what the server holds there.
+ * @param outcome - Where the words landed, what the server holds there and the status the post has now.
  */
 function applyAutosave(
 	client: QueryClient,
@@ -277,19 +300,13 @@ function applyAutosave(
 	buffer: AutosaveableBuffer,
 	outcome: AutosaveOutcome,
 ): void {
-	if (outcome.target !== AUTOSAVE_TARGET_POST) {
+	const isKeptInPost = outcome.target === AUTOSAVE_TARGET_POST
+	if (!isKeptInPost && !buffer.isAutoDraft) {
 		return
 	}
-	buffer.adoptAutosave(outcome)
-	client.setQueryData<PostDetail>(['post', postId], (cachedPost) =>
-		cachedPost && {
-			...cachedPost,
-			title: outcome.title,
-			content: outcome.content,
-			excerpt: outcome.excerpt,
-			fields: { ...cachedPost.fields, ...outcome.fields },
-			updatedAt: outcome.savedAt,
-		},
-	)
+	if (isKeptInPost) {
+		buffer.adoptAutosave(outcome)
+	}
+	client.setQueryData<PostDetail>(['post', postId], (cachedPost) => cachedPost && postAfterAutosave(cachedPost, outcome))
 	void client.invalidateQueries({ queryKey: ['posts'] })
 }

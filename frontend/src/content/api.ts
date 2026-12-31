@@ -130,15 +130,16 @@ export interface PostDraft {
 	excerpt?: string
 	parentId?: string
 	fields?: Record<string, unknown>
+	status?: string
 }
 
 /**
- * Creates a draft of the given type, sending only the parts the draft names.
+ * Creates a draft or an auto-draft of the given type, sending only the parts the draft names.
  * @param type - The post type to create.
  * @param draft - What the draft starts with.
  * @param fallback - The words a refused create throws when the server names no reason the admin knows.
  * @param signal - The signal that stops the request, none for a create that waits for its answer.
- * @returns The stored draft.
+ * @returns The stored post.
  */
 export async function createPost(
 	type: string,
@@ -153,6 +154,7 @@ export async function createPost(
 		excerpt: draft.excerpt,
 		parent_id: draft.parentId,
 		fields: draft.fields,
+		status: draft.status,
 	}
 	const response = await accepted(
 		'/api/content',
@@ -323,10 +325,12 @@ export interface Autosave extends AutosaveBuffer {
 
 export interface AutosaveOutcome extends Autosave {
 	target: string
+	status?: string
 }
 
 const autosaveSchema = z.object({
 	target: z.string(),
+	status: z.string().optional(),
 	title: z.string(),
 	content: z.string(),
 	excerpt: z.string(),
@@ -363,12 +367,12 @@ export async function fetchAutosave(id: string): Promise<Autosave | null> {
 }
 
 /**
- * Parks the given buffer as the caller's autosave of a post.
+ * Autosaves the words of a buffer, which the server keeps in the post or beside it.
  * @param id - The post the buffer belongs to.
- * @param buffer - The words to park.
+ * @param buffer - The words to autosave.
  * @param version - The updatedAt the buffer was prepared against.
  * @param keepalive - Whether the request should outlive the page.
- * @returns Where the buffer landed, the words it holds there and the time the server stamped it.
+ * @returns Where the buffer landed, the words it holds there, the time the server stamped it and the post's status.
  */
 export async function autosavePost(
 	id: string,
@@ -386,7 +390,7 @@ export async function autosavePost(
 		throw new Error(`autosaving a post failed with status ${response.status}`)
 	}
 	const autosaveRow = autosaveSchema.parse(await response.json())
-	return { ...toAutosave(autosaveRow), target: autosaveRow.target }
+	return { ...toAutosave(autosaveRow), target: autosaveRow.target, status: autosaveRow.status }
 }
 
 /**

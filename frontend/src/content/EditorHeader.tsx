@@ -33,13 +33,16 @@ import type { EditorViews } from './useEditorViews'
 /**
  * Returns the words the header shows for the state of the buffer.
  * @param buffer - The buffer the header drives.
- * @returns The words.
+ * @returns The words, none for a post nobody saved or changed yet.
  */
-function saveStateOf(buffer: EditorBuffer): string {
+function saveStateOf(buffer: EditorBuffer): string | null {
 	if (buffer.isSaving) {
 		return __('Saving', 'gophenberg')
 	}
-	return buffer.isDirty ? __('Unsaved changes', 'gophenberg') : __('Saved', 'gophenberg')
+	if (buffer.isDirty) {
+		return __('Unsaved changes', 'gophenberg')
+	}
+	return buffer.isAutoDraft ? null : __('Saved', 'gophenberg')
 }
 
 /** The class WordPress's components pulse a saving control with, at rest under reduced motion. */
@@ -54,7 +57,17 @@ function saveButtonLabelOf(buffer: EditorBuffer): string {
 	if (buffer.isSaving) {
 		return __('Saving', 'gophenberg')
 	}
-	return buffer.isDirty ? __('Save draft', 'gophenberg') : __('Saved', 'gophenberg')
+	return buffer.isDirty || buffer.isAutoDraft ? __('Save draft', 'gophenberg') : __('Saved', 'gophenberg')
+}
+
+/**
+ * Reports whether the buffer holds something its save button can store.
+ * @param buffer - The buffer the button saves.
+ * @returns Whether it holds unsaved changes, or the title, excerpt or content of a post nobody saved yet.
+ */
+function isSaveable(buffer: EditorBuffer): boolean {
+	const hasWords = [buffer.title, buffer.excerpt, buffer.content].some((words) => words !== '')
+	return buffer.isDirty || (buffer.isAutoDraft && hasWords)
 }
 
 /**
@@ -144,7 +157,7 @@ function HistoryButtons({ buffer }: { buffer: EditorBuffer }) {
 /**
  * Renders the word naming the state of the buffer and the select choosing the preview width.
  * @param props - The buffer whose state it names and the views holding the preview width.
- * @returns The word and the select.
+ * @returns The word, none for a post nobody saved or changed yet, and the select.
  */
 function StateAndPreview({ buffer, views }: { buffer: EditorBuffer, views: EditorViews }) {
 	return (
@@ -168,7 +181,7 @@ function StateAndPreview({ buffer, views }: { buffer: EditorBuffer, views: Edito
  * @returns The save control, in words or, below 600 pixels, as an icon.
  */
 function SaveDraft({ buffer, breakpoints }: { buffer: EditorBuffer, breakpoints: EditorBreakpoints }) {
-	const isSaveDisabled = !buffer.isDirty || buffer.isSaving
+	const isSaveDisabled = !isSaveable(buffer) || buffer.isSaving
 	if (!breakpoints.isNarrow) {
 		return (
 			<Button variant="outline" disabled={isSaveDisabled} loading={buffer.isSaving} onClick={buffer.save}>

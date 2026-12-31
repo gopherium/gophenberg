@@ -26,7 +26,7 @@ beforeEach(() => {
 const NEW_POST_ID = '019fb000-0000-7000-8000-0000000000aa'
 
 /**
- * Serves a created draft and records the request body.
+ * Serves a created auto-draft and records the request body.
  * @returns The recorded bodies, filled as requests arrive.
  */
 function captureCreate(): { bodies: unknown[] } {
@@ -35,7 +35,7 @@ function captureCreate(): { bodies: unknown[] } {
 		http.post('/api/content', async ({ request }) => {
 			bodies.push(await request.json())
 			return HttpResponse.json(
-				{ id: NEW_POST_ID, type: 'post', slug: 'untitled', title: '', status: 'draft' },
+				{ id: NEW_POST_ID, type: 'post', slug: 'untitled', title: '', status: 'auto-draft' },
 				{ status: 201 },
 			)
 		}),
@@ -53,7 +53,7 @@ async function headerAddButton(name = 'Add Post'): Promise<HTMLElement> {
 	return headerButton
 }
 
-test('the add button of an empty list creates a draft and opens it in the editor', async () => {
+test('the add button of an empty list creates an auto-draft and opens it in the editor', async () => {
 	const createRequests = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt('/content/post')
@@ -62,19 +62,19 @@ test('the add button of an empty list creates a draft and opens it in the editor
 	await userEvent.click(within(emptyStateElement).getByRole('button', { name: 'Add Post' }))
 
 	await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`))
-	expect(createRequests.bodies).toHaveLength(1)
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: {}, status: 'auto-draft' }])
 })
 
-test('holds both add buttons of an empty list while one creates the draft, so only one draft is made', async () => {
-	const answer = gate()
-	const createdDrafts: unknown[] = []
-	const draft = { id: NEW_POST_ID, type: 'post', slug: 'untitled', title: '', status: 'draft' }
+test('holds both add buttons of an empty list while one creates the auto-draft, so only one is made', async () => {
+	const answerGate = gate()
+	const createdAutoDrafts: unknown[] = []
+	const autoDraft = { id: NEW_POST_ID, type: 'post', slug: 'untitled', title: '', status: 'auto-draft' }
 	server.use(
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
 		http.post('/api/content', async () => {
-			createdDrafts.push(draft)
-			await answer.held
-			return HttpResponse.json(draft, { status: 201 })
+			createdAutoDrafts.push(autoDraft)
+			await answerGate.held
+			return HttpResponse.json(autoDraft, { status: 201 })
 		}),
 	)
 	const { router } = renderWithRouterAt('/content/post')
@@ -84,13 +84,13 @@ test('holds both add buttons of an empty list while one creates the draft, so on
 	await vi.waitFor(() => expect(headerButton).toHaveAttribute('aria-disabled', 'true'))
 
 	await userEvent.click(headerButton)
-	answer.release()
+	answerGate.release()
 
 	await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`))
-	expect(createdDrafts).toHaveLength(1)
+	expect(createdAutoDrafts).toHaveLength(1)
 })
 
-test('the add button of the list header creates a draft and opens it in the editor', async () => {
+test('the add button of the list header creates an auto-draft and opens it in the editor', async () => {
 	const createRequests = captureCreate()
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
 	const { router } = renderWithRouterAt('/content/post')
@@ -99,7 +99,7 @@ test('the add button of the list header creates a draft and opens it in the edit
 
 	expect(await screen.findByTitle('Editor canvas')).toBeInTheDocument()
 	expect(router.state.location.pathname).toBe(`/content/post/${NEW_POST_ID}/edit`)
-	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: {} }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: {}, status: 'auto-draft' }])
 })
 
 test('the add button of the list header reports a failure in a toast without navigating away', async () => {
@@ -172,7 +172,7 @@ const RATED_TYPE = {
 	],
 }
 
-test('add new starts a draft on the defaults its fields name', async () => {
+test('add new starts an auto-draft on the defaults its fields name', async () => {
 	server.use(
 		http.get('/api/types', () => HttpResponse.json({ items: [RATED_TYPE] })),
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
@@ -183,14 +183,14 @@ test('add new starts a draft on the defaults its fields name', async () => {
 	await userEvent.click(await headerAddButton())
 	await screen.findByTitle('Editor canvas')
 
-	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 }, status: 'auto-draft' }])
 })
 
-test('draws no add button until the type registry answers, then drafts on its defaults', async () => {
-	const answer = gate()
+test('draws no add button until the type registry answers, then creates an auto-draft on its defaults', async () => {
+	const answerGate = gate()
 	server.use(
 		http.get('/api/types', async () => {
-			await answer.held
+			await answerGate.held
 			return HttpResponse.json({ items: [RATED_TYPE] })
 		}),
 		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
@@ -202,10 +202,10 @@ test('draws no add button until the type registry answers, then drafts on its de
 	expect(screen.queryByRole('button', { name: 'Add Content' })).not.toBeInTheDocument()
 	expect(screen.queryByRole('button', { name: 'Add Post' })).not.toBeInTheDocument()
 
-	answer.release()
+	answerGate.release()
 	await userEvent.click(await headerAddButton())
 	await screen.findByTitle('Editor canvas')
-	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 } }])
+	expect(createRequests.bodies).toEqual([{ type: 'post', title: '', fields: { rating: 5 }, status: 'auto-draft' }])
 })
 
 test.each([

@@ -102,7 +102,7 @@ export function DocumentPanels(
 					onValueChange={buffer.setExcerpt}
 				/>
 			</Stack>
-			<TrashPost postId={postId} title={buffer.title} autosaveNow={autosaveNow} />
+			{!buffer.isAutoDraft && <TrashPost postId={postId} title={buffer.title} autosaveNow={autosaveNow} />}
 			<FieldsPanel postId={postId} declaredFields={contentType.fields} buffer={buffer} />
 		</Stack>
 	)

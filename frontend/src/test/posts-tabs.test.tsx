@@ -119,7 +119,7 @@ test('drops the page and the search and keeps the sort, the filters and the page
 	)
 })
 
-test('asks All for every status but the trash', async () => {
+test('asks All for every status but the trash and auto-draft', async () => {
 	renderAt('/content/post')
 
 	await screen.findByText('Notes on the Next Release')

@@ -107,6 +107,21 @@ test('opens a post whose markup does not round trip with nothing to save', () =>
 	expect(result.current.isDirty).toBe(false)
 })
 
+test('counts one empty paragraph in an empty post as no change', () => {
+	const { result } = renderBuffer({ content: '' })
+
+	act(() => result.current.onChange(paragraph('')))
+
+	expect(result.current.isDirty).toBe(false)
+	expect(result.current.content).toBe('')
+})
+
+test('opens a post stored as one empty paragraph with nothing to save', () => {
+	const { result } = renderBuffer({ content: '<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->' })
+
+	expect(result.current.isDirty).toBe(false)
+})
+
 test('records a committed change as a step it can walk back', () => {
 	const { result } = renderBuffer()
 
