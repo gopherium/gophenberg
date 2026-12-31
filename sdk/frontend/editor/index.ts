@@ -14,7 +14,12 @@ export {
 export { useBlockNotices } from './notices'
 export { BlockPreview } from './preview'
 export { BlockToolbar } from './toolbar'
-export { getBlockTypes, parse, serialize } from '@wordpress/blocks'
+export {
+	getBlockTypes,
+	parse,
+	serialize,
+	__unstableSerializeAndClean as serializeAndClean,
+} from '@wordpress/blocks'
 export type { Block } from '@wordpress/blocks'
 export { Button, Popover, SlotFillProvider } from '@wordpress/components'
 export { ShortcutProvider } from '@wordpress/keyboard-shortcuts'
