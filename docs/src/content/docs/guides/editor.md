@@ -14,7 +14,8 @@ The header holds, left to right: a back link, the block inserter,
 undo and redo, a list view toggle, the document name, the save
 state (Saved, Unsaved changes, or Saving), a preview width select,
 the save button, a **Settings** button that shows and hides the
-sidebar, and the publish button.
+sidebar, and the publish button. A new post you have not changed yet
+shows no save state.
 
 The title is its own field above the canvas, where blocks live. A
 breadcrumb at the bottom shows where in the block structure you

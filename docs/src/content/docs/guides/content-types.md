@@ -183,7 +183,8 @@ its archive, and its items stop being served, and everything comes
 back with **Activate**.
 
 **Delete** removes a type and its address for good, and is rejected
-while the type still holds content, the trash included. The field
+while the type still holds content, the trash included. New items that
+were never saved do not count, and are deleted with the type. The field
 groups shown on it stay, with their fields. It asks first, in a
 dialog whose title names the type, such as `Delete "Guides"?`, with
 `The type and its address are deleted, and its field groups stay.`
