@@ -9,7 +9,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// goMigrations returns the core migrations written in Go, each with a statement the SQL files cannot hold.
+// goMigrations returns the core migrations written in Go.
 func goMigrations() []*goose.Migration {
 	return []*goose.Migration{
 		goose.NewGoMigration(32, &goose.GoFunc{RunTx: allowAutoDrafts}, &goose.GoFunc{RunTx: disallowAutoDrafts}),
