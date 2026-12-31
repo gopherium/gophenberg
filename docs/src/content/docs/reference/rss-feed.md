@@ -26,7 +26,8 @@ the post's title, its address on your site, its publication date,
 and the **full post content**, not the excerpt. In that content, links
 to your site and files of your media library carry their full address,
 so they also work in a feed reader or a newsletter. The picture of a
-Cover block with a fixed or repeated background keeps its short one.
+Cover block with a fixed or repeated background keeps its short one,
+and so does a `srcset` you write yourself in a Custom HTML block.
 
 All these addresses are built from the one the request arrived on, so
 they only come out as `https` when
