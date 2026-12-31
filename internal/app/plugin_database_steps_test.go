@@ -141,7 +141,7 @@ func (k *noteKeeper) ID() string {
 
 // Start creates the plugin's table of notes unless it exists.
 func (k *noteKeeper) Start(ctx context.Context) error {
-	_, err := k.db.Exec(ctx, "CREATE TABLE IF NOT EXISTS "+notesTableOf(k.id)+" (body text NOT NULL)")
+	_, err := k.db.Exec(ctx, "CREATE TABLE IF NOT EXISTS "+notesTableOf(k.id)+" (title text NOT NULL)")
 	return err
 }
 
@@ -175,9 +175,9 @@ func (k *noteKeeper) listNotes(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(notes)
 }
 
-// notes returns the body of every note the plugin keeps, in order.
+// notes returns the title of every note the plugin keeps, in order.
 func (k *noteKeeper) notes(ctx context.Context) ([]string, error) {
-	rows, err := k.db.Query(ctx, "SELECT body FROM "+notesTableOf(k.id)+" ORDER BY body")
+	rows, err := k.db.Query(ctx, "SELECT title FROM "+notesTableOf(k.id)+" ORDER BY title")
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +197,7 @@ func (k *noteKeeper) notes(ctx context.Context) ([]string, error) {
 func (k *noteKeeper) insertNote(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err == nil {
-		_, err = k.db.Exec(r.Context(), "INSERT INTO "+notesTableOf(k.id)+" (body) VALUES ($1)", string(body))
+		_, err = k.db.Exec(r.Context(), "INSERT INTO "+notesTableOf(k.id)+" (title) VALUES ($1)", string(body))
 	}
 	writeNoContentOrError(w, err)
 }
@@ -220,7 +220,7 @@ func (k *noteKeeper) insertNoteAndRollBack(w http.ResponseWriter, r *http.Reques
 
 // insertAndCountOne adds note to table in tx, failing unless tx then counts exactly one row there.
 func insertAndCountOne(ctx context.Context, tx sdk.Tx, table, note string) error {
-	if _, err := tx.Exec(ctx, "INSERT INTO "+table+" (body) VALUES ($1)", note); err != nil {
+	if _, err := tx.Exec(ctx, "INSERT INTO "+table+" (title) VALUES ($1)", note); err != nil {
 		return err
 	}
 	var count int

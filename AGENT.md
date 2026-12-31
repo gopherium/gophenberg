@@ -9,8 +9,7 @@ Gophenberg is an open-source plugin-first CMS. The backend is a Go service expos
 
 ```text
 cmd/gophenberg/       main: only the generated plugin list and a main that hands it to internal/app
-cmd/gophenberg-examples/ the same main for development, with the plugins under examples/ too
-cmd/pluginwire/       generator: plugins/*/plugin.json and examples/*/plugin.json -> wiring files
+cmd/pluginwire/       generator: plugins/*/plugin.json -> wiring files
 internal/app          the command line, config, db pool, auth wiring, what plugins are lent
 internal/server       http.Handler, routes, middleware, theme reverse proxy
 internal/content      content domain package
@@ -25,7 +24,6 @@ internal/publichtml   sanitizer for stored block markup on public surfaces
 internal/publicsite   built-in Go renderer for the public site
 internal/themehost    theme artifact validation and the node process supervisor
 plugins/feed          reference plugin: RSS feed
-examples/events       example plugin: seat reservations in a table of its own, in no release
 sdk/                  public plugin contract (Go), its own module, the only Gophenberg import allowed in a plugin
 sdk/sdktest/          conformance kit (Go), its own module, which a plugin's tests may import too
 sdk/frontend/         frontend plugin contract, UI facade, and test harness (@gophenberg/frontend-sdk)
@@ -57,7 +55,7 @@ command and `gophenberg serve` to run the server.
 1. Keep changes small and focused: one behavior per change.
 2. Every change ships with tests, written before the implementation.
 3. Every function carries a doc comment: Go in canonical form, TypeScript following tsdoc standard. Tests are the exception: a Go `Test`, `Benchmark` or `Fuzz` function and a TypeScript test callback carry none, because their name says what they verify. Helpers in test files still carry one. Lines wrap at 120 columns.
-4. Run `make test` and `make lint` before submitting. The database tests need `make db-up` and the two `GOPHENBERG_TEST_` settings of `.env.example`, in the environment or `.env`. On a small or busy machine, `GOFLAGS=-p=1 make test` tests one package at a time. CI enforces both, plus the race detector. It rejects a change that breaks the SDK API. While the SDK is below 1.0, a maintainer can allow the break with the `sdk-break` label. `make cover` leaves `internal/sqlite` out, and `make cover-sqlite`, which needs no database server, covers it. `make cover` also leaves `cmd/gophenberg`, `cmd/gophenberg-examples`, `internal/app` and `test/features` to `make cover-app`, which CI runs as a job of its own. `test/devsite` runs `gophenberg dev` on a real plugin when `GOPHENBERG_TEST_PROGRAM` holds the full path of a program `make build-release` built, which CI does in the job `release-store`.
+4. Run `make test` and `make lint` before submitting. The database tests need `make db-up` and the two `GOPHENBERG_TEST_` settings of `.env.example`, in the environment or `.env`. On a small or busy machine, `GOFLAGS=-p=1 make test` tests one package at a time. CI enforces both, plus the race detector. It rejects a change that breaks the SDK API. While the SDK is below 1.0, a maintainer can allow the break with the `sdk-break` label. `make cover` leaves `internal/sqlite` out, and `make cover-sqlite`, which needs no database server, covers it. `make cover` also leaves `cmd/gophenberg`, `internal/app` and `test/features` to `make cover-app`, which CI runs as a job of its own. `test/devsite` runs `gophenberg dev` on a real plugin when `GOPHENBERG_TEST_PROGRAM` holds the full path of a program `make build-release` built, which CI does in the job `release-store`.
 
 ## License
 

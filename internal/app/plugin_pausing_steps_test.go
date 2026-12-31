@@ -75,58 +75,57 @@ type migrationFilesPlugin struct {
 }
 
 // initializePluginPausing binds the steps of the scenarios where a start pauses a plugin that fails to start.
-func initializePluginPausing(scenarioContext *godog.ScenarioContext, s *operatorScenario) {
+func initializePluginPausing(sc *godog.ScenarioContext, s *operatorScenario) {
 	scenario := &pausingScenario{operatorScenario: s, plugins: map[string]*pausingPlugin{}, posts: map[string]heldPost{}}
-	scenarioContext.Given(`^the compiled plugins "([^"]*)" and "([^"]*)"$`, scenario.compile)
-	scenarioContext.Given(`^the Register of "([^"]*)" fails with "([^"]*)"$`, scenario.failRegister)
-	scenarioContext.Given(`^the Register of "([^"]*)" answers a plugin that calls itself "([^"]*)"$`, scenario.callItself)
-	scenarioContext.Given(
+	sc.Given(`^the compiled plugins "([^"]*)" and "([^"]*)"$`, scenario.compile)
+	sc.Given(`^the Register of "([^"]*)" fails with "([^"]*)"$`, scenario.failRegister)
+	sc.Given(`^the Register of "([^"]*)" answers a plugin that calls itself "([^"]*)"$`, scenario.callItself)
+	sc.Given(
 		`^the (Register|Migrations|Roles|DeclareTypes|Routes|PublicPaths|Start) of "([^"]*)" panics with "([^"]*)"$`,
 		scenario.panics)
-	scenarioContext.Given(`^the Routes of "([^"]*)" answers no handler$`, func(id string) {
+	sc.Given(`^the Routes of "([^"]*)" answers no handler$`, func(id string) {
 		scenario.plugins[id].noHandler = true
 	})
-	scenarioContext.Given(`^"([^"]*)" ships a migration file that fills the table "([^"]*)", which no file creates$`,
+	sc.Given(`^"([^"]*)" ships a migration file that fills the table "([^"]*)", which no file creates$`,
 		scenario.shipFileFillingTable)
-	scenarioContext.Given(`^the Start of "([^"]*)" fails with "([^"]*)"$`, scenario.failStart)
-	scenarioContext.Given(`^the Start of "([^"]*)" takes "([^"]*)"$`, scenario.slowStart)
-	scenarioContext.Given(`^the content types of "([^"]*)" fail with "([^"]*)"$`, scenario.failTypes)
-	scenarioContext.Given(`^"([^"]*)" declares the role "([^"]*)" with the capability "([^"]*)"$`, scenario.declare)
-	scenarioContext.Given(`^"([^"]*)" declares the content type "([^"]*)"$`, scenario.declareType)
-	scenarioContext.Given(`^the site served once$`, scenario.serveAndStop)
-	scenarioContext.Given(`^an administrator account exists$`, scenario.holdAdministrator)
-	scenarioContext.Given(`^the site is told to stop while "([^"]*)" starts$`, scenario.stopWhileStarting)
-	scenarioContext.Given(`^the plugin records already hold "([^"]*)" as paused with "([^"]*)"$`, scenario.holdPaused)
-	scenarioContext.Given(`^the plugin records already hold "([^"]*)" as (inactive|not installed)$`, scenario.holdIn)
-	scenarioContext.When(`^the site serves$`, scenario.serve)
-	scenarioContext.When(`^the administrator signs in$`, scenario.signIn)
-	scenarioContext.Then(`^the site holds the content type "([^"]*)" from "([^"]*)"$`, scenario.holdsType)
-	scenarioContext.Then(`^the mismatch report names no orphan from "([^"]*)"$`, scenario.noOrphanFrom)
-	scenarioContext.Then(`^the route of "([^"]*)" answers (\d+)$`, scenario.routeAnswers)
-	scenarioContext.Then(`^the plugin records hold "([^"]*)" as (active|inactive|not installed) with no error$`,
+	sc.Given(`^the Start of "([^"]*)" fails with "([^"]*)"$`, scenario.failStart)
+	sc.Given(`^the Start of "([^"]*)" takes "([^"]*)"$`, scenario.slowStart)
+	sc.Given(`^the content types of "([^"]*)" fail with "([^"]*)"$`, scenario.failTypes)
+	sc.Given(`^"([^"]*)" declares the role "([^"]*)" with the capability "([^"]*)"$`, scenario.declare)
+	sc.Given(`^"([^"]*)" declares the content type "([^"]*)"$`, scenario.declareType)
+	sc.Given(`^the site served once$`, scenario.serveAndStop)
+	sc.Given(`^an administrator account exists$`, scenario.holdAdministrator)
+	sc.Given(`^the site is told to stop while "([^"]*)" starts$`, scenario.stopWhileStarting)
+	sc.Given(`^the plugin records already hold "([^"]*)" as paused with "([^"]*)"$`, scenario.holdPaused)
+	sc.Given(`^the plugin records already hold "([^"]*)" as (inactive|not installed)$`, scenario.holdIn)
+	sc.When(`^the site serves$`, scenario.serve)
+	sc.When(`^the administrator signs in$`, scenario.signIn)
+	sc.Then(`^the site holds the content type "([^"]*)" from "([^"]*)"$`, scenario.holdsType)
+	sc.Then(`^the mismatch report names no orphan from "([^"]*)"$`, scenario.noOrphanFrom)
+	sc.Then(`^the route of "([^"]*)" answers (\d+)$`, scenario.routeAnswers)
+	sc.Then(`^the plugin records hold "([^"]*)" as (active|inactive|not installed) with no error$`,
 		scenario.holdsClean)
-	scenarioContext.Then(`^the plugin records hold "([^"]*)" as paused at the step "([^"]*)", its error saying "(.*)"$`,
+	sc.Then(`^the plugin records hold "([^"]*)" as paused at the step "([^"]*)", its error saying "(.*)"$`,
 		scenario.holdsPaused)
-	scenarioContext.Then(
+	sc.Then(
 		`^the plugin records hold "([^"]*)" as paused at the step "([^"]*)", its whole error reading "(.*)"$`,
 		scenario.holdsPausedExactly)
-	scenarioContext.Then(`^the plugin records hold no record$`, scenario.holdsNone)
-	scenarioContext.Then(`^the plugin records hold no record of "([^"]*)"$`, scenario.holdsNoneOf)
-	scenarioContext.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)"$`, scenario.stderrHoldsPause)
-	scenarioContext.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)", its error reading "(.*)"$`,
+	sc.Then(`^the plugin records hold no record$`, scenario.holdsNone)
+	sc.Then(`^the plugin records hold no record of "([^"]*)"$`, scenario.holdsNoneOf)
+	sc.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)"$`, scenario.stderrHoldsPause)
+	sc.Then(`^the site logged that "([^"]*)" is paused at the step "([^"]*)", its error reading "(.*)"$`,
 		scenario.stderrHoldsPauseWithError)
-	scenarioContext.Then(`^the (Register|Start) of "([^"]*)" never ran$`, scenario.neverRan)
-	scenarioContext.Then(`^the site logged a warning that "([^"]*)" started slower than its budget$`,
+	sc.Then(`^the (Register|Start) of "([^"]*)" never ran$`, scenario.neverRan)
+	sc.Then(`^the site logged a warning that "([^"]*)" started slower than its budget$`,
 		scenario.stderrHoldsSlowStart)
-	scenarioContext.Then(`^the site logged no slow start for "([^"]*)"$`, scenario.stderrLacksSlowStart)
-	scenarioContext.Then(`^the error names the paused plugin "([^"]*)"$`, scenario.namesPaused)
-	scenario.bindEventsExample(scenarioContext)
-	scenario.bindRoutePanics(scenarioContext)
-	scenario.bindHooks(scenarioContext)
-	scenario.bindContentChanges(scenarioContext)
-	scenario.bindAutoDraftCleanup(scenarioContext)
-	scenario.bindSettings(scenarioContext)
-	scenario.bindMigrations(scenarioContext)
+	sc.Then(`^the site logged no slow start for "([^"]*)"$`, scenario.stderrLacksSlowStart)
+	sc.Then(`^the error names the paused plugin "([^"]*)"$`, scenario.namesPaused)
+	scenario.bindRoutePanics(sc)
+	scenario.bindHooks(sc)
+	scenario.bindContentChanges(sc)
+	scenario.bindAutoDraftCleanup(sc)
+	scenario.bindSettings(sc)
+	scenario.bindMigrations(sc)
 }
 
 // compile compiles the plugins first and second into the scenario's binary, in that order.

@@ -73,6 +73,7 @@ type migrationPlugin struct {
 	engines          []string
 	files            fstest.MapFS
 	hasMigrateMethod bool
+	keepsNotes       bool
 }
 
 // routePlugin is a plugin under its own name that answers 200 on its one public route.
@@ -89,37 +90,42 @@ type migrateMethodPlugin struct {
 	filesPlugin
 }
 
+// noteFilesPlugin is a note keeper whose table its migration files create.
+type noteFilesPlugin struct {
+	*noteKeeper
+	files fs.FS
+}
+
 // bindMigrations binds the steps of the scenarios where the site runs the migration files of its plugins.
-func (p *pausingScenario) bindMigrations(scenarioContext *godog.ScenarioContext) {
+func (p *pausingScenario) bindMigrations(sc *godog.ScenarioContext) {
 	scenario := &migrationScenario{pausingScenario: p, migrationPlugins: map[string]*migrationPlugin{}}
-	scenarioContext.Given(`^the compiled plugin "([^"]*)", which keeps no tables$`, scenario.compileWithNoTables)
-	scenarioContext.Given(`^the compiled plugin "([^"]*)", which lists both engines$`, scenario.compileListingBothEngines)
-	scenarioContext.Given(`^"([^"]*)" lists (no engines|only the site's engine|only the other engine)$`,
-		scenario.listEngines)
-	scenarioContext.Given(`^"([^"]*)" ships the migration file "([^"]*)", which `+migrationActionPattern+
+	sc.Given(`^the compiled plugin "([^"]*)", which keeps no tables$`, scenario.compileWithNoTables)
+	sc.Given(`^the compiled plugin "([^"]*)", which lists both engines$`, scenario.compileListingBothEngines)
+	sc.Given(`^"([^"]*)" lists (no engines|only the site's engine|only the other engine)$`, scenario.listEngines)
+	sc.Given(`^"([^"]*)" ships the migration file "([^"]*)", which `+migrationActionPattern+
 		`( outside a transaction)?$`, scenario.ship)
-	scenarioContext.Given(`^"([^"]*)" ships the migration file "([^"]*)" in the folder of (the site's|the other) `+
+	sc.Given(`^"([^"]*)" ships the migration file "([^"]*)" in the folder of (the site's|the other) `+
 		`engine, which `+migrationActionPattern+`$`, scenario.shipForEngine)
-	scenarioContext.Given(`^a new release of "([^"]*)" adds the migration file "([^"]*)", which `+
+	sc.Given(`^a new release of "([^"]*)" adds the migration file "([^"]*)", which `+
 		migrationActionPattern+`$`, scenario.addInNewRelease)
 	fileChangePattern := `^the (?:applied )?migration file "([^"]*)" of "([^"]*)" is (?:fixed|changed) so it ` +
 		migrationActionPattern + `$`
-	scenarioContext.Given(fileChangePattern, scenario.changeFile)
-	scenarioContext.When(fileChangePattern, scenario.changeFile)
-	scenarioContext.Given(`^the site runs an older build of "([^"]*)", which lacks the migration file "([^"]*)"$`,
+	sc.Given(fileChangePattern, scenario.changeFile)
+	sc.When(fileChangePattern, scenario.changeFile)
+	sc.Given(`^the site runs an older build of "([^"]*)", which lacks the migration file "([^"]*)"$`,
 		scenario.dropFile)
-	scenarioContext.Given(`^"([^"]*)" has a Migrate method$`, scenario.addMigrateMethod)
-	scenarioContext.Given(`^"([^"]*)" is compiled under the id "([^"]*)"$`, scenario.compileUnderID)
-	scenarioContext.Then(`^the database holds the (?:table|index) "([^"]*)"$`, scenario.holdsTableOrIndex)
-	scenarioContext.Then(`^the database holds no (?:table|index) "([^"]*)"$`, scenario.holdsNoTableOrIndex)
-	scenarioContext.Then(`^the site logged that the migrations of "([^"]*)" ran up to the file (\d+)$`,
-		scenario.stderrHoldsRun)
-	scenarioContext.Then(`^the site logged no run of the migrations of "([^"]*)"$`, scenario.stderrLacksRun)
-	scenarioContext.Then(`^the version table of "([^"]*)" holds each of the files (\d+) and (\d+) once$`,
+	sc.Given(`^"([^"]*)" has a Migrate method$`, scenario.addMigrateMethod)
+	sc.Given(`^"([^"]*)" keeps its notes in the table its migration file creates$`, scenario.keepNotes)
+	sc.Given(`^"([^"]*)" is compiled under the id "([^"]*)"$`, scenario.compileUnderID)
+	sc.Then(`^the database holds the (?:table|index) "([^"]*)"$`, scenario.holdsTableOrIndex)
+	sc.Then(`^the database holds no (?:table|index) "([^"]*)"$`, scenario.holdsNoTableOrIndex)
+	sc.Then(`^the site logged that the migrations of "([^"]*)" ran up to the file (\d+)$`, scenario.stderrHoldsRun)
+	sc.Then(`^the site logged no run of the migrations of "([^"]*)"$`, scenario.stderrLacksRun)
+	sc.Then(`^the version table of "([^"]*)" holds each of the files (\d+) and (\d+) once$`,
 		scenario.versionTableHoldsEachFileOnce)
-	scenarioContext.Then(`^the record of "([^"]*)" (?:still )?holds the migration version of its files up to (\d+)$`,
+	sc.Then(`^the record of "([^"]*)" (?:still )?holds the migration version of its files up to (\d+)$`,
 		scenario.recordHoldsVersionUpTo)
-	scenarioContext.Then(`^the plugin records hold "([^"]*)" as paused at the step "migrate", its error naming `+
+	sc.Then(`^the plugin records hold "([^"]*)" as paused at the step "migrate", its error naming `+
 		`the engine it lists and the engine of the site$`, scenario.recordHoldsEngineRejection)
 }
 
@@ -242,6 +248,13 @@ func (m *migrationScenario) addMigrateMethod(id string) {
 	m.migrationPlugins[id].hasMigrateMethod = true
 }
 
+// keepNotes has the plugin id keep notes in the table its migration file creates.
+func (m *migrationScenario) keepNotes(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.migrationPlugins[id].keepsNotes = true
+}
+
 // compileUnderID compiles the plugin id under newID instead, in its registration, its manifest and its ID.
 func (m *migrationScenario) compileUnderID(id, newID string) error {
 	plugin := m.migrationPlugins[id]
@@ -259,12 +272,14 @@ func (m *migrationScenario) compileUnderID(id, newID string) error {
 	return m.writeIndex()
 }
 
-// register answers the plugin as the scenario left it, with its migration files and Migrate method when it has them.
-func (pl *migrationPlugin) register(sdk.Deps) (sdk.Plugin, error) {
+// register answers the plugin as the scenario left it: its files, its Migrate method and its notes when it has them.
+func (pl *migrationPlugin) register(deps sdk.Deps) (sdk.Plugin, error) {
 	pl.scenario.mu.Lock()
 	defer pl.scenario.mu.Unlock()
 	basePlugin := routePlugin(pl.id)
 	switch {
+	case pl.keepsNotes:
+		return noteFilesPlugin{noteKeeper: &noteKeeper{id: pl.id, db: deps.DB}, files: pl.files}, nil
 	case pl.hasMigrateMethod:
 		return migrateMethodPlugin{filesPlugin: filesPlugin{routePlugin: basePlugin, files: pl.files}}, nil
 	case len(pl.files) > 0:
@@ -307,6 +322,16 @@ func (f filesPlugin) Migrations() fs.FS {
 
 // Migrate applies nothing.
 func (migrateMethodPlugin) Migrate(context.Context) error {
+	return nil
+}
+
+// Migrations returns the plugin's migration files, its migrations folder at their root.
+func (n noteFilesPlugin) Migrations() fs.FS {
+	return n.files
+}
+
+// Start readies nothing.
+func (noteFilesPlugin) Start(context.Context) error {
 	return nil
 }
 

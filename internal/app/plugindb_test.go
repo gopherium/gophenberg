@@ -124,6 +124,37 @@ func TestAPluginReachesTheSiteDatabaseThroughItsShare(t *testing.T) {
 	}
 }
 
+func TestAPluginReadsBackTheWholeNumbersItStoredThroughItsShare(t *testing.T) {
+	t.Parallel()
+
+	for name, openSite := range map[string]func(*testing.T, map[string]string, ...*depsKeeper) site{
+		"postgres": siteWithDepsKeepers, "sqlite": sqliteSiteWithDepsKeepers,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			notes := &depsKeeper{id: "notes"}
+			openSite(t, nil, notes)
+			pluginDB := notes.deps.DB
+			savedAt := time.Date(2040, time.March, 4, 10, 15, 30, 0, time.UTC).Unix()
+
+			_, createErr := pluginDB.Exec(t.Context(),
+				"CREATE TABLE plugin_notes__notes (pages INTEGER NOT NULL, saved_at BIGINT NOT NULL)")
+			_, insertErr := pluginDB.Exec(t.Context(),
+				"INSERT INTO plugin_notes__notes (pages, saved_at) VALUES ($1, $2), ($3, $4)", 3, savedAt, 2, savedAt)
+			var pageCount int
+			var lastSavedAt int64
+			readErr := pluginDB.QueryRow(t.Context(),
+				"SELECT COALESCE(SUM(pages), 0), MAX(saved_at) FROM plugin_notes__notes").Scan(&pageCount, &lastSavedAt)
+
+			if err := errors.Join(createErr, insertErr, readErr); err != nil || pageCount != 5 || lastSavedAt != savedAt {
+				t.Errorf("read %d pages and the time %d with %v, want 5 pages and the time %d", pageCount, lastSavedAt,
+					err, savedAt)
+			}
+		})
+	}
+}
+
 func TestAPluginShareRejectsUseWhileThePluginsRegister(t *testing.T) {
 	t.Parallel()
 
