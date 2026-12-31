@@ -133,6 +133,34 @@ test('draws the way back as a square the size and colour of List view', async ({
 	await expect(back).toHaveCSS('color', await listView.evaluate((element) => getComputedStyle(element).color))
 })
 
+test('keeps a new post out of the posts list until the author writes in it', async ({ page }) => {
+	const title = `A new post the golden path left ${RUN}`
+	const autosaveUrls: string[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && request.url().endsWith('/autosave')) {
+			autosaveUrls.push(request.url())
+		}
+	})
+	await openNewPost(page)
+	await startWriting(page)
+	await expect(canvas(page).getByRole('document', { name: /^Empty block/ })).toBeVisible()
+	await expect(page.getByRole('button', { name: 'Save draft' })).toHaveAttribute('aria-disabled', 'true')
+	await expect(page.getByRole('button', { name: 'Move to trash' })).toHaveCount(0)
+	const listResponse = page.waitForResponse((response) => response.url().includes('/api/content?'))
+
+	await page.getByRole('link', { name: 'Back to posts' }).click()
+
+	const list = (await (await listResponse).json()) as { items: { id: string }[] }
+	expect(list.items.map((item) => item.id)).not.toContain(createdPostIds[0])
+	expect(autosaveUrls).toEqual([])
+
+	await page.goBack()
+	await page.getByRole('textbox', { name: 'Title' }).fill(title)
+	await page.getByRole('link', { name: 'Back to posts' }).click()
+
+	await expect(page.getByRole('main').getByRole('link', { name: title, exact: true })).toBeVisible()
+})
+
 test('keeps the words of a draft the author left for the posts list', async ({ page }) => {
 	const title = `A draft the golden path left ${RUN}`
 	await openNewPost(page)
@@ -325,6 +353,8 @@ test('offers the words left in a published post again once its trash from the li
 test('lays out Move to trash as the WordPress editor does', async ({ page }) => {
 	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(LAYOUT_TITLE)
+	await page.getByRole('button', { name: 'Save draft' }).click()
+	await expect(shown(page, 'Draft saved.')).toBeVisible()
 	const trigger = page.getByRole('button', { name: 'Move to trash' })
 
 	const buttonLayout = await trigger.evaluate((element) => {
