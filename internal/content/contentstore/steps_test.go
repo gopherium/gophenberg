@@ -773,6 +773,52 @@ var revisionArms = map[string]arm{
 		log:  []step{begun, on("LockContent", contactID), rolledBack},
 		ends: content.ErrTrashed,
 	},
+	"SaveAutosave on an auto-draft makes it a draft": {
+		stocked: helloAsAutoDraft,
+		run:     autosaveHello,
+		log: []step{
+			begun, on("LockContent", helloID), sent("UpdateContent", helloAsDraft()),
+			sent("UpsertAutosave", helloAutosaveRow), committed,
+		},
+	},
+	"SaveAutosave on an auto-draft that does not become a draft stores no autosave": {
+		stocked: helloAsAutoDraft,
+		prepare: func(f *fakeBackend) { f.breaks["UpdateContent"] = errConnectionGone },
+		run:     autosaveHello,
+		log:     []step{begun, on("LockContent", helloID), sent("UpdateContent", helloAsDraft()), rolledBack},
+		ends:    errConnectionGone,
+		text:    "sqlite: save autosave: " + errConnectionGone.Error(),
+	},
+	"SaveAutosave that stores no autosave leaves the auto-draft as it is": {
+		stocked: helloAsAutoDraft,
+		prepare: func(f *fakeBackend) { f.breaks["UpsertAutosave"] = errConnectionGone },
+		run:     autosaveHello,
+		log: []step{
+			begun, on("LockContent", helloID), sent("UpdateContent", helloAsDraft()),
+			sent("UpsertAutosave", helloAutosaveRow), rolledBack,
+		},
+		ends: errConnectionGone,
+		text: "sqlite: save autosave: " + errConnectionGone.Error(),
+	},
+}
+
+// helloAsAutoDraft returns the site shelf holding the post as an auto-draft.
+func helloAsAutoDraft() shelf {
+	stocked := site()
+	stocked.items[5].Status = "auto-draft"
+	return stocked
+}
+
+// helloAsDraft returns what storing the post as a draft binds, all else as the shelf holds it.
+func helloAsDraft() editing {
+	row := site().items[5]
+	row.Status = "draft"
+	return editing{Row: row, Expected: shelvedAt}
+}
+
+// autosaveHello stores the editor's autosave of the post.
+func autosaveHello(ctx context.Context, s *Store) (any, error) {
+	return valued(s.SaveAutosave(ctx, helloAutosave))
 }
 
 // arms holds every branch the golden lists leave out.

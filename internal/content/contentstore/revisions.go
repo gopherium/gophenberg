@@ -13,16 +13,16 @@ import (
 	"github.com/gopherium/gophenberg/internal/content"
 )
 
-// editableUnderLock locks the item, reporting [content.ErrNotFound] or [content.ErrTrashed] when it may not be written.
-func editableUnderLock(ctx context.Context, queries Queries, id uuid.UUID) error {
+// lockEditableContent locks the item and returns its row, or [content.ErrNotFound] or [content.ErrTrashed].
+func lockEditableContent(ctx context.Context, queries Queries, id uuid.UUID) (ContentRow, error) {
 	row, err := queries.LockContent(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return content.ErrNotFound
+		return ContentRow{}, content.ErrNotFound
 	}
 	if err != nil {
-		return err
+		return ContentRow{}, err
 	}
-	return toContent(row).Editable()
+	return row, toContent(row).Editable()
 }
 
 // Revisions returns the item's revisions newest first, without their content.
@@ -71,7 +71,7 @@ func (s *Store) RevisionByID(ctx context.Context, contentID, revisionID uuid.UUI
 // DeleteRevision removes the item's revision, reporting [content.ErrRevisionNotFound] or [content.ErrTrashed].
 func (s *Store) DeleteRevision(ctx context.Context, contentID, revisionID uuid.UUID) error {
 	err := s.backend.InTx(ctx, func(queries Tx) error {
-		if err := editableUnderLock(ctx, queries, contentID); err != nil {
+		if _, err := lockEditableContent(ctx, queries, contentID); err != nil {
 			return err
 		}
 		rows, err := queries.DeleteRevision(ctx, contentID, revisionID)
@@ -93,14 +93,17 @@ func (s *Store) DeleteRevision(ctx context.Context, contentID, revisionID uuid.U
 	return nil
 }
 
-// SaveAutosave stores the author's autosave of the item, replacing any earlier one, unless the item is in the trash.
+// SaveAutosave stores the author's autosave of an item outside the trash and makes the item a draft if an auto-draft.
 func (s *Store) SaveAutosave(ctx context.Context, autosave content.Revision) (content.Revision, error) {
 	var row RevisionRow
 	err := s.backend.InTx(ctx, func(queries Tx) error {
-		if err := editableUnderLock(ctx, queries, autosave.ContentID); err != nil {
+		stored, err := lockEditableContent(ctx, queries, autosave.ContentID)
+		if err != nil {
 			return err
 		}
-		var err error
+		if err := saveAutoDraftAsDraft(ctx, queries, stored); err != nil {
+			return err
+		}
 		row, err = queries.UpsertAutosave(ctx, RevisionRow{
 			ID:        autosave.ID,
 			ContentID: autosave.ContentID,

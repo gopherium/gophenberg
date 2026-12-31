@@ -296,12 +296,16 @@ func (s *memoryContent) editable(id uuid.UUID) error {
 	return stored.Editable()
 }
 
-// SaveAutosave stores the author's autosave of the item under its first row id, unless the item is in the trash.
+// SaveAutosave stores the author's autosave of an item outside the trash and makes the item a draft if an auto-draft.
 func (s *memoryContent) SaveAutosave(_ context.Context, autosave content.Revision) (content.Revision, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.editable(autosave.ContentID); err != nil {
 		return content.Revision{}, err
+	}
+	if stored := s.items[autosave.ContentID]; stored.Status == content.StatusAutoDraft {
+		stored.Status = content.StatusDraft
+		s.items[stored.ID] = stored
 	}
 	key := autosaveKey{autosave.ContentID, autosave.AuthorID}
 	autosave.Kind = content.RevisionKindAutosave

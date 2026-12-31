@@ -4,6 +4,7 @@ package contenttest
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ var autoDraftCases = []Case{
 	{"UpdateRejectsAnAutoDraftAsATarget", updateRejectsAnAutoDraftAsATarget},
 	{"DeletesTheAutoDraftsCreatedBeforeTheCutoff", deletesTheAutoDraftsCreatedBeforeTheCutoff},
 	{"DeleteAutoDraftsKeepsEverySavedItem", deleteAutoDraftsKeepsEverySavedItem},
-	{"DeleteAutoDraftsTakesTheAutosavesAlong", deleteAutoDraftsTakesTheAutosavesAlong},
+	{"SaveAutosaveMakesAnAutoDraftADraft", saveAutosaveMakesAnAutoDraftADraft},
 	{"TrashesAnAutoDraftAndRestoresADraft", trashesAnAutoDraftAndRestoresADraft},
 }
 
@@ -239,19 +240,27 @@ func deleteAutoDraftsKeepsEverySavedItem(t *testing.T, s Stores) {
 	}
 }
 
-// deleteAutoDraftsTakesTheAutosavesAlong deletes the autosaves of each auto-draft it deletes.
-func deleteAutoDraftsTakesTheAutosavesAlong(t *testing.T, s Stores) {
+// saveAutosaveMakesAnAutoDraftADraft makes the auto-draft a draft, all else unchanged, whoever the autosave is by.
+func saveAutosaveMakesAnAutoDraftADraft(t *testing.T, s Stores) {
 	author := s.AddAuthor(t, DefaultAuthor)
-	otherAuthor := s.AddAuthor(t, "Another Writer")
-	created := MustCreateAutoDraft(t, s.Content, PostType(), "", author, time.Now().UTC().Add(-time.Hour))
-	parkTitle(t, s, created, otherAuthor, "Another Writer's Words")
+	for _, editor := range []uuid.UUID{author, s.AddAuthor(t, "Another Writer")} {
+		created := MustCreateAutoDraft(t, s.Content, PostType(), "Not Saved", author, time.Now().UTC().Add(-time.Hour))
 
-	if deleted, err := s.Content.DeleteAutoDrafts(t.Context(), time.Now().UTC()); err != nil || deleted != 1 {
-		t.Fatalf("DeleteAutoDrafts() = %d, %v, want 1 deleted and no error", deleted, err)
-	}
+		parkTitle(t, s, created, editor, "Parked Words")
 
-	if _, err := s.Content.Autosave(t.Context(), created.ID, otherAuthor); !errors.Is(err, content.ErrRevisionNotFound) {
-		t.Errorf("Autosave() error = %v, want the autosave gone with its auto-draft", err)
+		if deleted, err := s.Content.DeleteAutoDrafts(t.Context(), time.Now().UTC()); err != nil || deleted != 0 {
+			t.Errorf("DeleteAutoDrafts() = %d, %v, want nothing deleted and no error", deleted, err)
+		}
+		stored, err := s.Content.ByID(t.Context(), created.ID)
+		if err != nil {
+			t.Fatalf("ByID() error = %v, want nil", err)
+		}
+		if want := withDraftStatus(created); !reflect.DeepEqual(stored, want) {
+			t.Errorf("ByID() = %+v, want %+v", stored, want)
+		}
+		if autosave := heldAutosave(t, s, created, editor); autosave.Title != "Parked Words" {
+			t.Errorf("Autosave() title = %q, want the parked words", autosave.Title)
+		}
 	}
 }
 

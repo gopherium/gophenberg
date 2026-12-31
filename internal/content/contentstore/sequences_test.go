@@ -265,6 +265,12 @@ var helloAutosave = content.Revision{
 	Title: "Hello there", Content: "<p>Hello there</p>", Excerpt: "There", CreatedAt: editedAt,
 }
 
+// helloAutosaveRow is what storing the autosave of the post binds.
+var helloAutosaveRow = RevisionRow{
+	ID: autosaveID, ContentID: helloID, AuthorID: editorID, Title: "Hello there",
+	Content: "<p>Hello there</p>", Excerpt: "There", Fields: content.Values{}, CreatedAt: editedAt,
+}
+
 // valued returns the answer of a method with its value boxed.
 func valued[T any](value T, err error) (any, error) {
 	return value, err
@@ -658,17 +664,8 @@ var revisionSequences = map[string]sequence{
 		},
 	},
 	"SaveAutosave": {
-		run: func(ctx context.Context, s *Store) (any, error) {
-			return valued(s.SaveAutosave(ctx, helloAutosave))
-		},
-		golden: []step{
-			begun, on("LockContent", helloID),
-			sent("UpsertAutosave", RevisionRow{
-				ID: autosaveID, ContentID: helloID, AuthorID: editorID, Title: "Hello there",
-				Content: "<p>Hello there</p>", Excerpt: "There", Fields: content.Values{}, CreatedAt: editedAt,
-			}),
-			committed,
-		},
+		run:    autosaveHello,
+		golden: []step{begun, on("LockContent", helloID), sent("UpsertAutosave", helloAutosaveRow), committed},
 		kept: content.Revision{
 			ID: autosaveID, ContentID: helloID, Kind: content.RevisionKindAutosave, AuthorID: editorID,
 			Title: "Hello there", Content: "<p>Hello there</p>", Excerpt: "There", Fields: content.Values{},
