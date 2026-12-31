@@ -193,6 +193,11 @@ test.each([
 		storedContent: '<!-- wp:example/notice -->\n<p>Stored words.</p>\n<!-- /wp:example/notice -->',
 		autosavedContent: '<!-- wp:example/notice -->\n<p>Kept words.</p>\n<!-- /wp:example/notice -->',
 	},
+	{
+		blockDescription: 'a broken paragraph',
+		storedContent: '<!-- wp:paragraph -->\n<p><p>Stored words.</p></p>\n<!-- /wp:paragraph -->',
+		autosavedContent: '<!-- wp:paragraph -->\n<p><p>Kept words.</p></p>\n<!-- /wp:paragraph -->',
+	},
 ])(
 	'offers an autosave that differs from the post only by the words of $blockDescription',
 	async ({ storedContent, autosavedContent }) => {

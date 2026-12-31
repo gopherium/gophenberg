@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useToaster } from '@gopherium/godmin'
-import { parse, serializeAndClean, useStateWithHistory } from '@gophenberg/frontend-sdk/editor'
+import { parse, useStateWithHistory } from '@gophenberg/frontend-sdk/editor'
 import type { Block } from '@gophenberg/frontend-sdk/editor'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 
 import { AUTO_DRAFT, savePost } from './api'
 import type { Autosave, PostChanges, PostDetail, SaveOutcome } from './api'
+import { contentOfBlocks } from './blockContent'
 import { holdWrite } from './postWrites'
 import type { ContentField } from './types'
 import { shownValues } from './conditions'
@@ -87,7 +88,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const [openingBlocks] = useState(() => parse(post.content))
 	const [savedValues, setSavedValues] = useState(() => ({
 		title: post.title,
-		content: serializeAndClean(openingBlocks),
+		content: contentOfBlocks(openingBlocks),
 		slug: post.slug,
 		parentId: post.parentId,
 		excerpt: post.excerpt,
@@ -98,7 +99,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const slugToSave = typedSlug ?? savedValues.slug
 	const history = useStateWithHistory<Block[]>(openingBlocks)
 	const blocks = history.value as Block[]
-	const content = useMemo(() => serializeAndClean(blocks), [blocks])
+	const content = useMemo(() => contentOfBlocks(blocks), [blocks])
 	const saveMutation = useMutation({
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
 		onMutate: (): PanelValuesAtStart => ({

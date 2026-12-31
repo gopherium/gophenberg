@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Notice, speak } from '@gophenberg/frontend-sdk'
-import { parse, serializeAndClean } from '@gophenberg/frontend-sdk/editor'
+import { parse } from '@gophenberg/frontend-sdk/editor'
 import { __ } from '@wordpress/i18n'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useState } from 'react'
 
 import { fetchAutosave } from './api'
 import type { Autosave, PostDetail } from './api'
+import { contentOfBlocks } from './blockContent'
 import { changedFieldValues } from './fieldValues'
 import { writesSettled } from './postWrites'
 
@@ -17,7 +18,7 @@ import { writesSettled } from './postWrites'
  * @returns The content the editor would save when nothing changed.
  */
 function editorContentOf(storedContent: string): string {
-	return serializeAndClean(parse(storedContent))
+	return contentOfBlocks(parse(storedContent))
 }
 
 /**

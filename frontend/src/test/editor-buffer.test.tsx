@@ -5,7 +5,7 @@ import type { Block } from '@gophenberg/frontend-sdk/editor'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 
 import type { PostDetail } from '../content/api'
 import { AdminToaster } from '../toasts'
@@ -119,6 +119,19 @@ test('counts one empty paragraph in an empty post as no change', () => {
 test('opens a post stored as one empty paragraph with nothing to save', () => {
 	const { result } = renderBuffer({ content: '<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->' })
 
+	expect(result.current.isDirty).toBe(false)
+})
+
+test('keeps the words of a broken paragraph when a save changes only the title', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {})
+	const brokenParagraph = '<!-- wp:paragraph -->\n<p><p>Imported words</p></p>\n<!-- /wp:paragraph -->'
+	const { result } = renderBuffer({ content: brokenParagraph })
+	expect(result.current.isDirty).toBe(false)
+	act(() => result.current.setTitle('A new title'))
+
+	const sentChanges = await runWrite(result, 'save', { title: 'A new title', content: brokenParagraph })
+
+	expect(sentChanges).toMatchObject({ title: 'A new title', content: brokenParagraph })
 	expect(result.current.isDirty).toBe(false)
 })
 
