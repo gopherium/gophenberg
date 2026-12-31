@@ -59,8 +59,8 @@ import { useContentType } from './useContentType'
 /** The rows a list holds before its first page arrives. */
 const NO_POSTS: Post[] = []
 
-/** What the All tab asks for: every status but the trash, the scheduled one included. */
-const EVERY_STATUS_BUT_TRASH = 'draft,pending,private,scheduled,published'
+/** The statuses the All tab asks for: every one but the trash. */
+const ALL_TAB_STATUSES = 'draft,pending,private,scheduled,published'
 
 /**
  * Reports whether the list offers to empty the trash.
@@ -100,7 +100,7 @@ function readsList(queryKey: QueryKey | undefined, typeKey: string, status: stri
  */
 function usePostPage(typeKey: string, status: string, listingRequest: PostQuery) {
 	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	const postsRequest = { ...listingRequest, type: typeKey, status: status === '' ? EVERY_STATUS_BUT_TRASH : status }
+	const postsRequest = { ...listingRequest, type: typeKey, status: status === '' ? ALL_TAB_STATUSES : status }
 	const postsQuery = useQuery({
 		queryKey: ['posts', typeKey, status, postsRequest],
 		queryFn: () => listPosts(postsRequest),

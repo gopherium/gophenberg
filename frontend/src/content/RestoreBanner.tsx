@@ -27,16 +27,16 @@ function isAutosaveStoredInPost(autosave: Autosave, post: PostDetail): boolean {
 
 /**
  * Returns the autosave worth offering over a stored post, one stamped with the post's own moment counting as current.
- * @param kept - The autosave the server holds, or nothing.
- * @param stored - The post as the server last reported it.
+ * @param autosave - The autosave the server holds, or nothing.
+ * @param post - The post as the server last reported it.
  * @returns The autosave to offer, or nothing.
  */
-function offerable(kept: Autosave | null | undefined, stored: PostDetail): Autosave | null {
-	if (kept === null || kept === undefined || isAutosaveStoredInPost(kept, stored)) {
+function autosaveToOffer(autosave: Autosave | null | undefined, post: PostDetail): Autosave | null {
+	if (autosave === null || autosave === undefined || isAutosaveStoredInPost(autosave, post)) {
 		return null
 	}
-	const current = kept.savedAt === stored.updatedAt || Date.parse(kept.savedAt) > Date.parse(stored.updatedAt)
-	return current ? kept : null
+	const isCurrent = autosave.savedAt === post.updatedAt || Date.parse(autosave.savedAt) > Date.parse(post.updatedAt)
+	return isCurrent ? autosave : null
 }
 
 /**
@@ -46,30 +46,30 @@ function offerable(kept: Autosave | null | undefined, stored: PostDetail): Autos
  */
 export function RestoreBanner({
 	postId,
-	stored,
+	storedPost,
 	onRestore,
 }: {
 	postId: string
-	stored: PostDetail
-	onRestore: (kept: Autosave) => void
+	storedPost: PostDetail
+	onRestore: (autosave: Autosave) => void
 }) {
-	const [taken, setTaken] = useState(false)
-	const opening = useId()
+	const [isRestored, setIsRestored] = useState(false)
+	const bannerId = useId()
 	const client = useQueryClient()
-	const kept = useQuery({
-		queryKey: ['post-autosave', postId, opening],
+	const autosaveQuery = useQuery({
+		queryKey: ['post-autosave', postId, bannerId],
 		queryFn: () => writesSettled(client, postId).then(() => fetchAutosave(postId)),
 		staleTime: 'static',
 		gcTime: 0,
 	})
-	const offer = taken ? null : offerable(kept.data, stored)
+	const offeredAutosave = isRestored ? null : autosaveToOffer(autosaveQuery.data, storedPost)
 	const message = __('The browser kept an unsaved version of this post.', 'gophenberg')
 	useEffect(() => {
-		if (offer !== null) {
+		if (offeredAutosave !== null) {
 			speak(message, 'polite')
 		}
-	}, [offer, message])
-	if (offer === null) {
+	}, [offeredAutosave, message])
+	if (offeredAutosave === null) {
 		return null
 	}
 	return (
@@ -78,8 +78,8 @@ export function RestoreBanner({
 			<Notice.Actions>
 				<Notice.ActionButton
 					onClick={() => {
-						setTaken(true)
-						onRestore(offer)
+						setIsRestored(true)
+						onRestore(offeredAutosave)
 					}}
 				>
 					{__('Restore', 'gophenberg')}

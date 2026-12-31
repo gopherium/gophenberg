@@ -103,7 +103,7 @@ export function DocumentPanels(
 				/>
 			</Stack>
 			<TrashPost postId={postId} title={buffer.title} autosaveNow={autosaveNow} />
-			<FieldsPanel postId={postId} declared={contentType.fields} buffer={buffer} />
+			<FieldsPanel postId={postId} declaredFields={contentType.fields} buffer={buffer} />
 		</Stack>
 	)
 }

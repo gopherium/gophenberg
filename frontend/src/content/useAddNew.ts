@@ -10,19 +10,19 @@ import type { ContentType } from './types'
 
 /**
  * Returns the mutation creating a draft of a type on the defaults its fields name, then opening it in the editor.
- * @param listed - The type to create a draft of.
+ * @param contentType - The type to create a draft of.
  * @returns The mutation, its failure read as the server's reason or as the draft that could not be created.
  */
-export function useAddNew(listed: ContentType) {
+export function useAddNew(contentType: ContentType) {
 	const navigate = useNavigate()
 	return useMutation({
 		mutationFn: () =>
 			createPost(
-				listed.key,
-				{ title: '', fields: seededValues(listed.fields) },
+				contentType.key,
+				{ title: '', fields: seededValues(contentType.fields) },
 				__('The draft could not be created.', 'gophenberg'),
 			),
 		onSuccess: (post) =>
-			navigate({ to: '/content/$typeKey/$postId/edit', params: { typeKey: listed.key, postId: post.id } }),
+			navigate({ to: '/content/$typeKey/$postId/edit', params: { typeKey: contentType.key, postId: post.id } }),
 	})
 }

@@ -25,10 +25,10 @@ export interface EditorBuffer {
 	parentId: string | null
 	excerpt: string
 	fields: Record<string, unknown>
-	totals: Record<string, number>
-	shown: Record<string, unknown>
-	dirty: boolean
-	saving: boolean
+	fieldTotals: Record<string, number>
+	shownFields: Record<string, unknown>
+	isDirty: boolean
+	isSaving: boolean
 	version: string
 	hasUndo: boolean
 	hasRedo: boolean
@@ -50,7 +50,7 @@ export interface EditorBuffer {
 	redo: () => void
 	save: () => void
 	publish: () => void
-	adoptParked: (autosave: Autosave) => void
+	adoptAutosave: (autosave: Autosave) => void
 }
 
 /** The values the panels beside the editor change. */
@@ -79,7 +79,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const [parentId, setParentId] = useState(post.parentId)
 	const [excerpt, setExcerpt] = useState(post.excerpt)
 	const [fields, setFields] = useState(post.fields)
-	const [totals, setTotals] = useState(post.fieldTotals)
+	const [fieldTotals, setFieldTotals] = useState(post.fieldTotals)
 	const [version, setVersion] = useState(post.updatedAt)
 	const shownFields = useMemo(() => shownValues(declaredFields, fields), [declaredFields, fields])
 	const [openingBlocks] = useState(() => parse(post.content))
@@ -97,7 +97,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const history = useStateWithHistory<Block[]>(openingBlocks)
 	const blocks = history.value as Block[]
 	const content = useMemo(() => serialize(blocks), [blocks])
-	const write = useMutation({
+	const saveMutation = useMutation({
 		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
 		onMutate: (): PanelValuesAtStart => ({
 			status,
@@ -140,7 +140,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			...savedPost.fields,
 			...changedFieldValues(shownValues(declaredFields, currentFields), valuesAtStart.fields),
 		}))
-		setTotals(savedPost.fieldTotals)
+		setFieldTotals(savedPost.fieldTotals)
 		setVersion(savedPost.updatedAt)
 	}
 	return {
@@ -153,10 +153,10 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		parentId,
 		excerpt,
 		fields,
-		totals,
-		dirty: hasUnsavedChanges({ title, content, slug: slugToSave, parentId, excerpt, status, fields }, savedValues),
-		shown: shownFields,
-		saving: write.isPending,
+		fieldTotals,
+		isDirty: hasUnsavedChanges({ title, content, slug: slugToSave, parentId, excerpt, status, fields }, savedValues),
+		shownFields,
+		isSaving: saveMutation.isPending,
 		version,
 		hasUndo: history.hasUndo,
 		hasRedo: history.hasRedo,
@@ -182,7 +182,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		undo: history.undo,
 		redo: history.redo,
 		save: () =>
-			write.mutate({
+			saveMutation.mutate({
 				title,
 				content,
 				slug: slugToSave,
@@ -192,7 +192,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 				fields: changedFieldValues(shownFields, savedValues.fields),
 			}),
 		publish: () =>
-			write.mutate({
+			saveMutation.mutate({
 				title,
 				content,
 				slug: slugToSave,
@@ -201,7 +201,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 				parent_id: parentId,
 				fields: changedFieldValues(shownFields, savedValues.fields),
 			}),
-		adoptParked: (autosave: Autosave) => {
+		adoptAutosave: (autosave: Autosave) => {
 			setSavedValues((currentSavedValues) => ({
 				...currentSavedValues,
 				title: autosave.title,

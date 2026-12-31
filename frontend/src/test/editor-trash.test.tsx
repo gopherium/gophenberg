@@ -879,55 +879,55 @@ test('moves the post to the trash when the editor closes while Move to trash wai
 
 test('lets Move to trash go on when the editor closes before the render its park asked for', async () => {
 	const client = new QueryClient()
-	const clean = {
+	const savedBuffer = {
 		title: storedPost.title,
 		content: storedPost.content,
 		excerpt: storedPost.excerpt,
 		fields: {},
-		shown: {},
-		dirty: false,
-		saving: false,
+		shownFields: {},
+		isDirty: false,
+		isSaving: false,
 		version: storedPost.updated_at,
-		adoptParked: () => {},
+		adoptAutosave: () => {},
 	}
-	const { result, unmount } = renderHook(() => useAutosave(storedPost.id, clean), {
+	const { result, unmount } = renderHook(() => useAutosave(storedPost.id, savedBuffer), {
 		wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
 	})
-	let settled = false
+	let isSettled = false
 	void result.current().then(() => {
-		settled = true
+		isSettled = true
 	})
 	await Promise.resolve()
 
 	unmount()
 
-	await waitFor(() => expect(settled).toBe(true))
+	await waitFor(() => expect(isSettled).toBe(true))
 })
 
 test('sends no autosave as the editor closes on a trashed post after a later Move to trash ends', async () => {
-	const second = gate()
-	const served = serveTrash({ ...storedPost, status: 'published' }, [{}, { held: second.held }])
+	const secondAutosaveGate = gate()
+	const served = serveTrash({ ...storedPost, status: 'published' }, [{}, { held: secondAutosaveGate.held }])
 	const client = new QueryClient()
-	const edited = {
+	const editedBuffer = {
 		title: 'Welcome to Gophenberg!',
 		content: storedPost.content,
 		excerpt: storedPost.excerpt,
 		fields: {},
-		shown: {},
-		dirty: true,
-		saving: false,
+		shownFields: {},
+		isDirty: true,
+		isSaving: false,
 		version: storedPost.updated_at,
-		adoptParked: () => {},
+		adoptAutosave: () => {},
 	}
-	const { result, unmount } = renderHook(() => useAutosave(storedPost.id, edited), {
+	const { result, unmount } = renderHook(() => useAutosave(storedPost.id, editedBuffer), {
 		wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
 	})
-	const trashed = await result.current()
-	const again = result.current()
+	const markTrashed = await result.current()
+	const secondAutosave = result.current()
 	await waitFor(() => expect(served.parks).toHaveLength(2))
-	trashed()
-	second.release()
-	await again
+	markTrashed()
+	secondAutosaveGate.release()
+	await secondAutosave
 
 	unmount()
 
