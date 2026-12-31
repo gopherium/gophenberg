@@ -23,9 +23,12 @@ feed reader finds it on its own. A paused feed links nothing.
 
 The newest published posts, most recent first. Each item carries
 the post's title, its address on your site, its publication date,
-and the **full post content**, not the excerpt.
+and the **full post content**, not the excerpt. In that content, links
+to your site and files of your media library carry their full address,
+so they also work in a feed reader or a newsletter. The picture of a
+Cover block with a fixed or repeated background keeps its short one.
 
-Item links are built from the address the request arrived on, so
+All these addresses are built from the one the request arrived on, so
 they only come out as `https` when
 [`GOPHENBERG_TRUSTED_PROXIES`](/self-hosting/configuration/#trusted-proxies)
 is set correctly for your proxy.

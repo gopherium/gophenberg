@@ -276,6 +276,92 @@ func TestFeedStripsDelimitersCarryingAnAngleBracket(t *testing.T) {
 	}
 }
 
+// descriptionServed returns the description the feed serves for a post holding the given content.
+func descriptionServed(t *testing.T, content string) string {
+	t.Helper()
+	posts := sdktest.NewContent(samplePost("A Post", content))
+	response := serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
+	var parsed channel
+	if err := xml.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("parsing the feed: %v", err)
+	}
+	return parsed.Items[0].Description
+}
+
+func TestFeedServesTheAddressesOfAPostInFull(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{
+			name:    "picture from the media library",
+			content: `<img src="/media/2026/07/photo.jpg" alt="Cats &amp; dogs"/>`,
+			want:    `<img src="http://example.com/media/2026/07/photo.jpg" alt="Cats &amp; dogs"/>`,
+		},
+		{
+			name:    "video with a poster",
+			content: `<video controls="" poster="/media/a.jpg" src="/media/b.mp4"></video>`,
+			want:    `<video controls="" poster="http://example.com/media/a.jpg" src="http://example.com/media/b.mp4"></video>`,
+		},
+		{
+			name:    "link to another post",
+			content: `<p>See <a href="/another-post?a=1&amp;b=2">another post</a>.</p>`,
+			want:    `<p>See <a href="http://example.com/another-post?a=1&amp;b=2">another post</a>.</p>`,
+		},
+		{
+			name:    "link to a place in the post",
+			content: `<a href="#notes">Notes</a>`,
+			want:    `<a href="http://example.com/pages/nested/a-slug#notes">Notes</a>`,
+		},
+		{
+			name:    "address of another host without a scheme",
+			content: `<img src="//cdn.example.org/a.jpg"/>`,
+			want:    `<img src="http://cdn.example.org/a.jpg"/>`,
+		},
+		{
+			name:    "address after a space",
+			content: `<source src=" /media/b.mp4"/>`,
+			want:    `<source src="http://example.com/media/b.mp4"/>`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := descriptionServed(t, tc.content); got != tc.want {
+				t.Errorf("description = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFeedServesOtherMarkupAsWritten(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{name: "full address", content: `<a href='mailto:a@example.org'>Mail</a><IMG src=https://example.org/a/../b.jpg>`},
+		{name: "empty address", content: `<video controls poster=""></video>`},
+		{name: "address with a bad escape", content: `<video controls poster="/media/100%.jpg"></video>`},
+		{name: "text that looks like a tag", content: `<!-- <a href="/b"> --><pre>&lt;a href="/b"&gt; &nbsp;1 < 2</pre>`},
+		{name: "tag cut short", content: `<p>Body</p><a href="/another-post`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := descriptionServed(t, tc.content); got != tc.content {
+				t.Errorf("description = %q, want %q", got, tc.content)
+			}
+		})
+	}
+}
+
 func TestFeedAsksOnlyForPublishedPostsUpToItsCap(t *testing.T) {
 	t.Parallel()
 
