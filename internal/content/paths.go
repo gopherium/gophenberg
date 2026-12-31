@@ -94,7 +94,7 @@ func (c Content) Rename(slug string) (Content, error) {
 	return renamed, nil
 }
 
-// RenameUntitled returns an item stored without a title renamed after the one it has now, or the reason it may not.
+// RenameUntitled returns an item slugged [untitledSlug] renamed after its title, or the reason it may not.
 func (c Content) RenameUntitled() (Content, error) {
 	slug := SlugOf(c.Title)
 	if slug == "" || !untitledSlugPattern.MatchString(c.Slug) {

@@ -125,6 +125,7 @@ func initializeAutoDrafts(sc *godog.ScenarioContext) {
 	sc.Then(`^the list holds ((?:"[^"]*"(?:, | and )?)+)$`, theListHolds)
 	sc.Then(`^"([^"]*)" holds the status "([^"]*)"$`, theItemHoldsTheStatus)
 	sc.Then(`^"([^"]*)" holds no revision$`, theItemHoldsNoRevision)
+	sc.Then(`^the post answers at "([^"]*)"$`, thePageAnswersAtAddress)
 	sc.Then(`^"([^"]*)" is gone$`, theItemIsGone)
 	sc.Then(`^the type "([^"]*)" is not listed$`, theTypeIsNotListed)
 	sc.Then(`^the request is rejected with the code "([^"]*)"$`, theRequestIsRefusedWithTheCode)

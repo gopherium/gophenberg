@@ -190,16 +190,16 @@ func TestNewAutoDraftReturnsAnAutoDraftAtTheTopLevel(t *testing.T) {
 
 	author := uuid.Must(uuid.NewV7())
 
-	p, err := content.NewAutoDraft(postType(), "", author)
+	p, err := content.NewAutoDraft(postType(), "Opening hours", author)
 
 	if err != nil {
 		t.Fatalf("NewAutoDraft() error = %v, want nil", err)
 	}
-	if p.Status != content.StatusAutoDraft {
-		t.Errorf("Status = %q, want %q", p.Status, content.StatusAutoDraft)
+	if p.Status != content.StatusAutoDraft || p.Title != "Opening hours" {
+		t.Errorf("Status, Title = %q, %q, want %q and the title", p.Status, p.Title, content.StatusAutoDraft)
 	}
-	if p.ParentID != nil || p.Path != "untitled" {
-		t.Errorf("ParentID, Path = %v, %q, want no parent and the path untitled", p.ParentID, p.Path)
+	if p.ParentID != nil || p.Slug != "untitled" || p.Path != "untitled" {
+		t.Errorf("ParentID, Slug, Path = %v, %q, %q, want no parent and untitled twice", p.ParentID, p.Slug, p.Path)
 	}
 	if p.ID == uuid.Nil || p.AuthorID != author || p.PublishedAt != nil {
 		t.Errorf("NewAutoDraft() = %+v, want an id, the author and no publication date", p)

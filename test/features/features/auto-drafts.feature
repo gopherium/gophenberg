@@ -52,6 +52,11 @@ Feature: Auto-drafts
     When the editor autosaves "Hello world" as "Hello world"
     Then "Hello world" holds the status "auto-draft"
 
+  Scenario: An auto-draft leaves the address of its title to a saved post
+    Given the auto-draft "Hello world"
+    When the administrator creates the post "Hello world"
+    Then the post answers at "hello-world"
+
   Scenario: A saved post never becomes an auto-draft
     Given the post "Hello world"
     When the editor saves "Hello world" with the status "auto-draft"
