@@ -403,6 +403,30 @@ func TestFeedServesTheAddressesOfAPostInFull(t *testing.T) {
 	}
 }
 
+func TestFeedResolvesAddressesAgainstThePostThatHoldsThem(t *testing.T) {
+	t.Parallel()
+
+	content := `<a href="#notes">Notes</a>`
+	firstPost, secondPost := samplePost("First", content), samplePost("Second", content)
+	secondPost.Path = "another-post"
+	request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
+	request.Host = "localhost:8081"
+
+	response := serveRequest(t, mustRegister(t, sdktest.NewContent(firstPost, secondPost), sdktest.NewSettings(t, ".")),
+		request)
+
+	var parsed channel
+	if err := xml.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("parsing the feed: %v", err)
+	}
+	for i, path := range []string{"pages/nested/a-slug", "another-post"} {
+		want := `<a href="http://localhost:8081/` + path + `#notes">Notes</a>`
+		if parsed.Items[i].Description != want {
+			t.Errorf("description of post %d = %q, want %q", i, parsed.Items[i].Description, want)
+		}
+	}
+}
+
 func TestFeedServesOtherMarkupAsWritten(t *testing.T) {
 	t.Parallel()
 
@@ -413,6 +437,7 @@ func TestFeedServesOtherMarkupAsWritten(t *testing.T) {
 		{name: "full address", content: `<a href='mailto:a@example.org'>Mail</a><IMG src=https://example.org/a/../b.jpg>`},
 		{name: "empty address", content: `<video controls poster=""></video>`},
 		{name: "address with a bad escape", content: `<video controls poster="/media/100%.jpg"></video>`},
+		{name: "list of picture sizes", content: `<img srcset="/media/a.jpg 1x, /media/b.jpg 2x">`},
 		{name: "text that looks like a tag", content: `<!-- <a href="/b"> --><pre>&lt;a href="/b"&gt; &nbsp;1 < 2</pre>`},
 		{name: "tag cut short", content: `<p>Body</p><a href="/another-post`},
 	}
