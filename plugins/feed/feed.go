@@ -87,8 +87,9 @@ func (p *plugin) HeadTags(_ context.Context, page sdk.PageMeta) ([]sdk.HeadTag, 
 
 // originOf returns the scheme and host the request reached the site under.
 func originOf(r *http.Request) *url.URL {
-	scheme := r.Header.Get("X-Forwarded-Proto")
-	if scheme == "" {
+	firstScheme, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	scheme := strings.ToLower(strings.TrimSpace(firstScheme))
+	if scheme != "http" && scheme != "https" {
 		scheme = "http"
 		if r.TLS != nil {
 			scheme = "https"

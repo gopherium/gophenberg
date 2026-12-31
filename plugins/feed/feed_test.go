@@ -238,6 +238,43 @@ func TestFeedHonorsTheForwardedProtocol(t *testing.T) {
 	}
 }
 
+func TestFeedTakesOnlyHTTPOrHTTPSFromTheForwardedProtocol(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name            string
+		forwardedScheme string
+		wantOrigin      string
+	}{
+		{name: "list of two proxies", forwardedScheme: "https, http", wantOrigin: "https://example.com"},
+		{name: "capital letters", forwardedScheme: "HTTPS", wantOrigin: "https://example.com"},
+		{name: "script", forwardedScheme: "javascript:alert(1)//", wantOrigin: "http://example.com"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			posts := sdktest.NewContent(samplePost("A Post", `<a href="/another-post">Another</a>`))
+			request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
+			request.Header.Set("X-Forwarded-Proto", tc.forwardedScheme)
+
+			response := serveRequest(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")), request)
+
+			var parsed channel
+			if err := xml.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
+				t.Fatalf("parsing the feed: %v", err)
+			}
+			if want := tc.wantOrigin + "/pages/nested/a-slug"; parsed.Items[0].Link != want {
+				t.Errorf("item link = %q, want %q", parsed.Items[0].Link, want)
+			}
+			want := `<a href="` + tc.wantOrigin + `/another-post">Another</a>`
+			if parsed.Items[0].Description != want {
+				t.Errorf("description = %q, want %q", parsed.Items[0].Description, want)
+			}
+		})
+	}
+}
+
 func TestFeedStripsBlockCommentsFromTheContent(t *testing.T) {
 	t.Parallel()
 
