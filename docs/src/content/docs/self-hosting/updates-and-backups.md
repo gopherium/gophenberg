@@ -546,6 +546,13 @@ the last one expires. The official update site makes a new one every
 day, and each lasts 7 days. Once the last one expires, every site
 that follows your copy refuses its checks.
 
+When those sites install plugins from a
+[plugin repository](/guides/plugins/#adding-and-removing-a-plugin),
+your key list must also name the two keys that sign the files of that
+repository: one for its list of plugins, one for its timestamp. Give
+both to `releasetool keys`, as `-plugin-list` and
+`-plugin-timestamp`.
+
 ## Updating a server install
 
 A server install runs the `gophenberg` binary itself, with no

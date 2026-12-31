@@ -10,10 +10,13 @@ import (
 	"crypto/elliptic"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,52 +27,82 @@ import (
 // keyListValidity is how long a key list stays valid when -valid names no other span.
 const keyListValidity = 8760 * time.Hour
 
-// listedRoles are the roles keys writes, in the order it lists them.
-var listedRoles = []update.Role{update.RoleRelease, update.RoleStandby, update.RoleTimestamp}
+var (
+	// coreRoles are the roles of the keys every key list names, in the order keys lists them.
+	coreRoles = []update.Role{update.RoleRelease, update.RoleStandby, update.RoleTimestamp}
+	// pluginRoles are the roles of the keys that sign the files of a plugin repository, in the order keys lists them.
+	pluginRoles = []update.Role{update.RolePluginList, update.RolePluginTimestamp}
+)
 
-// keys writes a key list naming the release key, the standby and the timestamp key, for a root to sign.
+// keys writes a key list naming the core keys and, when given, those of a plugin repository, for a root to sign.
 func keys(args []string, stdout, stderr io.Writer) error {
 	flags := newFlagSet("keys", stderr)
-	named := keyFlags(flags)
+	multikeys := keyFlags(flags)
+	maps.Copy(multikeys, pluginKeyFlags(flags))
 	serial := flags.Int64("serial", 0, "the serial, the Unix time of the run when left out")
 	valid := flags.Duration("valid", keyListValidity, "how long the key list stays valid")
 	if err := parseFlags(flags, args); err != nil {
 		return err
 	}
-	if missingKey(named) {
-		return usageError{"keys needs -release, -standby and -timestamp, the Multikeys of the release key, the standby " +
-			"and the timestamp key"}
+	roles, err := rolesToList(multikeys)
+	if err != nil {
+		return err
 	}
 	if *valid <= 0 || flags.NArg() != 0 {
 		return usageError{"keys needs a -valid above zero and reads no file"}
 	}
-	listed, err := listedKeys(named)
+	entries, err := listedKeys(multikeys, roles)
 	if err != nil {
 		return err
 	}
 	now := time.Now()
 	return writeJSON(stdout, update.KeyList{
-		Schema: 1, Serial: cmp.Or(*serial, now.Unix()), Expires: now.Add(*valid).UTC().Truncate(time.Second), Keys: listed,
+		Schema: 1, Serial: cmp.Or(*serial, now.Unix()), Expires: now.Add(*valid).UTC().Truncate(time.Second), Keys: entries,
 	})
 }
 
-// listedKeys returns the keys of each listed role in order, refusing one that is not Ed25519 or holds two roles.
-func listedKeys(named map[update.Role]*string) ([]update.ListedKey, error) {
-	listed := make([]update.ListedKey, 0, len(listedRoles))
-	held := map[string]update.Role{}
-	for _, role := range listedRoles {
-		key, err := signature.ParseMultikey(*named[role])
+// pluginKeyFlags adds -plugin-list and -plugin-timestamp to flags, the Multikeys of the keys of a plugin repository.
+func pluginKeyFlags(flags *flag.FlagSet) map[update.Role]*string {
+	return map[update.Role]*string{
+		update.RolePluginList:      flags.String("plugin-list", "", "the Multikey of the key that signs the plugin list"),
+		update.RolePluginTimestamp: flags.String("plugin-timestamp", "", "the Multikey of the plugin timestamp key"),
+	}
+}
+
+// rolesToList returns the roles multikeys gives a key for, rejecting a missing core key and one plugin key alone.
+func rolesToList(multikeys map[update.Role]*string) ([]update.Role, error) {
+	if isKeyMissing(multikeys, coreRoles) {
+		return nil, usageError{"keys needs -release, -standby and -timestamp, the Multikeys of the release key, the " +
+			"standby and the timestamp key"}
+	}
+	if !isKeyMissing(multikeys, pluginRoles) {
+		return slices.Concat(coreRoles, pluginRoles), nil
+	}
+	if *multikeys[update.RolePluginList] != *multikeys[update.RolePluginTimestamp] {
+		return nil, usageError{"keys needs both -plugin-list and -plugin-timestamp, the Multikeys of the keys of a " +
+			"plugin repository, or neither"}
+	}
+	return coreRoles, nil
+}
+
+// listedKeys returns the key of each of roles in order, rejecting one that is not Ed25519 or has two roles.
+func listedKeys(multikeys map[update.Role]*string, roles []update.Role) ([]update.ListedKey, error) {
+	entries := make([]update.ListedKey, 0, len(roles))
+	roleByKey := map[string]update.Role{}
+	for _, role := range roles {
+		multikey := *multikeys[role]
+		key, err := signature.ParseMultikey(multikey)
 		public, isEd25519 := key.(ed25519.PublicKey)
 		if err != nil || !isEd25519 {
-			return nil, fmt.Errorf("refused -%s %q, which is not the Multikey of an Ed25519 key", role, *named[role])
+			return nil, fmt.Errorf("rejected -%s %q, which is not the Multikey of an Ed25519 key", role, multikey)
 		}
-		if other, twice := held[string(public)]; twice {
-			return nil, fmt.Errorf("refused -%s, the same key as -%s", role, other)
+		if firstRole, isRepeated := roleByKey[string(public)]; isRepeated {
+			return nil, fmt.Errorf("rejected -%s, the same key as -%s", role, firstRole)
 		}
-		held[string(public)] = role
-		listed = append(listed, update.ListedKey{Role: role, Multikey: *named[role]})
+		roleByKey[string(public)] = role
+		entries = append(entries, update.ListedKey{Role: role, Multikey: multikey})
 	}
-	return listed, nil
+	return entries, nil
 }
 
 // signKeys adds the signature line of a root key to the .sig beside a key list.
