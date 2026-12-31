@@ -33,6 +33,9 @@ const itemsSetting = "items"
 // postType is the type of post the channel carries.
 const postType = "post"
 
+// maxHostLength is the most characters a domain name and its port hold.
+const maxHostLength = 259
+
 // blockComment matches the delimiters the editor wraps blocks in.
 var blockComment = regexp.MustCompile(`<!-- /?wp:[\s\S]*?-->`)
 
@@ -100,6 +103,10 @@ func originOf(r *http.Request) *url.URL {
 
 // serveFeed writes the published posts as an RSS channel.
 func (p *plugin) serveFeed(w http.ResponseWriter, r *http.Request) {
+	if len(r.Host) > maxHostLength {
+		http.Error(w, "host too long", http.StatusBadRequest)
+		return
+	}
 	posts, err := p.posts.ListPublished(r.Context(), postType, p.settings.Count(itemsSetting))
 	if err != nil {
 		http.Error(w, "feed unavailable", http.StatusInternalServerError)

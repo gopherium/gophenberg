@@ -199,6 +199,34 @@ func TestFeedLinksCarryTheHostTheReaderDialed(t *testing.T) {
 	}
 }
 
+func TestFeedRejectsAHostLongerThanADomainNameAndPort(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		hostLength int
+		wantStatus int
+	}{
+		{name: "longest domain name and port", hostLength: 259, wantStatus: http.StatusOK},
+		{name: "one character more", hostLength: 260, wantStatus: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
+			request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
+			request.Host = strings.Repeat("a", tc.hostLength)
+
+			response := serveRequest(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")), request)
+
+			if response.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d", response.Code, tc.wantStatus)
+			}
+		})
+	}
+}
+
 func TestFeedInfersHTTPSFromATLSConnection(t *testing.T) {
 	t.Parallel()
 
