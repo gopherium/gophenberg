@@ -199,6 +199,35 @@ func TestFeedLinksCarryTheHostTheReaderDialed(t *testing.T) {
 	}
 }
 
+func TestFeedRejectsAHostLongerThanADomainNameAndPort(t *testing.T) {
+	t.Parallel()
+
+	longestDomainName := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("a", 61)
+	cases := []struct {
+		name       string
+		host       string
+		wantStatus int
+	}{
+		{name: "longest domain name, final dot and port", host: longestDomainName + ".:65535", wantStatus: http.StatusOK},
+		{name: "one character more", host: longestDomainName + ".:655350", wantStatus: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
+			request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
+			request.Host = tc.host
+
+			response := serveRequest(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")), request)
+
+			if response.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d", response.Code, tc.wantStatus)
+			}
+		})
+	}
+}
+
 func TestFeedInfersHTTPSFromATLSConnection(t *testing.T) {
 	t.Parallel()
 
@@ -238,6 +267,43 @@ func TestFeedHonorsTheForwardedProtocol(t *testing.T) {
 	}
 }
 
+func TestFeedTakesOnlyHTTPOrHTTPSFromTheForwardedProtocol(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name            string
+		forwardedScheme string
+		wantOrigin      string
+	}{
+		{name: "list of two proxies", forwardedScheme: "https, http", wantOrigin: "https://example.com"},
+		{name: "capital letters", forwardedScheme: "HTTPS", wantOrigin: "https://example.com"},
+		{name: "script", forwardedScheme: "javascript:alert(1)//", wantOrigin: "http://example.com"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			posts := sdktest.NewContent(samplePost("A Post", `<a href="/another-post">Another</a>`))
+			request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
+			request.Header.Set("X-Forwarded-Proto", tc.forwardedScheme)
+
+			response := serveRequest(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")), request)
+
+			var parsed channel
+			if err := xml.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
+				t.Fatalf("parsing the feed: %v", err)
+			}
+			if want := tc.wantOrigin + "/pages/nested/a-slug"; parsed.Items[0].Link != want {
+				t.Errorf("item link = %q, want %q", parsed.Items[0].Link, want)
+			}
+			want := `<a href="` + tc.wantOrigin + `/another-post">Another</a>`
+			if parsed.Items[0].Description != want {
+				t.Errorf("description = %q, want %q", parsed.Items[0].Description, want)
+			}
+		})
+	}
+}
+
 func TestFeedStripsBlockCommentsFromTheContent(t *testing.T) {
 	t.Parallel()
 
@@ -273,6 +339,117 @@ func TestFeedStripsDelimitersCarryingAnAngleBracket(t *testing.T) {
 
 	if body := response.Body.String(); strings.Contains(body, "wp:") {
 		t.Errorf("feed carries block comments, want them stripped: %s", body)
+	}
+}
+
+// descriptionServed returns the description the feed serves for a post holding the given content.
+func descriptionServed(t *testing.T, content string) string {
+	t.Helper()
+	posts := sdktest.NewContent(samplePost("A Post", content))
+	response := serve(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")))
+	var parsed channel
+	if err := xml.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("parsing the feed: %v", err)
+	}
+	return parsed.Items[0].Description
+}
+
+func TestFeedServesTheAddressesOfAPostInFull(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{
+			name:    "picture from the media library",
+			content: `<img src="/media/2026/07/photo.jpg" alt="Cats &amp; dogs"/>`,
+			want:    `<img src="http://example.com/media/2026/07/photo.jpg" alt="Cats &amp; dogs"/>`,
+		},
+		{
+			name:    "video with a poster",
+			content: `<video controls="" poster="/media/a.jpg" src="/media/b.mp4"></video>`,
+			want:    `<video controls="" poster="http://example.com/media/a.jpg" src="http://example.com/media/b.mp4"></video>`,
+		},
+		{
+			name:    "link to another post",
+			content: `<p>See <a href="/another-post?a=1&amp;b=2">another post</a>.</p>`,
+			want:    `<p>See <a href="http://example.com/another-post?a=1&amp;b=2">another post</a>.</p>`,
+		},
+		{
+			name:    "link to a place in the post",
+			content: `<a href="#notes">Notes</a>`,
+			want:    `<a href="http://example.com/pages/nested/a-slug#notes">Notes</a>`,
+		},
+		{
+			name:    "address of another host without a scheme",
+			content: `<img src="//cdn.example.org/a.jpg"/>`,
+			want:    `<img src="http://cdn.example.org/a.jpg"/>`,
+		},
+		{
+			name:    "address after a space",
+			content: `<source src=" /media/b.mp4"/>`,
+			want:    `<source src="http://example.com/media/b.mp4"/>`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := descriptionServed(t, tc.content); got != tc.want {
+				t.Errorf("description = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFeedResolvesAddressesAgainstThePostThatHoldsThem(t *testing.T) {
+	t.Parallel()
+
+	content := `<a href="#notes">Notes</a>`
+	firstPost, secondPost := samplePost("First", content), samplePost("Second", content)
+	secondPost.Path = "another-post"
+	request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
+	request.Host = "localhost:8081"
+
+	response := serveRequest(t, mustRegister(t, sdktest.NewContent(firstPost, secondPost), sdktest.NewSettings(t, ".")),
+		request)
+
+	var parsed channel
+	if err := xml.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("parsing the feed: %v", err)
+	}
+	for i, path := range []string{"pages/nested/a-slug", "another-post"} {
+		want := `<a href="http://localhost:8081/` + path + `#notes">Notes</a>`
+		if parsed.Items[i].Description != want {
+			t.Errorf("description of post %d = %q, want %q", i, parsed.Items[i].Description, want)
+		}
+	}
+}
+
+func TestFeedServesOtherMarkupAsWritten(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{name: "full address", content: `<a href='mailto:a@example.org'>Mail</a><IMG src=https://example.org/a/../b.jpg>`},
+		{name: "empty address", content: `<video controls poster=""></video>`},
+		{name: "address with a bad escape", content: `<video controls poster="/media/100%.jpg"></video>`},
+		{name: "list of picture sizes", content: `<img srcset="/media/a.jpg 1x, /media/b.jpg 2x">`},
+		{name: "text that looks like a tag", content: `<!-- <a href="/b"> --><pre>&lt;a href="/b"&gt; &nbsp;1 < 2</pre>`},
+		{name: "tag cut short", content: `<p>Body</p><a href="/another-post`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := descriptionServed(t, tc.content); got != tc.content {
+				t.Errorf("description = %q, want %q", got, tc.content)
+			}
+		})
 	}
 }
 

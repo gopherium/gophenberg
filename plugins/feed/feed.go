@@ -7,9 +7,13 @@ import (
 	"context"
 	"encoding/xml"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/net/html"
 
 	"github.com/gopherium/gophenberg/sdk"
 )
@@ -29,8 +33,14 @@ const itemsSetting = "items"
 // postType is the type of post the channel carries.
 const postType = "post"
 
+// maxHostLength is the most characters a domain name, its final dot and its port hold.
+const maxHostLength = 260
+
 // blockComment matches the delimiters the editor wraps blocks in.
 var blockComment = regexp.MustCompile(`<!-- /?wp:[\s\S]*?-->`)
+
+// addressAttributes are the attributes that hold the address of a link, a picture, a video or a sound.
+var addressAttributes = []string{"href", "src", "poster"}
 
 // plugin serves published posts as an RSS channel.
 type plugin struct {
@@ -79,19 +89,24 @@ func (p *plugin) HeadTags(_ context.Context, page sdk.PageMeta) ([]sdk.HeadTag, 
 }
 
 // originOf returns the scheme and host the request reached the site under.
-func originOf(r *http.Request) string {
-	scheme := r.Header.Get("X-Forwarded-Proto")
-	if scheme == "" {
+func originOf(r *http.Request) *url.URL {
+	firstScheme, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	scheme := strings.ToLower(strings.TrimSpace(firstScheme))
+	if scheme != "http" && scheme != "https" {
 		scheme = "http"
 		if r.TLS != nil {
 			scheme = "https"
 		}
 	}
-	return scheme + "://" + r.Host
+	return &url.URL{Scheme: scheme, Host: r.Host}
 }
 
 // serveFeed writes the published posts as an RSS channel.
 func (p *plugin) serveFeed(w http.ResponseWriter, r *http.Request) {
+	if len(r.Host) > maxHostLength {
+		http.Error(w, "host too long", http.StatusBadRequest)
+		return
+	}
 	posts, err := p.posts.ListPublished(r.Context(), postType, p.settings.Count(itemsSetting))
 	if err != nil {
 		http.Error(w, "feed unavailable", http.StatusInternalServerError)
@@ -135,24 +150,54 @@ type rssGUID struct {
 }
 
 // channelOf returns the channel carrying the given posts under the given origin.
-func (p *plugin) channelOf(origin string, posts []sdk.Item) rss {
+func (p *plugin) channelOf(origin *url.URL, posts []sdk.Item) rss {
 	items := make([]rssItem, len(posts))
-	for i, published := range posts {
+	for i, post := range posts {
 		items[i] = rssItem{
-			Title:       published.Title,
-			Link:        origin + "/" + published.Path,
-			Description: stripBlockComments(published.Content),
-			GUID:        rssGUID{IsPermaLink: "false", Value: "urn:uuid:" + published.ID.String()},
-			PubDate:     published.PublishedAt.Format(time.RFC1123Z),
+			Title:       post.Title,
+			Link:        origin.String() + "/" + post.Path,
+			Description: withFullAddresses(stripBlockComments(post.Content), origin.JoinPath(post.Path)),
+			GUID:        rssGUID{IsPermaLink: "false", Value: "urn:uuid:" + post.ID.String()},
+			PubDate:     post.PublishedAt.Format(time.RFC1123Z),
 		}
 	}
 	return rss{
 		Version: "2.0",
-		Channel: rssChannel{Title: p.settings.Text(titleSetting), Link: origin, Items: items},
+		Channel: rssChannel{Title: p.settings.Text(titleSetting), Link: origin.String(), Items: items},
 	}
 }
 
 // stripBlockComments returns content without the delimiters the editor wraps blocks in.
 func stripBlockComments(content string) string {
 	return strings.TrimSpace(blockComment.ReplaceAllString(content, ""))
+}
+
+// withFullAddresses returns markup whose relative addresses are resolved against the address of its post.
+func withFullAddresses(markup string, postAddress *url.URL) string {
+	var fullMarkup strings.Builder
+	tokens := html.NewTokenizer(strings.NewReader(markup))
+	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
+		tokenText := string(tokens.Raw())
+		token := tokens.Token()
+		for i, attribute := range token.Attr {
+			if address := fullAddress(attribute, postAddress); address != attribute.Val {
+				token.Attr[i].Val = address
+				tokenText = token.String()
+			}
+		}
+		fullMarkup.WriteString(tokenText)
+	}
+	return fullMarkup.String() + string(tokens.Raw())
+}
+
+// fullAddress returns the value of an attribute, resolved against the address of the post if it is a relative address.
+func fullAddress(attribute html.Attribute, postAddress *url.URL) string {
+	if attribute.Val == "" || !slices.Contains(addressAttributes, attribute.Key) {
+		return attribute.Val
+	}
+	address, err := url.Parse(strings.TrimSpace(attribute.Val))
+	if err != nil || address.IsAbs() {
+		return attribute.Val
+	}
+	return postAddress.ResolveReference(address).String()
 }
