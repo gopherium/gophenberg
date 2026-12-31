@@ -269,11 +269,12 @@ function sendAfterWrites(
  * Returns the cached post with what an autosave changed in the post itself.
  * @param cachedPost - The post before the autosave.
  * @param outcome - Where the words landed, what the server holds there and the status the post has now.
- * @returns The post, its words unchanged when the server kept them apart from it.
+ * @param hasChangedPost - Whether the autosave wrote new words to the post.
+ * @returns The post, its words unchanged when the autosave wrote none to it.
  */
-function postAfterAutosave(cachedPost: PostDetail, outcome: AutosaveOutcome): PostDetail {
+function postAfterAutosave(cachedPost: PostDetail, outcome: AutosaveOutcome, hasChangedPost: boolean): PostDetail {
 	const status = (cachedPost.status === AUTO_DRAFT && outcome.status) || cachedPost.status
-	if (outcome.target !== AUTOSAVE_TARGET_POST) {
+	if (!hasChangedPost) {
 		return { ...cachedPost, status }
 	}
 	return {
@@ -300,13 +301,16 @@ function applyAutosave(
 	buffer: AutosaveableBuffer,
 	outcome: AutosaveOutcome,
 ): void {
-	const isKeptInPost = outcome.target === AUTOSAVE_TARGET_POST
-	if (!isKeptInPost && !buffer.isAutoDraft) {
+	const hasChangedPost = outcome.target === AUTOSAVE_TARGET_POST && outcome.savedAt !== buffer.version
+	if (!hasChangedPost && !buffer.isAutoDraft) {
 		return
 	}
-	if (isKeptInPost) {
+	if (hasChangedPost) {
 		buffer.adoptAutosave(outcome)
 	}
-	client.setQueryData<PostDetail>(['post', postId], (cachedPost) => cachedPost && postAfterAutosave(cachedPost, outcome))
+	client.setQueryData<PostDetail>(
+		['post', postId],
+		(cachedPost) => cachedPost && postAfterAutosave(cachedPost, outcome, hasChangedPost),
+	)
 	void client.invalidateQueries({ queryKey: ['posts'] })
 }

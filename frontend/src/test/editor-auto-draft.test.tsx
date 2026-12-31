@@ -269,7 +269,7 @@ test('offers no Move to trash while an autosave leaves the post one nobody saved
 })
 
 test.each(['Save draft', 'Publish'])(
-	'keeps what %s stored when an autosave sent before it answers later without a first save',
+	'keeps what %s stored when an autosave without new words answers after it, and saves again',
 	async (buttonName) => {
 		const state = serveAutoDraft()
 		const answerGate = gate()
@@ -286,6 +286,10 @@ test.each(['Save draft', 'Publish'])(
 		await advanceClock(100)
 		expect(screen.getByRole('button', { name: 'Move to trash' })).toBeInTheDocument()
 		expect(screen.getByText('Saved')).toBeInTheDocument()
+		await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'First words')
+		await userEvent.click(screen.getByRole('button', { name: /^(Save draft|Update)$/ }))
+		expect(await screen.findByText('Saved')).toBeInTheDocument()
+		expect(state.savedChanges).toHaveLength(2)
 	},
 )
 
