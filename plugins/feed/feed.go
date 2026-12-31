@@ -152,13 +152,13 @@ type rssGUID struct {
 // channelOf returns the channel carrying the given posts under the given origin.
 func (p *plugin) channelOf(origin *url.URL, posts []sdk.Item) rss {
 	items := make([]rssItem, len(posts))
-	for i, published := range posts {
+	for i, post := range posts {
 		items[i] = rssItem{
-			Title:       published.Title,
-			Link:        origin.String() + "/" + published.Path,
-			Description: withFullAddresses(stripBlockComments(published.Content), origin.JoinPath(published.Path)),
-			GUID:        rssGUID{IsPermaLink: "false", Value: "urn:uuid:" + published.ID.String()},
-			PubDate:     published.PublishedAt.Format(time.RFC1123Z),
+			Title:       post.Title,
+			Link:        origin.String() + "/" + post.Path,
+			Description: withFullAddresses(stripBlockComments(post.Content), origin.JoinPath(post.Path)),
+			GUID:        rssGUID{IsPermaLink: "false", Value: "urn:uuid:" + post.ID.String()},
+			PubDate:     post.PublishedAt.Format(time.RFC1123Z),
 		}
 	}
 	return rss{
