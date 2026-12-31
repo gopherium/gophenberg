@@ -35,6 +35,15 @@ Feature: A site runs each plugin's migration files on either engine
     And the record of "notes" holds the migration version of its files up to 1
     And the site logged no run of the migrations of "notes"
 
+  Scenario: A plugin still has the rows it wrote to the table of its migration file after a restart
+    Given "notes" ships the migration file "shared/00001_create_items.sql", which creates the table "plugin_notes__items"
+    And "notes" keeps its notes in the table its migration file creates
+    When the site serves
+    And a visitor adds the note "bread at six" through the route of "notes"
+    And the site restarts
+    Then the route of "notes" lists the note "bread at six" alone
+    And the site logged no run of the migrations of "notes"
+
   Scenario: A migration file added in a new release runs alone at the next start
     Given "notes" ships the migration file "shared/00001_create_items.sql", which creates the table "plugin_notes__items"
     And the site served once
