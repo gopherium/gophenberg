@@ -8,9 +8,10 @@ in the working directory is read at startup, and real environment
 variables win over it. Every command reads the same variables, the
 `.env` file included, so `migrate` or an account command run beside
 the server finds the database the server uses.
-The two exceptions are `server:install` and `server:uninstall`, which
+The three exceptions are `server:install` and `server:uninstall`, which
 read [the server settings](#the-server-settings) and take none of
-their settings from a `.env` file.
+their settings from a `.env` file, and `dev`, which reads
+[settings of its own](#the-settings-of-dev).
 
 Every value is trimmed of the spaces around it. A padded value works
 as if it had none, and a value made only of spaces counts as unset,
@@ -1362,6 +1363,26 @@ the run instead:
 ```text
 gophenberg: installer: /opt/gophenberg/.env: "GOPHENBERG_SITE_TITLE" holds a control character or a byte that is not UTF-8, which no setting needs
 ```
+
+## The settings of dev
+
+[`gophenberg dev`](/extending/run-a-plugin/) runs a plugin on a site on
+your own computer. It reads these settings, and every one whose name
+starts with `GOPHENBERG_PLUGIN_`, from the environment and from a `.env`
+file in the plugin's folder. Every other setting of this page keeps its
+default there, or a value `dev` picks, so a `GOPHENBERG_DATABASE_URL` in
+that file or in your terminal is never used.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GOPHENBERG_ADDR` | `localhost:8081` | The address of the site, with the number of its port. It must be one only your own computer reaches, such as `localhost:8082`, because everybody knows the login of the demo |
+| `GOPHENBERG_DEV_DIR` | `~/.gophenberg/dev` | The folder that holds one folder for each site, as a path that starts with `/`. It must be outside the plugin's folder |
+| `GOPHENBERG_DEV_WATCH_INTERVAL` | `500ms` | The time between two looks at the plugin's files |
+| `GOPHENBERG_DEV_START_NOTICE` | `10s` | How long the site may take to answer before `dev` says that it does not answer yet. Before that, `dev` tries the new program once, and leaves the site as it was when that try takes longer than this |
+| `GOPHENBERG_DEV_STOP_GRACE` | `500ms` | How long each step of [a stop](#stopping-the-server) may take. A site still running after five times that is killed. Raise it when your plugin needs longer in `Stop` |
+
+`dev` reads these five once, when it starts. A plugin's setting that
+changes in `.env` reaches the plugin a moment later.
 
 ## What stops startup
 

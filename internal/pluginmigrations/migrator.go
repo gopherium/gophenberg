@@ -25,6 +25,9 @@ const migrationRunLine = "plugin migrations ran"
 // olderFilesLine is the warning the site logs for each plugin whose migration files are older than its record.
 const olderFilesLine = "plugin migration files older than the recorded version"
 
+// AppliedFilesChanged is in the reason of every pause for migration files that changed after they ran.
+const AppliedFilesChanged = "changed after the site applied them"
+
 // fileMigrator meets the migrator contract.
 var _ pluginkit.Migrator = (*fileMigrator)(nil)
 
@@ -116,8 +119,8 @@ func errEngineNotListed(engines []string, engine sdk.Engine) error {
 
 // errAppliedFileChanged returns the rejection of files numbered up to highestNumber that changed after they ran.
 func errAppliedFileChanged(highestNumber int64) error {
-	return fmt.Errorf("the files numbered up to %[1]d changed after the site applied them, add each change as a new "+
-		"file numbered above %[1]d", highestNumber)
+	return fmt.Errorf("the files numbered up to %[1]d %[2]s, add each change as a new file numbered above %[1]d",
+		highestNumber, AppliedFilesChanged)
 }
 
 // MigrationVersion returns the version the host compares with the plugin's record, or why the plugin cannot migrate.

@@ -15,9 +15,9 @@ import (
 // serverNamespace opens the name of every command root runs to set up this server, none of which reads .env.
 const serverNamespace = "server:"
 
-// ReadsDotEnv reports whether the command args name reads .env, which no server: command does, since root runs them.
+// ReadsDotEnv reports whether the command args name reads .env, which dev and the server: commands do not.
 func ReadsDotEnv(args []string) bool {
-	return len(args) == 0 || !strings.HasPrefix(args[0], serverNamespace)
+	return len(args) == 0 || args[0] != devCommandName && !strings.HasPrefix(args[0], serverNamespace)
 }
 
 // serverCommands returns the commands that set up this server, reaching it through machine.

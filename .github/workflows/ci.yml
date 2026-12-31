@@ -396,6 +396,10 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: make build-release
+      - name: gophenberg dev runs a plugin
+        env:
+          GOFLAGS: -trimpath -gcflags=all=-dwarf=false
+        run: GOPHENBERG_TEST_PROGRAM="$PWD/dist/linux_$(go env GOARCH)/gophenberg" go test -v -timeout 10m ./test/devsite
       - run: make release-store
       - name: The compiler and the linker of the unpacked store run
         run: |

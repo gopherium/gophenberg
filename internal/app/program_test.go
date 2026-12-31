@@ -16,7 +16,7 @@ import (
 
 // listedCommands are the names the listing of the command line holds, in the order it prints them.
 var listedCommands = []string{
-	"check", "help", "list", "migrate", "seed", "serve", "version",
+	"check", "dev", "help", "list", "migrate", "seed", "serve", "version",
 	"account:create-admin", "account:disable", "account:enable", "account:grant-role", "account:list",
 	"account:records", "account:role", "database:backup", "database:create-owner", "plugin:install", "plugin:list",
 	"plugin:remove", "plugin:update", "server:install", "server:uninstall",
@@ -40,6 +40,7 @@ func TestProgramListsEveryCommandWhenNoneIsNamed(t *testing.T) {
 		"Available commands:",
 		"  about                  print the version, the build stamp, the commit and the theme kits of this binary",
 		"  check                  check every setting, every plugin and every command name",
+		"  dev                    run the plugin in this folder on a site of its own, on your own computer",
 		"  help                   print the help of one command",
 		"  list                   list every command",
 		"  migrate                apply every schema step",

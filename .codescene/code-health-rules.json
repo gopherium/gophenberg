@@ -84,6 +84,18 @@
       ]
     },
     {
+      "matching_content_path": "internal/devsite/database.go",
+      "rules": [
+        { "name": "String Heavy Function Arguments", "weight": 0.0 }
+      ]
+    },
+    {
+      "matching_content_path": "internal/devsite/site.go",
+      "rules": [
+        { "name": "String Heavy Function Arguments", "weight": 0.0 }
+      ]
+    },
+    {
       "matching_content_path": "internal/pluginsettings/reader.go",
       "rules": [
         { "name": "String Heavy Function Arguments", "weight": 0.0 }

@@ -198,7 +198,9 @@ and the plugin finds them again after a new install.
 Renaming a file without changing its number or its text pauses
 nothing. While you develop a plugin, an edit to its newest file
 pauses it the same way. Put the file back, or start again from an
-empty database.
+empty database. [`gophenberg dev`](/extending/run-a-plugin/) goes back
+to the database from before the file ran, as long as the command that
+ran the file still runs.
 
 ## When the site pauses a plugin
 

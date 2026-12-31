@@ -8,6 +8,12 @@ its own route namespace, its own database tables if it wants them,
 and a read view of published posts. The built-in RSS feed in
 `plugins/feed` is the reference to keep open.
 
+This page adds a plugin to a clone of Gophenberg. A plugin can also
+live in a folder of its own, with no clone. Its files are the same,
+only its `backend` is the path of its own Go module.
+[Run a plugin](/extending/run-a-plugin/) takes the place of step 3, and
+[Test a plugin](/extending/test-a-plugin/) that of step 4.
+
 ## 1. The manifest
 
 A plugin is a directory under `plugins/` with a `plugin.json`:

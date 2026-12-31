@@ -4,7 +4,8 @@ description: From a fresh clone to writing posts on your machine.
 ---
 
 This page takes you from a fresh clone to a running Gophenberg with
-demo content and a login.
+demo content and a login, to work on Gophenberg itself. To write a
+plugin you need no clone, see [Run a plugin](/extending/run-a-plugin/).
 
 You need three tools installed: Go (the version pinned in `go.mod`),
 Node 26 with pnpm, and Docker (it runs the PostgreSQL database, and

@@ -15,7 +15,8 @@ The kit does not check a plugin's migration files yet. Call
 [when the site pauses a plugin](/extending/plugin-tables/#when-the-site-pauses-a-plugin).
 
 The kit needs no database and no server, so it runs wherever
-`go test` runs.
+`go test` runs. To see your plugin at work on a site, see
+[Run a plugin](/extending/run-a-plugin/).
 
 ## Get the kit
 
@@ -32,6 +33,17 @@ The kit has no version of its own yet, and it needs parts of the SDK
 that came after the SDK's last version, see
 [Unreleased](/extending/the-plugin-sdk/#unreleased). A plugin under
 `plugins/` in Gophenberg itself has the kit already.
+
+[`gophenberg dev`](/extending/run-a-plugin/) rejects a plugin that needs
+a newer SDK than its Gophenberg has. It names the version to take, such
+as `v0.6.1-0.20261229001908-d58e12c432f3`. The last twelve characters of
+such a version are a commit. Take the SDK and the kit from that commit,
+in place of `main`:
+
+```sh
+go get github.com/gopherium/gophenberg/sdk@d58e12c432f3
+go get github.com/gopherium/gophenberg/sdk/sdktest@d58e12c432f3
+```
 
 Import the kit from your `_test.go` files only. Your plugin's own code
 never needs it.
