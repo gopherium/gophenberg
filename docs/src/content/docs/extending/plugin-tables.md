@@ -261,8 +261,9 @@ cd gophenberg-events
 gophenberg dev
 ```
 
-The log shows `plugin migrations ran` for `events`. In a second
-terminal, reserve 3 seats, then read the total:
+The log shows `plugin migrations ran` for `events`. When the line
+`The site runs at http://localhost:8081` follows, reserve 3 seats in a
+second terminal, then read the total:
 
 ```sh
 curl -i -X POST http://localhost:8081/api/plugins/events/reservations -H 'Content-Type: application/json' -d '{"event":"gophercon","seats":3}'
@@ -273,7 +274,9 @@ The first answers 201, and the second `{"event":"gophercon","seats":3}`.
 A reservation of more seats than the setting `max_seats`, 4 by
 default, answers 400 with `seats must be from 1 to 4`. Stop the site
 with Ctrl+C and run `gophenberg dev` again. The total is still there,
-and the log shows no new run for `events`.
+and the log shows no new run for `events`. So when you repeat the
+steps, the total grows. `gophenberg dev -reset` starts with a new site,
+where it is 0.
 
 :::caution
 The example takes reservations with no sign-in, and nothing limits how
