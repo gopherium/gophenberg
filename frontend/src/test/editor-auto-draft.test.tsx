@@ -141,10 +141,10 @@ test('offers no Move to trash on a post nobody saved', async () => {
 })
 
 test.each([
-	{ values: 'no value', changes: {} },
-	{ values: 'only the default values of its fields', changes: { fields: { rating: 5 } } },
+	{ valuesDescription: 'no value', changes: {} },
+	{ valuesDescription: 'only the default values of its fields', changes: { fields: { rating: 5 } } },
 ])(
-	'shows no save state in the header of a post nobody saved that holds $values, only a disabled Save draft',
+	'shows no save state in the header of a post nobody saved that holds $valuesDescription, only a disabled Save draft',
 	async ({ changes }) => {
 		serveAutoDraft(changes)
 		renderAt(EDITOR_PATH)
