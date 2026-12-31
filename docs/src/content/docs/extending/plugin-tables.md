@@ -275,8 +275,8 @@ A reservation of more seats than the setting `max_seats`, 4 by
 default, answers 400 with `seats must be from 1 to 4`. Stop the site
 with Ctrl+C and run `gophenberg dev` again. The total is still there,
 and the log shows no new run for `events`. So when you repeat the
-steps, the total grows. `gophenberg dev -reset` starts with a new site,
-where it is 0.
+steps, the total grows. `gophenberg dev -reset` deletes the content of
+the site and starts with a new one, so the total is 0 again.
 
 :::caution
 The example takes reservations with no sign-in, and nothing limits how
