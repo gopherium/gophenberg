@@ -3,7 +3,11 @@ Copyright 2026 Manuel 'SirLouen' Camargo
 
 Gophenberg is licensed under the Apache License 2.0, in LICENSE.
 
-Release archives and images carry a built admin app that bundles @wordpress/*
-packages licensed under GPL-2.0-or-later. That bundle is conveyed under the
-terms of the GPLv3, in LICENSES/GPL-3.0.txt. Its source is the matching tag
-at https://github.com/gopherium/gophenberg.
+Release archives, stores and images carry a built admin app that bundles
+@wordpress/* packages licensed under GPL-2.0-or-later. That bundle is conveyed
+under the terms of the GPLv3, in LICENSES/GPL-3.0.txt. Its source is the
+matching tag at https://github.com/gopherium/gophenberg.
+
+A store also carries the compiler, the linker and the compiled standard library
+of Go. They are licensed under the terms in LICENSES/Go-LICENSE.txt, with the
+patent grant in LICENSES/Go-PATENTS.txt.

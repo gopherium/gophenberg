@@ -150,6 +150,10 @@ release-store: $(filter build-release release-archives,$(MAKECMDGOALS))
 	store="$(RELEASE_DIR)/gophenberg-store_$${version}_$$platform" && archive="$$store.tar.gz" && \
 	rm -rf "$$store" "$$archive" "$$archive.partial" && \
 	go run ./cmd/storetool -program "$$program" -out "$$store" && \
+	cp LICENSE NOTICE "$$store/" && cp -R LICENSES "$$store/LICENSES" && \
+	for name in LICENSE PATENTS; do \
+		cp "$$(go env GOROOT)/$$name" "$$store/LICENSES/Go-$$name.txt" || exit 1; \
+	done && \
 	{ $(RELEASE_TAR) -C "$$store" -cf "$$archive.partial" $$(ls "$$store") && mv "$$archive.partial" "$$archive" || \
 		{ rm -f "$$archive.partial"; exit 1; }; }
 

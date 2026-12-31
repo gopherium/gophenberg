@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -71,10 +72,17 @@ func TestMakeReleaseStorePacksTheStoreOfTheReleaseProgramTheSameWayEveryTime(t *
 				entry.header.Gid, entry.header.ModTime, releaseEpoch)
 		}
 	}
-	wantLayout := []string{"755 packages/", "644 packages/fmt.a", "644 store.json", "755 tools/", "755 tools/compile",
-		"755 tools/link"}
+	wantLayout := []string{"644 LICENSE", "755 LICENSES/", "644 LICENSES/GPL-3.0.txt", "644 LICENSES/Go-LICENSE.txt",
+		"644 LICENSES/Go-PATENTS.txt", "644 NOTICE", "755 packages/", "644 packages/fmt.a", "644 store.json",
+		"755 tools/", "755 tools/compile", "755 tools/link"}
 	if !slices.Equal(layout, wantLayout) {
-		t.Errorf("the archive holds %q, want %q at its root, sorted by name", layout, wantLayout)
+		t.Fatalf("the archive holds %q, want %q at its root, sorted by name", layout, wantLayout)
+	}
+	for _, name := range []string{"LICENSE", "PATENTS"} {
+		packedText := entryNamed(t, entries, "LICENSES/Go-"+name+".txt").body
+		if !bytes.Equal(packedText, goRootFile(t, root, name)) {
+			t.Errorf("LICENSES/Go-%s.txt starts %.80q, want the %s of the Go that built the store", name, packedText, name)
+		}
 	}
 	folder := "dist/gophenberg-store_0.20.0_" + platform
 	wantArgs := "-program dist/" + platform + "/gophenberg -out " + folder
@@ -190,6 +198,22 @@ func storeRepo(t *testing.T) string {
 		t.Skip("make release-store runs on Linux only, so it cannot be exercised here")
 	}
 	return packingRepo(t)
+}
+
+// goRootFile returns the bytes of the named file of the Go installation that builds the repository.
+func goRootFile(t *testing.T, root, name string) []byte {
+	t.Helper()
+	cmd := exec.Command("go", "env", "GOROOT")
+	cmd.Dir = root
+	goRoot, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("asking go for its folder: %v", err)
+	}
+	body, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(goRoot)), name))
+	if err != nil {
+		t.Fatalf("reading %s of Go: %v", name, err)
+	}
+	return body
 }
 
 // writeTool writes the script under name into the folder of the repository that is first on PATH.
