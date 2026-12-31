@@ -116,7 +116,9 @@ func initializeAutoDrafts(sc *godog.ScenarioContext) {
 		theAdministratorCreatesThePostWithTheStatus)
 	sc.When(`^the editor saves "([^"]*)" as "([^"]*)"$`, theEditorSavesAs)
 	sc.When(`^the editor saves "([^"]*)" with the status "([^"]*)"$`, theEditorSavesWithTheStatus)
-	sc.When(`^the editor autosaves "([^"]*)" as "([^"]*)"$`, theEditorAutosavesAs)
+	sc.When(`^the editor autosaves "([^"]*)" as "([^"]*)"$`, func(ctx context.Context, title, newTitle string) error {
+		return theEditorParkedOn(ctx, newTitle, title)
+	})
 	sc.When(`^the administrator publishes "([^"]*)"$`, theAdministratorPublishes)
 	sc.When(`^the administrator files the page "([^"]*)" under "([^"]*)"$`, theAdministratorFilesThePageUnder)
 	sc.When(`^the administrator files "([^"]*)" under "([^"]*)"$`, theAdministratorFilesUnder)
