@@ -202,13 +202,14 @@ func TestFeedLinksCarryTheHostTheReaderDialed(t *testing.T) {
 func TestFeedRejectsAHostLongerThanADomainNameAndPort(t *testing.T) {
 	t.Parallel()
 
+	longestDomainName := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("a", 61)
 	cases := []struct {
 		name       string
-		hostLength int
+		host       string
 		wantStatus int
 	}{
-		{name: "longest domain name and port", hostLength: 259, wantStatus: http.StatusOK},
-		{name: "one character more", hostLength: 260, wantStatus: http.StatusBadRequest},
+		{name: "longest domain name, final dot and port", host: longestDomainName + ".:65535", wantStatus: http.StatusOK},
+		{name: "one character more", host: longestDomainName + ".:655350", wantStatus: http.StatusBadRequest},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -216,7 +217,7 @@ func TestFeedRejectsAHostLongerThanADomainNameAndPort(t *testing.T) {
 
 			posts := sdktest.NewContent(samplePost("A Post", "<p>Body</p>"))
 			request := httptest.NewRequest(http.MethodGet, "/rss.xml", nil)
-			request.Host = strings.Repeat("a", tc.hostLength)
+			request.Host = tc.host
 
 			response := serveRequest(t, mustRegister(t, posts, sdktest.NewSettings(t, ".")), request)
 

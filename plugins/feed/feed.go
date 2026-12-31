@@ -33,8 +33,8 @@ const itemsSetting = "items"
 // postType is the type of post the channel carries.
 const postType = "post"
 
-// maxHostLength is the most characters a domain name and its port hold.
-const maxHostLength = 259
+// maxHostLength is the most characters a domain name, its final dot and its port hold.
+const maxHostLength = 260
 
 // blockComment matches the delimiters the editor wraps blocks in.
 var blockComment = regexp.MustCompile(`<!-- /?wp:[\s\S]*?-->`)
