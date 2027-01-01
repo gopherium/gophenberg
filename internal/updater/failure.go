@@ -5,6 +5,7 @@ package updater
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"syscall"
 )
 
@@ -56,19 +57,28 @@ func failedWith(code FailureCode, err error) error {
 	return failureError{code: code, err: err}
 }
 
-// sourceReader reads what an update takes in and gives its errors code, so that a failed write beside it keeps none.
+// readFailureOf returns err, a failed read of a source, carrying code unless a file of this server gave the error.
+func readFailureOf(code FailureCode, err error) error {
+	var fileError *fs.PathError
+	if errors.As(err, &fileError) {
+		return err
+	}
+	return failedWith(code, err)
+}
+
+// sourceReader reads from source and gives each error it returns, except the end of source, the failure code.
 type sourceReader struct {
 	source io.Reader
 	code   FailureCode
 }
 
-// Read reads from the source and returns its end as it is and any other error with the code.
+// Read reads from the source and returns its end as it is and any other error as readFailureOf does.
 func (r sourceReader) Read(p []byte) (int, error) {
 	n, err := r.source.Read(p)
 	if errors.Is(err, io.EOF) {
 		return n, err
 	}
-	return n, failedWith(r.code, err)
+	return n, readFailureOf(r.code, err)
 }
 
 // failureCodeOf returns the code of the reason err names, a full disk before any other, empty for a reason without one.

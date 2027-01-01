@@ -72,7 +72,7 @@ func unpackInto(tree *os.Root, archive io.Reader, dir string) error {
 	}
 	unzipped, err := gzip.NewReader(archive)
 	if err != nil {
-		return failedWith(FailureArchiveRejected,
+		return readFailureOf(FailureArchiveRejected,
 			fmt.Errorf("updater: refused the archive, which is not gzip: %w", err))
 	}
 	if err := (unpacker{reader: tar.NewReader(unzipped), tree: tree, dir: dir}).entries(); err != nil {
@@ -122,7 +122,7 @@ func (u unpacker) entries() error {
 			break
 		}
 		if err != nil {
-			return failedWith(FailureArchiveRejected,
+			return readFailureOf(FailureArchiveRejected,
 				fmt.Errorf("updater: refused the archive, which cannot be read: %w", err))
 		}
 		if err := u.entry(header); err != nil {

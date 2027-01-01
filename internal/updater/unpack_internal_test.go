@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package updater
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"io"
+	"io/fs"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"testing/iotest"
+)
+
+// storedArchive returns a tar.gz of a gophenberg binary holding body, not compressed.
+func storedArchive(t *testing.T, body string) []byte {
+	t.Helper()
+	var archiveBytes bytes.Buffer
+	gzipWriter, _ := gzip.NewWriterLevel(&archiveBytes, gzip.NoCompression)
+	tarWriter := tar.NewWriter(gzipWriter)
+	header := &tar.Header{Name: binaryName, Mode: 0o755, Typeflag: tar.TypeReg, Size: int64(len(body))}
+	if err := tarWriter.WriteHeader(header); err != nil {
+		t.Fatalf("writing the header of the binary: %v", err)
+	}
+	if _, err := io.WriteString(tarWriter, body); err != nil {
+		t.Fatalf("writing the body of the binary: %v", err)
+	}
+	if err := tarWriter.Close(); err != nil {
+		t.Fatalf("closing the archive: %v", err)
+	}
+	if err := gzipWriter.Close(); err != nil {
+		t.Fatalf("closing the compressed archive: %v", err)
+	}
+	return archiveBytes.Bytes()
+}
+
+func TestUnpackGivesAFailingDiskNoCode(t *testing.T) {
+	t.Parallel()
+
+	archive := storedArchive(t, "the Gophenberg binary")
+	diskError := &fs.PathError{Op: "read", Path: "0.21.0.partial", Err: syscall.EIO}
+	binaryAt := bytes.Index(archive, []byte("the Gophenberg"))
+	for name, readableBytes := range map[string]int{
+		"before the archive": 0, "in the header of a file": binaryAt - 100, "in the body of a file": binaryAt + 3,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			brokenArchive := io.MultiReader(bytes.NewReader(archive[:readableBytes]), iotest.ErrReader(diskError))
+			err := Unpack(brokenArchive, filepath.Join(t.TempDir(), "0.21.0"))
+
+			if got := failureCodeOf(err); err == nil || got != "" {
+				t.Errorf("Unpack() = %v with the code %q, want an error without a code", err, got)
+			}
+		})
+	}
+}
