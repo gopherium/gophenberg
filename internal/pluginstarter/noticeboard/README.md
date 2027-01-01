@@ -79,7 +79,8 @@ write SQL that both know.
 
 1. The path of the module is
    `github.com/gopherium/gophenberg/internal/pluginstarter/noticeboard`.
-   It must be the address of your repository without `https://`. If it
-   is not, change it in `go.mod` and in `plugin.json`.
+   It must be the address of your repository without `https://` and, on
+   GitHub, without `.git` at the end. If it is not, change it in
+   `go.mod` and in `plugin.json`.
 2. Choose a license and add its text as `LICENSE`.
 3. Say on this page what your plugin does.

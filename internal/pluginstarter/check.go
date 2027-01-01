@@ -29,6 +29,9 @@ var idPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 // controlPattern matches a character that breaks a line or controls a terminal.
 var controlPattern = regexp.MustCompile(`[\p{Cc}\p{Zl}\p{Zp}]`)
 
+// gitSuffixPattern matches a module path whose repository ends in .git on a host where Go rejects that.
+var gitSuffixPattern = regexp.MustCompile(`^(?:github\.com|bitbucket\.org)/[^/]+/[^/]+\.git(?:/|$)`)
+
 // reservedPackageNames are the package names besides its keywords that Go gives a meaning of their own.
 var reservedPackageNames = []string{"main", "documentation"}
 
@@ -70,6 +73,10 @@ func (r Request) checkModulePath() error {
 	}
 	if r.ModulePath == corePath || strings.HasPrefix(r.ModulePath, corePath+"/") {
 		return fmt.Errorf("the module path %s is one of Gophenberg's own, so give another path with -module", r.ModulePath)
+	}
+	if gitSuffixPattern.MatchString(r.ModulePath) {
+		return fmt.Errorf("the repository in the module path %s ends in .git, which Go rejects, so leave .git out",
+			r.ModulePath)
 	}
 	parts := strings.Split(r.ModulePath, "/")
 	for _, part := range reservedPathParts {

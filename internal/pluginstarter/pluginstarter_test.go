@@ -260,6 +260,7 @@ func TestCreateRejectsModulePathsNoSiteCouldBuild(t *testing.T) {
 		repositoryAdvice = ", so give -module the address of a repository without https://, such as " +
 			"github.com/maria/guest-book"
 		otherPathAdvice = ", so give another path with -module"
+		gitAdvice       = " ends in .git, which Go rejects, so leave .git out"
 	)
 	tests := map[string]struct{ id, modulePath, want string }{
 		"no domain": {modulePath: "hello", want: "missing dot in first path element" + repositoryAdvice},
@@ -271,6 +272,10 @@ func TestCreateRejectsModulePathsNoSiteCouldBuild(t *testing.T) {
 			want: "example.com/internal/hello has the part internal, which Go keeps for itself" + otherPathAdvice},
 		"a vendored package": {
 			id: "vendor", want: "example.com/vendor has the part vendor, which Go keeps for itself" + otherPathAdvice},
+		"a repository on GitHub with .git": {modulePath: "github.com/maria/hello.git",
+			want: "the repository in the module path github.com/maria/hello.git" + gitAdvice},
+		"a version 2 on Bitbucket with .git": {modulePath: "bitbucket.org/maria/hello.git/v2",
+			want: "the repository in the module path bitbucket.org/maria/hello.git/v2" + gitAdvice},
 		"the module of Gophenberg": {modulePath: "github.com/gopherium/gophenberg",
 			want: "the module path github.com/gopherium/gophenberg is one of Gophenberg's own" + otherPathAdvice},
 		"the module of the SDK": {modulePath: "github.com/gopherium/gophenberg/sdk", want: "is one of Gophenberg's own"},
@@ -315,7 +320,8 @@ func TestCreateTakesModulePathsGoCanBuild(t *testing.T) {
 
 	for _, modulePath := range []string{
 		"example.com/hello/v2", "gopkg.in/hello.v1", "git.sr.ht/~maria/hello", "github.com/Maria/hello-",
-		"github.com/gopherium/gophenberg-hello", "github.com/my-internal/vendor-list",
+		"github.com/gopherium/gophenberg-hello", "github.com/my-internal/vendor-list", "github.com/maria/hello.github.io",
+		"git.example.com/maria/hello.git",
 	} {
 		goMod := createdTexts(t, pluginstarter.Request{ID: "hello", ModulePath: modulePath})["go.mod"]
 
