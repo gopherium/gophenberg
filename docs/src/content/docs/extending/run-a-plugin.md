@@ -72,6 +72,7 @@ and authors write them. These are its files:
 | `migrations/shared` | The SQL that creates the table, see [keep data in a plugin's own tables](/extending/plugin-tables/) |
 | `README.md` | How to try the plugin, and what to change before you publish it |
 | `go.mod` and `go.sum` | What the Go module needs, which is [the SDK](/extending/the-plugin-sdk/) and [the test kit](/extending/test-a-plugin/#get-the-kit) |
+| `.gitignore` | What git leaves out of the repository, such as `.env` |
 
 Change them into the plugin you want.
 
