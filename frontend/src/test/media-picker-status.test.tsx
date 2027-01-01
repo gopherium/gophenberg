@@ -240,6 +240,19 @@ test('opens its panel by itself on the first error, the focus on the panel, whos
 	expect(within(panel).getByRole('heading', { name: ERRORS.name })).toBeInTheDocument()
 })
 
+test('opens its panel by itself on an error while another file still uploads', async () => {
+	const { held: answerGate } = heldUploads()
+	await openOnCards()
+
+	await choose(PHOTO, HOLLOW)
+
+	const panel = await screen.findByRole('dialog', { name: 'Uploading' })
+	expect(within(panel).getByText(HOLLOW_LINE)).toBeInTheDocument()
+	expect(within(panel).getByText(PHOTO.name)).toBeInTheDocument()
+	answerGate.release()
+	expect(await screen.findByRole('dialog', ERRORS)).toBeInTheDocument()
+})
+
 test('reopens no closed panel on a later error', async () => {
 	uploadsAnswering()
 	await openOnCards(IMAGE_BLOCK)
