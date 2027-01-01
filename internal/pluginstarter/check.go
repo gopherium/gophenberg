@@ -68,6 +68,9 @@ func (r Request) checkModulePath() error {
 		return fmt.Errorf("%w, so give -module the address of a repository without https://, such as "+
 			"github.com/maria/guest-book", err)
 	}
+	if r.ModulePath == corePath || strings.HasPrefix(r.ModulePath, corePath+"/") {
+		return fmt.Errorf("the module path %s is one of Gophenberg's own, so give another path with -module", r.ModulePath)
+	}
 	parts := strings.Split(r.ModulePath, "/")
 	for _, part := range reservedPathParts {
 		if slices.Contains(parts, part) {

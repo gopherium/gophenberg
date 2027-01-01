@@ -19,6 +19,8 @@ import (
 )
 
 const (
+	// corePath is the path of Gophenberg's Go module.
+	corePath = "github.com/gopherium/gophenberg"
 	// starterFolder is the folder of the starter plugin, named after its Go package.
 	starterFolder = "noticeboard"
 	// licenseLine is what the first line of the starter's Go and SQL files ends with, with the blank line below it.
@@ -43,7 +45,7 @@ type Request struct {
 // starter is the starter plugin under its own names.
 var starter = Request{
 	ID:         "notice-board",
-	ModulePath: "github.com/gopherium/gophenberg/internal/pluginstarter/" + starterFolder,
+	ModulePath: corePath + "/internal/pluginstarter/" + starterFolder,
 	Name:       "Notice board",
 }
 

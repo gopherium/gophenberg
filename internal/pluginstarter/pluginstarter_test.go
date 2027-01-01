@@ -271,6 +271,9 @@ func TestCreateRejectsModulePathsNoSiteCouldBuild(t *testing.T) {
 			want: "example.com/internal/hello has the part internal, which Go keeps for itself" + otherPathAdvice},
 		"a vendored package": {
 			id: "vendor", want: "example.com/vendor has the part vendor, which Go keeps for itself" + otherPathAdvice},
+		"the module of Gophenberg": {modulePath: "github.com/gopherium/gophenberg",
+			want: "the module path github.com/gopherium/gophenberg is one of Gophenberg's own" + otherPathAdvice},
+		"the module of the SDK": {modulePath: "github.com/gopherium/gophenberg/sdk", want: "is one of Gophenberg's own"},
 		"a last part that starts with a hyphen": {modulePath: "example.com/-hello",
 			want: "the last part of the module path example.com/-hello starts with -, and Go builds no such package"},
 		"a last part that starts with a tilde": {modulePath: "example.com/~hello",
@@ -312,7 +315,7 @@ func TestCreateTakesModulePathsGoCanBuild(t *testing.T) {
 
 	for _, modulePath := range []string{
 		"example.com/hello/v2", "gopkg.in/hello.v1", "git.sr.ht/~maria/hello", "github.com/Maria/hello-",
-		"github.com/my-internal/vendor-list",
+		"github.com/gopherium/gophenberg-hello", "github.com/my-internal/vendor-list",
 	} {
 		goMod := createdTexts(t, pluginstarter.Request{ID: "hello", ModulePath: modulePath})["go.mod"]
 
