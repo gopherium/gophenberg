@@ -60,3 +60,5 @@ command and `gophenberg serve` to run the server.
 ## License
 
 Apache-2.0 ([LICENSE](LICENSE)). Hand-written source files carry an `SPDX-License-Identifier: Apache-2.0` header. Built frontend bundles include GPL-2.0-or-later `@wordpress/*` packages and are conveyed under GPLv3 terms. See the [README](README.md).
+
+Every release carries the license texts of its libraries. `cmd/licensetool` collects those of the Go libraries, and `frontend/scripts/licenseTexts.ts` those of the npm packages in the admin, with the copyright notices in their files. Both stop the build at a library without a license text. For an npm package that ships none, copy the text from its repository into `frontend/licenses/<package>.txt`, below a line that says where it is from.
