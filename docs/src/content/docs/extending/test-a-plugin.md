@@ -21,8 +21,10 @@ The kit needs no database and no server, so it runs wherever
 ## Get the kit
 
 The kit is the Go module `github.com/gopherium/gophenberg/sdk/sdktest`.
-A plugin kept in its own repository takes it and the SDK from the
-same commit of `main`:
+A plugin that
+[`gophenberg plugin:create`](/self-hosting/commands/#plugincreate) wrote
+has the kit and its first tests already. Any other plugin kept in its
+own repository takes the kit and the SDK from the same commit of `main`:
 
 ```sh
 go get github.com/gopherium/gophenberg/sdk@main

@@ -18,8 +18,9 @@ Gophenberg:
 go get github.com/gopherium/gophenberg/sdk@latest
 ```
 
-[`gophenberg dev`](/extending/run-a-plugin/) then runs the plugin on a
-site on your own computer.
+A plugin that `gophenberg plugin:create` wrote requires it already, and
+`gophenberg dev` runs the plugin on a site on your own computer, see
+[Run a plugin](/extending/run-a-plugin/).
 
 [Versions](#versions), at the end of this page, says what changed in
 each version and how to move your plugin to it.

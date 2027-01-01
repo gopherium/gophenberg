@@ -7,6 +7,7 @@ internal/webui/dist
 dist
 frontend/coverage
 **/*_test.go
+!internal/pluginstarter/noticeboard/plugin_test.go
 .env
 .env.*
 **/*.db

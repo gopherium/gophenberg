@@ -60,8 +60,8 @@ func readPlugin(folder string) (plugin, error) {
 func readGoMod(folder string) (*modfile.File, error) {
 	text, err := os.ReadFile(filepath.Join(folder, goModName))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no %s in this folder, so run gophenberg dev in the folder of a plugin that is a "+
-			"Go module of its own", goModName)
+		return nil, fmt.Errorf("no %s in this folder, so there is no plugin to run. Go to the folder of a plugin, or "+
+			"write a new one with gophenberg plugin:create", goModName)
 	}
 	if err != nil {
 		return nil, err

@@ -1,0 +1,11 @@
+{
+  "id": "notice-board",
+  "name": "Notice board",
+  "description": "Serves short notices as JSON to every visitor.",
+  "version": "0.0.1",
+  "backend": "github.com/gopherium/gophenberg/internal/pluginstarter/noticeboard",
+  "engines": ["postgres", "sqlite"],
+  "settings": [
+    { "key": "shown_notices", "type": "count", "default": "10", "min": 1, "max": 100, "label": "Shown notices", "help": "The most notices one answer holds." }
+  ]
+}

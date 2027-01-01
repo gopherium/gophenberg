@@ -8,10 +8,11 @@ in the working directory is read at startup, and real environment
 variables win over it. Every command reads the same variables, the
 `.env` file included, so `migrate` or an account command run beside
 the server finds the database the server uses.
-The three exceptions are `server:install` and `server:uninstall`, which
+The four exceptions are `server:install` and `server:uninstall`, which
 read [the server settings](#the-server-settings) and take none of
-their settings from a `.env` file, and `dev`, which reads
-[settings of its own](#the-settings-of-dev).
+their settings from a `.env` file, `dev`, which reads
+[settings of its own](#the-settings-of-dev), and `plugin:create`, which
+reads none.
 
 Every value is trimmed of the spaces around it. A padded value works
 as if it had none, and a value made only of spaces counts as unset,

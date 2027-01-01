@@ -70,6 +70,7 @@ linters:
           list-mode: lax
           files:
             - "**/plugins/**/*.go"
+            - "**/internal/pluginstarter/noticeboard/*.go"
             - "!$test"
           deny:
             - pkg: github.com/gopherium/gophenberg/internal

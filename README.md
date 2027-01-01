@@ -57,8 +57,12 @@ and [writing a theme](https://docs.gophenberg.org/themes/writing-a-theme/) walks
 
 ## Writing a plugin
 
-A plugin is a Go package under `plugins/` with a `plugin.json`, compiled in by
-`make generate`. `plugins/feed` is the reference, and
+`gophenberg plugin:create` writes a small working plugin into a folder of its own, and
+`gophenberg dev` runs it, with no clone of this repository.
+[Run a plugin](https://docs.gophenberg.org/extending/run-a-plugin/) walks both.
+
+A plugin of this repository is a Go package under `plugins/` with a `plugin.json`,
+compiled in by `make generate`. `plugins/feed` is the reference, and
 [write a plugin](https://docs.gophenberg.org/extending/write-a-plugin/) walks it.
 
 ## Translating

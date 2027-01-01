@@ -18,8 +18,8 @@ import (
 var listedCommands = []string{
 	"check", "dev", "help", "list", "migrate", "seed", "serve", "version",
 	"account:create-admin", "account:disable", "account:enable", "account:grant-role", "account:list",
-	"account:records", "account:role", "database:backup", "database:create-owner", "plugin:install", "plugin:list",
-	"plugin:remove", "plugin:update", "server:install", "server:uninstall",
+	"account:records", "account:role", "database:backup", "database:create-owner", "plugin:create", "plugin:install",
+	"plugin:list", "plugin:remove", "plugin:update", "server:install", "server:uninstall",
 	"update:apply", "update:check", "update:rollback", "update:status",
 }
 
@@ -59,6 +59,7 @@ func TestProgramListsEveryCommandWhenNoneIsNamed(t *testing.T) {
 		"  database:backup        back up the SQLite file into the backups folder",
 		"  database:create-owner  create the role the site logs in as and give it the database, as a superuser",
 		" plugin",
+		"  plugin:create          write the files of a new plugin into a folder of its own, on your own computer",
 		"  plugin:install         install a plugin from the plugin repository, then ask for a restart",
 		"  plugin:list            list the plugins of this site and whether each one runs",
 		"  plugin:remove          remove a plugin and keep what it stored, then ask for a restart",

@@ -48,67 +48,33 @@ takes seconds.
 ## 2. Make a plugin
 
 A plugin you run this way is a Go module in a folder of its own. If you
-have one already, go to its folder. If not, start with an empty one:
+have one already, go to its folder. If not, let the program write one:
 
 ```sh
-mkdir hello
+gophenberg plugin:create hello
 cd hello
-go mod init example.com/hello
-go get github.com/gopherium/gophenberg/sdk@latest
 ```
 
-Add a `plugin.json`, with the path of your module as its `backend`:
+`hello` is the id of the plugin. The address, the Go package and the
+table of the plugin get their names from it.
+[`plugin:create`](/self-hosting/commands/#plugincreate) says which ids
+you can take, and how to pick another name.
 
-```json
-{
-  "id": "hello",
-  "name": "Hello",
-  "backend": "example.com/hello"
-}
-```
+The new plugin is a small notice board that works before you change a
+line. Every visitor can read the notices, and administrators, editors
+and authors write them. These are its files:
 
-Then add `hello.go`:
+| File | What it holds |
+| --- | --- |
+| `plugin.json` | The id, the name, the settings and the databases the plugin runs on, see [the manifest](/extending/write-a-plugin/#1-the-manifest) |
+| `plugin.go` | The code, which starts at `Register`, see [the package](/extending/write-a-plugin/#2-the-package) |
+| `plugin_test.go` | The first tests, see [test a plugin](/extending/test-a-plugin/) |
+| `migrations/shared` | The SQL that creates the table, see [keep data in a plugin's own tables](/extending/plugin-tables/) |
+| `README.md` | How to try the plugin, and what to change before you publish it |
+| `go.mod` and `go.sum` | What the Go module needs, which is [the SDK](/extending/the-plugin-sdk/) and [the test kit](/extending/test-a-plugin/#get-the-kit) |
+| `.gitignore` | What git leaves out of the repository, such as `.env` |
 
-```go
-package hello
-
-import (
-	"context"
-	"net/http"
-
-	"github.com/gopherium/gophenberg/sdk"
-)
-
-type Plugin struct{}
-
-// Register builds the plugin from its dependencies.
-func Register(deps sdk.Deps) (sdk.Plugin, error) {
-	return &Plugin{}, nil
-}
-
-// ID names the plugin.
-func (p *Plugin) ID() string { return "hello" }
-
-// Start begins serving.
-func (p *Plugin) Start(ctx context.Context) error { return nil }
-
-// Stop ends serving.
-func (p *Plugin) Stop(ctx context.Context) error { return nil }
-
-// PublicPaths names the routes that answer without a login.
-func (p *Plugin) PublicPaths() []string { return []string{"/greeting"} }
-
-// Routes serves the plugin's namespace.
-func (p *Plugin) Routes() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/greeting", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("hello"))
-	})
-	return mux
-}
-```
-
-[Write a plugin](/extending/write-a-plugin/) explains both files.
+Change them into the plugin you want.
 
 ## 3. Run it
 
@@ -129,13 +95,17 @@ Save a file of the plugin and the site starts again with it. Press Ctrl+C to sto
 ```
 
 Open
-[localhost:8081/api/plugins/hello/greeting](http://localhost:8081/api/plugins/hello/greeting)
-and it says `hello`. Change the text in `hello.go`, save, and load the
-page again.
+[localhost:8081/api/plugins/hello/notices](http://localhost:8081/api/plugins/hello/notices)
+and it says `[]`, since there is no notice yet. Write one as the
+`README.md` of the plugin shows. Then change `json:"message"` to
+`json:"text"` in the type `notice` of `plugin.go`, save, and load the
+page again. Some seconds later the notice has a `text` in place of a
+`message`.
 
-If it answers `no session`, your plugin has no `PublicPaths` for this
-route, so the route needs a login. Sign in to the admin first, or add
-the method from step 2.
+A route that answers `no session` needs a login. In a browser, sign in
+to the admin first. With `curl`, run the login line of the `README.md`
+again. Only a route that never asks for the account, such as `/notices`,
+can go into `PublicPaths` in `plugin.go`.
 
 The first time, Go downloads the source of Gophenberg and builds all of
 it. After that a start takes seconds and needs no network. The command
@@ -154,7 +124,7 @@ prints Go's error with the file and the line:
 
 ```text
 # example.com/hello
-hello.go:33:18: undefined: fmt
+plugin.go:104:2: undefined: fmt
 building the site: exit status 1
 The site still runs as it was. Save a file of the plugin to try again.
 ```
@@ -175,13 +145,13 @@ Save their values on the plugin's page in the admin, or write their
 variables into a file called `.env` beside `plugin.json`:
 
 ```text
-GOPHENBERG_PLUGIN_HELLO__GREETING=Good morning
+GOPHENBERG_PLUGIN_HELLO__SHOWN_NOTICES=20
 ```
 
-This is the variable of a setting `greeting` of the plugin `hello`. The
-site ignores the variable of a setting the plugin does not list. A
-variable set in the terminal wins over the file. Keep `.env` out of
-your repository.
+This is the variable of the setting `shown_notices` of the plugin
+`hello`. The site ignores the variable of a setting the plugin does not
+list. A variable set in the terminal wins over the file. Keep `.env` out
+of your repository, as the `.gitignore` of a new plugin does.
 
 Of the settings of Gophenberg, the command takes two kinds from the
 file, [its own](/self-hosting/configuration/#the-settings-of-dev) and
@@ -294,6 +264,7 @@ the clone is too old for the program.
 
 | wp-env | Here |
 | --- | --- |
+| `wp scaffold plugin hello`, which is WP-CLI | `gophenberg plugin:create hello` |
 | `wp-env start` | `gophenberg dev` |
 | `wp-env stop` | `Ctrl+C` |
 | `wp-env reset` | `gophenberg dev -reset` |
