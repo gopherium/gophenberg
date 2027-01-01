@@ -81,7 +81,9 @@ Column types differ between PostgreSQL and SQLite. A file in `shared`
 runs on both when its columns hold text and whole numbers. Keep a time
 as Unix seconds in an 8-byte whole number, `BIGINT`. A 4-byte one,
 such as `INTEGER` on PostgreSQL, runs out in January 2038. The
-example's file follows these rules.
+example's file follows these rules. When two rows of the same second
+must keep their order, store microseconds instead, as the plugin that
+[`plugin:create`](/self-hosting/commands/#plugincreate) writes does.
 
 ## The manifest and the method
 
