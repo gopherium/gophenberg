@@ -466,6 +466,28 @@ test('says the update failed before anything changed, with the reason the server
 	noBackupWarningOrLead()
 })
 
+test('says why the update failed in the words of the admin when it knows the code', async () => {
+	const failure = { ...patchFailed.job.failure, code: 'update_checksum_mismatch' }
+	siteAnswering({ ...patchFailed, job: { ...patchFailed.job, failure } })
+	renderAt('/update-core')
+
+	expect(
+		await screen.findByText(
+			'The checksum of the downloaded update does not match the one the release names, so nothing was installed. ' +
+				'Try again later.',
+		),
+	).toBeInTheDocument()
+	expect(screen.queryByText(failure.error)).toBeNull()
+})
+
+test('keeps the reason the server gave for a code the admin does not know', async () => {
+	const failure = { ...patchFailed.job.failure, code: 'update_of_a_later_release' }
+	siteAnswering({ ...patchFailed, job: { ...patchFailed.job, failure } })
+	renderAt('/update-core')
+
+	expect(await screen.findByText(failure.error)).toBeInTheDocument()
+})
+
 test('shows the line of the step that failed until the server says the update ended', async () => {
 	const site = await updateToPatch()
 	const overviewWithBackupFailure = {

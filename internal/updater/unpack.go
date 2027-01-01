@@ -72,7 +72,8 @@ func unpackInto(tree *os.Root, archive io.Reader, dir string) error {
 	}
 	unzipped, err := gzip.NewReader(archive)
 	if err != nil {
-		return fmt.Errorf("updater: refused the archive, which is not gzip: %w", err)
+		return failedWith(FailureArchiveRejected,
+			fmt.Errorf("updater: refused the archive, which is not gzip: %w", err))
 	}
 	if err := (unpacker{reader: tar.NewReader(unzipped), tree: tree, dir: dir}).entries(); err != nil {
 		return err
@@ -121,7 +122,8 @@ func (u unpacker) entries() error {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("updater: refused the archive, which cannot be read: %w", err)
+			return failedWith(FailureArchiveRejected,
+				fmt.Errorf("updater: refused the archive, which cannot be read: %w", err))
 		}
 		if err := u.entry(header); err != nil {
 			return err
@@ -129,7 +131,8 @@ func (u unpacker) entries() error {
 		holdsBinary = holdsBinary || path.Clean(header.Name) == binaryName
 	}
 	if !holdsBinary {
-		return errors.New("updater: refused the archive, which holds no gophenberg binary")
+		return failedWith(FailureArchiveRejected,
+			errors.New("updater: refused the archive, which holds no gophenberg binary"))
 	}
 	return nil
 }
@@ -138,15 +141,18 @@ func (u unpacker) entries() error {
 func (u unpacker) entry(header *tar.Header) error {
 	switch {
 	case !filepath.IsLocal(filepath.FromSlash(header.Name)):
-		return fmt.Errorf("updater: refused the archive, its entry %q is outside the build folder", header.Name)
+		return failedWith(FailureArchiveRejected,
+			fmt.Errorf("updater: refused the archive, its entry %q is outside the build folder", header.Name))
 	case isLink(header):
-		return fmt.Errorf("updater: refused the archive, its entry %q is a link", header.Name)
+		return failedWith(FailureArchiveRejected,
+			fmt.Errorf("updater: refused the archive, its entry %q is a link", header.Name))
 	case isLicensesFolder(header):
 		return nil
 	}
 	mode, known := modeOf(header)
 	if !known || header.Typeflag != tar.TypeReg {
-		return fmt.Errorf("updater: refused the archive, its entry %q is not a file a release holds", header.Name)
+		return failedWith(FailureArchiveRejected,
+			fmt.Errorf("updater: refused the archive, its entry %q is not a file a release holds", header.Name))
 	}
 	return u.write(header, mode)
 }

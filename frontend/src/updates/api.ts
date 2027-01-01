@@ -11,6 +11,7 @@ const failureSchema = z.object({
 	from: z.string(),
 	to: z.string(),
 	step: z.string(),
+	code: z.string().optional(),
 	error: z.string(),
 })
 

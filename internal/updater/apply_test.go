@@ -156,14 +156,14 @@ func (f *jobFixture) wantPutBack(held updater.State) {
 	}
 }
 
-// wantFailure fails t unless the state file of f records the job from 0.20.0 to 0.21.0 failing now at step with text.
-func (f *jobFixture) wantFailure(step updater.Step, text string) {
+// wantFailure fails t unless the state file of f records the job to 0.21.0 failing now at step with code and text.
+func (f *jobFixture) wantFailure(step updater.Step, code updater.FailureCode, text string) {
 	f.t.Helper()
-	f.wantFailureOn(offered, step, text)
+	f.wantFailureOn(offered, step, code, text)
 }
 
-// wantFailureOn fails t unless the state of f records the job to the build called name failing now at step with text.
-func (f *jobFixture) wantFailureOn(name string, step updater.Step, text string) {
+// wantFailureOn fails t unless the state of f records the job to the build name failing now at step with code and text.
+func (f *jobFixture) wantFailureOn(name string, step updater.Step, code updater.FailureCode, text string) {
 	f.t.Helper()
 	failure := readState(f.t, f.layout).Failure
 	if failure == nil || !failure.At.Equal(f.now) {
@@ -172,10 +172,10 @@ func (f *jobFixture) wantFailureOn(name string, step updater.Step, text string) 
 	}
 	got := *failure
 	got.At, got.Error = time.Time{}, ""
-	want := updater.JobFailure{From: f.runningBuild, To: name, Step: step}
+	want := updater.JobFailure{From: f.runningBuild, To: name, Step: step, Code: code}
 	if got != want || !strings.Contains(failure.Error, text) {
 		f.t.Errorf("the state after a failed job records the failure %+v, want the job from %s to %s at the step %s "+
-			"saying %q", failure, f.runningBuild, name, step, text)
+			"with the code %q saying %q", failure, f.runningBuild, name, step, code, text)
 	}
 }
 

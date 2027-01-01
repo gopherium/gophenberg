@@ -57,7 +57,7 @@ func TestApplyStopsWhenTheSiteRejectsTheProgramItWrote(t *testing.T) {
 		t.Errorf("Apply() = %v, want %v", err, errMissingSetting)
 	}
 	f.wantStillRunning(updater.State{})
-	f.wantFailureOn(linkedBuild, updater.StepStage, errMissingSetting.Error())
+	f.wantFailureOn(linkedBuild, updater.StepStage, "", errMissingSetting.Error())
 	wantMissing(t, f.layout.Build(linkedBuild))
 }
 

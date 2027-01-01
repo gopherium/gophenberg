@@ -913,8 +913,9 @@ The update ends in one of five ways:
   then restore it or fix what failed, see
   [an update that raised the minimum version](#an-update-that-raised-the-minimum-version).
 - **The update failed before anything changed.** A step before the
-  switch failed, and the reason follows. The site keeps running the
-  version it ran, and **Update to version** tries again.
+  switch failed, and the reason follows in your language. The site
+  keeps running the version it ran, and **Update to version** tries
+  again. `update:status` on the server prints the full error.
 - **Gophenberg has not come back yet.** The wait passed with no answer
   from the new version. Check that your service manager starts
   Gophenberg again after exit code 75, and run `update:status` on the

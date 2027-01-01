@@ -56,11 +56,12 @@ type State struct {
 
 // JobFailure is how a job failed after it wrote a step: when, from and to which builds, at which step and why.
 type JobFailure struct {
-	At    time.Time `json:"at"`
-	From  string    `json:"from"`
-	To    string    `json:"to"`
-	Step  Step      `json:"step"`
-	Error string    `json:"error"`
+	At    time.Time   `json:"at"`
+	From  string      `json:"from"`
+	To    string      `json:"to"`
+	Step  Step        `json:"step"`
+	Code  FailureCode `json:"code,omitempty"`
+	Error string      `json:"error"`
 }
 
 // WithEmptyLists returns the state with an empty list of refused versions in place of none, which JSON shows as [].

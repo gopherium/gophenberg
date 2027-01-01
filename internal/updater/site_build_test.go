@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/gopherium/gophenberg/internal/updater"
@@ -214,7 +216,7 @@ func TestApplyStopsTheCheckOfABuildFolderThatDoesNotAnswerInTime(t *testing.T) {
 	want := "its about -json did not answer within 100ms, the time GOPHENBERG_UPDATE_VERIFY_TIMEOUT allows"
 	wantRefused(t, err, want)
 	f.wantStillRunning(updater.State{})
-	f.wantFailureOn(running, updater.StepStage, want)
+	f.wantFailureOn(running, updater.StepStage, updater.FailureBuildRejected, want)
 }
 
 // siteBuildRejection is a job to a site build the plan rejects: the change that makes it and what its error holds.
@@ -433,10 +435,11 @@ func TestApplyGoesBackToTheOfficialBuildThatFailedItsStartCheckWithNoRetry(t *te
 	wantLink(t, filepath.Join(f.layout.Root, "previous"), filepath.Join("versions", linkedBuild))
 }
 
-// siteBuildStepFailure is a step of a job to linkedBuild that fails: the change that makes it fail, its name and error.
+// siteBuildStepFailure is a step of a job to linkedBuild that fails: what makes it fail, its name, code and error.
 type siteBuildStepFailure struct {
 	change      func(*jobFixture, *updater.Job, *programWriter)
 	step        updater.Step
+	code        updater.FailureCode
 	text        string
 	isBuildKept bool
 }
@@ -454,21 +457,32 @@ var siteBuildStepFailures = map[string]siteBuildStepFailure{
 		},
 		step: updater.StepStage, text: "updater: write the build of Gophenberg " + linkedBuild + ": undefined: events.New",
 	},
+	"a program the full disk has no room for": {
+		change: func(_ *jobFixture, _ *updater.Job, writer *programWriter) {
+			writer.err = &fs.PathError{Op: "write", Path: "gophenberg", Err: syscall.ENOSPC}
+		},
+		step: updater.StepStage, code: updater.FailureDiskFull,
+		text: ": write gophenberg: no space left on device",
+	},
 	"a program that names another version": {
 		change: changeToProgram(aboutScriptWithBuildName(offered, linkedBuild, "linked")), step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: "updater: rejected the build of Gophenberg " + linkedBuild + `, its about -json names version "0.21.0", ` +
 			`build "` + linkedBuild + `" and stamp "linked"`,
 	},
 	"a program that names other plugins": {
 		change: changeToProgram(linkedProgram(otherLinkedBuild)), step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: `names version "0.20.0", build "` + otherLinkedBuild + `" and stamp "linked"`,
 	},
 	"a program that names no build": {
 		change: changeToProgram(aboutScript(running, "linked", 0)), step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: `names version "0.20.0", build "0.20.0" and stamp "linked"`,
 	},
 	"a program with the stamp of official builds": {
 		change: changeToProgram(aboutScriptWithBuildName(running, linkedBuild, "official")), step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: `names version "0.20.0", build "` + linkedBuild + `" and stamp "official"`,
 	},
 	"a program that does not answer in time": {
@@ -476,13 +490,14 @@ var siteBuildStepFailures = map[string]siteBuildStepFailure{
 			f.env["GOPHENBERG_UPDATE_VERIFY_TIMEOUT"] = "100ms"
 			job.Settings, writer.program = settingsOf(f.t, f.env), silentProgram
 		},
-		step: updater.StepStage,
+		step: updater.StepStage, code: updater.FailureBuildRejected,
 		text: "updater: rejected the build of Gophenberg " + linkedBuild + ", its about -json did not answer within 100ms, " +
 			"the time GOPHENBERG_UPDATE_VERIFY_TIMEOUT allows",
 	},
 	"a program whose child keeps its output open": {
 		change: changeToProgram(strings.Replace(linkedProgram(linkedBuild), "\n", "\nsleep 30 &\n", 1)),
-		step:   updater.StepStage, text: "its about -json failed: exec: WaitDelay expired before I/O complete",
+		step:   updater.StepStage, code: updater.FailureBuildRejected,
+		text: "its about -json failed: exec: WaitDelay expired before I/O complete",
 	},
 	"a file that cannot be saved to disk": {
 		change: func(f *jobFixture, job *updater.Job, writer *programWriter) {
@@ -508,7 +523,8 @@ var siteBuildStepFailures = map[string]siteBuildStepFailure{
 		change: func(f *jobFixture, job *updater.Job, _ *programWriter) {
 			job.Settings.PgDump = newFakeDump(f.t, "pg_dump (PostgreSQL) 99.0", 2).bin
 		},
-		step: updater.StepBackup, text: "updater: back up the database with", isBuildKept: true,
+		step: updater.StepBackup, code: updater.FailureBackup, text: "updater: back up the database with",
+		isBuildKept: true,
 	},
 }
 
@@ -529,7 +545,7 @@ func TestApplyPutsTheInstallRootBackWhenAStepToASiteBuildFails(t *testing.T) {
 
 			wantRefused(t, err, tc.text)
 			f.wantStillRunning(committed)
-			f.wantFailureOn(linkedBuild, tc.step, tc.text)
+			f.wantFailureOn(linkedBuild, tc.step, tc.code, tc.text)
 			if failure := readState(t, f.layout).Failure; failure != nil && failure.Error != fmt.Sprint(err) {
 				t.Errorf("Apply() = %v, want only the error the state records %q", err, failure.Error)
 			}
@@ -603,7 +619,7 @@ func TestApplyKeepsTheOfficialBuildWhenASwitchBackToItStops(t *testing.T) {
 			job.Settings.PgDump = newFakeDump(f.t, "pg_dump (PostgreSQL) 99.0", 2).bin
 			_, err := job.Apply(f.t.Context())
 			wantRefused(f.t, err, "updater: back up the database with")
-			f.wantFailureOn(running, updater.StepBackup, "updater: back up the database with")
+			f.wantFailureOn(running, updater.StepBackup, updater.FailureBackup, "updater: back up the database with")
 		},
 		"a job after a switch back that stopped": func(f *jobFixture) {
 			writeState(f.t, f.layout, updater.State{Step: updater.StepBackup, From: otherLinkedBuild, To: running})
@@ -715,7 +731,7 @@ func TestApplyNamesTheFolderOfAnOfficialBuildThatIsGone(t *testing.T) {
 		"Gophenberg 0.20.0, its about -json failed: "
 	wantRefused(t, err, want)
 	f.wantStillRunning(updater.State{})
-	f.wantFailureOn(running, updater.StepStage, want)
+	f.wantFailureOn(running, updater.StepStage, updater.FailureBuildRejected, want)
 }
 
 func TestApplyReportsAVersionsFolderItCannotWriteOnceItPlanned(t *testing.T) {

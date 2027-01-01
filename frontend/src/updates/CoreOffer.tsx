@@ -245,7 +245,7 @@ function OfferDetails(props: OfferProps & { offer: UpdateOffer }) {
 }
 
 /**
- * Renders the last update that failed before anything changed, with the reason the server gave, or nothing.
+ * Renders the last update that failed before anything changed, with the reason its code stands for, or nothing.
  * @param props - The last update the install names, and whether it is the ending of the update followed.
  * @returns The notice element, or null.
  */
@@ -259,7 +259,7 @@ function FailedBefore({ job, live }: { job: UpdateJob | null, live: boolean }) {
 	return (
 		<Notice.Root intent="error">
 			<Notice.Title>{title}</Notice.Title>
-			<Notice.Description>{failure.error}</Notice.Description>
+			<Notice.Description>{errorText(failure)}</Notice.Description>
 		</Notice.Root>
 	)
 }

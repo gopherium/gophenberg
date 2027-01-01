@@ -362,14 +362,15 @@ type aboutFacts struct {
 func checkBuild(ctx context.Context, binary, name string) error {
 	out, err := aboutJSON(ctx, binary)
 	if err != nil {
-		return fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json failed: %w", name, err)
+		return failedWith(FailureBuildRejected,
+			fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json failed: %w", name, err))
 	}
 	var facts aboutFacts
 	_ = json.Unmarshal(out, &facts)
 	facts.BuildName = cmp.Or(facts.BuildName, facts.Version)
 	if facts != (aboutFacts{Version: version.CoreVersionOf(name), BuildName: name, Stamp: stampOf(name)}) {
-		return fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json names version %q, build %q and "+
-			"stamp %q", name, facts.Version, facts.BuildName, facts.Stamp)
+		return failedWith(FailureBuildRejected, fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json "+
+			"names version %q, build %q and stamp %q", name, facts.Version, facts.BuildName, facts.Stamp))
 	}
 	return nil
 }
@@ -382,10 +383,10 @@ func (r *run) backUp(ctx context.Context, state *State) error {
 	}
 	name := backupName(label, r.job.Check.Now())
 	state.Backup = filepath.Join(backupsFolder, name)
-	return Backup{
+	return failedWith(FailureBackup, Backup{
 		PgDump: r.job.Settings.PgDump, DatabaseURL: r.job.DatabaseURL, Folder: r.layout.Backups(), Name: name,
 		SparedName: filepath.Base(r.foundState.Backup), Keep: r.job.Settings.BackupsKept,
-	}.Take(ctx)
+	}.Take(ctx))
 }
 
 // switchBuilds writes state, then points previous at the running build and current at the new one, in one lock hold.
@@ -417,7 +418,8 @@ func (r *run) putBack(failedStep Step, err error) error {
 func (r *run) stateAfterFailure(failedStep Step, err error) State {
 	state := r.foundState
 	state.Failure = &JobFailure{
-		At: r.job.Check.Now().UTC(), From: r.runningBuild(), To: r.targetBuild(), Step: failedStep, Error: err.Error(),
+		At: r.job.Check.Now().UTC(), From: r.runningBuild(), To: r.targetBuild(), Step: failedStep,
+		Code: failureCodeOf(err), Error: err.Error(),
 	}
 	return state
 }

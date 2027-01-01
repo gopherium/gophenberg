@@ -22,7 +22,8 @@ import (
 const maxRedirects = 10
 
 // errUnsigned refuses an archive no release or standby key of the key list signed.
-var errUnsigned = errors.New("updater: refused the archive, no release or standby key the key list names signed it")
+var errUnsigned = failedWith(FailureUnsigned,
+	errors.New("updater: refused the archive, no release or standby key the key list names signed it"))
 
 // Download is one archive to fetch: its record entry, the keys that may sign it, its partial file, cap and client.
 type Download struct {
@@ -133,11 +134,12 @@ func (d FileDownload) get(ctx context.Context) (*http.Response, error) {
 	request.Header = http.Header{"User-Agent": {"Gophenberg/" + version.Version()}}
 	response, err := d.Client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("updater: fetch the archive: %w", err)
+		return nil, failedWith(FailureDownloadStopped, fmt.Errorf("updater: fetch the archive: %w", err))
 	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
-		return nil, fmt.Errorf("updater: fetch %s: the site answered %s", address.Redacted(), response.Status)
+		return nil, failedWith(FailureDownloadRefused,
+			fmt.Errorf("updater: fetch %s: the site answered %s", address.Redacted(), response.Status))
 	}
 	return response, nil
 }
@@ -146,10 +148,11 @@ func (d FileDownload) get(ctx context.Context) (*http.Response, error) {
 func (d FileDownload) copy(file io.Writer, body io.Reader) error {
 	written, err := io.Copy(file, io.LimitReader(body, d.Cap+1))
 	if err != nil {
-		return fmt.Errorf("updater: fetch the archive: %w", err)
+		return failedWith(FailureDownloadStopped, fmt.Errorf("updater: fetch the archive: %w", err))
 	}
 	if written > d.Cap {
-		return fmt.Errorf("updater: rejected the archive, larger than %d bytes", d.Cap)
+		return failedWith(FailureArchiveRejected,
+			fmt.Errorf("updater: rejected the archive, larger than %d bytes", d.Cap))
 	}
 	return nil
 }
@@ -158,8 +161,8 @@ func (d FileDownload) copy(file io.Writer, body io.Reader) error {
 func (d Download) check(file io.ReadSeeker) error {
 	sum, _ := signature.Checksum(file)
 	if sum != d.Artifact.Checksum {
-		return fmt.Errorf("updater: refused the archive, its checksum is %s, not %s, the one the release record names",
-			sum, d.Artifact.Checksum)
+		return failedWith(FailureChecksumMismatch, fmt.Errorf("updater: refused the archive, its checksum is %s, not %s, "+
+			"the one the release record names", sum, d.Artifact.Checksum))
 	}
 	_, _ = file.Seek(0, io.SeekStart)
 	digest, _ := signature.Digest(file)

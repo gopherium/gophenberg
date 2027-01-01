@@ -3,6 +3,8 @@
 package updater_test
 
 import (
+	"archive/tar"
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -423,10 +425,11 @@ func TestApplyBacksUpAReleaseThatRaisedTheMinimumVersionEvenWhenAskedToSkip(t *t
 	wantFile(t, filepath.Join(f.layout.Root, f.backupName()), dumpBody)
 }
 
-// stepCase is a step that fails: the change to the fixture or the job that makes it fail, the step and the error.
+// stepCase is a step that fails: the change to the fixture or the job that makes it fail, the step, code and error.
 type stepCase struct {
 	change func(*jobFixture, *updater.Job)
 	step   updater.Step
+	code   updater.FailureCode
 	text   string
 }
 
@@ -435,7 +438,82 @@ var stepCases = map[string]stepCase{
 	"an archive whose checksum differs": {
 		change: func(f *jobFixture, _ *updater.Job) { f.site.replace(f.artifact, []byte("another archive")) },
 		step:   updater.StepDownload,
+		code:   updater.FailureChecksumMismatch,
 		text:   "refused the archive, its checksum is",
+	},
+	"an archive the site does not serve": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact.URL += ".gone"
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepDownload,
+		code: updater.FailureDownloadRefused,
+		text: "the site answered 404 Not Found",
+	},
+	"a download that does not end in time": {
+		change: func(f *jobFixture, job *updater.Job) {
+			job.Settings.DownloadTimeout = 200 * time.Millisecond
+			f.site.onServe(func(path string) {
+				if strings.HasSuffix(path, ".tar.gz") {
+					time.Sleep(400 * time.Millisecond)
+				}
+			})
+		},
+		step: updater.StepDownload,
+		code: updater.FailureDownloadStopped,
+		text: "updater: fetch the archive: ",
+	},
+	"an archive larger than the cap": {
+		change: func(_ *jobFixture, job *updater.Job) { job.Settings.DownloadCap = 1 },
+		step:   updater.StepDownload,
+		code:   updater.FailureArchiveRejected,
+		text:   "rejected the archive, larger than 1 bytes",
+	},
+	"an archive that is not gzip": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact = f.site.archive([]byte("no archive"), f.site.release)
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepStage,
+		code: updater.FailureArchiveRejected,
+		text: "refused the archive, which is not gzip",
+	},
+	"an archive that cannot be read": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact = f.site.archive(gzipped(f.t, bytes.Repeat([]byte("no tar"), 512)), f.site.release)
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepStage,
+		code: updater.FailureArchiveRejected,
+		text: "refused the archive, which cannot be read",
+	},
+	"an archive with a file outside the build folder": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact = f.site.archive(packed(f.t, file("../gophenberg", "a program")), f.site.release)
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepStage,
+		code: updater.FailureArchiveRejected,
+		text: `its entry "../gophenberg" is outside the build folder`,
+	},
+	"an archive with a link": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			link := entry{name: "gophenberg", typeflag: tar.TypeSymlink, linkname: "/bin/sh"}
+			f.artifact = f.site.archive(packed(f.t, link), f.site.release)
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepStage,
+		code: updater.FailureArchiveRejected,
+		text: `its entry "gophenberg" is a link`,
+	},
+	"an archive with a file no release holds": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact = f.site.archive(packed(f.t, file("notes.txt", "a note")), f.site.release)
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepStage,
+		code: updater.FailureArchiveRejected,
+		text: `its entry "notes.txt" is not a file a release holds`,
 	},
 	"an archive no listed key signed": {
 		change: func(f *jobFixture, _ *updater.Job) {
@@ -444,6 +522,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepDownload,
+		code: updater.FailureUnsigned,
 		text: "refused the archive, no release or standby key the key list names signed it",
 	},
 	"an archive that holds no binary": {
@@ -452,6 +531,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
+		code: updater.FailureArchiveRejected,
 		text: "refused the archive, which holds no gophenberg binary",
 	},
 	"a build that names another version": {
@@ -461,6 +541,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: `rejected the build of Gophenberg 0.21.0, its about -json names version "0.21.1", build "0.21.1" and ` +
 			`stamp "official"`,
 	},
@@ -471,6 +552,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: `names version "0.21.0", build "0.21.0-plugins-3fa9c1d2e4b7" and stamp "official"`,
 	},
 	"a build that is not official": {
@@ -480,6 +562,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: `its about -json names version "0.21.0", build "0.21.0" and stamp ""`,
 	},
 	"a build that cannot run": {
@@ -489,6 +572,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
+		code: updater.FailureBuildRejected,
 		text: "rejected the build of Gophenberg 0.21.0, its about -json failed: exit status 3",
 	},
 	"a backup that fails": {
@@ -496,6 +580,7 @@ var stepCases = map[string]stepCase{
 			job.Settings.PgDump = newFakeDump(f.t, "pg_dump (PostgreSQL) 99.0", 2).bin
 		},
 		step: updater.StepBackup,
+		code: updater.FailureBackup,
 		text: "updater: back up the database with",
 	},
 	"a previous link it cannot replace": {
@@ -525,7 +610,7 @@ func TestApplyPutsTheInstallRootBackWhenAStepFails(t *testing.T) {
 
 			wantRefused(t, err, failing.text)
 			f.wantPutBack(committed)
-			f.wantFailure(failing.step, failing.text)
+			f.wantFailure(failing.step, failing.code, failing.text)
 		})
 	}
 }
@@ -543,7 +628,7 @@ func TestApplyRecordsOnlyTheLatestFailure(t *testing.T) {
 
 	wantRefused(t, err, "refused the archive, its checksum is")
 	f.wantPutBack(committed)
-	f.wantFailure(updater.StepDownload, "refused the archive, its checksum is")
+	f.wantFailure(updater.StepDownload, updater.FailureChecksumMismatch, "refused the archive, its checksum is")
 }
 
 func TestApplyClearsTheFailureAnEarlierJobRecorded(t *testing.T) {
