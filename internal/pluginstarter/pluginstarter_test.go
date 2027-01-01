@@ -92,7 +92,7 @@ func TestANewPluginHasTheNamesOfItsIDInEveryFile(t *testing.T) {
 		"names of its own": {
 			pluginstarter.Request{ID: "hello", ModulePath: "github.com/maria/hello", Name: ` The "Café" & \o/ `},
 			"github.com/maria/hello", "hello", `The "Café" & \o/`,
-			"plugin_hello__notices", "GOPHENBERG_PLUGIN_HELLO__SHOWN_NOTICES", `# The "Café" & \o/` + "\n"},
+			"plugin_hello__notices", "GOPHENBERG_PLUGIN_HELLO__SHOWN_NOTICES", `# The "Café" & \\o/` + "\n"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -311,6 +311,30 @@ func TestCreateTakesAnIDThatIsNotTakenAndAnyNameOfOneLine(t *testing.T) {
 		}
 		if !strings.HasPrefix(texts["README.md"], "# "+name+"\n") {
 			t.Errorf("%s: README.md starts with %.60q, want the name", description, texts["README.md"])
+		}
+	}
+}
+
+func TestTheTitleOfTheREADMEIsTheNameWithoutMarkdown(t *testing.T) {
+	t.Parallel()
+
+	for name, wantTitle := range map[string]string{
+		"#":                  `# \#`,
+		"C# notes":           `# C\# notes`,
+		"*Open* _all_ `day`": "# \\*Open\\* \\_all\\_ \\`day\\`",
+		"[Bread](rolls)":     `# \[Bread](rolls)`,
+		"<b>Bread</b>":       `# \<b>Bread\</b>`,
+		"~~Closed~~":         `# \~\~Closed\~\~`,
+		`Salt \& pepper`:     `# Salt \\& pepper`,
+		"&copy; Maria":       `# \&copy; Maria`,
+		"&#35;":              `# \&#35;`,
+		"&_all_;":            `# &\_all\_;`,
+		"Bed & breakfast":    "# Bed & breakfast",
+	} {
+		readme := createdTexts(t, pluginstarter.Request{ID: "hello", Name: name})["README.md"]
+
+		if title, _, _ := strings.Cut(readme, "\n"); title != wantTitle {
+			t.Errorf("the README of a plugin called %s starts with %s, want %s", name, title, wantTitle)
 		}
 	}
 }

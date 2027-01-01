@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -26,6 +27,9 @@ const (
 	// licenseLine is what the first line of the starter's Go and SQL files ends with, with the blank line below it.
 	licenseLine = "SPDX-License-Identifier: Apache-2.0\n\n"
 )
+
+// markdownPattern matches what Markdown reads as more than text in a name.
+var markdownPattern = regexp.MustCompile("[\\\\`*_#\\[<~]|&#?[0-9A-Za-z]+;")
 
 // starterFiles holds the files of the starter plugin that a new plugin gets.
 //
@@ -110,8 +114,11 @@ func (r Request) pluginText(name, text string) string {
 		text = afterLicense
 	}
 	displayName := r.Name
-	if filepath.Ext(name) == ".json" {
+	switch filepath.Ext(name) {
+	case ".json":
 		displayName = strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(displayName)
+	case ".md":
+		displayName = markdownPattern.ReplaceAllString(displayName, `\$0`)
 	}
 	return strings.NewReplacer(
 		starter.ModulePath, r.ModulePath,
