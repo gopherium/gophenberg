@@ -11,8 +11,10 @@ and a read view of published posts. The built-in RSS feed in
 This page adds a plugin to a clone of Gophenberg. A plugin can also
 live in a folder of its own, with no clone. Its files are the same,
 only its `backend` is the path of its own Go module.
-[Run a plugin](/extending/run-a-plugin/) takes the place of step 3, and
-[Test a plugin](/extending/test-a-plugin/) that of step 4.
+`gophenberg plugin:create` writes them for you.
+[Run a plugin](/extending/run-a-plugin/) shows how, and takes the place
+of step 3. [Test a plugin](/extending/test-a-plugin/) takes that of
+step 4.
 
 ## 1. The manifest
 
