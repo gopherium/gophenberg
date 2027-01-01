@@ -230,11 +230,11 @@ jobs:
         with:
           name: signed
           path: dist
-      - name: Unpack the linux binaries from their signed archives
+      - name: Unpack the linux binaries and license texts from their signed archives
         run: |
           for arch in amd64 arm64; do
             mkdir -p "dist/linux_$arch"
-            tar -xzf "dist/gophenberg_${GITHUB_REF_NAME#v}_linux_$arch.tar.gz" -C "dist/linux_$arch" gophenberg
+            tar -xzf "dist/gophenberg_${GITHUB_REF_NAME#v}_linux_$arch.tar.gz" -C "dist/linux_$arch" gophenberg LICENSES
           done
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -246,7 +246,7 @@ jobs:
           load: true
           push: false
           tags: gophenberg:release-check
-      - name: The image answers as this official release and holds the archive's binary
+      - name: The image answers as this official release and holds the archive's binary and license texts
         run: |
           about="$(docker run --rm gophenberg:release-check about -json)"
           if [ "$(printf '%s' "$about" | jq -r .version)" != "${GITHUB_REF_NAME#v}" ] ||
@@ -256,6 +256,7 @@ jobs:
           fi
           container="$(docker create gophenberg:release-check)"
           docker cp "$container:/gophenberg" "$RUNNER_TEMP/image-binary"
+          docker cp "$container:/usr/share/doc/gophenberg/LICENSES" "$RUNNER_TEMP/image-licenses"
           docker rm "$container"
           image="$(sha256sum < "$RUNNER_TEMP/image-binary")"
           archived="$(sha256sum < dist/linux_amd64/gophenberg)"
@@ -263,6 +264,7 @@ jobs:
             echo "the image holds another binary than the signed archive" >&2
             exit 1
           fi
+          diff -r dist/linux_amd64/LICENSES "$RUNNER_TEMP/image-licenses"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -271,7 +273,7 @@ jobs:
           platforms: linux/arm64
           push: false
           outputs: type=local,dest=${{ runner.temp }}/image-arm64
-      - name: The linux/arm64 image holds the signed archive's binary
+      - name: The linux/arm64 image holds the signed archive's binary and license texts
         run: |
           image="$(sha256sum < "$RUNNER_TEMP/image-arm64/gophenberg")"
           archived="$(sha256sum < dist/linux_arm64/gophenberg)"
@@ -279,6 +281,7 @@ jobs:
             echo "the linux/arm64 image holds another binary than the signed archive" >&2
             exit 1
           fi
+          diff -r dist/linux_arm64/LICENSES "$RUNNER_TEMP/image-arm64/usr/share/doc/gophenberg/LICENSES"
 
   publish:
     if: github.event_name == 'push'
@@ -391,7 +394,7 @@ jobs:
             "gophenberg_${version}_linux_amd64.tar.gz" "gophenberg_${version}_linux_arm64.tar.gz"
           for arch in amd64 arm64; do
             mkdir -p "linux_$arch"
-            tar -xzf "gophenberg_${version}_linux_$arch.tar.gz" -C "linux_$arch" gophenberg
+            tar -xzf "gophenberg_${version}_linux_$arch.tar.gz" -C "linux_$arch" gophenberg LICENSES
           done
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
