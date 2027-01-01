@@ -307,7 +307,7 @@ or two, with a good link too.
 
 An invited account whose link expired before anyone used it is
 removed the next time
-[the sweep of expired sessions](/self-hosting/cron/#the-jobs-that-ship)
+[the cleanup of expired sessions](/self-hosting/cron/#the-jobs-that-ship)
 runs, hourly unless set otherwise. Add the person again to send a new
 invitation.
 

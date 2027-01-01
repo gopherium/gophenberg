@@ -102,7 +102,7 @@ so it takes the default.
 | `GOPHENBERG_CRON_TIME_LIMIT` | No | `30s` | How long one cron job run may take before it is cut short |
 | `GOPHENBERG_CRON_LEASE` | No | `1m` | How long a run holds its job so no other run takes it, above the time limit. Also the longest the server waits for the database to list or hand over a job |
 | `GOPHENBERG_CRON_STOP_GRACE` | No | `2s` | How long a stop gives a running cron job to end and record itself |
-| `GOPHENBERG_SESSION_SWEEP_INTERVAL` | No | `1h` | How often expired sessions and expired account links are swept |
+| `GOPHENBERG_SESSION_CLEANUP_INTERVAL` | No | `1h` | How often the site deletes expired sessions and expired account links |
 | `GOPHENBERG_AUTO_DRAFT_CLEANUP_INTERVAL` | No | `24h` | How often the site deletes old auto-drafts, the new items nobody saved |
 | `GOPHENBERG_AUTO_DRAFT_MAX_AGE` | No | `168h` | How old an auto-draft must be before the site deletes it, seven days by default. Write it in hours, such as `336h` for 14 days |
 | `GOPHENBERG_COMMAND_RECORD_TIMEOUT` | No | `5s` | How long an account command has to store the record of a change it applied, see [the commands](/self-hosting/commands/) |
@@ -548,7 +548,7 @@ and so does `database:backup`, see
 [backups of the file](#backups-of-the-file).
 
 [Cron jobs](/self-hosting/cron/) run while `serve` runs, as on
-PostgreSQL, the session sweep and the scheduled backup included.
+PostgreSQL, the session cleanup and the scheduled backup included.
 
 Plugins get their share of the database as on PostgreSQL, see
 [the database](/extending/the-plugin-sdk/#the-database) in the plugin
@@ -1149,8 +1149,8 @@ one count, and a few dead links by anyone turn everyone away.
 
 An account whose link expired before anyone used it is removed by
 the cron job
-[`core/session-sweep`](/self-hosting/cron/#the-jobs-that-ship),
-every `GOPHENBERG_SESSION_SWEEP_INTERVAL`, one hour unless set.
+[`core/session-cleanup`](/self-hosting/cron/#the-jobs-that-ship),
+every `GOPHENBERG_SESSION_CLEANUP_INTERVAL`, one hour unless set.
 
 ## Stopping the server
 
