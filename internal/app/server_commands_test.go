@@ -322,12 +322,13 @@ func TestServerInstallWritesTheDatabaseWaitServeWaitsByDefault(t *testing.T) {
 	}
 }
 
-func TestOnlyDevAndTheServerCommandsLeaveTheDotEnvFileUnread(t *testing.T) {
+func TestOnlyTheCommandsForPluginAuthorsAndTheServerCommandsLeaveTheDotEnvFileUnread(t *testing.T) {
 	t.Parallel()
 
 	for line, reads := range map[string]bool{
 		"server:install -dry-run": false, "server:uninstall -yes": false, "dev -reset": false, "update:apply": true,
-		"serve": true, "help server:install": true, "help dev": true, "": true,
+		"serve": true, "help server:install": true, "help dev": true, "": true, "plugin:create hello": false,
+		"plugin:install hello": true,
 	} {
 		if got := ReadsDotEnv(strings.Fields(line)); got != reads {
 			t.Errorf("ReadsDotEnv(%q) = %t, want %t", line, got, reads)
