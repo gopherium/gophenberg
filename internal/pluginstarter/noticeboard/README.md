@@ -57,9 +57,9 @@ says more.
 The plugin has one setting, how many notices one answer holds. To change
 it, sign in to the admin at `http://localhost:8081/admin/` as
 `admin@example.com`, with the same password, and open the **Plugins**
-screen. Or put the line
-`GOPHENBERG_PLUGIN_NOTICE_BOARD__SHOWN_NOTICES=1` into a file called
-`.env`, and only the newest notice shows.
+screen. Point at the row of this plugin and press **Settings**. Or put
+the line `GOPHENBERG_PLUGIN_NOTICE_BOARD__SHOWN_NOTICES=1` into a file
+called `.env` in this folder, and only the newest notice shows.
 
 ## Test it
 
