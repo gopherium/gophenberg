@@ -4,7 +4,7 @@ description: Work that runs on a rhythm, how visits and the host's cron start it
 ---
 
 Some work has to happen on a rhythm rather than when someone clicks:
-sweeping expired sessions every hour, for example. Gophenberg calls
+deleting expired sessions every hour, for example. Gophenberg calls
 each piece of such work a cron job. A cron job has a name and an
 interval, and the database keeps when it falls due next.
 
@@ -141,16 +141,14 @@ then it keeps its hold and runs again once its hold runs out.
 
 Gophenberg ships four cron jobs.
 
-**`core/session-sweep`.** Every `GOPHENBERG_SESSION_SWEEP_INTERVAL`,
+**`core/session-cleanup`.** Every `GOPHENBERG_SESSION_CLEANUP_INTERVAL`,
 one hour unless set, it deletes expired sessions and expired invite,
 reset and confirmation links, and the accounts an expired invite left
 behind.
 
 It logs what it removed as `reaped expired sessions` and
-`reaped expired tokens`, as before. A sweep that fails is now logged
-at Warn, not Error, as `cron job failed` with `job=core/session-sweep`,
-in place of the older `reap expired sessions` and
-`reap expired tokens` lines.
+`reaped expired tokens`. A cleanup that fails is logged at Warn as
+`cron job failed` with `job=core/session-cleanup`.
 
 **`core/auto-draft-cleanup`.** Every
 `GOPHENBERG_AUTO_DRAFT_CLEANUP_INTERVAL`, 24 hours unless set, it deletes
@@ -188,5 +186,5 @@ takes a backup or finds that nothing changed.
 
 When the server cannot read its cron jobs at all, usually because the
 database is unreachable, no job runs and it logs `cron jobs unread` at
-Error, with no `job` field. Update any alert that watched for the
-older lines, or for the Error level alone, to watch both new lines.
+Error, with no `job` field. An alert on the cron jobs has to watch
+both lines, `cron job failed` at Warn and `cron jobs unread` at Error.

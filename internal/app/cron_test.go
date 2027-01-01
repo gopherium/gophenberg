@@ -54,7 +54,7 @@ func TestCronSettingsTakeTheirDefaults(t *testing.T) {
 	}
 	want := cronSettings{
 		onVisits: true, pace: time.Minute, timeLimit: 30 * time.Second, lease: time.Minute,
-		stopGrace: 2 * time.Second, sessionSweepInterval: time.Hour,
+		stopGrace: 2 * time.Second, sessionCleanupInterval: time.Hour,
 		autoDraftCleanupInterval: 24 * time.Hour, autoDraftMaxAge: 7 * 24 * time.Hour,
 	}
 	if got != want {
@@ -72,7 +72,7 @@ func TestCronSettingsReadEachSetting(t *testing.T) {
 		"GOPHENBERG_CRON_TIME_LIMIT":             "10s",
 		"GOPHENBERG_CRON_LEASE":                  "20s",
 		"GOPHENBERG_CRON_STOP_GRACE":             "1s",
-		"GOPHENBERG_SESSION_SWEEP_INTERVAL":      "30m",
+		"GOPHENBERG_SESSION_CLEANUP_INTERVAL":    "30m",
 		"GOPHENBERG_AUTO_DRAFT_CLEANUP_INTERVAL": "12h",
 		"GOPHENBERG_AUTO_DRAFT_MAX_AGE":          "48h",
 	})
@@ -81,7 +81,7 @@ func TestCronSettingsReadEachSetting(t *testing.T) {
 	}
 	want := cronSettings{
 		secret: longSecret, pace: 5 * time.Minute, timeLimit: 10 * time.Second, lease: 20 * time.Second,
-		stopGrace: time.Second, sessionSweepInterval: 30 * time.Minute,
+		stopGrace: time.Second, sessionCleanupInterval: 30 * time.Minute,
 		autoDraftCleanupInterval: 12 * time.Hour, autoDraftMaxAge: 48 * time.Hour,
 	}
 	if got != want {
@@ -153,82 +153,83 @@ func TestCronSettingsRefuseAVisitSwitchThatIsNoFlag(t *testing.T) {
 	}
 }
 
-// sweptStore stands in for the account store, recording the time each sweep asks for and answering counts.
-type sweptStore struct {
+// sessionStore stands in for the account store, recording the time each cleanup names and answering counts.
+type sessionStore struct {
 	sessions, tokens int64
 	tokensErr        error
-	asked            []time.Time
+	cutoffs          []time.Time
 }
 
 // DeleteExpiredSessions records the time and answers the session count.
-func (s *sweptStore) DeleteExpiredSessions(_ context.Context, now time.Time) (int64, error) {
-	s.asked = append(s.asked, now)
+func (s *sessionStore) DeleteExpiredSessions(_ context.Context, now time.Time) (int64, error) {
+	s.cutoffs = append(s.cutoffs, now)
 	return s.sessions, nil
 }
 
 // DeleteExpiredTokens records the time and answers the token count or the error it holds.
-func (s *sweptStore) DeleteExpiredTokens(_ context.Context, now time.Time) (int64, error) {
-	s.asked = append(s.asked, now)
+func (s *sessionStore) DeleteExpiredTokens(_ context.Context, now time.Time) (int64, error) {
+	s.cutoffs = append(s.cutoffs, now)
 	return s.tokens, s.tokensErr
 }
 
-// sweepLogged runs the sweep over store at the moment and returns the job, what it logged and its error.
-func sweepLogged(store *sweptStore, at time.Time) (cron.Job, string, error) {
+// runSessionCleanup runs the cleanup over store at the time and returns the job, its log and its error.
+func runSessionCleanup(store *sessionStore, at time.Time) (cron.Job, string, error) {
 	logs := &bytes.Buffer{}
-	job := sessionSweep(store, time.Hour, slog.New(slog.NewTextHandler(logs, nil)))
+	job := sessionCleanup(store, time.Hour, slog.New(slog.NewTextHandler(logs, nil)))
 	err := job.Run(context.Background(), at)
 	return job, logs.String(), err
 }
 
-func TestSessionSweepIsTheCoreJobEveryInterval(t *testing.T) {
+func TestSessionCleanupIsTheCoreJobEveryInterval(t *testing.T) {
 	t.Parallel()
 
-	job, _, _ := sweepLogged(&sweptStore{}, time.Now())
-	if job.Name != "core/session-sweep" || job.Every != time.Hour {
-		t.Errorf("the sweep job is %q every %s, want core/session-sweep every hour", job.Name, job.Every)
+	job, _, _ := runSessionCleanup(&sessionStore{}, time.Now())
+	if job.Name != "core/session-cleanup" || job.Every != time.Hour {
+		t.Errorf("the cleanup job is %q every %s, want core/session-cleanup every hour", job.Name, job.Every)
 	}
 }
 
-func TestSessionSweepSweepsAtTheTimeTheRunnerHandsIt(t *testing.T) {
+func TestSessionCleanupDeletesWhatExpiredByTheTimeOfTheRun(t *testing.T) {
 	t.Parallel()
 
-	handed := time.Date(2026, time.October, 13, 10, 0, 0, 0, time.UTC)
-	store := &sweptStore{}
-	if _, _, err := sweepLogged(store, handed); err != nil {
-		t.Fatalf("the sweep failed: %v", err)
+	cleanupTime := time.Date(2026, time.October, 13, 10, 0, 0, 0, time.UTC)
+	store := &sessionStore{}
+	if _, _, err := runSessionCleanup(store, cleanupTime); err != nil {
+		t.Fatalf("the cleanup failed: %v", err)
 	}
-	if len(store.asked) != 2 || !store.asked[0].Equal(handed) || !store.asked[1].Equal(handed) {
-		t.Errorf("the sweep asked for %v, want sessions and tokens swept at %s", store.asked, handed)
-	}
-}
-
-func TestSessionSweepLogsWhatItRemovedInTheReapersWords(t *testing.T) {
-	t.Parallel()
-
-	_, logged, _ := sweepLogged(&sweptStore{sessions: 2, tokens: 3}, time.Now())
-	if !strings.Contains(logged, `msg="reaped expired sessions" count=2`) ||
-		!strings.Contains(logged, `msg="reaped expired tokens" count=3`) {
-		t.Errorf("the sweep logged %q, want both counts in the reaper's words", logged)
+	if len(store.cutoffs) != 2 || !store.cutoffs[0].Equal(cleanupTime) || !store.cutoffs[1].Equal(cleanupTime) {
+		t.Errorf("the cleanup named %v, want sessions and tokens deleted at %s", store.cutoffs, cleanupTime)
 	}
 }
 
-func TestSessionSweepLogsTheSessionsOfAFailedTokenHalf(t *testing.T) {
+func TestSessionCleanupLogsWhatItRemovedInTheReapersWords(t *testing.T) {
 	t.Parallel()
 
-	_, logged, err := sweepLogged(&sweptStore{sessions: 2, tokensErr: errors.New("the store is unreachable")}, time.Now())
+	_, logText, _ := runSessionCleanup(&sessionStore{sessions: 2, tokens: 3}, time.Now())
+	if !strings.Contains(logText, `msg="reaped expired sessions" count=2`) ||
+		!strings.Contains(logText, `msg="reaped expired tokens" count=3`) {
+		t.Errorf("the cleanup logged %q, want both counts in the reaper's words", logText)
+	}
+}
+
+func TestSessionCleanupLogsTheSessionsOfAFailedTokenHalf(t *testing.T) {
+	t.Parallel()
+
+	store := &sessionStore{sessions: 2, tokensErr: errors.New("the store is unreachable")}
+	_, logText, err := runSessionCleanup(store, time.Now())
 	if !errors.Is(err, authkit.ErrSweepTokens) {
-		t.Errorf("the sweep error = %v, want the token half named", err)
+		t.Errorf("the cleanup error = %v, want the token half named", err)
 	}
-	if !strings.Contains(logged, `msg="reaped expired sessions" count=2`) {
-		t.Errorf("the sweep logged %q, want the sessions removed before the token half failed", logged)
+	if !strings.Contains(logText, `msg="reaped expired sessions" count=2`) {
+		t.Errorf("the cleanup logged %q, want the sessions removed before the token half failed", logText)
 	}
 }
 
-func TestSessionSweepStaysQuietWhenNothingExpired(t *testing.T) {
+func TestSessionCleanupStaysQuietWhenNothingExpired(t *testing.T) {
 	t.Parallel()
 
-	if _, logged, _ := sweepLogged(&sweptStore{}, time.Now()); logged != "" {
-		t.Errorf("the sweep logged %q, want nothing when nothing expired", logged)
+	if _, logText, _ := runSessionCleanup(&sessionStore{}, time.Now()); logText != "" {
+		t.Errorf("the cleanup logged %q, want nothing when nothing expired", logText)
 	}
 }
 
@@ -341,7 +342,7 @@ type futureStore struct {
 func (s *futureStore) Slots(context.Context) ([]cron.Slot, error) {
 	s.reads.Add(1)
 	nextRun := time.Now().Add(time.Hour)
-	return []cron.Slot{{Name: sessionSweepJob, NextRun: nextRun}, {Name: autoDraftCleanupJob, NextRun: nextRun}}, nil
+	return []cron.Slot{{Name: sessionCleanupJob, NextRun: nextRun}, {Name: autoDraftCleanupJob, NextRun: nextRun}}, nil
 }
 
 func TestCronRunsOverTheStoreTheSiteHolds(t *testing.T) {
@@ -510,7 +511,7 @@ func cronCallTo(t *testing.T, base string) string {
 	return string(body)
 }
 
-func TestTheSessionSweepRunsAsACronJobOnPostgres(t *testing.T) {
+func TestTheSessionCleanupRunsAsACronJobOnPostgres(t *testing.T) {
 	t.Parallel()
 
 	databaseURL := emptyDatabaseURL(t)
@@ -520,16 +521,17 @@ func TestTheSessionSweepRunsAsACronJobOnPostgres(t *testing.T) {
 	}
 	pool := expiredSessionIn(t, databaseURL)
 	runner := cron.New(cron.Config{
-		Jobs:  []cron.Job{sessionSweep(authkitpg.NewUserStore(pool), time.Hour, slog.New(slog.DiscardHandler))},
+		Jobs:  []cron.Job{sessionCleanup(authkitpg.NewUserStore(pool), time.Hour, slog.New(slog.DiscardHandler))},
 		Store: postgres.NewCronStore(pool), TimeLimit: 30 * time.Second, Lease: time.Minute,
 	})
 
 	if report, err := runner.RunDue(t.Context()); err != nil || report.Ran != 1 {
-		t.Fatalf("RunDue() = %+v, %v, want the sweep run once", report, err)
+		t.Fatalf("RunDue() = %+v, %v, want the cleanup run once", report, err)
 	}
-	var left int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM auth.sessions").Scan(&left); err != nil || left != 0 {
-		t.Errorf("%d sessions left after the sweep (%v), want the expired one gone", left, err)
+	var sessionCount int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM auth.sessions").
+		Scan(&sessionCount); err != nil || sessionCount != 0 {
+		t.Errorf("%d sessions left after the cleanup (%v), want the expired one gone", sessionCount, err)
 	}
 }
 
@@ -556,7 +558,7 @@ func TestTheCleanupsRunAsCronJobsOnSQLite(t *testing.T) {
 		t.Errorf("the second RunNow() = %+v, %v, want nothing run while no cleanup is due", secondReport, secondErr)
 	}
 	for name, interval := range map[string]time.Duration{
-		sessionSweepJob: settings.sessionSweepInterval, autoDraftCleanupJob: settings.autoDraftCleanupInterval,
+		sessionCleanupJob: settings.sessionCleanupInterval, autoDraftCleanupJob: settings.autoDraftCleanupInterval,
 	} {
 		nextRun, err := cron.NextRun(t.Context(), siteStores.cronStore, name)
 		if err != nil || time.Until(nextRun).Round(time.Hour) != interval {

@@ -48,7 +48,7 @@ type siteConfig struct {
 	logger        *slog.Logger
 }
 
-// userStore is the account store the site serves, signs in with and sweeps expired sessions and tokens from.
+// userStore is the account store the site serves, signs in with and deletes expired sessions and tokens from.
 type userStore interface {
 	server.UserStore
 	authkit.SessionReaper
