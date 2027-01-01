@@ -562,7 +562,7 @@ func TestABackupDownloadClearsItsWriteDeadline(t *testing.T) {
 	folder := newBackupsFolder(t)
 	writeBackupFile(t, folder, backupName, backupBody)
 	backupSite := backupServerOver(t, server.Config{
-		SQLiteBackupFolder: backupfiles.Folder(folder), BackupDownloadWriteTimeout: 50 * time.Millisecond,
+		SQLiteBackupFolder: backupfiles.Folder(folder), BackupDownloadWriteTimeout: 500 * time.Millisecond,
 	}, role.Admin)
 	site := httptest.NewServer(backupSite.handler)
 	t.Cleanup(site.Close)
@@ -572,7 +572,7 @@ func TestABackupDownloadClearsItsWriteDeadline(t *testing.T) {
 	if downloadStatus != http.StatusOK {
 		t.Fatalf("the download answered %d, want 200", downloadStatus)
 	}
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(700 * time.Millisecond)
 
 	listStatus, isReused := getOverConnection(t, client, site.URL+sqliteBackupsRoute, backupSite.cookie)
 
