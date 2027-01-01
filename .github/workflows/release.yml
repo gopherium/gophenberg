@@ -49,10 +49,58 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin
+          path: internal/webui/dist
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  store:
+    name: store (${{ matrix.system }})
+    if: github.event_name == 'push'
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archives
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: admin
+          path: internal/webui/dist
+      - name: Unpack the program from its archive
+        run: |
+          platform="linux_$(go env GOARCH)"
+          mkdir "dist/$platform"
+          tar -xzf dist/gophenberg_*_"$platform".tar.gz -C "dist/$platform" gophenberg
+      - run: make release-store
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-${{ matrix.system }}
+          path: dist/gophenberg-store_*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
 
   sign:
     if: github.event_name == 'push'
-    needs: build
+    needs: store
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -74,7 +122,15 @@ jobs:
         with:
           name: archives
           path: dist
-      - name: Sign the archives, write the record and SHA256SUMS, and check every signature
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store-ubuntu-24.04
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store-ubuntu-24.04-arm
+          path: dist
+      - name: Sign the archives and the stores, write the record and SHA256SUMS, and check every signature
         env:
           RELEASE_SIGNING_ROLE: ${{ vars.RELEASE_SIGNING_ROLE }}
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
@@ -116,18 +172,18 @@ jobs:
           (umask 077 && printf '%s\n' "${!key_name}" > "$key")
           openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/release.pub.pem"
           cd dist
-          "$tool" sign -key "$key" gophenberg_*.tar.gz
+          "$tool" sign -key "$key" ./*.tar.gz
           "$tool" record -version "$version" \
             -download-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
             gophenberg_*.tar.gz > "$record"
           "$tool" sign -key "$key" "$record"
-          "$tool" sums gophenberg_*.tar.gz "$record" > SHA256SUMS
+          "$tool" sums ./*.tar.gz "$record" > SHA256SUMS
           "$tool" sign -key "$key" SHA256SUMS
-          "$tool" verify -public "$multikey" gophenberg_*.tar.gz "$record" SHA256SUMS
+          "$tool" verify -public "$multikey" ./*.tar.gz "$record" SHA256SUMS
       - name: Check every archive with OpenSSL alone
         working-directory: dist
         run: |
-          for archive in gophenberg_*.tar.gz; do
+          for archive in *.tar.gz; do
             printf '%s==' "$(tr '_-' '/+' < "$archive.sig" | tr -d '\n')" | openssl base64 -d -A > "$RUNNER_TEMP/sig.bin"
             openssl dgst -sha384 -binary "$archive" > "$RUNNER_TEMP/digest.bin"
             openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/release.pub.pem" -rawin \

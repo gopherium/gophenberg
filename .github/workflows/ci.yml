@@ -273,7 +273,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: make release-archives
+      - run: make release-archives RELEASE_COMMIT="$GITHUB_SHA"
       - run: go vet -tags embedweb ./internal/webui
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
@@ -290,25 +290,6 @@ jobs:
           for archive in dist/*.tar.gz; do
             tar -xzOf "$archive" release.json | jq -e .platform > /dev/null
           done
-      - name: Build releasetool from the standard library alone
-        run: |
-          GOMODCACHE="$RUNNER_TEMP/empty-module-cache" GOPROXY=off GOFLAGS=-mod=readonly GOWORK=off \
-            go build -o "$RUNNER_TEMP/releasetool" ./cmd/releasetool
-      - name: Sign, record, list and verify with a throwaway key
-        run: |
-          version="$(cat internal/version/VERSION)"
-          record="gophenberg_${version}_release-record.json"
-          tool="$RUNNER_TEMP/releasetool"
-          "$tool" keygen -curve ed25519 -out "$RUNNER_TEMP/throwaway.pem" -public dist/throwaway.pub.pem
-          cd dist
-          "$tool" sign -key "$RUNNER_TEMP/throwaway.pem" gophenberg_*.tar.gz
-          "$tool" record -version "$version" \
-            -download-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$version" \
-            gophenberg_*.tar.gz > "$record"
-          "$tool" sign -key "$RUNNER_TEMP/throwaway.pem" "$record"
-          "$tool" sums gophenberg_*.tar.gz "$record" > SHA256SUMS
-          "$tool" sign -key "$RUNNER_TEMP/throwaway.pem" SHA256SUMS
-          "$tool" verify -public throwaway.pub.pem gophenberg_*.tar.gz "$record" SHA256SUMS
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -349,32 +330,21 @@ jobs:
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: download-check
-          path: |
-            dist/gophenberg_*_linux_amd64.tar.gz
-            dist/gophenberg_*_linux_amd64.tar.gz.sig
-            dist/throwaway.pub.pem
+          name: archives
+          path: dist/*.tar.gz
           if-no-files-found: error
           retention-days: 1
-
-  verify-download:
-    needs: release-check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: download-check
-      - name: OpenSSL alone verifies the archive
-        run: |
-          for archive in gophenberg_*_linux_amd64.tar.gz; do
-            printf '%s==' "$(tr '_-' '/+' < "$archive.sig" | tr -d '\n')" | openssl base64 -d -A > sig.bin
-            openssl dgst -sha384 -binary "$archive" > digest.bin
-            openssl pkeyutl -verify -pubin -inkey throwaway.pub.pem -rawin -in digest.bin -sigfile sig.bin
-          done
+          name: admin
+          path: internal/webui/dist
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
 
   release-store:
     name: release-store (${{ matrix.system }})
+    needs: release-check
     strategy:
       fail-fast: false
       matrix:
@@ -388,14 +358,19 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: make build-release
+          name: archives
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: admin
+          path: internal/webui/dist
+      - name: Unpack the program from its archive
+        run: |
+          platform="linux_$(go env GOARCH)"
+          mkdir "dist/$platform"
+          tar -xzf dist/gophenberg_*_"$platform".tar.gz -C "dist/$platform" gophenberg
       - name: gophenberg dev runs a plugin
         env:
           GOFLAGS: -trimpath -gcflags=all=-dwarf=false
@@ -407,6 +382,72 @@ jobs:
           tar -xzf dist/gophenberg-store_*.tar.gz -C "$RUNNER_TEMP/store"
           "$RUNNER_TEMP/store/tools/compile" -V=full
           "$RUNNER_TEMP/store/tools/link" -V=full
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-${{ matrix.system }}
+          path: dist/gophenberg-store_*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  release-sign:
+    needs: release-store
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build releasetool from the standard library alone
+        run: |
+          GOMODCACHE="$RUNNER_TEMP/empty-module-cache" GOPROXY=off GOFLAGS=-mod=readonly GOWORK=off \
+            go build -o "$RUNNER_TEMP/releasetool" ./cmd/releasetool
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archives
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store-ubuntu-24.04
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store-ubuntu-24.04-arm
+          path: dist
+      - name: Sign, record, list and verify with a throwaway key
+        run: |
+          version="$(cat internal/version/VERSION)"
+          record="gophenberg_${version}_release-record.json"
+          tool="$RUNNER_TEMP/releasetool"
+          "$tool" keygen -curve ed25519 -out "$RUNNER_TEMP/throwaway.pem" -public "$RUNNER_TEMP/throwaway.pub.pem"
+          cd dist
+          "$tool" sign -key "$RUNNER_TEMP/throwaway.pem" ./*.tar.gz
+          "$tool" record -version "$version" \
+            -download-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$version" \
+            gophenberg_*.tar.gz > "$record"
+          "$tool" sign -key "$RUNNER_TEMP/throwaway.pem" "$record"
+          "$tool" sums ./*.tar.gz "$record" > SHA256SUMS
+          "$tool" sign -key "$RUNNER_TEMP/throwaway.pem" SHA256SUMS
+          "$tool" verify -public "$RUNNER_TEMP/throwaway.pub.pem" ./*.tar.gz "$record" SHA256SUMS
+      - name: The record names the programs alone, and SHA256SUMS lists both stores
+        working-directory: dist
+        run: |
+          jq -e '[.artifacts.package[].id] | sort == ["darwin-arm64", "linux-amd64", "linux-arm64"]' \
+            gophenberg_*_release-record.json
+          for platform in linux_amd64 linux_arm64; do
+            grep "  gophenberg-store_.*_$platform\.tar\.gz$" SHA256SUMS
+          done
+      - name: Check every archive with OpenSSL alone
+        working-directory: dist
+        run: |
+          for archive in *.tar.gz; do
+            printf '%s==' "$(tr '_-' '/+' < "$archive.sig" | tr -d '\n')" | openssl base64 -d -A > "$RUNNER_TEMP/sig.bin"
+            openssl dgst -sha384 -binary "$archive" > "$RUNNER_TEMP/digest.bin"
+            openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/throwaway.pub.pem" -rawin \
+              -in "$RUNNER_TEMP/digest.bin" -sigfile "$RUNNER_TEMP/sig.bin"
+          done
 
   server-install:
     name: server-install (${{ matrix.system }})
