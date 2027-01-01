@@ -1,5 +1,6 @@
-The package.json of the package names the MIT License and the author Alexander Farkas, without a license text.
-This is the text of that license, https://opensource.org/license/mit
+The package.json of the package names the MIT License and the author Alexander Farkas.
+Neither the package nor its repository, https://github.com/aFarkas/requestIdleCallback, holds the text of that license.
+This is the text from https://opensource.org/license/mit
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
