@@ -3,6 +3,7 @@
 package pluginstarter_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"go/format"
 	"io/fs"
@@ -189,13 +190,25 @@ func TestANewPluginTakesTheSDKThisProgramIsBuiltWith(t *testing.T) {
 	}
 }
 
+// checkRejection fails the test unless Create rejects request with an error that holds want, and writes nothing.
+func checkRejection(t *testing.T, request pluginstarter.Request, want string) {
+	t.Helper()
+	parentFolder := t.TempDir()
+
+	_, err := pluginstarter.Create(parentFolder, request)
+
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("Create(%+v) error = %v, want one that holds %q", request, err, want)
+	}
+	if entries, _ := os.ReadDir(parentFolder); len(entries) != 0 {
+		t.Errorf("Create(%+v) wrote %v, want nothing", request, entries)
+	}
+}
+
 func TestCreateRejectsNamesNoSiteWouldRun(t *testing.T) {
 	t.Parallel()
 
-	const (
-		spelling     = "must be lowercase letters and digits, in words joined by one hyphen, starting with a letter"
-		moduleAdvice = ", so give -module the address of a repository without https://, such as github.com/maria/guest-book"
-	)
+	const spelling = "must be lowercase letters and digits, in words joined by one hyphen, starting with a letter"
 	tests := map[string]struct {
 		request pluginstarter.Request
 		want    string
@@ -220,24 +233,6 @@ func TestCreateRejectsNamesNoSiteWouldRun(t *testing.T) {
 		"a package named main": {pluginstarter.Request{ID: "ma-in"}, "the name main, which Go keeps for itself"},
 		"a package Go leaves out": {
 			pluginstarter.Request{ID: "documentation"}, "the name documentation, which Go keeps for itself"},
-		"a module path with no domain": {
-			pluginstarter.Request{ID: "hello", ModulePath: "hello"}, "missing dot in first path element" + moduleAdvice},
-		"the address of a web page": {pluginstarter.Request{ID: "hello", ModulePath: "https://github.com/maria/hello"},
-			`malformed module path "https://github.com/maria/hello": double slash` + moduleAdvice},
-		"an id that is no part of a module path": {
-			pluginstarter.Request{ID: "v1"}, `malformed module path "example.com/v1": invalid version` + moduleAdvice},
-		"an internal package": {pluginstarter.Request{ID: "hello", ModulePath: "example.com/internal/hello"},
-			"the module path example.com/internal/hello has the part internal, which Go keeps for itself, so give another " +
-				"path with -module"},
-		"a vendored package": {pluginstarter.Request{ID: "vendor"},
-			"the module path example.com/vendor has the part vendor, which Go keeps for itself, so give another path with " +
-				"-module"},
-		"a module path whose last part starts with a hyphen": {
-			pluginstarter.Request{ID: "hello", ModulePath: "example.com/-hello"},
-			"the last part of the module path example.com/-hello starts with -, and Go builds no such package"},
-		"a module path whose last part starts with a tilde": {
-			pluginstarter.Request{ID: "hello", ModulePath: "example.com/~hello"},
-			"the last part of the module path example.com/~hello starts with ~, and Go builds no such package"},
 		"a name of two lines": {pluginstarter.Request{ID: "hello", Name: "Hello\nthere"},
 			`the name "Hello\nthere" must be one line of at most 50 characters`},
 		"a name with a line separator": {pluginstarter.Request{ID: "hello", Name: "Hello\u2028there"},
@@ -253,16 +248,39 @@ func TestCreateRejectsNamesNoSiteWouldRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			parentFolder := t.TempDir()
+			checkRejection(t, tc.request, tc.want)
+		})
+	}
+}
 
-			_, err := pluginstarter.Create(parentFolder, tc.request)
+func TestCreateRejectsModulePathsNoSiteCouldBuild(t *testing.T) {
+	t.Parallel()
 
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("Create(%+v) error = %v, want one that holds %q", tc.request, err, tc.want)
-			}
-			if entries, _ := os.ReadDir(parentFolder); len(entries) != 0 {
-				t.Errorf("Create(%+v) wrote %v, want nothing", tc.request, entries)
-			}
+	const (
+		repositoryAdvice = ", so give -module the address of a repository without https://, such as " +
+			"github.com/maria/guest-book"
+		otherPathAdvice = ", so give another path with -module"
+	)
+	tests := map[string]struct{ id, modulePath, want string }{
+		"no domain": {modulePath: "hello", want: "missing dot in first path element" + repositoryAdvice},
+		"the address of a web page": {modulePath: "https://github.com/maria/hello",
+			want: `malformed module path "https://github.com/maria/hello": double slash` + repositoryAdvice},
+		"an id that is no part of a path": {
+			id: "v1", want: `malformed module path "example.com/v1": invalid version` + repositoryAdvice},
+		"an internal package": {modulePath: "example.com/internal/hello",
+			want: "example.com/internal/hello has the part internal, which Go keeps for itself" + otherPathAdvice},
+		"a vendored package": {
+			id: "vendor", want: "example.com/vendor has the part vendor, which Go keeps for itself" + otherPathAdvice},
+		"a last part that starts with a hyphen": {modulePath: "example.com/-hello",
+			want: "the last part of the module path example.com/-hello starts with -, and Go builds no such package"},
+		"a last part that starts with a tilde": {modulePath: "example.com/~hello",
+			want: "the last part of the module path example.com/~hello starts with ~, and Go builds no such package"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			checkRejection(t, pluginstarter.Request{ID: cmp.Or(tc.id, "hello"), ModulePath: tc.modulePath}, tc.want)
 		})
 	}
 }
@@ -294,6 +312,7 @@ func TestCreateTakesModulePathsGoCanBuild(t *testing.T) {
 
 	for _, modulePath := range []string{
 		"example.com/hello/v2", "gopkg.in/hello.v1", "git.sr.ht/~maria/hello", "github.com/Maria/hello-",
+		"github.com/my-internal/vendor-list",
 	} {
 		goMod := createdTexts(t, pluginstarter.Request{ID: "hello", ModulePath: modulePath})["go.mod"]
 
