@@ -47,13 +47,14 @@ func TestMakeReleaseArchivesPacksEachTargetFlatTheSameWayEveryTime(t *testing.T)
 
 	root := packingRepo(t)
 	host := runtime.GOOS + "/" + runtime.GOARCH
-	other := anotherPlatform(host)
-	args := []string{"release-archives", "RELEASE_TARGETS=" + host + " " + other, "RELEASE_STAMP=official",
+	otherPlatform := anotherPlatform()
+	args := []string{"release-archives", "RELEASE_TARGETS=" + host + " " + otherPlatform, "RELEASE_STAMP=official",
 		"RELEASE_COMMIT=" + fullCommit, "RELEASE_EPOCH=" + strconv.Itoa(releaseEpoch)}
+	writeFile(t, filepath.Join(root, "dist", platformFolder(host), "LICENSES", "stale.txt"), "left by an older build\n")
 
-	first := packedArchive(t, root, host, args...)
+	firstArchive := packedArchive(t, root, host, args...)
 
-	entries := readArchive(t, first)
+	entries := readArchive(t, firstArchive)
 	names := make([]string, len(entries))
 	for i, entry := range entries {
 		names[i] = entry.header.Name
@@ -62,9 +63,11 @@ func TestMakeReleaseArchivesPacksEachTargetFlatTheSameWayEveryTime(t *testing.T)
 				entry.header.Gid, entry.header.ModTime, releaseEpoch)
 		}
 	}
-	layout := []string{"LICENSE", "LICENSES/", "LICENSES/GPL-3.0.txt", "NOTICE", "gophenberg", "release.json"}
-	if !slices.Equal(names, layout) {
-		t.Errorf("the archive holds %q, want %q at its root, sorted by name", names, layout)
+	wantNames := []string{"LICENSE", "LICENSES/", "LICENSES/GPL-3.0.txt", "LICENSES/Go-LICENSE.txt",
+		"LICENSES/Go-PATENTS.txt", "LICENSES/Go-libraries.txt", "LICENSES/npm-packages.txt", "NOTICE", "gophenberg",
+		"release.json"}
+	if !slices.Equal(names, wantNames) {
+		t.Errorf("the archive holds %q, want %q at its root, sorted by name", names, wantNames)
 	}
 	if mode := entryNamed(t, entries, "gophenberg").header.Mode; mode != 0o755 {
 		t.Errorf("the binary's entry has mode %o, want 755", mode)
@@ -74,10 +77,10 @@ func TestMakeReleaseArchivesPacksEachTargetFlatTheSameWayEveryTime(t *testing.T)
 	if facts := factsOf(t, entries); facts != want {
 		t.Errorf("release.json = %+v, want %+v", facts, want)
 	}
-	if facts := factsOf(t, readArchive(t, archiveBytes(t, root, other))); facts.Platform != other {
-		t.Errorf("the %s archive's release.json names %q", other, facts.Platform)
+	if facts := factsOf(t, readArchive(t, archiveBytes(t, root, otherPlatform))); facts.Platform != otherPlatform {
+		t.Errorf("the %s archive's release.json names %q", otherPlatform, facts.Platform)
 	}
-	if again := packedArchive(t, root, host, args...); !bytes.Equal(again, first) {
+	if secondArchive := packedArchive(t, root, host, args...); !bytes.Equal(secondArchive, firstArchive) {
 		t.Error("a second run packed different bytes, want the same archive every time")
 	}
 }
@@ -109,16 +112,41 @@ func TestMakeReleaseArchivesPacksATargetThisMachineCannotRun(t *testing.T) {
 
 	root := packingRepo(t)
 	host := runtime.GOOS + "/" + runtime.GOARCH
-	other := anotherPlatform(host)
+	otherPlatform := anotherPlatform()
 
-	entries := readArchive(t, packedArchive(t, root, other, "release-archives", "RELEASE_TARGETS="+other))
+	entries := readArchive(t, packedArchive(t, root, otherPlatform, "release-archives", "RELEASE_TARGETS="+otherPlatform))
 
-	if facts := factsOf(t, entries); facts.Platform != other {
-		t.Errorf("the %s archive's release.json names %q", other, facts.Platform)
+	if facts := factsOf(t, entries); facts.Platform != otherPlatform {
+		t.Errorf("the %s archive's release.json names %q", otherPlatform, facts.Platform)
 	}
 	hostArchive := filepath.Join(root, "dist", "gophenberg_0.20.0_"+platformFolder(host)+".tar.gz")
 	if _, err := os.Stat(hostArchive); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("make release-archives packed %s, a platform the targets leave out: %v", host, err)
+	}
+}
+
+func TestMakeReleaseArchivesStopsAtALibraryOfOnePlatformWithoutALicenseText(t *testing.T) {
+	t.Parallel()
+
+	root := packingRepo(t)
+	host, otherPlatform := runtime.GOOS+"/"+runtime.GOARCH, anotherPlatform()
+	writeFiles(t, root, map[string]string{
+		"go.mod": "module github.com/gopherium/gophenberg\n\ngo 1.27.1\n\nrequire example.org/unlicensed v1.0.0\n\n" +
+			"replace example.org/unlicensed => ./unlicensed\n",
+		"cmd/gophenberg/unlicensed.go": "//go:build " + strings.Replace(otherPlatform, "/", " && ", 1) +
+			"\n\npackage main\n\nimport _ \"example.org/unlicensed\"\n",
+		"unlicensed/go.mod":        "module example.org/unlicensed\n\ngo 1.27.1\n",
+		"unlicensed/unlicensed.go": "package unlicensed\n",
+	})
+
+	out, err := releaseIn(t, root, "release-archives", "RELEASE_TARGETS="+host+" "+otherPlatform)
+
+	if err == nil || !strings.Contains(out, "no license text in the folder of example.org/unlicensed v1.0.0") {
+		t.Errorf("make release-archives = %v with output %q, want it stopped and the library named", err, out)
+	}
+	archive := filepath.Join(root, "dist", "gophenberg_0.20.0_"+platformFolder(otherPlatform)+".tar.gz")
+	if _, err := os.Stat(archive); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("make release-archives packed the %s program without a license text of its library: %v", otherPlatform, err)
 	}
 }
 
@@ -147,12 +175,12 @@ func TestMakeReleaseArchivesBuildsItsTargetsAfterABuildRelease(t *testing.T) {
 	t.Parallel()
 
 	root := packingRepo(t)
-	other := anotherPlatform(runtime.GOOS + "/" + runtime.GOARCH)
+	platform := anotherPlatform()
 
-	packed := packedArchive(t, root, other, "build-release", "release-archives", "RELEASE_TARGETS="+other)
+	archive := packedArchive(t, root, platform, "build-release", "release-archives", "RELEASE_TARGETS="+platform)
 
-	if facts := factsOf(t, readArchive(t, packed)); facts.Platform != other {
-		t.Errorf("the %s archive's release.json names %q", other, facts.Platform)
+	if facts := factsOf(t, readArchive(t, archive)); facts.Platform != platform {
+		t.Errorf("the %s archive's release.json names %q", platform, facts.Platform)
 	}
 }
 
@@ -214,9 +242,9 @@ func packingRepo(t *testing.T) string {
 	return root
 }
 
-// anotherPlatform returns a platform a release builds other than host.
-func anotherPlatform(host string) string {
-	if host == "linux/arm64" {
+// anotherPlatform returns a platform a release builds other than the one of this machine.
+func anotherPlatform() string {
+	if runtime.GOOS+"/"+runtime.GOARCH == "linux/arm64" {
 		return "linux/amd64"
 	}
 	return "linux/arm64"

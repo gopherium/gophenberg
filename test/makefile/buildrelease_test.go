@@ -44,17 +44,14 @@ func releaseRepo(t *testing.T, page string) string {
 		}
 	}
 	root := t.TempDir()
-	makefile, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
-	if err != nil {
-		t.Fatalf("reading the Makefile: %v", err)
-	}
 	files := map[string]string{
-		"Makefile":                      string(makefile),
+		"Makefile":                      repositoryFile(t, "Makefile"),
 		"go.mod":                        "module github.com/gopherium/gophenberg\n\ngo 1.27.1\n",
 		"LICENSE":                       "the Apache License\n",
 		"NOTICE":                        "the notice\n",
 		"LICENSES/GPL-3.0.txt":          "the GPLv3\n",
 		"frontend/dist/index.html":      page,
+		"frontend/dist/licenses.txt":    "the licenses of the npm packages\n",
 		"internal/webui/dist/stale.txt": "left by an older build\n",
 		"internal/webui/embed.go": "//go:build embedweb\n\npackage webui\n\nimport _ \"embed\"\n\n" +
 			"//go:embed dist/index.html\nvar page string\n\nfunc Page() string { return page }\n",
@@ -66,9 +63,11 @@ func releaseRepo(t *testing.T, page string) string {
 		"internal/version/version.go": "package version\n\nvar stamp, commit string\n\nvar buildName = \"not set\"\n\n" +
 			"func Stamp() string { return stamp }\n\nfunc Commit() string { return commit }\n\n" +
 			"func BuildName() string { return buildName }\n",
-		"cmd/gophenberg/main.go": standInMain,
-		"cmd/storetool/main.go":  standInStoretool,
-		"bin/pnpm":               "#!/bin/sh\nprintf '%s\\n' \"$*\" > pnpm-args\n",
+		"cmd/gophenberg/main.go":       standInMain,
+		"cmd/licensetool/libraries.go": repositoryFile(t, "cmd", "licensetool", "libraries.go"),
+		"cmd/licensetool/main.go":      repositoryFile(t, "cmd", "licensetool", "main.go"),
+		"cmd/storetool/main.go":        standInStoretool,
+		"bin/pnpm":                     "#!/bin/sh\nprintf '%s\\n' \"$*\" > pnpm-args\n",
 	}
 	for path, body := range files {
 		writeFile(t, filepath.Join(root, path), body)
@@ -78,6 +77,16 @@ func releaseRepo(t *testing.T, page string) string {
 	}
 	runGit(t, root, []string{"init", "-q"}, []string{"add", "-A"}, commitStep())
 	return root
+}
+
+// repositoryFile returns the content of a file of this repository, at its path from the root.
+func repositoryFile(t *testing.T, path ...string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join("..", "..", filepath.Join(path...)))
+	if err != nil {
+		t.Fatalf("reading a file of the repository: %v", err)
+	}
+	return string(content)
 }
 
 // releaseIn runs make in the repository with its stand-in pnpm first on PATH.
