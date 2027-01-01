@@ -11,6 +11,7 @@ test/theme/dist/
 .e2e-themes/
 .e2e-archive/
 .e2e-sqlite/
+.e2e-media/
 .brick-held/
 .covdata/
 /reports/
