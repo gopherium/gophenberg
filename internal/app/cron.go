@@ -19,8 +19,8 @@ import (
 	"github.com/gopherium/gophenberg/internal/server"
 )
 
-// sessionSweepJob names the core job that sweeps expired sessions, expired account links and the accounts they leave.
-const sessionSweepJob = "core/session-sweep"
+// sessionCleanupJob names the core job that deletes expired sessions, account links and the accounts they leave.
+const sessionCleanupJob = "core/session-cleanup"
 
 // autoDraftCleanupJob names the core job that deletes the auto-drafts nobody saved.
 const autoDraftCleanupJob = "core/auto-draft-cleanup"
@@ -36,7 +36,7 @@ type cronSettings struct {
 	timeLimit                time.Duration
 	lease                    time.Duration
 	stopGrace                time.Duration
-	sessionSweepInterval     time.Duration
+	sessionCleanupInterval   time.Duration
 	autoDraftCleanupInterval time.Duration
 	autoDraftMaxAge          time.Duration
 }
@@ -64,7 +64,7 @@ func cronTimingsFrom(env gonsole.Env, settings *cronSettings) error {
 		{"CRON_TIME_LIMIT", 30 * time.Second, &settings.timeLimit},
 		{"CRON_LEASE", time.Minute, &settings.lease},
 		{"CRON_STOP_GRACE", 2 * time.Second, &settings.stopGrace},
-		{"SESSION_SWEEP_INTERVAL", time.Hour, &settings.sessionSweepInterval},
+		{"SESSION_CLEANUP_INTERVAL", time.Hour, &settings.sessionCleanupInterval},
 		{"AUTO_DRAFT_CLEANUP_INTERVAL", 24 * time.Hour, &settings.autoDraftCleanupInterval},
 		{"AUTO_DRAFT_MAX_AGE", 7 * 24 * time.Hour, &settings.autoDraftMaxAge},
 	} {
@@ -110,7 +110,7 @@ type siteCron struct {
 func cronOf(settings cronSettings, siteStores site, logger *slog.Logger, otherJobs ...cron.Job) siteCron {
 	runner := cron.New(cron.Config{
 		Jobs: append([]cron.Job{
-			sessionSweep(siteStores.users, settings.sessionSweepInterval, logger),
+			sessionCleanup(siteStores.users, settings.sessionCleanupInterval, logger),
 			autoDraftCleanup(siteStores.content, settings.autoDraftCleanupInterval, settings.autoDraftMaxAge, logger),
 		}, otherJobs...),
 		Store:     siteStores.cronStore,
@@ -121,17 +121,17 @@ func cronOf(settings cronSettings, siteStores site, logger *slog.Logger, otherJo
 	return siteCron{runs: server.NewCronRuns(runner, settings.pace, time.Now), stopGrace: settings.stopGrace}
 }
 
-// sessionSweep returns the job that deletes expired sessions and account links at the time the runner hands it.
-func sessionSweep(store authkit.SessionReaper, interval time.Duration, logger *slog.Logger) cron.Job {
-	return cron.Job{Name: sessionSweepJob, Every: interval, Run: func(ctx context.Context, now time.Time) error {
+// sessionCleanup returns the job that deletes expired sessions and account links at the time the runner hands it.
+func sessionCleanup(store authkit.SessionReaper, interval time.Duration, logger *slog.Logger) cron.Job {
+	return cron.Job{Name: sessionCleanupJob, Every: interval, Run: func(ctx context.Context, now time.Time) error {
 		sessions, tokens, err := authkit.Sweep(ctx, store, now)
-		logSwept(logger, sessions, tokens)
+		logSessionCleanup(logger, sessions, tokens)
 		return err
 	}}
 }
 
-// logSwept logs how many sessions and tokens a sweep removed in the reaper's words, staying quiet about none.
-func logSwept(logger *slog.Logger, sessions, tokens int64) {
+// logSessionCleanup logs how many sessions and tokens a cleanup removed in the reaper's words, quiet about none.
+func logSessionCleanup(logger *slog.Logger, sessions, tokens int64) {
 	if sessions > 0 {
 		logger.Info("reaped expired sessions", "count", sessions)
 	}
