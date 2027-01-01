@@ -35,10 +35,10 @@ func newPlugin(t *testing.T) (*plugin, *sdktest.DB) {
 	return p.(*plugin), db
 }
 
-// answerTo returns the plugin's answer to an account with capabilities, which a public address never gets to know.
-func answerTo(p *plugin, method, path, body string, capabilities ...string) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	if !slices.Contains(p.PublicPaths(), path) {
+// answerTo returns the plugin's answer to an account with capabilities, or to a visitor at a public address.
+func answerTo(p *plugin, method, target, body string, capabilities ...string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, target, strings.NewReader(body))
+	if !slices.Contains(p.PublicPaths(), request.URL.Path) {
 		session := sdk.NewSession(sdk.ID{}, "maria@example.com", "Maria Perez", "", capabilities)
 		request = request.WithContext(sdk.WithSession(request.Context(), session))
 	}
