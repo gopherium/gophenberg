@@ -101,8 +101,10 @@ and it says `[]`, since there is no notice yet. Write one as the
 page again. Some seconds later the notice has a `text` in place of a
 `message`.
 
-A route that answers `no session` needs a login. Sign in to the admin
-first, or let `PublicPaths` in `plugin.go` name the route.
+A route that answers `no session` needs a login. In a browser, sign in
+to the admin first. With `curl`, run the login line of the `README.md`
+again. Only a route that never asks for the account, such as `/notices`,
+can go into `PublicPaths` in `plugin.go`.
 
 The first time, Go downloads the source of Gophenberg and builds all of
 it. After that a start takes seconds and needs no network. The command

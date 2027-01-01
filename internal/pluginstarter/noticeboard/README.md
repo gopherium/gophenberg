@@ -34,8 +34,9 @@ curl -b /tmp/gophenberg-cookies -H 'Content-Type: application/json' -d '{"messag
 ```
 
 The last line prints nothing when the notice is saved. Read the notices
-again, and it is there. The notices are JSON for a theme or another
-program to read. No page of the site shows them.
+again, and it is there. When the last line answers `no session`, run the
+first one again. The notices are JSON for a theme or another program to
+read. No page of the site shows them.
 
 ## Its files
 
