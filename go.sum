@@ -76,8 +76,8 @@ github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd h
 github.com/gopherium/framework/pluginkit v0.13.1-0.20261213181317-144f113062dd/go.mod h1:pI7U5qODcfPMs6AOaH7yXNPQWre5X7jdBKZVB4vhoAs=
 github.com/gopherium/framework/pluginkit/catalog v0.0.0-20261229132545-ebbb17a9c1fe h1:JHoK7o4gapMDh90EU28cHcITPYniG1EliSpkH2PFmLA=
 github.com/gopherium/framework/pluginkit/catalog v0.0.0-20261229132545-ebbb17a9c1fe/go.mod h1:heeo7SSiuSGbDDbJ0O5CTLl6i/dWtkSMQwj5T6yjy3k=
-github.com/gopherium/framework/pluginkit/link v0.0.0-20261229132545-ebbb17a9c1fe h1:GbIVb7dt+zf0Ln/6m5PathgRSMJjLrl0X691nyT1q7w=
-github.com/gopherium/framework/pluginkit/link v0.0.0-20261229132545-ebbb17a9c1fe/go.mod h1:gYC/ssi/zmksYVDE185zmE4pWdmvBFqvedRJEGPg+1A=
+github.com/gopherium/framework/pluginkit/link v0.0.0-20270101220211-0ee01f6a04be h1:2ueZFGMwqEWWsrcm/CdBGuLxp+yf+evYvx+Y9TdiPDg=
+github.com/gopherium/framework/pluginkit/link v0.0.0-20270101220211-0ee01f6a04be/go.mod h1:gYC/ssi/zmksYVDE185zmE4pWdmvBFqvedRJEGPg+1A=
 github.com/gopherium/gouncer v0.5.0 h1:rHiZfXmwhTgTaEgvFfq5csDmRyfbGtHIk8ySwS+Pyco=
 github.com/gopherium/gouncer v0.5.0/go.mod h1:iSBOmf12rLo9oIsXeDK4qvZ7qpO5MVMvOuHASl2gMdY=
 github.com/gopherium/gouncer/authkit v0.25.0 h1:eTsvvyJjDwkmZFUVaqE1sYptGZsbQeDMF19BxAUyzP8=
