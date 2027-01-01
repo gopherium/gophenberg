@@ -5,12 +5,12 @@ import { parse, useStateWithHistory } from '@gophenberg/frontend-sdk/editor'
 import type { Block } from '@gophenberg/frontend-sdk/editor'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 import { AUTO_DRAFT, savePost } from './api'
 import type { Autosave, PostChanges, PostDetail, SaveOutcome } from './api'
 import { contentOfBlocks } from './blockContent'
-import { holdWrite } from './postWrites'
+import { holdWrite, writesSettled } from './postWrites'
 import type { ContentField } from './types'
 import { shownValues } from './conditions'
 import { changedFieldValues, sameFieldValues } from './fieldValues'
@@ -84,6 +84,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const [fields, setFields] = useState(post.fields)
 	const [fieldTotals, setFieldTotals] = useState(post.fieldTotals)
 	const [version, setVersion] = useState(post.updatedAt)
+	const lastAutosaveRef = useRef<Autosave | null>(null)
 	const shownFields = useMemo(() => shownValues(declaredFields, fields), [declaredFields, fields])
 	const [openingBlocks] = useState(() => parse(post.content))
 	const [savedValues, setSavedValues] = useState(() => ({
@@ -101,7 +102,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const blocks = history.value as Block[]
 	const content = useMemo(() => contentOfBlocks(blocks), [blocks])
 	const saveMutation = useMutation({
-		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
+		mutationFn: (changes: PostChanges) => holdWrite(client, postId, storeChanges(changes)),
 		onMutate: (): PanelValuesAtStart => ({
 			status,
 			typedSlug,
@@ -119,6 +120,26 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		},
 		onError: () => toaster.show(__('Could not save that post.', 'gophenberg')),
 	})
+	/**
+	 * Saves the changes, once more when nothing but the editor's own autosave changed the post since its version.
+	 * @param changes - The changes to save.
+	 * @returns What the server answered last.
+	 */
+	async function storeChanges(changes: PostChanges): Promise<SaveOutcome> {
+		const earlierWrites = writesSettled(client, postId)
+		const outcome = await savePost(postId, changes, version)
+		if (outcome.kind !== 'conflict') {
+			return outcome
+		}
+		await earlierWrites
+		const autosave = lastAutosaveRef.current
+		if (autosave?.savedAt !== outcome.current.updatedAt) {
+			return outcome
+		}
+		const autosavedFields = { ...savedValues.fields, ...autosave.fields }
+		const changesSinceAutosave = { ...changes, fields: changedFieldValues(shownFields, autosavedFields) }
+		return savePost(postId, changesSinceAutosave, autosave.savedAt)
+	}
 	/**
 	 * Takes the post the server wrote, except the shown panel values changed while the write ran.
 	 * @param savedPost - The post the server reported after the write.
@@ -206,6 +227,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 				fields: changedFieldValues(shownFields, savedValues.fields),
 			}),
 		adoptAutosave: (autosave: Autosave) => {
+			lastAutosaveRef.current = autosave
 			setSavedValues((currentSavedValues) => ({
 				...currentSavedValues,
 				title: autosave.title,
