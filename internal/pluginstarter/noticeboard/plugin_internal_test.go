@@ -126,8 +126,8 @@ func TestADatabaseThatFailsAnswersTheInternalError(t *testing.T) {
 
 			answer := answerTo(p, tc.method, tc.path, `{"message": "The shop opens at nine"}`, writeCapability)
 
-			if answer.Code != http.StatusInternalServerError {
-				t.Errorf("%s %s = %d and %q, want 500", tc.method, tc.path, answer.Code, answer.Body)
+			if answer.Code != http.StatusInternalServerError || strings.Contains(answer.Body.String(), errDatabase.Error()) {
+				t.Errorf("%s %s = %d and %q, want 500 without the reason", tc.method, tc.path, answer.Code, answer.Body)
 			}
 		})
 	}
