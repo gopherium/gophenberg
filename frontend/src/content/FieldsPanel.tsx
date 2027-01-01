@@ -967,27 +967,30 @@ function RelatedAndPictured(props: {
  */
 export function FieldsPanel({
 	postId,
-	declared,
+	declaredFields,
 	buffer,
 }: {
 	postId: string
-	declared: ContentField[]
+	declaredFields: ContentField[]
 	buffer: EditorBuffer
 }) {
-	const hidden = useMemo(
-		() => [...hiddenKeys(declared, buffer.fields)].sort().join(','),
-		[declared, buffer.fields],
+	const hiddenKeysJoined = useMemo(
+		() => [...hiddenKeys(declaredFields, buffer.fields)].sort().join(','),
+		[declaredFields, buffer.fields],
 	)
-	const shown = useMemo(() => declared.filter((field) => !hidden.split(',').includes(field.key)), [declared, hidden])
-	if (LAID_OUT.every((held) => held(shown).length === 0)) {
+	const shownFields = useMemo(
+		() => declaredFields.filter((field) => !hiddenKeysJoined.split(',').includes(field.key)),
+		[declaredFields, hiddenKeysJoined],
+	)
+	if (LAID_OUT.every((fieldsOfKind) => fieldsOfKind(shownFields).length === 0)) {
 		return null
 	}
 	return (
 		<DeclaredFields
 			postId={postId}
-			declared={declared}
+			declared={declaredFields}
 			values={buffer.fields}
-			totals={buffer.totals}
+			totals={buffer.fieldTotals}
 			onChange={buffer.setFields}
 		/>
 	)

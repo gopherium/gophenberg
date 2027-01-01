@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 
-import { autosavePost } from './api'
+import { AUTO_DRAFT, autosavePost } from './api'
 import type { Autosave, AutosaveBuffer, AutosaveOutcome, PostDetail } from './api'
 import { heldWrites, holdWrite, writesSettled } from './postWrites'
 
@@ -13,78 +13,81 @@ const AUTOSAVE_INTERVAL = 60000
 
 const AUTOSAVE_TARGET_POST = 'post'
 
-/** The editing buffer autosave parks, with what it needs to follow the server. */
-type Parkable = AutosaveBuffer & {
-	shown: Record<string, unknown>
-	dirty: boolean
-	saving: boolean
+/** The editing buffer an autosave sends, with what it needs to follow the server. */
+type AutosaveableBuffer = AutosaveBuffer & {
+	isAutoDraft: boolean
+	shownFields: Record<string, unknown>
+	isDirty: boolean
+	isSaving: boolean
 	version: string
-	adoptParked: (parked: Autosave) => void
+	adoptAutosave: (autosave: Autosave) => void
 }
 
 /**
- * Parks the editing buffer on the server while it holds unsaved words, and as the editor closes.
+ * Autosaves the editing buffer while it holds unsaved words, and as the editor closes.
  * @param postId - The post being edited.
  * @param buffer - The words held, and whether they are unsaved.
- * @returns What parks the unsaved words at once, failing when rejected, answering with what marks the post trashed.
+ * @returns What autosaves the unsaved words at once, failing when rejected, answering with what marks the post trashed.
  */
-export function useAutosave(postId: string, buffer: Parkable): () => Promise<() => void> {
+export function useAutosave(postId: string, buffer: AutosaveableBuffer): () => Promise<() => void> {
 	const client = useQueryClient()
-	const latest = useRef(buffer)
-	const trashed = useRef(false)
-	const parking = useRef(false)
-	const closed = useRef(false)
-	const committed = useRef<(() => void)[]>([])
+	const bufferRef = useRef(buffer)
+	const isTrashedRef = useRef(false)
+	const isAutosavingBeforeTrashRef = useRef(false)
+	const isClosedRef = useRef(false)
+	const commitWaitersRef = useRef<(() => void)[]>([])
 	const [, rerender] = useState(0)
 	useEffect(() => {
-		latest.current = buffer
-		release(committed.current)
+		bufferRef.current = buffer
+		release(commitWaitersRef.current)
 	})
 	useEffect(() => {
-		closed.current = false
-		const waiting = committed.current
+		isClosedRef.current = false
+		const commitWaiters = commitWaitersRef.current
 		/**
-		 * Parks the buffer when it holds unsaved words and no write is in flight.
+		 * Autosaves the buffer when it holds unsaved words and no write is in flight.
 		 * @param keepalive - Whether the request should outlive the page.
 		 */
-		function park(keepalive: boolean) {
-			const held = latest.current
-			if (held.dirty && !held.saving) {
-				send(client, postId, held, autosavePost(postId, wordsOf(held), held.version, keepalive))
+		function autosave(keepalive: boolean) {
+			const latestBuffer = bufferRef.current
+			if (latestBuffer.isDirty && !latestBuffer.isSaving) {
+				const autosaveRequest = autosavePost(postId, wordsOf(latestBuffer), latestBuffer.version, keepalive)
+				applyAutosaveWhenAnswered(client, postId, latestBuffer, autosaveRequest)
 			}
 		}
-		const timer = setInterval(() => park(false), AUTOSAVE_INTERVAL)
-		const flush = () => park(true)
+		const timer = setInterval(() => autosave(false), AUTOSAVE_INTERVAL)
+		const flush = () => autosave(true)
 		window.addEventListener('beforeunload', flush)
 		return () => {
-			closed.current = true
+			isClosedRef.current = true
 			clearInterval(timer)
 			window.removeEventListener('beforeunload', flush)
-			release(waiting)
-			if (!(trashed.current || parking.current)) {
-				leave(client, postId, latest.current, false)
+			release(commitWaiters)
+			if (!(isTrashedRef.current || isAutosavingBeforeTrashRef.current)) {
+				autosaveAtClose(client, postId, bufferRef.current, false)
 			}
 		}
 	}, [client, postId])
 	return useCallback(async () => {
-		parking.current = true
-		const next = () => nextCommit(closed.current, committed.current, rerender).then(() => latest.current)
-		const flush = () => parkAtUnload(client, postId, latest.current, closed.current)
+		isAutosavingBeforeTrashRef.current = true
+		const nextBuffer = () =>
+			nextCommit(isClosedRef.current, commitWaitersRef.current, rerender).then(() => bufferRef.current)
+		const flush = () => autosaveAtUnload(client, postId, bufferRef.current, isClosedRef.current)
 		window.addEventListener('beforeunload', flush)
 		try {
 			await writesSettled(client, postId)
-			await parkUntilStill(client, postId, next)
+			await autosaveUntilUnchanged(client, postId, nextBuffer)
 		} catch (failure) {
-			if (closed.current) {
-				leave(client, postId, latest.current, shownAgain(client, postId))
+			if (isClosedRef.current) {
+				autosaveAtClose(client, postId, bufferRef.current, shownAgain(client, postId))
 			}
 			throw failure
 		} finally {
-			parking.current = false
+			isAutosavingBeforeTrashRef.current = false
 			window.removeEventListener('beforeunload', flush)
 		}
 		return () => {
-			trashed.current = true
+			isTrashedRef.current = true
 		}
 	}, [client, postId])
 }
@@ -121,73 +124,80 @@ function nextCommit(
 }
 
 /**
- * Parks the unsaved words of the buffer, again each time they changed while the last park ran.
+ * Autosaves the unsaved words of the buffer, again each time they changed while the last autosave ran.
  * @param client - The query client caching the post.
  * @param postId - The post the words belong to.
- * @param next - Waits for the editor's next commit and returns the buffer it holds.
- * @param parked - The words the last park sent, nothing before the first.
+ * @param nextBuffer - Waits for the editor's next commit and returns the buffer it holds.
+ * @param sentWords - The words the last autosave sent, nothing before the first.
  */
-async function parkUntilStill(
+async function autosaveUntilUnchanged(
 	client: QueryClient,
 	postId: string,
-	next: () => Promise<Parkable>,
-	parked?: AutosaveBuffer,
+	nextBuffer: () => Promise<AutosaveableBuffer>,
+	sentWords?: AutosaveBuffer,
 ): Promise<void> {
-	const held = await next()
-	const words = wordsOf(held)
-	if (!held.dirty || sentAlready(parked, words)) {
+	const buffer = await nextBuffer()
+	const words = wordsOf(buffer)
+	if (!buffer.isDirty || isAlreadySent(sentWords, words)) {
 		return
 	}
-	const write = autosavePost(postId, words, held.version)
-	await holdWrite(client, postId, write.then((outcome) => land(client, postId, held, outcome)))
-	await parkUntilStill(client, postId, next, words)
+	const autosaveRequest = autosavePost(postId, words, buffer.version)
+	await holdWrite(client, postId, autosaveRequest.then((outcome) => applyAutosave(client, postId, buffer, outcome)))
+	await autosaveUntilUnchanged(client, postId, nextBuffer, words)
 }
 
 /**
- * Tells whether the last park sent the words held, the shown fields compared by reference.
- * @param parked - The words the last park sent, nothing before the first.
- * @param words - The words held.
- * @returns Whether the last park sent them.
+ * Tells whether the last autosave sent the words of the buffer, the shown fields compared by reference.
+ * @param sentWords - The words the last autosave sent, nothing before the first.
+ * @param words - The words of the buffer.
+ * @returns Whether the last autosave sent them.
  */
-function sentAlready(parked: AutosaveBuffer | undefined, words: AutosaveBuffer): boolean {
-	return parked !== undefined &&
-		parked.title === words.title &&
-		parked.content === words.content &&
-		parked.excerpt === words.excerpt &&
-		parked.fields === words.fields
+function isAlreadySent(sentWords: AutosaveBuffer | undefined, words: AutosaveBuffer): boolean {
+	return sentWords !== undefined &&
+		sentWords.title === words.title &&
+		sentWords.content === words.content &&
+		sentWords.excerpt === words.excerpt &&
+		sentWords.fields === words.fields
 }
 
 /**
- * Returns the words a buffer parks.
- * @param held - The buffer.
+ * Returns the words an autosave sends of a buffer.
+ * @param buffer - The buffer.
  * @returns The words.
  */
-function wordsOf(held: Parkable): AutosaveBuffer {
-	return { title: held.title, content: held.content, excerpt: held.excerpt, fields: held.shown }
+function wordsOf(buffer: AutosaveableBuffer): AutosaveBuffer {
+	return { title: buffer.title, content: buffer.content, excerpt: buffer.excerpt, fields: buffer.shownFields }
 }
 
 /**
- * Parks the unsaved words a closed editor left as the page unloads, and nothing while the editor is open.
+ * Autosaves the unsaved words a closed editor left as the page unloads, and nothing while the editor is open.
  * @param client - The query client caching the post.
  * @param postId - The post the words belong to.
- * @param held - The buffer as the editor last committed it.
- * @param closed - Whether the editor has closed.
+ * @param buffer - The buffer as the editor last committed it.
+ * @param isClosed - Whether the editor has closed.
  */
-function parkAtUnload(client: QueryClient, postId: string, held: Parkable, closed: boolean): void {
-	if (closed && held.dirty) {
-		send(client, postId, held, autosavePost(postId, wordsOf(held), held.version, true))
+function autosaveAtUnload(client: QueryClient, postId: string, buffer: AutosaveableBuffer, isClosed: boolean): void {
+	if (isClosed && buffer.isDirty) {
+		const autosaveRequest = autosavePost(postId, wordsOf(buffer), buffer.version, true)
+		applyAutosaveWhenAnswered(client, postId, buffer, autosaveRequest)
 	}
 }
 
 /**
- * Holds an autosave until it answers and lands its answer in the cache.
+ * Applies an autosave in flight to the buffer and the cache once the server answers, holding later writes until then.
  * @param client - The query client caching the post.
  * @param postId - The post the words belong to.
- * @param held - The buffer the words came from.
- * @param write - The autosave in flight.
+ * @param buffer - The buffer the words came from.
+ * @param autosaveRequest - The autosave in flight.
  */
-function send(client: QueryClient, postId: string, held: Parkable, write: Promise<AutosaveOutcome>): void {
-	void holdWrite(client, postId, write.then((outcome) => land(client, postId, held, outcome))).catch(() => {})
+function applyAutosaveWhenAnswered(
+	client: QueryClient,
+	postId: string,
+	buffer: AutosaveableBuffer,
+	autosaveRequest: Promise<AutosaveOutcome>,
+): void {
+	const appliedAutosave = autosaveRequest.then((outcome) => applyAutosave(client, postId, buffer, outcome))
+	void holdWrite(client, postId, appliedAutosave).catch(() => {})
 }
 
 /**
@@ -201,80 +211,118 @@ function shownAgain(client: QueryClient, postId: string): boolean {
 }
 
 /**
- * Parks unsaved words as the editor closes and drops the cached post they supersede, unless an editor shows it again.
+ * Autosaves a buffer with unsaved words as the editor closes and drops its cached post, unless an editor shows it.
  * @param client - The query client caching the post.
  * @param postId - The post being left.
- * @param held - The buffer as the editor closes.
- * @param shown - Whether an editor shows the post again, which keeps the cached post it uses.
+ * @param buffer - The buffer as the editor closes.
+ * @param isShownAgain - Whether an editor shows the post again, which keeps the cached post it uses.
  */
-function leave(client: QueryClient, postId: string, held: Parkable, shown: boolean): void {
-	if (!held.dirty) {
+function autosaveAtClose(client: QueryClient, postId: string, buffer: AutosaveableBuffer, isShownAgain: boolean): void {
+	if (!buffer.isDirty) {
 		return
 	}
-	const words = wordsOf(held)
-	const version = held.version
+	const words = wordsOf(buffer)
+	const version = buffer.version
 	/**
 	 * Sends the words the editor closed with.
 	 * @param keepalive - Whether the request should outlive the page.
 	 * @returns Where the words landed.
 	 */
-	const park = (keepalive: boolean) => autosavePost(postId, words, version, keepalive)
-	const earlier = heldWrites(client, postId)
-	send(client, postId, held, earlier === undefined ? park(false) : afterEarlier(earlier, park))
-	if (!shown) {
+	const sendWords = (keepalive: boolean) => autosavePost(postId, words, version, keepalive)
+	const earlierWrites = heldWrites(client, postId)
+	const autosaveRequest = earlierWrites === undefined ? sendWords(false) : sendAfterWrites(earlierWrites, sendWords)
+	applyAutosaveWhenAnswered(client, postId, buffer, autosaveRequest)
+	if (!isShownAgain) {
 		void client.resetQueries({ queryKey: ['post', postId], exact: true })
 	}
 }
 
 /**
- * Parks words once the writes before them answer, or at once if the page unloads first.
- * @param earlier - The writes to wait for.
- * @param park - Sends the words, asking the request to outlive the page or not.
+ * Sends the words of an autosave once the writes before it answer, or at once if the page unloads first.
+ * @param earlierWrites - The writes to wait for.
+ * @param sendWords - Sends the words, asking the request to outlive the page or not.
  * @returns The autosave, sent once.
  */
-function afterEarlier(
-	earlier: Promise<unknown>,
-	park: (keepalive: boolean) => Promise<AutosaveOutcome>,
+function sendAfterWrites(
+	earlierWrites: Promise<unknown>,
+	sendWords: (keepalive: boolean) => Promise<AutosaveOutcome>,
 ): Promise<AutosaveOutcome> {
-	let unloading: Promise<AutosaveOutcome> | undefined
+	let unloadRequest: Promise<AutosaveOutcome> | undefined
 	const flush = () => {
-		if (unloading !== undefined) {
+		if (unloadRequest !== undefined) {
 			return
 		}
-		const attempt = park(true)
-		unloading = attempt
-		attempt.catch(() => {
-			unloading = undefined
+		const request = sendWords(true)
+		unloadRequest = request
+		request.catch(() => {
+			unloadRequest = undefined
 		})
 	}
 	window.addEventListener('beforeunload', flush)
-	return earlier.then(() => {
+	return earlierWrites.then(() => {
 		window.removeEventListener('beforeunload', flush)
-		return unloading === undefined ? park(false) : unloading.catch(() => park(false))
+		return unloadRequest === undefined ? sendWords(false) : unloadRequest.catch(() => sendWords(false))
 	})
 }
 
 /**
- * Brings the buffer and the cached post in line with an autosave the server wrote into the post itself.
+ * Tells whether an autosave wrote new words to the post itself.
+ * @param buffer - The buffer the words came from.
+ * @param outcome - Where the words landed and when the server saved them.
+ * @returns Whether the post has changed since the version of the buffer.
+ */
+function hasChangedPost(buffer: AutosaveableBuffer, outcome: AutosaveOutcome): boolean {
+	return outcome.target === AUTOSAVE_TARGET_POST && outcome.savedAt !== buffer.version
+}
+
+/**
+ * Returns the cached post with what an autosave changed in the post itself.
+ * @param cachedPost - The post before the autosave.
+ * @param buffer - The buffer the words came from.
+ * @param outcome - Where the words landed, what the server holds there and the status the post has now.
+ * @returns The post, its words unchanged when the autosave wrote none to it.
+ */
+function postAfterAutosave(
+	cachedPost: PostDetail,
+	buffer: AutosaveableBuffer,
+	outcome: AutosaveOutcome,
+): PostDetail {
+	const status = (cachedPost.status === AUTO_DRAFT && outcome.status) || cachedPost.status
+	if (!hasChangedPost(buffer, outcome)) {
+		return { ...cachedPost, status }
+	}
+	return {
+		...cachedPost,
+		status,
+		title: outcome.title,
+		content: outcome.content,
+		excerpt: outcome.excerpt,
+		fields: { ...cachedPost.fields, ...outcome.fields },
+		updatedAt: outcome.savedAt,
+	}
+}
+
+/**
+ * Brings the buffer, the cached post and the lists in line with what an autosave changed in the post itself.
  * @param client - The query client caching the post.
  * @param postId - The post the words belong to.
- * @param held - The buffer the words came from.
- * @param outcome - Where the words landed and what the server holds there.
+ * @param buffer - The buffer the words came from.
+ * @param outcome - Where the words landed, what the server holds there and the status the post has now.
  */
-function land(client: QueryClient, postId: string, held: Parkable, outcome: AutosaveOutcome): void {
-	if (outcome.target !== AUTOSAVE_TARGET_POST) {
+function applyAutosave(
+	client: QueryClient,
+	postId: string,
+	buffer: AutosaveableBuffer,
+	outcome: AutosaveOutcome,
+): void {
+	if (hasChangedPost(buffer, outcome)) {
+		buffer.adoptAutosave(outcome)
+	} else if (!buffer.isAutoDraft) {
 		return
 	}
-	held.adoptParked(outcome)
-	client.setQueryData<PostDetail>(['post', postId], (cached) =>
-		cached && {
-			...cached,
-			title: outcome.title,
-			content: outcome.content,
-			excerpt: outcome.excerpt,
-			fields: { ...cached.fields, ...outcome.fields },
-			updatedAt: outcome.savedAt,
-		},
+	client.setQueryData<PostDetail>(
+		['post', postId],
+		(cachedPost) => cachedPost && postAfterAutosave(cachedPost, buffer, outcome),
 	)
 	void client.invalidateQueries({ queryKey: ['posts'] })
 }

@@ -20,20 +20,20 @@ interface CapabilityRefusal {
 }
 
 /**
- * Returns a seeded post another account wrote, as seen by the signed in request context.
+ * Returns a published post another account wrote, as seen by the signed in request context.
  * @param request - The request context of the signed in account.
- * @returns The foreign post.
+ * @returns The post of the other account.
  */
 async function foreignPost(request: APIRequestContext): Promise<ListedPost> {
-	const session = await request.get('/api/auth/session')
-	expect(session.ok()).toBe(true)
-	const { id: mine } = (await session.json()) as { id: string }
-	const listed = await request.get('/api/content?type=post')
-	expect(listed.ok()).toBe(true)
-	const { items } = (await listed.json()) as { items: ListedPost[] }
-	const foreign = items.find((item) => item.author_id !== mine)
-	expect(foreign, 'the seed holds no post written by another account').toBeDefined()
-	return foreign as ListedPost
+	const sessionResponse = await request.get('/api/auth/session')
+	expect(sessionResponse.ok()).toBe(true)
+	const { id: accountId } = (await sessionResponse.json()) as { id: string }
+	const listResponse = await request.get('/api/content?type=post&status=published')
+	expect(listResponse.ok()).toBe(true)
+	const { items } = (await listResponse.json()) as { items: ListedPost[] }
+	const post = items.find((item) => item.author_id !== accountId)
+	expect(post, 'the seed holds no published post written by another account').toBeDefined()
+	return post as ListedPost
 }
 
 test.describe('an author', () => {

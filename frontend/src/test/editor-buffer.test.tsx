@@ -5,7 +5,7 @@ import type { Block } from '@gophenberg/frontend-sdk/editor'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 
 import type { PostDetail } from '../content/api'
 import { AdminToaster } from '../toasts'
@@ -61,10 +61,10 @@ async function runWrite(
 		}),
 	)
 	act(() => result.current[action]())
-	await waitFor(() => expect(result.current.saving).toBe(true))
+	await waitFor(() => expect(result.current.isSaving).toBe(true))
 	act(() => editDuringWrite?.(result.current))
 	answerGate.release()
-	await waitFor(() => expect(result.current.saving).toBe(false))
+	await waitFor(() => expect(result.current.isSaving).toBe(false))
 	return sentChanges
 }
 
@@ -104,7 +104,36 @@ test('opens with no history to walk', () => {
 test('opens a post whose markup does not round trip with nothing to save', () => {
 	const { result } = renderBuffer({ content: '<!-- wp:paragraph --><p>Tight</p><!-- /wp:paragraph -->' })
 
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
+})
+
+test('counts one empty paragraph in an empty post as no change', () => {
+	const { result } = renderBuffer({ content: '' })
+
+	act(() => result.current.onChange(paragraph('')))
+
+	expect(result.current.isDirty).toBe(false)
+	expect(result.current.content).toBe('')
+})
+
+test('opens a post stored as one empty paragraph with nothing to save', () => {
+	const { result } = renderBuffer({ content: '<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->' })
+
+	expect(result.current.isDirty).toBe(false)
+})
+
+test('keeps the words of a broken paragraph when a save changes only the title', async () => {
+	const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+	onTestFinished(() => consoleErrorSpy.mockRestore())
+	const brokenParagraph ='<!-- wp:paragraph -->\n<p><p>Imported words</p></p>\n<!-- /wp:paragraph -->'
+	const { result } = renderBuffer({ content: brokenParagraph })
+	expect(result.current.isDirty).toBe(false)
+	act(() => result.current.setTitle('A new title'))
+
+	const sentChanges = await runWrite(result, 'save', { title: 'A new title', content: brokenParagraph })
+
+	expect(sentChanges).toMatchObject({ title: 'A new title', content: brokenParagraph })
+	expect(result.current.isDirty).toBe(false)
 })
 
 test('records a committed change as a step it can walk back', () => {
@@ -113,7 +142,7 @@ test('records a committed change as a step it can walk back', () => {
 	act(() => result.current.onChange(paragraph('Committed words.')))
 
 	expect(result.current.hasUndo).toBe(true)
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('walks a committed change back and forward again', () => {
@@ -122,10 +151,10 @@ test('walks a committed change back and forward again', () => {
 
 	act(() => result.current.undo())
 
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 	expect(result.current.hasRedo).toBe(true)
 	act(() => result.current.redo())
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('keeps typing out of the history until it is committed', () => {
@@ -133,7 +162,7 @@ test('keeps typing out of the history until it is committed', () => {
 
 	act(() => result.current.onInput(paragraph('Typed words.')))
 
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 	expect(result.current.hasUndo).toBe(false)
 })
 
@@ -147,7 +176,7 @@ test('keeps an excerpt typed while a save runs and shows the slug the server cha
 
 	expect(result.current.excerpt).toBe('Typed while the save ran.')
 	expect(result.current.slug).toBe('welcome-2')
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('keeps an excerpt cleared back to its stored value while a save runs', async () => {
@@ -157,7 +186,7 @@ test('keeps an excerpt cleared back to its stored value while a save runs', asyn
 	await runWrite(result, 'save', { excerpt: 'Words sent with the save.' }, (buffer) => buffer.setExcerpt(''))
 
 	expect(result.current.excerpt).toBe('')
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('keeps a parent page picked while a save runs', async () => {
@@ -168,7 +197,7 @@ test('keeps a parent page picked while a save runs', async () => {
 	)
 
 	expect(result.current.parentId).toBe('019fb000-0000-7000-8000-0000000000aa')
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('takes the excerpt and the parent page from the answer when neither changed while the save ran', async () => {
@@ -179,7 +208,7 @@ test('takes the excerpt and the parent page from the answer when neither changed
 
 	expect(result.current.excerpt).toBe('Words the server stored.')
 	expect(result.current.parentId).toBe(answeredParentId)
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 })
 
 test('keeps a slug typed while a save runs', async () => {
@@ -188,7 +217,7 @@ test('keeps a slug typed while a save runs', async () => {
 	await runWrite(result, 'save', { slug: 'welcome-2' }, (buffer) => buffer.setSlug('typed-while-saving'))
 
 	expect(result.current.slug).toBe('typed-while-saving')
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('keeps the word untitled typed as the slug while a publish names the post after its title', async () => {
@@ -199,7 +228,7 @@ test('keeps the word untitled typed as the slug while a publish names the post a
 	)
 
 	expect(result.current.slug).toBe('untitled')
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('keeps a status picked while a publish runs', async () => {
@@ -209,7 +238,7 @@ test('keeps a status picked while a publish runs', async () => {
 
 	expect(result.current.status).toBe('private')
 	expect(result.current.savedStatus).toBe('published')
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test.each([['save', 'pending'], ['publish', 'published']] as const)(
@@ -242,7 +271,7 @@ test.each([['save', 'pending'], ['publish', 'published']] as const)(
 		})
 
 		expect(result.current).toMatchObject({ slug, parentId, excerpt, status, fields, savedStatus: answeredStatus })
-		expect(result.current.dirty).toBe(true)
+		expect(result.current.isDirty).toBe(true)
 	},
 )
 
@@ -254,7 +283,7 @@ test('sends the published status when a post is saved after its publish', async 
 	const sentChanges = await runWrite(result, 'save', { status: 'published', title: 'Welcome back' })
 
 	expect(sentChanges).toHaveProperty('status', 'published')
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 })
 
 test('keeps a custom field changed while a save runs and takes the others from the answer', async () => {
@@ -266,7 +295,7 @@ test('keeps a custom field changed while a save runs and takes the others from t
 	)
 
 	expect(result.current.fields).toEqual({ color: 'blue', size: 'L' })
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('leaves nothing to save once the answer drops a cleared custom field', async () => {
@@ -276,7 +305,7 @@ test('leaves nothing to save once the answer drops a cleared custom field', asyn
 	await runWrite(result, 'save', { fields: {} })
 
 	expect(result.current.fields).toEqual({})
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 })
 
 test('leaves nothing to save after a save that left out a custom field its conditions hide', async () => {
@@ -288,7 +317,7 @@ test('leaves nothing to save after a save that left out a custom field its condi
 
 	expect(sentChanges).toHaveProperty('fields', { 'on-sale': false })
 	expect(result.current.fields).toEqual(answeredFields)
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 })
 
 test('takes from the answer a custom field typed while a save runs and hidden again before it ends', async () => {
@@ -301,7 +330,7 @@ test('takes from the answer a custom field typed while a save runs and hidden ag
 	})
 
 	expect(result.current.fields).toEqual(storedFields)
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 })
 
 test('keeps a custom field typed while a save runs when its conditions still show it', async () => {
@@ -312,7 +341,7 @@ test('keeps a custom field typed while a save runs when its conditions still sho
 	await runWrite(result, 'save', { fields: storedFields }, (buffer) => buffer.setFields(typedFields))
 
 	expect(result.current.fields).toEqual(typedFields)
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test('keeps a custom field typed while a save runs under a field that was hidden when the save started', async () => {
@@ -327,7 +356,7 @@ test('keeps a custom field typed while a save runs under a field that was hidden
 	await runWrite(result, 'save', { fields: { 'on-sale': false } }, (buffer) => buffer.setFields(typedFields))
 
 	expect(result.current.fields).toEqual(typedFields)
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 })
 
 test.each(['70 percent off.', null])(
@@ -354,16 +383,16 @@ test('leaves nothing to save when a section is changed and changed back while a 
 		buffer.setFields({ hero: { heading: 'Welcome' } })
 	})
 
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 })
 
 test('leaves nothing to save once an autosave stores a post that holds a section', () => {
 	const { result } = renderBuffer({ fields: { hero: { heading: 'Welcome' } } })
 	act(() => result.current.setTitle('Welcome back'))
-	expect(result.current.dirty).toBe(true)
+	expect(result.current.isDirty).toBe(true)
 
 	act(() =>
-		result.current.adoptParked({
+		result.current.adoptAutosave({
 			title: 'Welcome back',
 			content: result.current.content,
 			excerpt: result.current.excerpt,
@@ -372,5 +401,5 @@ test('leaves nothing to save once an autosave stores a post that holds a section
 		}),
 	)
 
-	expect(result.current.dirty).toBe(false)
+	expect(result.current.isDirty).toBe(false)
 })

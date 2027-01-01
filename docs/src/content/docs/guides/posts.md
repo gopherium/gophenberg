@@ -81,9 +81,10 @@ the list opens the same way.
 
 The tabs above the table narrow the list by status: All, Published,
 Draft, Pending, Private and Trash. They show no counts. All lists
-every post that is not in the trash. Picking a tab goes back to the
-first page and clears the search, and keeps the sort, the filters
-and the page size.
+every post that is not in the trash. A new post that was never saved
+is under no tab, see [creating a post](#creating-a-post). Picking a
+tab goes back to the first page and clears the search, and keeps the
+sort, the filters and the page size.
 
 The search box waits for you to stop typing, then matches titles
 and post content, so a result can be matching something in its
@@ -111,11 +112,19 @@ all says `No items yet` and offers the add button.
 ## Creating a post
 
 Press the button at the top of the list that names the type, such as
-**Add Post** or **Add Page**. Gophenberg creates a draft
-and opens it in [the editor](/guides/editor/). The button waits until
-the screen has read the content type, so the draft starts on the
-defaults its fields name. If it fails, a message at the bottom of the
-screen says why.
+**Add Post** or **Add Page**. Gophenberg opens a new post in
+[the editor](/guides/editor/). The button waits until the screen has
+read the content type, so the new post starts on the defaults its
+fields name. If it fails, a message at the bottom of the screen says
+why.
+
+The new post is in no list yet, and no picker offers it. The first
+time it is saved, by you or by the
+[autosave](/guides/publishing/#autosave), it joins the list. If you
+leave without changing anything, the list stays as it was. When a new
+post is seven days old and nobody has saved it, the site deletes it, as
+WordPress does. Whoever runs the site can
+[change that age](/self-hosting/cron/#the-jobs-that-ship).
 
 Each content type is one screen. Its menu entry opens the list
 straight away, with the status tabs above the table, and the menu
@@ -164,12 +173,12 @@ trash yet. It moves the post to the trash at once, with no question.
 Tick several rows and the column titles turn into a bar whose
 **Trash** button moves them all at once.
 
-The editor's Document panel offers **Move to trash** under the
-excerpt, above the item's fields. It is a red button, as in the
-WordPress editor. It moves the post at once too, shows the post
-moving and takes no second press, then goes back to the list, which
-shows the same message. Before the post moves, the editor saves your
-unsaved changes as an autosave, see
+Once a post has been saved, the editor's Document panel offers
+**Move to trash** under the excerpt, above the item's fields. It is a
+red button, as in the WordPress editor. It moves the post at once too,
+shows the post moving and takes no second press, then goes back to the
+list, which shows the same message. Before the post moves, the editor
+saves your unsaved changes as an autosave, see
 [Autosave](/guides/publishing/#autosave). If that save fails, the
 post stays out of the trash, your words stay in the editor, and the
 message names the post, such as

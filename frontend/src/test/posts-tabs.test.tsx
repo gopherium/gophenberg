@@ -15,7 +15,7 @@ import { warmPostsScreen } from './warm'
 
 warmPostsScreen()
 
-const EVERY_STATUS_BUT_TRASH = 'draft,pending,private,scheduled,published'
+const ALL_TAB_STATUSES = 'draft,pending,private,scheduled,published'
 
 const DRAFT = {
 	id: '019fb000-0000-7000-8000-000000000002',
@@ -119,12 +119,12 @@ test('drops the page and the search and keeps the sort, the filters and the page
 	)
 })
 
-test('asks All for every status but the trash', async () => {
+test('asks All for every status but the trash and auto-draft', async () => {
 	renderAt('/content/post')
 
 	await screen.findByText('Notes on the Next Release')
 
-	expect(askedStatuses()).toEqual([EVERY_STATUS_BUT_TRASH])
+	expect(askedStatuses()).toEqual([ALL_TAB_STATUSES])
 })
 
 test('asks a tab for its own status', async () => {
@@ -148,13 +148,13 @@ test('asks the Pending and the Private tabs for their own status', async () => {
 	await waitFor(() => expect(askedStatuses().at(-1)).toBe('private'))
 })
 
-test('reads a status no tab names as All and asks the server for every status but the trash', async () => {
+test('reads a status no tab names as All and asks the server for the statuses of All', async () => {
 	renderAt('/content/post?status=archived')
 
 	await screen.findByText('Notes on the Next Release')
 
 	expect(tab('All')).toHaveAttribute('aria-current', 'page')
-	expect(askedStatuses()).toEqual([EVERY_STATUS_BUT_TRASH])
+	expect(askedStatuses()).toEqual([ALL_TAB_STATUSES])
 })
 
 test('clears the ticks once a pasted address shows another status', async () => {

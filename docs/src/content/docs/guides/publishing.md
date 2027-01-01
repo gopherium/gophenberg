@@ -20,6 +20,12 @@ lights up only when there is something to store. Edits in the
 Document tab, the status, slug, and excerpt, travel with the next
 save.
 
+A new post is not saved yet. Until you change something, the header
+shows no word and **Save draft** stays off. The first save puts the
+new post in the list and brings **Move to trash** to the Document tab.
+The post is then a draft, unless you pressed **Publish** or chose
+another status.
+
 On a screen narrower than 600 pixels, the save button is a cloud
 icon. Screen readers hear it by the same three names.
 
@@ -38,7 +44,9 @@ Once a minute, when you leave the editor, and when you close the
 page, the editor sends unsaved work to the server. On a published post it is parked
 separately, so readers never see half-finished edits. On your own
 draft it is written into the draft itself, which is not public
-either way. A post in the trash takes no autosave and no edits.
+either way. The first autosave that holds a new title, text, excerpt or
+field value turns a new post into a draft. A post in the trash takes no
+autosave and no edits.
 **Move to trash** in the editor sends the unsaved work first. If
 that fails, the post stays out of the trash with your words still
 in the editor. The trash keeps every author's parked work, and a
@@ -63,6 +71,7 @@ stays hidden.
 
 The status select in the Document tab offers Draft, Pending, and
 Private, plus the post's current status when it is something else.
+A new post starts with Draft there.
 
 ## Publishing
 

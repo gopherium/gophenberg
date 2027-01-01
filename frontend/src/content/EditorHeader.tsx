@@ -31,32 +31,43 @@ import { useContentType } from './useContentType'
 import type { EditorViews } from './useEditorViews'
 
 /**
- * Returns the word the header shows for the state of the buffer.
- * @param dirty - Whether the buffer holds unsaved changes.
- * @param saving - Whether a write is in flight.
- * @returns The state to show.
+ * Returns the words the header shows for the state of the buffer.
+ * @param buffer - The buffer the header drives.
+ * @returns The words, none for a post nobody saved or changed yet.
  */
-function stateOf(dirty: boolean, saving: boolean): string {
-	if (saving) {
+function saveStateOf(buffer: EditorBuffer): string | null {
+	if (buffer.isSaving) {
 		return __('Saving', 'gophenberg')
 	}
-	return dirty ? __('Unsaved changes', 'gophenberg') : __('Saved', 'gophenberg')
+	if (buffer.isDirty) {
+		return __('Unsaved changes', 'gophenberg')
+	}
+	return buffer.isAutoDraft ? null : __('Saved', 'gophenberg')
 }
 
 /** The class WordPress's components pulse a saving control with, at rest under reduced motion. */
 const SAVING_PULSE = 'components-animate__loading'
 
 /**
- * Returns the name the save control carries below the editor breakpoint, as WordPress names its save button.
- * @param dirty - Whether the buffer holds unsaved changes.
- * @param saving - Whether a write is in flight.
- * @returns The name to give the control.
+ * Returns the label the save button carries below the editor breakpoint, as WordPress labels its save button.
+ * @param buffer - The buffer the button saves.
+ * @returns The label to give the button.
  */
-function saveStateName(dirty: boolean, saving: boolean): string {
-	if (saving) {
+function saveButtonLabelOf(buffer: EditorBuffer): string {
+	if (buffer.isSaving) {
 		return __('Saving', 'gophenberg')
 	}
-	return dirty ? __('Save draft', 'gophenberg') : __('Saved', 'gophenberg')
+	return buffer.isDirty || buffer.isAutoDraft ? __('Save draft', 'gophenberg') : __('Saved', 'gophenberg')
+}
+
+/**
+ * Reports whether the buffer holds something its save button can store.
+ * @param buffer - The buffer the button saves.
+ * @returns Whether it holds unsaved changes, or the title, excerpt or content of a post nobody saved yet.
+ */
+function isSaveable(buffer: EditorBuffer): boolean {
+	const hasWords = [buffer.title, buffer.excerpt, buffer.content].some((words) => words !== '')
+	return buffer.isDirty || (buffer.isAutoDraft && hasWords)
 }
 
 /**
@@ -146,12 +157,12 @@ function HistoryButtons({ buffer }: { buffer: EditorBuffer }) {
 /**
  * Renders the word naming the state of the buffer and the select choosing the preview width.
  * @param props - The buffer whose state it names and the views holding the preview width.
- * @returns The word and the select.
+ * @returns The word, none for a post nobody saved or changed yet, and the select.
  */
 function StateAndPreview({ buffer, views }: { buffer: EditorBuffer, views: EditorViews }) {
 	return (
 		<>
-			<Text>{stateOf(buffer.dirty, buffer.saving)}</Text>
+			<Text>{saveStateOf(buffer)}</Text>
 			<SelectControl
 				label={__('Preview', 'gophenberg')}
 				hideLabelFromVision
@@ -170,16 +181,16 @@ function StateAndPreview({ buffer, views }: { buffer: EditorBuffer, views: Edito
  * @returns The save control, in words or, below 600 pixels, as an icon.
  */
 function SaveDraft({ buffer, breakpoints }: { buffer: EditorBuffer, breakpoints: EditorBreakpoints }) {
-	const isSaveDisabled = !buffer.dirty || buffer.saving
+	const isSaveDisabled = !isSaveable(buffer) || buffer.isSaving
 	if (!breakpoints.isNarrow) {
 		return (
-			<Button variant="outline" disabled={isSaveDisabled} loading={buffer.saving} onClick={buffer.save}>
+			<Button variant="outline" disabled={isSaveDisabled} loading={buffer.isSaving} onClick={buffer.save}>
 				{__('Save draft', 'gophenberg')}
 			</Button>
 		)
 	}
-	const saveButtonLabel = saveStateName(buffer.dirty, buffer.saving)
-	const pulseClass = buffer.saving ? SAVING_PULSE : undefined
+	const saveButtonLabel = saveButtonLabelOf(buffer)
+	const pulseClass = buffer.isSaving ? SAVING_PULSE : undefined
 	if (breakpoints.showsSaveIcon) {
 		return (
 			<IconButton
@@ -261,7 +272,7 @@ export function EditorHeader(
 				{breakpoints.isNarrow ? null : <StateAndPreview buffer={buffer} views={views} />}
 				{canSaveDraft && <SaveDraft buffer={buffer} breakpoints={breakpoints} />}
 				<SettingsToggle views={views} settingsButtonRef={settingsButtonRef} />
-				<Button loading={buffer.saving} onClick={primaryButton.write}>
+				<Button loading={buffer.isSaving} onClick={primaryButton.write}>
 					{primaryButton.label}
 				</Button>
 			</Stack>

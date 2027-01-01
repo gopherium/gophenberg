@@ -50,24 +50,24 @@ async function startWriting(page: Page) {
 	await canvas(page).getByRole('document', { name: 'Add default block' }).click()
 }
 
-const created: string[] = []
+const createdPostIds: string[] = []
 
 /**
- * Opens a fresh draft in the editor and remembers it for cleanup.
+ * Opens a new post in the editor and remembers it for cleanup.
  * @param page - The page to drive.
  */
-async function openNewDraft(page: Page) {
+async function openNewPost(page: Page) {
 	await page.goto('/admin/content/post')
 	await page.getByRole('main').getByRole('button', { name: 'Add Post', exact: true }).click()
 	await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
 	const id = page.url().match(/content\/[a-z-]+\/([0-9a-f-]+)\/edit/)?.[1]
 	if (id !== undefined) {
-		created.push(id)
+		createdPostIds.push(id)
 	}
 }
 
 test.afterEach(async ({ page }) => {
-	for (const id of created.splice(0)) {
+	for (const id of createdPostIds.splice(0)) {
 		await page.request.delete(`/api/content/${id}?force=true`)
 	}
 })
@@ -98,7 +98,7 @@ async function writeThePost(page: Page, title: string = TITLE) {
 }
 
 test('writes, saves, publishes, trashes and restores a post', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await writeThePost(page)
 
 	await page.getByRole('button', { name: 'Save draft' }).click()
@@ -121,7 +121,7 @@ test('writes, saves, publishes, trashes and restores a post', async ({ page }) =
 })
 
 test('draws the way back as a square the size and colour of List view', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	const back = page.getByRole('link', { name: 'Back to posts' })
 	const listView = page.getByRole('button', { name: 'List view' })
 
@@ -133,9 +133,37 @@ test('draws the way back as a square the size and colour of List view', async ({
 	await expect(back).toHaveCSS('color', await listView.evaluate((element) => getComputedStyle(element).color))
 })
 
+test('keeps a new post out of the posts list until the author writes in it', async ({ page }) => {
+	const title = `A new post the golden path left ${RUN}`
+	const autosaveUrls: string[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && request.url().endsWith('/autosave')) {
+			autosaveUrls.push(request.url())
+		}
+	})
+	await openNewPost(page)
+	await startWriting(page)
+	await expect(canvas(page).getByRole('document', { name: /^Empty block/ })).toBeVisible()
+	await expect(page.getByRole('button', { name: 'Save draft' })).toHaveAttribute('aria-disabled', 'true')
+	await expect(page.getByRole('button', { name: 'Move to trash' })).toHaveCount(0)
+	const listResponse = page.waitForResponse((response) => response.url().includes('/api/content?'))
+
+	await page.getByRole('link', { name: 'Back to posts' }).click()
+
+	const list = (await (await listResponse).json()) as { items: { id: string }[] }
+	expect(list.items.map((item) => item.id)).not.toContain(createdPostIds[0])
+	expect(autosaveUrls).toEqual([])
+
+	await page.goBack()
+	await page.getByRole('textbox', { name: 'Title' }).fill(title)
+	await page.getByRole('link', { name: 'Back to posts' }).click()
+
+	await expect(page.getByRole('main').getByRole('link', { name: title, exact: true })).toBeVisible()
+})
+
 test('keeps the words of a draft the author left for the posts list', async ({ page }) => {
 	const title = `A draft the golden path left ${RUN}`
-	await openNewDraft(page)
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(title)
 
 	await page.getByRole('link', { name: 'Back to posts' }).click()
@@ -149,7 +177,7 @@ test('keeps the words of a draft the author left for the posts list', async ({ p
 })
 
 test('publishes what was written without a draft save first', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await writeThePost(page)
 
 	await page.getByRole('button', { name: 'Publish', exact: true }).click()
@@ -163,7 +191,7 @@ test('publishes what was written without a draft save first', async ({ page }) =
 test('publishes a new post at the address its title gives', async ({ page }) => {
 	const title = `Summer Opening Hours ${RUN}`
 	const titleSlug = `summer-opening-hours-${RUN}`
-	await openNewDraft(page)
+	await openNewPost(page)
 
 	await writeThePost(page, title)
 	await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue(titleSlug)
@@ -180,7 +208,7 @@ test('publishes a new post at the address its title gives', async ({ page }) => 
 
 test('keeps an edit made to an already published post', async ({ page }) => {
 	const addedText = `The words the update added ${RUN}.`
-	await openNewDraft(page)
+	await openNewPost(page)
 	await writeThePost(page)
 	await page.getByRole('button', { name: 'Publish', exact: true }).click()
 	await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
@@ -203,30 +231,30 @@ test('keeps an edit made to an already published post', async ({ page }) => {
 })
 
 test('round-trips every field of the editor without a full reload', async ({ page }) => {
-	const written = `A post the field sweep wrote ${RUN}`
-	const edited = {
+	const title = `A post the field sweep wrote ${RUN}`
+	const editedValues = {
 		title: `A post edited everywhere ${RUN}`,
 		slug: `edited-everywhere-${RUN}`,
 		excerpt: 'The excerpt the field sweep wrote.',
 		paragraph: `The paragraph the field sweep added ${RUN}.`,
 	}
-	await openNewDraft(page)
-	await writeThePost(page, written)
+	await openNewPost(page)
+	await writeThePost(page, title)
 	await page.getByRole('button', { name: 'Publish', exact: true }).click()
 	await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
 
 	await page.getByRole('link', { name: 'Back to posts' }).click()
 	await statusTab(page, 'Published').click()
-	await page.getByRole('link', { name: written }).click()
+	await page.getByRole('link', { name: title }).click()
 	await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Published')
 
-	await page.getByRole('textbox', { name: 'Title' }).fill(edited.title)
+	await page.getByRole('textbox', { name: 'Title' }).fill(editedValues.title)
 	await clickAtEnd(canvas(page).getByText(PARAGRAPH))
 	await page.keyboard.press('End')
 	await page.keyboard.press('Enter')
-	await page.keyboard.type(edited.paragraph)
-	await page.getByRole('textbox', { name: 'Slug' }).fill(edited.slug)
-	await page.getByRole('textbox', { name: 'Excerpt' }).fill(edited.excerpt)
+	await page.keyboard.type(editedValues.paragraph)
+	await page.getByRole('textbox', { name: 'Slug' }).fill(editedValues.slug)
+	await page.getByRole('textbox', { name: 'Excerpt' }).fill(editedValues.excerpt)
 	await page.getByRole('combobox', { name: 'Status' }).click()
 	await page.getByRole('option', { name: 'Pending' }).click()
 	await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
@@ -236,21 +264,21 @@ test('round-trips every field of the editor without a full reload', async ({ pag
 
 	await page.getByRole('link', { name: 'Back to posts' }).click()
 	await statusTab(page, 'Pending').click()
-	await page.getByRole('link', { name: edited.title }).click()
+	await page.getByRole('link', { name: editedValues.title }).click()
 
-	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(edited.title)
-	await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue(edited.slug)
-	await expect(page.getByRole('textbox', { name: 'Excerpt' })).toHaveValue(edited.excerpt)
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(editedValues.title)
+	await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue(editedValues.slug)
+	await expect(page.getByRole('textbox', { name: 'Excerpt' })).toHaveValue(editedValues.excerpt)
 	await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Pending')
 	await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
-	await expect(canvas(page).getByText(edited.paragraph)).toBeVisible()
+	await expect(canvas(page).getByText(editedValues.paragraph)).toBeVisible()
 
 	await page.reload()
-	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(edited.title)
-	await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue(edited.slug)
-	await expect(page.getByRole('textbox', { name: 'Excerpt' })).toHaveValue(edited.excerpt)
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(editedValues.title)
+	await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue(editedValues.slug)
+	await expect(page.getByRole('textbox', { name: 'Excerpt' })).toHaveValue(editedValues.excerpt)
 	await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Pending')
-	await expect(canvas(page).getByText(edited.paragraph)).toBeVisible()
+	await expect(canvas(page).getByText(editedValues.paragraph)).toBeVisible()
 })
 
 test('saves twice over without reloading in between', async ({ page }) => {
@@ -260,7 +288,7 @@ test('saves twice over without reloading in between', async ({ page }) => {
 			statuses.push(response.status())
 		}
 	})
-	await openNewDraft(page)
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(`${TITLE} once`)
 	await page.getByRole('button', { name: 'Save draft' }).click()
 	await expect(shown(page, 'Draft saved.')).toBeVisible()
@@ -274,7 +302,7 @@ test('saves twice over without reloading in between', async ({ page }) => {
 })
 
 test('takes a post trashed from the editor back out of the trash from the list', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(TRASH_TITLE)
 	await page.getByRole('button', { name: 'Save draft' }).click()
 	await expect(shown(page, 'Draft saved.')).toBeVisible()
@@ -295,17 +323,19 @@ test('takes a post trashed from the editor back out of the trash from the list',
 
 test('offers the words left in a published post again once its trash from the list is undone', async ({ page }) => {
 	const title = `A post the golden path trashed from the list ${RUN}`
-	const edited = `${title} with words left unsaved`
-	await openNewDraft(page)
+	const editedTitle = `${title} with words left unsaved`
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(title)
 	await page.getByRole('button', { name: 'Publish', exact: true }).click()
 	await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
-	await page.getByRole('textbox', { name: 'Title' }).fill(edited)
-	const [parked] = await Promise.all([
-		page.waitForResponse((answer) => answer.request().method() === 'POST' && answer.url().endsWith('/autosave')),
+	await page.getByRole('textbox', { name: 'Title' }).fill(editedTitle)
+	const [autosaveResponse] = await Promise.all([
+		page.waitForResponse(
+			(response) => response.request().method() === 'POST' && response.url().endsWith('/autosave'),
+		),
 		page.getByRole('link', { name: 'Back to posts' }).click(),
 	])
-	expect(parked.ok()).toBe(true)
+	expect(autosaveResponse.ok()).toBe(true)
 	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) })
 	await row.getByRole('button', { name: 'Actions' }).click()
 	await page.getByRole('menuitem', { name: 'Trash', exact: true }).click()
@@ -317,30 +347,32 @@ test('offers the words left in a published post again once its trash from the li
 
 	await expect(shown(page, 'The browser kept an unsaved version of this post.')).toBeVisible()
 	await page.getByRole('button', { name: 'Restore', exact: true }).click()
-	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(edited)
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(editedTitle)
 })
 
 test('lays out Move to trash as the WordPress editor does', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(LAYOUT_TITLE)
+	await page.getByRole('button', { name: 'Save draft' }).click()
+	await expect(shown(page, 'Draft saved.')).toBeVisible()
 	const trigger = page.getByRole('button', { name: 'Move to trash' })
 
-	const placed = await trigger.evaluate((element) => {
+	const buttonLayout = await trigger.evaluate((element) => {
 		const box = element.getBoundingClientRect()
-		const above = (element.previousElementSibling as HTMLElement).getBoundingClientRect()
-		const below = element.nextElementSibling?.getBoundingClientRect()
+		const previousBox = (element.previousElementSibling as HTMLElement).getBoundingClientRect()
+		const nextBox = element.nextElementSibling?.getBoundingClientRect()
 		const panel = element.closest('.gophenberg-editor__sidebar-panel') as HTMLElement
-		const inset = getComputedStyle(panel)
-		const room = panel.getBoundingClientRect()
+		const panelStyle = getComputedStyle(panel)
+		const panelBox = panel.getBoundingClientRect()
 		return {
-			gap: Math.round(box.top - above.bottom),
-			under: Math.round((below?.top ?? Number.NaN) - box.bottom),
+			gapAbove: Math.round(box.top - previousBox.bottom),
+			gapBelow: Math.round((nextBox?.top ?? Number.NaN) - box.bottom),
 			height: Math.round(box.height),
-			left: Math.round(box.left - room.left - Number.parseFloat(inset.paddingLeft)),
-			right: Math.round(room.right - Number.parseFloat(inset.paddingRight) - box.right),
+			left: Math.round(box.left - panelBox.left - Number.parseFloat(panelStyle.paddingLeft)),
+			right: Math.round(panelBox.right - Number.parseFloat(panelStyle.paddingRight) - box.right),
 		}
 	})
-	expect(placed).toEqual({ gap: 16, under: 16, height: 40, left: 0, right: 0 })
+	expect(buttonLayout).toEqual({ gapAbove: 16, gapBelow: 16, height: 40, left: 0, right: 0 })
 	await expect(trigger).toHaveCSS('color', 'rgb(204, 24, 24)')
 	await expect(trigger).toHaveCSS('justify-content', 'center')
 	const field = await page.getByLabel('On sale').boundingBox()
@@ -349,20 +381,20 @@ test('lays out Move to trash as the WordPress editor does', async ({ page }) => 
 })
 
 test('shows Move to trash busy at once and reports a trash the server refused in a toast', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(REFUSED_TITLE)
 	await page.getByRole('button', { name: 'Save draft' }).click()
 	await expect(shown(page, 'Draft saved.')).toBeVisible()
-	let answer: () => void = () => undefined
-	const held = new Promise<void>((release) => {
-		answer = release
+	let openTrashGate: () => void = () => undefined
+	const trashGate = new Promise<void>((resolve) => {
+		openTrashGate = resolve
 	})
 	await page.route('**/api/content/*', async (route) => {
 		if (route.request().method() !== 'DELETE') {
 			await route.fallback()
 			return
 		}
-		await held
+		await trashGate
 		await route.fulfill({ status: 500, json: {} })
 	})
 	const trigger = page.getByRole('button', { name: 'Move to trash' })
@@ -371,7 +403,7 @@ test('shows Move to trash busy at once and reports a trash the server refused in
 
 	await expect(trigger).toHaveAttribute('aria-disabled', 'true')
 	await expect(trigger).toHaveClass(/\bis-busy\b/)
-	answer()
+	openTrashGate()
 	await expect(shown(page, 'The item could not be moved to the trash.')).toBeVisible()
 	await expect(trigger).not.toHaveClass(/\bis-busy\b/)
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(REFUSED_TITLE)
@@ -384,7 +416,7 @@ test('reads a trashed post and restores it into the editor', async ({ page }) =>
 			statuses.push(response.status())
 		}
 	})
-	await openNewDraft(page)
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(READ_TITLE)
 	await page.getByRole('button', { name: 'Save draft' }).click()
 	await expect(shown(page, 'Draft saved.')).toBeVisible()
@@ -407,7 +439,7 @@ test('reads a trashed post and restores it into the editor', async ({ page }) =>
 })
 
 test('walks an edit back with undo', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await startWriting(page)
 	await page.keyboard.type('First words.')
 	await expect(canvas(page).getByText('First words.')).toBeVisible()
@@ -418,7 +450,7 @@ test('walks an edit back with undo', async ({ page }) => {
 })
 
 test('tells an author where to type in an empty post', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 
 	const hint = canvas(page).locator('[data-rich-text-placeholder]')
 
@@ -429,7 +461,7 @@ test('tells an author where to type in an empty post', async ({ page }) => {
 })
 
 test('moves focus into the block list when it opens', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await writeThePost(page)
 
 	await page.getByRole('button', { name: 'List view' }).click()
@@ -438,7 +470,7 @@ test('moves focus into the block list when it opens', async ({ page }) => {
 })
 
 test('paints the editor in the design system accent', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 
 	const accent = await page.evaluate(() => {
 		const root = getComputedStyle(document.documentElement)
@@ -452,7 +484,7 @@ test('paints the editor in the design system accent', async ({ page }) => {
 })
 
 test('shows a field only while the rule it stands on holds', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 
 	await expect(page.getByLabel('Sale note')).toBeHidden()
 
@@ -469,7 +501,7 @@ test('shows a field only while the rule it stands on holds', async ({ page }) =>
 })
 
 test('keeps the rows a flexible content field holds under the layouts they take', async ({ page }) => {
-	await openNewDraft(page)
+	await openNewPost(page)
 	await page.getByRole('textbox', { name: 'Title' }).fill(FLEXIBLE_TITLE)
 
 	await page.getByRole('button', { name: 'Add Hero' }).click()

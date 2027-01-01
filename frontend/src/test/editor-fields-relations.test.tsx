@@ -687,6 +687,25 @@ test('says how many point at the item when more do than the page carries', async
 	expect(await screen.findByText('Showing 2 of 1.234.')).toBeInTheDocument()
 })
 
+test('says how many point at the item after a save counted them again', async () => {
+	pointedAtBy(POINTERS, { 'linked-from': 1234 })
+	server.use(
+		http.patch(`/api/content/${storedPost.id}`, () =>
+			HttpResponse.json({
+				...storedPost,
+				fields: { 'linked-from': POINTERS },
+				field_totals: { 'linked-from': 1235 },
+			}),
+		),
+	)
+	renderAt(EDITOR_PATH)
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
+
+	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+	expect(await screen.findByText('Showing 2 of 1.235.')).toBeInTheDocument()
+})
+
 test('says nothing about the count when the page carries every pointer', async () => {
 	pointedAtBy(POINTERS, { 'linked-from': 2 })
 	renderAt(EDITOR_PATH)

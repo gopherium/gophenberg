@@ -136,7 +136,7 @@ function Editor({ postId, storedPost }: { postId: string, storedPost: PostDetail
 								<div className="gophenberg-editor__content">
 									<RestoreBanner
 										postId={postId}
-										stored={storedPost}
+										storedPost={storedPost}
 										onRestore={buffer.restore}
 									/>
 									{breakpoints.isNarrow ? <BlockToolbar hideDragHandle showPlaceholder /> : null}

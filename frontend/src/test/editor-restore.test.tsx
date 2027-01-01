@@ -145,6 +145,71 @@ test('says nothing when the autosave clears a custom field the post never stored
 	expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
 })
 
+/** The content older editors stored for a post holding one untouched paragraph. */
+const EMPTY_PARAGRAPH = '<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->'
+
+test.each([
+	{
+		storedDescription: 'one empty paragraph',
+		storedContent: EMPTY_PARAGRAPH,
+		autosavedDescription: 'nothing',
+		autosavedContent: '',
+	},
+	{
+		storedDescription: 'one empty paragraph',
+		storedContent: EMPTY_PARAGRAPH,
+		autosavedDescription: 'one empty paragraph too',
+		autosavedContent: EMPTY_PARAGRAPH,
+	},
+	{
+		storedDescription: 'a paragraph without line breaks',
+		storedContent: '<!-- wp:paragraph --><p>Tight</p><!-- /wp:paragraph -->',
+		autosavedDescription: 'the same paragraph with line breaks',
+		autosavedContent: '<!-- wp:paragraph -->\n<p>Tight</p>\n<!-- /wp:paragraph -->',
+	},
+])(
+	'says nothing when the post holds $storedDescription and the autosave $autosavedDescription',
+	async ({ storedContent, autosavedContent }) => {
+		const publishedPost = { ...storedPost, status: 'published', content: storedContent }
+		server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(publishedPost)))
+		serveAutosave({ ...NEWER, title: storedPost.title, content: autosavedContent, excerpt: storedPost.excerpt })
+		const client = renderAt(EDITOR_PATH)
+		await screen.findByRole('textbox', { name: 'Title' })
+
+		await waitFor(() => expect(client.getQueriesData({ queryKey: ['post-autosave'] })[0]?.[1]).toBeDefined())
+
+		expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+	},
+)
+
+test.each([
+	{
+		blockDescription: 'a paragraph',
+		storedContent: storedPost.content,
+		autosavedContent: NEWER.content,
+	},
+	{
+		blockDescription: 'a block the editor does not know',
+		storedContent: '<!-- wp:example/notice -->\n<p>Stored words.</p>\n<!-- /wp:example/notice -->',
+		autosavedContent: '<!-- wp:example/notice -->\n<p>Kept words.</p>\n<!-- /wp:example/notice -->',
+	},
+	{
+		blockDescription: 'a broken paragraph',
+		storedContent: '<!-- wp:paragraph -->\n<p><p>Stored words.</p></p>\n<!-- /wp:paragraph -->',
+		autosavedContent: '<!-- wp:paragraph -->\n<p><p>Kept words.</p></p>\n<!-- /wp:paragraph -->',
+	},
+])(
+	'offers an autosave that differs from the post only by the words of $blockDescription',
+	async ({ storedContent, autosavedContent }) => {
+		const publishedPost = { ...storedPost, status: 'published', content: storedContent }
+		server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(publishedPost)))
+		serveAutosave({ ...NEWER, title: storedPost.title, content: autosavedContent, excerpt: storedPost.excerpt })
+		renderAt(EDITOR_PATH)
+
+		expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument()
+	},
+)
+
 test('offers an autosave that clears a custom field the post stores', async () => {
 	serveClearedField('color')
 	renderAt(EDITOR_PATH)
