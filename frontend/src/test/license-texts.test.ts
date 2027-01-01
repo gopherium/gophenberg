@@ -14,7 +14,12 @@ type Files = Record<string, string>
 /** The line above and below the names of the files that hold a license text. */
 const SEPARATOR = `${'='.repeat(80)}\n`
 
-/** Returns the files of an installed package, in version 1.0.0 and with an entry that exports its name. */
+/**
+ * Returns the files of an installed package, in version 1.0.0 and with an entry that exports its name.
+ * @param name - The name of the package.
+ * @param files - The files to add, by their path in the package. They replace the manifest or the entry of that path.
+ * @returns The files, by their path in the project.
+ */
 function packageFiles(name: string, files: Files): Files {
 	const defaultFiles = {
 		'package.json': JSON.stringify({ name, version: '1.0.0', main: 'index.js', sideEffects: ['*.css'] }),
@@ -25,7 +30,11 @@ function packageFiles(name: string, files: Files): Files {
 	)
 }
 
-/** Returns a script that prints the name every module exports. */
+/**
+ * Returns a script that prints the name every module exports.
+ * @param specifiers - The modules to import.
+ * @returns The script.
+ */
 function scriptUsing(...specifiers: string[]): string {
 	return [
 		...specifiers.map((specifier, index) => `import { name as name${index} } from '${specifier}'`),
@@ -33,7 +42,11 @@ function scriptUsing(...specifiers: string[]): string {
 	].join('\n')
 }
 
-/** Builds a project from main.js and returns the page of license texts the build holds. */
+/**
+ * Builds a project from main.js and returns the page of license texts the build holds.
+ * @param files - The files of the project, by their path.
+ * @returns The page.
+ */
 async function builtPage(files: Files): Promise<string> {
 	const root = mkdtempSync(join(tmpdir(), 'gophenberg-licenses-'))
 	onTestFinished(() => rmSync(root, { recursive: true }))
@@ -51,7 +64,11 @@ async function builtPage(files: Files): Promise<string> {
 	return output.find(({ fileName }) => fileName === 'licenses.txt')!.source
 }
 
-/** Returns each text of a page by the lines above it, without those of the bundler. */
+/**
+ * Returns each text of a page by the lines above it, without those of the bundler.
+ * @param page - The page of license texts.
+ * @returns The texts.
+ */
 function textsOf(page: string): Files {
 	const parts = page.split(SEPARATOR).slice(1)
 	return Object.fromEntries(

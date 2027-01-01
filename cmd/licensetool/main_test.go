@@ -52,7 +52,7 @@ func removeAll(t *testing.T, name string) {
 	}
 }
 
-// forbidReading takes every permission from file, and skips the test for root, who reads it all the same.
+// forbidReading takes every permission from file, and skips the test for root.
 func forbidReading(t *testing.T, file string) {
 	t.Helper()
 	if os.Geteuid() == 0 {
