@@ -119,8 +119,7 @@ func TestMakeReleaseArchivesPacksATargetThisMachineCannotRun(t *testing.T) {
 	if facts := factsOf(t, entries); facts.Platform != otherPlatform {
 		t.Errorf("the %s archive's release.json names %q", otherPlatform, facts.Platform)
 	}
-	hostArchive := filepath.Join(root, "dist", "gophenberg_0.20.0_"+platformFolder(host)+".tar.gz")
-	if _, err := os.Stat(hostArchive); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(archiveFile(root, host)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("make release-archives packed %s, a platform the targets leave out: %v", host, err)
 	}
 }
@@ -138,15 +137,20 @@ func TestMakeReleaseArchivesStopsAtALibraryOfOnePlatformWithoutALicenseText(t *t
 		"unlicensed/go.mod":        "module example.org/unlicensed\n\ngo 1.27.1\n",
 		"unlicensed/unlicensed.go": "package unlicensed\n",
 	})
+	archives := []string{archiveFile(root, otherPlatform), archiveFile(root, host)}
+	for _, archive := range archives {
+		writeFile(t, archive, "packed by an older build\n")
+	}
 
-	out, err := releaseIn(t, root, "release-archives", "RELEASE_TARGETS="+host+" "+otherPlatform)
+	out, err := releaseIn(t, root, "release-archives", "RELEASE_TARGETS="+otherPlatform+" "+host)
 
 	if err == nil || !strings.Contains(out, "no license text in the folder of example.org/unlicensed v1.0.0") {
 		t.Errorf("make release-archives = %v with output %q, want it stopped and the library named", err, out)
 	}
-	archive := filepath.Join(root, "dist", "gophenberg_0.20.0_"+platformFolder(otherPlatform)+".tar.gz")
-	if _, err := os.Stat(archive); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("make release-archives packed the %s program without a license text of its library: %v", otherPlatform, err)
+	for _, archive := range archives {
+		if _, err := os.Stat(archive); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("make release-archives stopped and left %s: %v", archive, err)
+		}
 	}
 }
 
@@ -259,10 +263,15 @@ func packedArchive(t *testing.T, root, platform string, args ...string) []byte {
 	return archiveBytes(t, root, platform)
 }
 
+// archiveFile returns the file make release-archives packs for the platform in the repository's release folder.
+func archiveFile(root, platform string) string {
+	return filepath.Join(root, "dist", "gophenberg_0.20.0_"+platformFolder(platform)+".tar.gz")
+}
+
 // archiveBytes returns the bytes of the platform's archive in the repository's release folder.
 func archiveBytes(t *testing.T, root, platform string) []byte {
 	t.Helper()
-	packed, err := os.ReadFile(filepath.Join(root, "dist", "gophenberg_0.20.0_"+platformFolder(platform)+".tar.gz"))
+	packed, err := os.ReadFile(archiveFile(root, platform))
 	if err != nil {
 		t.Fatalf("reading the %s archive: %v", platform, err)
 	}

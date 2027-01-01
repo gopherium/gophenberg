@@ -131,6 +131,7 @@ release-archives:
 	$(MAKE) build-release RELEASE_PLATFORMS="$(sort $(RELEASE_TARGETS) $(RELEASE_HOST))"
 	about="$$("$(RELEASE_DIR)/$$(go env GOOS)_$$(go env GOARCH)/gophenberg" about -json)" && \
 	version="$$(printf '%s' "$$about" | jq -r .version)" && \
+	rm -f $(foreach target,$(RELEASE_TARGETS),"$(RELEASE_DIR)/gophenberg_$${version}_$(subst /,_,$(target)).tar.gz") && \
 	for platform in $(RELEASE_TARGETS); do \
 		folder="$(RELEASE_DIR)/$${platform%/*}_$${platform#*/}"; \
 		printf '%s' "$$about" | jq --arg platform "$$platform" --arg notes "$(RELEASE_NOTES_URL)/v$$version" \
