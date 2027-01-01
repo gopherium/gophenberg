@@ -45,8 +45,8 @@ func TestDevOutsideTheFolderOfAPluginSaysWhereToRunIt(t *testing.T) {
 
 	got := testkit.Run(t, Program(testkit.Getenv(nil), noPlugins), "", "dev", "-reset")
 
-	want := "gophenberg: no go.mod in this folder, so run gophenberg dev in the folder of a plugin that is a Go module " +
-		"of its own\n"
+	want := "gophenberg: no go.mod in this folder, so there is no plugin to run. Go to the folder of a plugin, or write " +
+		"a new one with gophenberg plugin:create\n"
 	if got.Code != gonsole.ExitFailed || got.Stdout != "" || got.Stderr != want {
 		t.Errorf("dev = %d, stdout %q, stderr %q, want %d and %q", got.Code, got.Stdout, got.Stderr, gonsole.ExitFailed,
 			want)

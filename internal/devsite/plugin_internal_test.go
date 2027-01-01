@@ -82,7 +82,8 @@ func TestReadPluginNamesTheFileAndTheWayOut(t *testing.T) {
 		goMod, manifest, want string
 	}{
 		"no go.mod": {"", notesManifest,
-			"no go.mod in this folder, so run gophenberg dev in the folder of a plugin that is a Go module of its own"},
+			"no go.mod in this folder, so there is no plugin to run. Go to the folder of a plugin, or write a new one with " +
+				"gophenberg plugin:create"},
 		"a broken go.mod":       {"modul example.com/notes\n", notesManifest, "go.mod:1: unknown directive: modul"},
 		"a go.mod with no path": {"go 1.27\n", notesManifest, "go.mod: the line that names the module is missing"},
 		"no plugin.json":        {notesGoMod, "", "no plugin.json in this folder"},
