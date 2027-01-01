@@ -107,9 +107,13 @@ test('writes the license texts of the packages that only a font, a picture or a 
 			"console.log(new URL('picture/large.png', import.meta.url).href)",
 			"new Worker(new URL('./worker.js', import.meta.url))",
 		].join('\n'),
-		'own.css': "@font-face { font-family: Large; src: url('font/large.woff2') }\n",
+		'own.css': [
+			"@font-face { font-family: Large; src: url('font/large.woff2') }",
+			"p { background: url('sprite/icons.svg#plus') }\n",
+		].join('\n'),
 		'worker.js': scriptUsing('inworker'),
 		...packageFiles('font', { 'large.woff2': largeFile, LICENSE: 'The license of font.\n' }),
+		...packageFiles('sprite', { 'icons.svg': largeFile, LICENSE: 'The license of sprite.\n' }),
 		...packageFiles('picture', { 'large.png': largeFile, LICENSE: 'The license of picture.\n' }),
 		...packageFiles('inworker', { LICENSE: 'The license of inworker.\n' }),
 	})
@@ -118,6 +122,28 @@ test('writes the license texts of the packages that only a font, a picture or a 
 		'font 1.0.0, LICENSE': 'The license of font.',
 		'inworker 1.0.0, LICENSE': 'The license of inworker.',
 		'picture 1.0.0, LICENSE': 'The license of picture.',
+		'sprite 1.0.0, LICENSE': 'The license of sprite.',
+	})
+})
+
+test('writes the license texts of the packages whose small fonts and pictures Vite puts into the code', async () => {
+	const page = await builtPage({
+		'main.js': [
+			"import './own.css'",
+			"console.log(new URL('picture/small.png', import.meta.url).href)",
+			"new Worker(new URL('./worker.js', import.meta.url))",
+		].join('\n'),
+		'own.css': "@font-face { font-family: Small; src: url('font/small.woff2') }\n",
+		'worker.js': "console.log(new URL('workerpicture/small.png', import.meta.url).href)\n",
+		...packageFiles('font', { 'small.woff2': 'x', LICENSE: 'The license of font.\n' }),
+		...packageFiles('picture', { 'small.png': 'x', LICENSE: 'The license of picture.\n' }),
+		...packageFiles('workerpicture', { 'small.png': 'x', LICENSE: 'The license of workerpicture.\n' }),
+	})
+
+	expect(textsOf(page)).toEqual({
+		'font 1.0.0, LICENSE': 'The license of font.',
+		'picture 1.0.0, LICENSE': 'The license of picture.',
+		'workerpicture 1.0.0, LICENSE': 'The license of workerpicture.',
 	})
 })
 

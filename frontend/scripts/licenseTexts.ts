@@ -59,6 +59,12 @@ export function licenseTexts(textsFolder: string): Plugin {
 		name: 'license-texts',
 		apply: 'build',
 		config: () => ({
+			build: {
+				assetsInlineLimit(file) {
+					files.push(file)
+					return undefined
+				},
+			},
 			css: {
 				postcss: {
 					plugins: [
