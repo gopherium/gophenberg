@@ -54,6 +54,12 @@ echo 'tar: no space left' >&2
 exit 2
 `
 
+// goWithRoot stands in for the go command, with the folder it names as its own and the path of the real one to fill in.
+const goWithRoot = `#!/bin/sh
+if [ "$*" = 'env GOROOT' ]; then echo '%s'; exit; fi
+exec '%s' "$@"
+`
+
 func TestMakeReleaseStorePacksTheStoreOfTheReleaseProgramTheSameWayEveryTime(t *testing.T) {
 	t.Parallel()
 
@@ -76,13 +82,7 @@ func TestMakeReleaseStorePacksTheStoreOfTheReleaseProgramTheSameWayEveryTime(t *
 		"644 LICENSES/Go-PATENTS.txt", "644 NOTICE", "755 packages/", "644 packages/fmt.a", "644 store.json",
 		"755 tools/", "755 tools/compile", "755 tools/link"}
 	if !slices.Equal(layout, wantLayout) {
-		t.Fatalf("the archive holds %q, want %q at its root, sorted by name", layout, wantLayout)
-	}
-	for _, name := range []string{"LICENSE", "PATENTS"} {
-		packedText := entryNamed(t, entries, "LICENSES/Go-"+name+".txt").body
-		if !bytes.Equal(packedText, goRootFile(t, root, name)) {
-			t.Errorf("LICENSES/Go-%s.txt starts %.80q, want the %s of the Go that built the store", name, packedText, name)
-		}
+		t.Errorf("the archive holds %q, want %q at its root, sorted by name", layout, wantLayout)
 	}
 	folder := "dist/gophenberg-store_0.20.0_" + platform
 	wantArgs := "-program dist/" + platform + "/gophenberg -out " + folder
@@ -94,6 +94,23 @@ func TestMakeReleaseStorePacksTheStoreOfTheReleaseProgramTheSameWayEveryTime(t *
 	}
 	if secondArchive := packedStore(t, root, "release-store", epoch); !bytes.Equal(secondArchive, firstArchive) {
 		t.Error("a second run packed different bytes, want the same archive every time")
+	}
+}
+
+func TestMakeReleaseStorePacksTheLicenseTextsOfItsGoWithoutARunBit(t *testing.T) {
+	t.Parallel()
+
+	root := storeRepo(t)
+	texts := map[string]string{"LICENSE": "the license of Go\n", "PATENTS": "the patent grant of Go\n"}
+	writeGoWithRunnableTexts(t, root, texts)
+
+	entries := readArchive(t, packedStore(t, root, "build-release", "release-store"))
+
+	for name, text := range texts {
+		entry := entryNamed(t, entries, "LICENSES/Go-"+name+".txt")
+		if string(entry.body) != text || entry.header.Mode != 0o644 {
+			t.Errorf("%s holds %q with the mode %o, want %q with 644", entry.header.Name, entry.body, entry.header.Mode, text)
+		}
 	}
 }
 
@@ -200,20 +217,22 @@ func storeRepo(t *testing.T) string {
 	return packingRepo(t)
 }
 
-// goRootFile returns the bytes of the named file of the Go installation that builds the repository.
-func goRootFile(t *testing.T, root, name string) []byte {
+// writeGoWithRunnableTexts writes a go command into the repository whose own folder holds texts, each with a run bit.
+func writeGoWithRunnableTexts(t *testing.T, root string, texts map[string]string) {
 	t.Helper()
-	cmd := exec.Command("go", "env", "GOROOT")
-	cmd.Dir = root
-	goRoot, err := cmd.Output()
+	goCommand, err := exec.LookPath("go")
 	if err != nil {
-		t.Fatalf("asking go for its folder: %v", err)
+		t.Fatalf("looking for go: %v", err)
 	}
-	body, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(goRoot)), name))
-	if err != nil {
-		t.Fatalf("reading %s of Go: %v", name, err)
+	goRoot := t.TempDir()
+	for name, text := range texts {
+		path := filepath.Join(goRoot, name)
+		writeFile(t, path, text)
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatalf("giving %s of Go a run bit: %v", name, err)
+		}
 	}
-	return body
+	writeTool(t, root, "go", fmt.Sprintf(goWithRoot, goRoot, goCommand))
 }
 
 // writeTool writes the script under name into the folder of the repository that is first on PATH.
