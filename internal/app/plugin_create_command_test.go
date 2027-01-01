@@ -50,22 +50,31 @@ func TestPluginCreateOffersTheModulePathAndTheName(t *testing.T) {
 }
 
 func TestPluginCreateWritesThePluginAndSaysWhatToRunNext(t *testing.T) {
-	folder := enterAuthorFolder(t, "echo \"$@\" > go.sum\n")
+	const sourceAdvice = ", name the folder with the source of Gophenberg"
+	for name, tc := range map[string]struct{ stamp, wantAdvice, wantFlag string }{
+		"a release":           {stamp: officialStamp},
+		"a build from source": {wantAdvice: sourceAdvice, wantFlag: " -core FOLDER"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder := enterAuthorFolder(t, "echo \"$@\" > go.sum\n")
+			program := commandLine(testkit.Getenv(nil), binary{stamp: tc.stamp}, &exitCodes{})
 
-	got := testkit.Run(t, Program(testkit.Getenv(nil), noPlugins), "", "plugin:create", "events-pro")
+			got := testkit.Run(t, program, "", "plugin:create", "events-pro")
 
-	want := `The plugin events-pro is in the folder events-pro. To run it on a site of its own:
+			want := "The plugin events-pro is in the folder events-pro. To run it on a site of its own" + tc.wantAdvice + `:
 
   cd events-pro
-  gophenberg dev
+  gophenberg dev` + tc.wantFlag + `
 
 Its README.md says how to try it, how to test it and what to change before you publish it.
 `
-	if got.Code != gonsole.ExitDone || got.Stdout != want || got.Stderr != "Getting the Go modules the plugin needs.\n" {
-		t.Errorf("plugin:create = %d, stdout %q, stderr %q, want 0 and\n%s", got.Code, got.Stdout, got.Stderr, want)
-	}
-	if goSum, err := os.ReadFile(filepath.Join(folder, "events-pro", "go.sum")); string(goSum) != "mod tidy\n" {
-		t.Errorf("plugin:create ran go %q (%v), want mod tidy in the folder of the plugin", goSum, err)
+			if got.Code != gonsole.ExitDone || got.Stdout != want || got.Stderr != "Getting the Go modules the plugin needs.\n" {
+				t.Errorf("plugin:create = %d, stdout %q, stderr %q, want 0 and\n%s", got.Code, got.Stdout, got.Stderr, want)
+			}
+			if goSum, err := os.ReadFile(filepath.Join(folder, "events-pro", "go.sum")); string(goSum) != "mod tidy\n" {
+				t.Errorf("plugin:create ran go %q (%v), want mod tidy in the folder of the plugin", goSum, err)
+			}
+		})
 	}
 }
 
