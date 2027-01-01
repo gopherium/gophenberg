@@ -45,8 +45,8 @@ func runPluginCreate(takenIDs []string) func(context.Context, gonsole.Call) erro
 		}
 		_, _ = fmt.Fprintln(call.Stderr, "Getting the Go modules the plugin needs.")
 		if err := pluginstarter.Tidy(ctx, folder, os.Environ()); err != nil {
-			_, _ = fmt.Fprintf(call.Stderr, "go mod tidy: %v\nThe files are written. Run go mod tidy in the folder %s "+
-				"before you test the plugin.\n", err, folder)
+			return fmt.Errorf("go mod tidy: %w\nThe files are written. Run go mod tidy in the folder %s before you test "+
+				"the plugin", err, folder)
 		}
 		_, err = fmt.Fprintf(call.Stdout, "The plugin %[1]s is in the folder %[1]s. To run it on a site of its own:\n\n"+
 			"  cd %[1]s\n  gophenberg dev\n\nIts README.md says how to try it, how to test it and what to change before "+

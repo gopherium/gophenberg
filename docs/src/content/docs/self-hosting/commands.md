@@ -717,7 +717,8 @@ that is there already. When it rejects something, it writes nothing.
 At the end the command runs `go mod tidy` in the new folder, which gets
 [the SDK](/extending/the-plugin-sdk/) and
 [the test kit](/extending/test-a-plugin/#get-the-kit) from the network.
-When that fails, the files stay, and the command says what to run later.
+When that fails, or you press Ctrl+C before it ends, the files stay, and
+the command says what to run later.
 
 ### plugin:install
 

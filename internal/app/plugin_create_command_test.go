@@ -3,6 +3,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,22 +86,39 @@ func TestPluginCreateTakesAModulePathAndAName(t *testing.T) {
 	}
 }
 
-func TestPluginCreateLeavesTheFilesWhenGoCannotGetTheModules(t *testing.T) {
-	folder := enterAuthorFolder(t, "echo 'dial tcp: no such host' >&2\nexit 1\n")
+func TestPluginCreateFailsAndLeavesTheFilesWhenGoDoesNotGetTheModules(t *testing.T) {
+	for name, tc := range map[string]struct {
+		script, wantReason string
+		isStopped          bool
+	}{
+		"no network": {script: "echo 'dial tcp: no such host' >&2\nexit 1\n",
+			wantReason: "exit status 1\ngophenberg: dial tcp: no such host"},
+		"Ctrl+C that go sees first":          {script: "kill -INT $$\n", wantReason: "signal: interrupt"},
+		"Ctrl+C that the program sees first": {isStopped: true, wantReason: "context canceled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder := enterAuthorFolder(t, tc.script)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.isStopped {
+				cancel()
+			}
+			var stdout, stderr strings.Builder
 
-	got := testkit.Run(t, Program(testkit.Getenv(nil), noPlugins), "", "plugin:create", "hello")
+			code := Program(testkit.Getenv(nil), noPlugins).Run(
+				ctx, []string{"plugin:create", "hello"}, strings.NewReader(""), &stdout, &stderr)
 
-	wantStderr := `Getting the Go modules the plugin needs.
-go mod tidy: exit status 1
-dial tcp: no such host
-The files are written. Run go mod tidy in the folder hello before you test the plugin.
+			wantStderr := "Getting the Go modules the plugin needs.\ngophenberg: go mod tidy: " + tc.wantReason + `
+gophenberg: The files are written. Run go mod tidy in the folder hello before you test the plugin
 `
-	if got.Code != gonsole.ExitDone || !strings.Contains(got.Stdout, "  cd hello\n") || got.Stderr != wantStderr {
-		t.Errorf("plugin:create = %d, stdout %q, stderr %q, want 0, what to run next and %q", got.Code, got.Stdout,
-			got.Stderr, wantStderr)
-	}
-	if _, err := os.Stat(filepath.Join(folder, "hello", "plugin.go")); err != nil {
-		t.Errorf("plugin:create left no plugin.go: %v", err)
+			if code != gonsole.ExitFailed || stdout.String() != "" || stderr.String() != wantStderr {
+				t.Errorf("plugin:create = %d, stdout %q, stderr %q, want %d, nothing and %q", code, stdout.String(),
+					stderr.String(), gonsole.ExitFailed, wantStderr)
+			}
+			if _, err := os.Stat(filepath.Join(folder, "hello", "plugin.go")); err != nil {
+				t.Errorf("plugin:create left no plugin.go: %v", err)
+			}
+		})
 	}
 }
 
