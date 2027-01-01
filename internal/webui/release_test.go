@@ -42,6 +42,21 @@ func TestFSCarriesTheBuiltAdmin(t *testing.T) {
 	}
 }
 
+func TestFSCarriesTheLicensesOfThePublicStyles(t *testing.T) {
+	t.Parallel()
+
+	page, err := fs.ReadFile(webui.FS(), "licenses.txt")
+
+	if err != nil {
+		t.Fatalf("reading licenses.txt from the built admin: %v", err)
+	}
+	for _, name := range []string{"@wordpress/block-editor", "@wordpress/block-library"} {
+		if !strings.Contains(string(page), "\n"+name+" ") {
+			t.Errorf("licenses.txt names no %s, whose styles every public page loads", name)
+		}
+	}
+}
+
 func TestFSCarriesOnlyHashedAdminAssets(t *testing.T) {
 	t.Parallel()
 
