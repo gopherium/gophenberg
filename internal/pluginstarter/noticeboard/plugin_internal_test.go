@@ -85,14 +85,14 @@ func TestTheNoticesAnswerWithTheirTimeAndAsManyAsTheSettingSays(t *testing.T) {
 	settings := sdktest.NewSettings(t, ".")
 	settings.Set("shown_notices", "2")
 	db := &fakeDB{rows: fakeRows{notices: []storedNotice{
-		{id: "B", message: "The shop is closed on Monday", createdAt: 1798709400},
-		{id: "A", message: "The shop opens at nine", createdAt: 1798704000},
+		{id: "B", message: "The shop is closed on Monday", createdAt: 1798709400250000},
+		{id: "A", message: "The shop opens at nine", createdAt: 1798704000000000},
 	}}}
 	p := &plugin{db: db, settings: settings}
 
 	answer := answerTo(p, http.MethodGet, "/notices", "")
 
-	want := `[{"id":"B","message":"The shop is closed on Monday","created_at":"2026-12-31T09:30:00Z"},` +
+	want := `[{"id":"B","message":"The shop is closed on Monday","created_at":"2026-12-31T09:30:00.25Z"},` +
 		`{"id":"A","message":"The shop opens at nine","created_at":"2026-12-31T08:00:00Z"}]` + "\n"
 	if got := answer.Body.String(); answer.Code != http.StatusOK || got != want {
 		t.Errorf("GET /notices = %d and %s, want 200 and %s", answer.Code, got, want)
@@ -134,7 +134,7 @@ func TestANoticeIsStoredTrimmedWithAnIDAndItsTime(t *testing.T) {
 	p, _ := newPlugin(t)
 	db := &fakeDB{}
 	p.db = db
-	startTime := time.Now().Unix()
+	startTime := time.Now().UnixMicro()
 
 	for range 2 {
 		firstArgs := db.args
@@ -147,8 +147,8 @@ func TestANoticeIsStoredTrimmedWithAnIDAndItsTime(t *testing.T) {
 		if got := db.args[1]; got != "The café is open 👍" {
 			t.Errorf("the message is stored as %q, want it without the spaces around it", got)
 		}
-		if createdAt := db.args[2].(int64); createdAt < startTime || createdAt > time.Now().Unix() {
-			t.Errorf("the notice is stored with the time %d, want the time of now in seconds", createdAt)
+		if createdAt := db.args[2].(int64); createdAt < startTime || createdAt > time.Now().UnixMicro() {
+			t.Errorf("the notice is stored with the time %d, want the time of now in microseconds", createdAt)
 		}
 		if firstArgs != nil && firstArgs[0] == db.args[0] {
 			t.Errorf("two notices have the id %v, want one each", db.args[0])

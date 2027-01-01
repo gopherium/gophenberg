@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/gopherium/framework/gonsole"
 	"github.com/gopherium/framework/gonsole/testkit"
@@ -76,7 +75,6 @@ func TestTheStarterPluginAnswersItsNewestNoticesFirstOnBothEngines(t *testing.T)
 				if err != nil || answer.status != http.StatusCreated {
 					t.Fatalf("POST %s = %d and %q (%v), want 201", newNoticePath, answer.status, answer.body, err)
 				}
-				time.Sleep(time.Second)
 			}
 
 			answer, err := siteResponseOf(http.Get(site.base + noticesPath))

@@ -38,7 +38,7 @@ const (
 	// newestNoticesQuery returns the newest notices.
 	newestNoticesQuery = "SELECT id, message, created_at FROM plugin_notice_board__notices " +
 		"ORDER BY created_at DESC, id LIMIT $1"
-	// insertNoticeStatement stores one notice.
+	// insertNoticeStatement stores one notice: its id, its message and when it was written in Unix microseconds.
 	insertNoticeStatement = "INSERT INTO plugin_notice_board__notices (id, message, created_at) VALUES ($1, $2, $3)"
 )
 
@@ -126,7 +126,7 @@ func (p *plugin) newestNotices(ctx context.Context, count int) ([]notice, error)
 		if err := rows.Scan(&n.ID, &n.Message, &createdAt); err != nil {
 			return nil, err
 		}
-		n.CreatedAt = time.Unix(createdAt, 0).UTC()
+		n.CreatedAt = time.UnixMicro(createdAt).UTC()
 		notices = append(notices, n)
 	}
 	return notices, rows.Err()
@@ -152,7 +152,7 @@ func (p *plugin) storeNotice(w http.ResponseWriter, r *http.Request) {
 			http.StatusBadRequest)
 		return
 	}
-	if _, err := p.db.Exec(r.Context(), insertNoticeStatement, rand.Text(), message, time.Now().Unix()); err != nil {
+	if _, err := p.db.Exec(r.Context(), insertNoticeStatement, rand.Text(), message, time.Now().UnixMicro()); err != nil {
 		answerInternalError(w, r, "the notice was not stored", err)
 		return
 	}
