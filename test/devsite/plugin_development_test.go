@@ -41,15 +41,24 @@ type developmentScenario struct {
 	secondCommand *devCommand
 }
 
+// stepsBinder binds the steps of one scenario, which run program.
+type stepsBinder func(t *testing.T, program string, sc *godog.ScenarioContext)
+
 func TestPluginDevelopment(t *testing.T) {
+	runProgramFeature(t, pluginDevelopmentFeature, bindPluginDevelopment)
+}
+
+// runProgramFeature runs the feature at path with the program the environment names, its steps bound by bindSteps.
+func runProgramFeature(t *testing.T, path string, bindSteps stepsBinder) {
+	t.Helper()
 	program := os.Getenv(programSetting)
 	if program == "" {
 		t.Skipf("%s does not name the program to run, such as the one make build-release builds", programSetting)
 	}
 	suite := godog.TestSuite{
-		ScenarioInitializer: initializePluginDevelopment(t, program),
+		ScenarioInitializer: func(sc *godog.ScenarioContext) { bindSteps(t, program, sc) },
 		Options: &godog.Options{
-			Format: "pretty", Paths: []string{pluginDevelopmentFeature}, Tags: "~@wip", Strict: true, TestingT: t,
+			Format: "pretty", Paths: []string{path}, Tags: "~@wip", Strict: true, TestingT: t,
 		},
 	}
 	if suite.Run() != 0 {
@@ -57,23 +66,27 @@ func TestPluginDevelopment(t *testing.T) {
 	}
 }
 
-// initializePluginDevelopment returns the binding of the steps to program, each scenario with a plugin of its own.
-func initializePluginDevelopment(t *testing.T, program string) func(*godog.ScenarioContext) {
-	return func(sc *godog.ScenarioContext) {
-		s := &developmentScenario{t: t, program: program}
-		sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-			return ctx, s.prepare()
-		})
-		sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
-			return ctx, s.stopCommand()
-		})
-		sc.Step(`^a plugin "([^"]*)" in a folder of its own, whose route "([^"]*)" answers "([^"]*)"$`, s.writePlugin)
-		sc.Step(`^the route "([^"]*)" of the plugin answers its setting "([^"]*)"$`, s.addSettingRoute)
-		sc.Step(`^the plugin keeps its notes in a table of its own$`, s.addTable)
-		initializeCommandSteps(sc, s)
-		initializeChangeSteps(sc, s)
-		initializeSiteSteps(sc, s)
-	}
+// newDevelopmentScenario returns the state of a scenario of sc that runs program, stopping its command at the end.
+func newDevelopmentScenario(t *testing.T, program string, sc *godog.ScenarioContext) *developmentScenario {
+	s := &developmentScenario{t: t, program: program}
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		return ctx, s.prepare()
+	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		return ctx, s.stopCommand()
+	})
+	return s
+}
+
+// bindPluginDevelopment binds the steps of a scenario about gophenberg dev, with a plugin of its own.
+func bindPluginDevelopment(t *testing.T, program string, sc *godog.ScenarioContext) {
+	s := newDevelopmentScenario(t, program, sc)
+	sc.Step(`^a plugin "([^"]*)" in a folder of its own, whose route "([^"]*)" answers "([^"]*)"$`, s.writePlugin)
+	sc.Step(`^the route "([^"]*)" of the plugin answers its setting "([^"]*)"$`, s.addSettingRoute)
+	sc.Step(`^the plugin keeps its notes in a table of its own$`, s.addTable)
+	initializeCommandSteps(sc, s)
+	initializeChangeSteps(sc, s)
+	initializeSiteSteps(sc, s)
 }
 
 // initializeCommandSteps binds the steps that run and stop the command and read what it says.
