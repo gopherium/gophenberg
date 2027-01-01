@@ -4,6 +4,7 @@ package updater
 
 import (
 	"errors"
+	"io"
 	"syscall"
 )
 
@@ -21,7 +22,9 @@ const (
 	FailureChecksumMismatch FailureCode = "update_checksum_mismatch"
 	// FailureUnsigned is an archive that no key of the key list signed.
 	FailureUnsigned FailureCode = "update_unsigned"
-	// FailureArchiveRejected is an archive that is too large, cannot be read or holds what no release holds.
+	// FailureArchiveTooLarge is an archive with more bytes than the download may take.
+	FailureArchiveTooLarge FailureCode = "update_archive_too_large"
+	// FailureArchiveRejected is an archive that cannot be read or holds what no release holds.
 	FailureArchiveRejected FailureCode = "update_archive_rejected"
 	// FailureBuildRejected is a build that does not run or says it is another one.
 	FailureBuildRejected FailureCode = "update_build_rejected"
@@ -51,6 +54,21 @@ func failedWith(code FailureCode, err error) error {
 		return nil
 	}
 	return failureError{code: code, err: err}
+}
+
+// sourceReader reads what an update takes in and gives its errors code, so that a failed write beside it keeps none.
+type sourceReader struct {
+	source io.Reader
+	code   FailureCode
+}
+
+// Read reads from the source and returns its end as it is and any other error with the code.
+func (r sourceReader) Read(p []byte) (int, error) {
+	n, err := r.source.Read(p)
+	if errors.Is(err, io.EOF) {
+		return n, err
+	}
+	return n, failedWith(r.code, err)
 }
 
 // failureCodeOf returns the code of the reason err names, a full disk before any other, empty for a reason without one.

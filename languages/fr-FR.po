@@ -2903,6 +2903,10 @@ msgid "The update failed before anything changed."
 msgstr "La mise à jour a échoué avant que quoi que ce soit ne change."
 
 #, fuzzy
+msgid "The update is larger than Gophenberg may download. Run update:status on the server to see the limit."
+msgstr "La mise à jour est plus volumineuse que ce que Gophenberg peut télécharger. Exécutez update:status sur le serveur pour voir la limite."
+
+#, fuzzy
 msgid "The update site refused the download. Try again later."
 msgstr "Le site de mises à jour a refusé le téléchargement. Réessayez plus tard."
 

@@ -4,6 +4,7 @@
 package updater
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -75,10 +76,11 @@ func (d FileDownload) Fetch(ctx context.Context) (*os.File, error) {
 // followHTTPS lets the client follow a redirect only to an https address, and only up to maxRedirects of them.
 func followHTTPS(request *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
-		return fmt.Errorf("updater: stopped after %d redirects", maxRedirects)
+		return failedWith(FailureDownloadRefused, fmt.Errorf("updater: stopped after %d redirects", maxRedirects))
 	}
 	if request.URL.Scheme != "https" {
-		return fmt.Errorf("updater: refused a redirect to %s, which is not https", request.URL.Redacted())
+		return failedWith(FailureDownloadRefused,
+			fmt.Errorf("updater: refused a redirect to %s, which is not https", request.URL.Redacted()))
 	}
 	return nil
 }
@@ -134,7 +136,8 @@ func (d FileDownload) get(ctx context.Context) (*http.Response, error) {
 	request.Header = http.Header{"User-Agent": {"Gophenberg/" + version.Version()}}
 	response, err := d.Client.Do(request)
 	if err != nil {
-		return nil, failedWith(FailureDownloadStopped, fmt.Errorf("updater: fetch the archive: %w", err))
+		return nil, failedWith(cmp.Or(failureCodeOf(err), FailureDownloadStopped),
+			fmt.Errorf("updater: fetch the archive: %w", err))
 	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
@@ -146,12 +149,12 @@ func (d FileDownload) get(ctx context.Context) (*http.Response, error) {
 
 // copy writes body into file and rejects an archive larger than the cap.
 func (d FileDownload) copy(file io.Writer, body io.Reader) error {
-	written, err := io.Copy(file, io.LimitReader(body, d.Cap+1))
+	written, err := io.Copy(file, io.LimitReader(sourceReader{source: body, code: FailureDownloadStopped}, d.Cap+1))
 	if err != nil {
-		return failedWith(FailureDownloadStopped, fmt.Errorf("updater: fetch the archive: %w", err))
+		return fmt.Errorf("updater: fetch the archive: %w", err)
 	}
 	if written > d.Cap {
-		return failedWith(FailureArchiveRejected,
+		return failedWith(FailureArchiveTooLarge,
 			fmt.Errorf("updater: rejected the archive, larger than %d bytes", d.Cap))
 	}
 	return nil

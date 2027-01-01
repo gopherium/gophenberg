@@ -88,6 +88,14 @@ func packed(t *testing.T, entries ...entry) []byte {
 	return gzipped(t, held.Bytes())
 }
 
+// cutTar returns a tar of cut that ends before the last byte of its body.
+func cutTar(t *testing.T, cut entry) []byte {
+	t.Helper()
+	var held bytes.Buffer
+	writeHeaders(t, tar.NewWriter(&held), []entry{cut})
+	return held.Bytes()[:held.Len()-1]
+}
+
 // buildFolder returns the path of a build folder that is not there yet, in a new folder.
 func buildFolder(t *testing.T) string {
 	t.Helper()

@@ -1692,9 +1692,9 @@ With `-json` it answers one document holding `root`, `current`,
 fields as the `-json` answer of `update:apply`, and `failure` after an
 update that failed at a step, holding `at`, `from`, `to`, `step`,
 `error` and, for a reason the updater knows, `code`. The codes are
-`update_archive_rejected`, `update_backup_failed`,
-`update_build_rejected`, `update_checksum_mismatch`,
-`update_disk_full`, `update_download_refused`,
-`update_download_stopped` and `update_unsigned`. On an install with no
-install root it says that the install updates by hand. It never opens
-the database.
+`update_archive_rejected`, `update_archive_too_large`,
+`update_backup_failed`, `update_build_rejected`,
+`update_checksum_mismatch`, `update_disk_full`,
+`update_download_refused`, `update_download_stopped` and
+`update_unsigned`. On an install with no install root it says that the
+install updates by hand. It never opens the database.

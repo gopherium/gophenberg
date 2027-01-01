@@ -2071,6 +2071,9 @@ msgstr ""
 msgid "The update failed before anything changed."
 msgstr ""
 
+msgid "The update is larger than Gophenberg may download. Run update:status on the server to see the limit."
+msgstr ""
+
 msgid "The update site refused the download. Try again later."
 msgstr ""
 

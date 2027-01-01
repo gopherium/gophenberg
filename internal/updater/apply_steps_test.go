@@ -463,10 +463,28 @@ var stepCases = map[string]stepCase{
 		code: updater.FailureDownloadStopped,
 		text: "updater: fetch the archive: ",
 	},
+	"a download that breaks off": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact.URL = startSite(f.t, true, cutShort).URL + archivePath
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepDownload,
+		code: updater.FailureDownloadStopped,
+		text: "updater: fetch the archive: unexpected EOF",
+	},
+	"a download the site sends on to plain HTTP": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact.URL = startSite(f.t, true, redirecting("http://example.com"+archivePath)).URL + archivePath
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepDownload,
+		code: updater.FailureDownloadRefused,
+		text: "refused a redirect to http://example.com" + archivePath + ", which is not https",
+	},
 	"an archive larger than the cap": {
 		change: func(_ *jobFixture, job *updater.Job) { job.Settings.DownloadCap = 1 },
 		step:   updater.StepDownload,
-		code:   updater.FailureArchiveRejected,
+		code:   updater.FailureArchiveTooLarge,
 		text:   "rejected the archive, larger than 1 bytes",
 	},
 	"an archive that is not gzip": {
@@ -486,6 +504,15 @@ var stepCases = map[string]stepCase{
 		step: updater.StepStage,
 		code: updater.FailureArchiveRejected,
 		text: "refused the archive, which cannot be read",
+	},
+	"an archive that ends inside a file": {
+		change: func(f *jobFixture, _ *updater.Job) {
+			f.artifact = f.site.archive(gzipped(f.t, cutTar(f.t, binary())), f.site.release)
+			f.offer(running, keepOffer)
+		},
+		step: updater.StepStage,
+		code: updater.FailureArchiveRejected,
+		text: "updater: unpack gophenberg: unexpected EOF",
 	},
 	"an archive with a file outside the build folder": {
 		change: func(f *jobFixture, _ *updater.Job) {

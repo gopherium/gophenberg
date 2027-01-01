@@ -186,7 +186,7 @@ func (u unpacker) write(header *tar.Header, mode fs.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("updater: unpack: %w", err)
 	}
-	_, err = io.Copy(out, u.reader)
+	_, err = io.Copy(out, sourceReader{source: u.reader, code: FailureArchiveRejected})
 	if err == nil {
 		err = out.Sync()
 	}

@@ -631,6 +631,10 @@ export function updateTemplates(): Record<string, string> {
 			'The downloaded update is not a release Gophenberg can use, so nothing was installed. Try again later.',
 			DOMAIN,
 		),
+		update_archive_too_large: __(
+			'The update is larger than Gophenberg may download. Run update:status on the server to see the limit.',
+			DOMAIN,
+		),
 		update_backup_failed: __(
 			'The backup of the database failed, and the update does not go on without it. Run update:status on the server to see why.',
 			DOMAIN,
