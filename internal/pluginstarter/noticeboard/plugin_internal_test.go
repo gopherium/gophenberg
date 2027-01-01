@@ -7,8 +7,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,6 +128,34 @@ func TestADatabaseThatFailsAnswersTheInternalError(t *testing.T) {
 
 			if answer.Code != http.StatusInternalServerError {
 				t.Errorf("%s %s = %d and %q, want 500", tc.method, tc.path, answer.Code, answer.Body)
+			}
+		})
+	}
+}
+
+func TestAFailedRequestIsLoggedUnlessTheVisitorHasLeft(t *testing.T) {
+	defaultLogger := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(defaultLogger) })
+	for name, tc := range map[string]struct{ hasLeft bool }{
+		"a visitor who waits":    {hasLeft: false},
+		"a visitor who has left": {hasLeft: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logText strings.Builder
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logText, nil)))
+			p, _ := newPlugin(t)
+			p.db = &fakeDB{queryErr: errDatabase}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.hasLeft {
+				cancel()
+			}
+
+			request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/notices", nil)
+			p.Routes().ServeHTTP(httptest.NewRecorder(), request)
+
+			if isLogged := strings.Contains(logText.String(), errDatabase.Error()); isLogged == tc.hasLeft {
+				t.Errorf("the log of the failed request is %q, want the reason: %v", logText.String(), !tc.hasLeft)
 			}
 		})
 	}

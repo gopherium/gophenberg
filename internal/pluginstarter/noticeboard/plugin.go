@@ -159,8 +159,10 @@ func (p *plugin) storeNotice(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
-// answerInternalError answers 500 with message and logs the reason, which the visitor does not see.
+// answerInternalError answers 500 with message but without err, which it logs unless the visitor has left.
 func answerInternalError(w http.ResponseWriter, r *http.Request, message string, err error) {
-	slog.ErrorContext(r.Context(), message, "plugin", pluginID, "error", err)
+	if r.Context().Err() == nil {
+		slog.ErrorContext(r.Context(), message, "plugin", pluginID, "error", err)
+	}
 	http.Error(w, message, http.StatusInternalServerError)
 }
