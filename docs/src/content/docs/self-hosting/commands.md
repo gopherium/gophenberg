@@ -7,12 +7,14 @@ The `gophenberg` binary serves the site, and it also runs the jobs an
 operator does beside it, such as creating the first account or
 applying the schema. Every command reads the same environment
 variables and `.env` file as the server, listed in
-[configuration](/self-hosting/configuration/). The three exceptions are
+[configuration](/self-hosting/configuration/). The four exceptions are
 [`server:install`](#serverinstall),
-[`server:uninstall`](#serveruninstall) and [`dev`](#dev). The first two
-run as root and take none of their settings from a `.env` file, see
+[`server:uninstall`](#serveruninstall), [`dev`](#dev) and
+[`plugin:create`](#plugincreate). The first two run as root and take
+none of their settings from a `.env` file, see
 [the server settings](/self-hosting/configuration/#the-server-settings).
-`dev` runs a site with [settings of its own](/self-hosting/configuration/#the-settings-of-dev).
+`dev` runs a site with [settings of its own](/self-hosting/configuration/#the-settings-of-dev),
+and `plugin:create` reads none.
 
 With Docker Compose, put the command after the service name:
 
@@ -55,6 +57,7 @@ Available commands:
   database:backup        back up the SQLite file into the backups folder
   database:create-owner  create the role the site logs in as and give it the database, as a superuser
  plugin
+  plugin:create          write the files of a new plugin into a folder of its own, on your own computer
   plugin:install         install a plugin from the plugin repository, then ask for a restart
   plugin:list            list the plugins of this site and whether each one runs
   plugin:remove          remove a plugin and keep what it stored, then ask for a restart
@@ -80,7 +83,8 @@ Every command is described at https://docs.gophenberg.org/self-hosting/commands/
 - A heading with the word `plugin` beside it holds the commands one
   plugin offers. They are named after the plugin's id. The heading
   that says only `plugin` holds the site's own commands that install,
-  list, remove and update plugins.
+  list, remove and update plugins, and the one that writes a new
+  plugin.
 - A `Not loaded:` part at the end names each plugin that failed to
   register, and why, such as a bad `GOPHENBERG_PLUGIN_FEED__ITEMS`. The
   listing still exits with code 0, but `check`, `migrate`,
@@ -144,13 +148,14 @@ When `GOPHENBERG_DATABASE_URL` names a SQLite file, such as
 | A plugin command that names a capability | Checks the account in `-as`, then runs, as on PostgreSQL |
 | `database:backup` | Copies the file into the backups folder, see [database:backup](#databasebackup) |
 | `database:create-owner` | Exits with code 1 before it opens anything, since a SQLite file has no roles |
-| Every `plugin:` command | Exits with code 1 before it opens anything |
+| `plugin:create` | Works, since it never opens a database |
+| Every other `plugin:` command | Exits with code 1 before it opens anything |
 | `update:apply` | Exits with code 1 before it opens anything |
 | `update:check` | Works as on PostgreSQL. It migrates the file first |
 | `update:rollback` and `update:status` | Work as on PostgreSQL, since they never open the database. With an install root, `update:status` also lists the SQLite backups beside the dumps |
 
 `database:create-owner`, `update:apply` and every `plugin:` command
-stop and name what they need:
+except `plugin:create` stop and name what they need:
 
 ```text
 gophenberg: update:apply: this command runs only on a PostgreSQL database, so GOPHENBERG_DATABASE_URL must name one
@@ -678,6 +683,41 @@ The compose file from [Install](/self-hosting/install/) runs this
 command for you. A server install made by
 [`server:install`](#serverinstall) needs no such step, because it
 already creates a plain role.
+
+### plugin:create
+
+```text
+gophenberg plugin:create [flags] <id>
+```
+
+Writes the files of a new plugin into a folder named after its id, in
+the folder you are in. It is a tool for writing plugins on your own
+computer, never for a server. It needs Go, and no site and no database:
+
+```sh
+gophenberg plugin:create guest-book
+```
+
+The plugin works before you change a line, and [`dev`](#dev) runs it.
+[Run a plugin](/extending/run-a-plugin/) explains both steps.
+
+An id is lowercase letters and digits, in words joined by one hyphen. It
+starts with a letter and has at most 38 characters. The command rejects
+[an id that Gophenberg or Go keeps for itself](/extending/test-a-plugin/#reserved-id),
+and the id of a plugin the program has already. It also rejects a folder
+that is there already. When it rejects something, it writes nothing.
+
+- `-module path` is the path of the plugin's Go module, which is the
+  address of its repository without `https://`, such as
+  `github.com/maria/guest-book`. Left out, it is
+  `example.com/guest-book`, which is fine until you publish the plugin.
+- `-name text` is the name the admin shows. Left out, it is the words of
+  the id, such as `Guest book`.
+
+At the end the command runs `go mod tidy` in the new folder, which gets
+[the SDK](/extending/the-plugin-sdk/) and
+[the test kit](/extending/test-a-plugin/#get-the-kit) from the network.
+When that fails, the files stay, and the command says what to run later.
 
 ### plugin:install
 
