@@ -24,7 +24,7 @@ const (
 	pluginID = "notice-board"
 	// noticesPath is the address that answers the newest notices to every visitor.
 	noticesPath = "/notices"
-	// newNoticePath is the address that stores a notice. Only an address that is not public gets to know the account.
+	// newNoticePath is the address that stores a notice and needs a login.
 	newNoticePath = "/notices/new"
 	// writeCapability is what an account needs to write a notice. Administrators, editors and authors have it.
 	writeCapability = "access_admin"
