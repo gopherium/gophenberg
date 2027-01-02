@@ -259,7 +259,7 @@ func (r *run) apply(ctx context.Context) (State, error) {
 			err = s.run(ctx, &state)
 		}
 		if err != nil {
-			return State{}, r.putBack(s.name, err)
+			return State{}, r.putBack(s.name, withStoppedJobCode(ctx, err))
 		}
 	}
 	state.Step, state.Refused = StepSwitched, refusedBuildsWithout(r.foundState.Refused, r.targetBuild())

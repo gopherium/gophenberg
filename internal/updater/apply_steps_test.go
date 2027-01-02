@@ -5,6 +5,7 @@ package updater_test
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -425,6 +426,19 @@ func TestApplyBacksUpAReleaseThatRaisedTheMinimumVersionEvenWhenAskedToSkip(t *t
 	wantFile(t, filepath.Join(f.layout.Root, f.backupName()), dumpBody)
 }
 
+// leaveArchiveUnanswered makes the update site call onRequest for each archive asked of it and never send the archive.
+func (f *jobFixture) leaveArchiveUnanswered(onRequest func()) {
+	f.t.Helper()
+	testEnd := make(chan struct{})
+	f.t.Cleanup(func() { close(testEnd) })
+	f.site.onServe(func(path string) {
+		if strings.HasSuffix(path, ".tar.gz") {
+			onRequest()
+			<-testEnd
+		}
+	})
+}
+
 // stepCase is a step that fails: the change to the fixture or the job that makes it fail, the step, code and error.
 type stepCase struct {
 	change func(*jobFixture, *updater.Job)
@@ -638,6 +652,81 @@ func TestApplyPutsTheInstallRootBackWhenAStepFails(t *testing.T) {
 			wantRefused(t, err, failing.text)
 			f.wantPutBack(committed)
 			f.wantFailure(failing.step, failing.code, failing.text)
+		})
+	}
+}
+
+// stoppedJob is a job that is stopped in a step: how it is made to call stop there, its build, its step and its error.
+type stoppedJob struct {
+	job       func(f *jobFixture, stop context.CancelFunc) updater.Job
+	buildName string
+	step      updater.Step
+	text      string
+}
+
+// stoppedJobs are the jobs that are stopped before their switch, by the work under way.
+var stoppedJobs = map[string]stoppedJob{
+	"while it downloads the archive": {
+		job: func(f *jobFixture, stop context.CancelFunc) updater.Job {
+			f.leaveArchiveUnanswered(stop)
+			return f.job()
+		},
+		buildName: offered, step: updater.StepDownload, text: "updater: fetch the archive: ",
+	},
+	"while it writes a site build": {
+		job: func(f *jobFixture, stop context.CancelFunc) updater.Job {
+			job := f.linkedBuildJob(&programWriter{})
+			job.SiteBuild.WriteProgram = func(ctx context.Context, _ string) error {
+				stop()
+				return ctx.Err()
+			}
+			return job
+		},
+		buildName: linkedBuild, step: updater.StepStage,
+		text: "updater: write the build of Gophenberg " + linkedBuild + ": context canceled",
+	},
+	"while it asks the new build what it is": {
+		job: func(f *jobFixture, stop context.CancelFunc) updater.Job {
+			writer := &programWriter{program: linkedProgram(linkedBuild)}
+			job := f.linkedBuildJob(writer)
+			job.SiteBuild.WriteProgram = func(ctx context.Context, dir string) error {
+				defer stop()
+				return writer.write(ctx, dir)
+			}
+			return job
+		},
+		buildName: linkedBuild, step: updater.StepStage, text: "its about -json failed: context canceled",
+	},
+	"while it backs up the database": {
+		job: func(f *jobFixture, stop context.CancelFunc) updater.Job {
+			job := f.linkedBuildJob(&programWriter{program: linkedProgram(linkedBuild)})
+			job.SiteBuild.Check = func(context.Context, string) error {
+				stop()
+				return nil
+			}
+			return job
+		},
+		buildName: linkedBuild, step: updater.StepBackup, text: "updater: back up the database with",
+	},
+}
+
+func TestApplyRecordsThatAJobWasStoppedInsteadOfBlamingItsStep(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range stoppedJobs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newJobFixture(t)
+			writeState(t, f.layout, committed)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			_, err := tc.job(f, cancel).Apply(ctx)
+
+			wantRefused(t, err, tc.text)
+			f.wantStillRunning(committed)
+			f.wantFailureOn(tc.buildName, tc.step, updater.FailureStopped, tc.text)
 		})
 	}
 }

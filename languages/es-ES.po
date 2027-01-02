@@ -2248,6 +2248,10 @@ msgid "The update site refused the download. Try again later."
 msgstr "El sitio de actualizaciones ha rechazado la descarga. Inténtalo de nuevo más tarde."
 
 #, fuzzy
+msgid "The update was stopped before it ended, so nothing was installed. Try again."
+msgstr "La actualización se detuvo antes de terminar, así que no se ha instalado nada. Inténtalo de nuevo."
+
+#, fuzzy
 msgid "The update to %(to)s failed its start check, and Gophenberg cannot go back to %(from)s on its own."
 msgstr "La actualización a %(to)s no ha superado su comprobación de arranque, y Gophenberg no puede volver a %(from)s por su cuenta."
 

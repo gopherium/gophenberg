@@ -2086,6 +2086,9 @@ msgstr ""
 msgid "The update to Gophenberg %(version)s failed to complete. <retry>Please attempt the update again now</retry>."
 msgstr ""
 
+msgid "The update was stopped before it ended, so nothing was installed. Try again."
+msgstr ""
+
 msgid "The updates could not be read, so nothing can be updated here yet."
 msgstr ""
 

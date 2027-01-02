@@ -655,6 +655,10 @@ export function updateTemplates(): Record<string, string> {
 		),
 		update_refused: __('Gophenberg cannot start this update: %(reason)s', DOMAIN),
 		update_runs: __('Another update is currently in progress.', DOMAIN),
+		update_stopped: __(
+			'The update was stopped before it ended, so nothing was installed. Try again.',
+			DOMAIN,
+		),
 		update_unsigned: __(
 			'The downloaded update is not signed with a key Gophenberg trusts, so nothing was installed. Try again later.',
 			DOMAIN,

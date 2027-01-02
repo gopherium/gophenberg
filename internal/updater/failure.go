@@ -3,6 +3,7 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -31,6 +32,8 @@ const (
 	FailureBuildRejected FailureCode = "update_build_rejected"
 	// FailureBackup is a backup of the database that was not taken.
 	FailureBackup FailureCode = "update_backup_failed"
+	// FailureStopped is a job that was stopped before its switch.
+	FailureStopped FailureCode = "update_stopped"
 )
 
 // failureError is an error of a job that carries the code of its reason and reads as err does.
@@ -55,6 +58,14 @@ func failedWith(code FailureCode, err error) error {
 		return nil
 	}
 	return failureError{code: code, err: err}
+}
+
+// withStoppedJobCode returns err carrying the code of a stopped job once ctx is done, err as it is otherwise.
+func withStoppedJobCode(ctx context.Context, err error) error {
+	if ctx.Err() == nil {
+		return err
+	}
+	return failedWith(FailureStopped, err)
 }
 
 // readFailureOf returns err, a failed read of a source, carrying code unless a file of this server gave the error.
