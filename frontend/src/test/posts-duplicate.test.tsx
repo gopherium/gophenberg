@@ -5,6 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 
+import { typesQueryKey } from '../content/nav'
 import { holdWrite } from '../content/postWrites'
 import { gate } from './gate'
 import { holdReads, waitMarked } from './reloads'
@@ -379,6 +380,22 @@ test('closes the dialog once the list moves to another content type', async () =
 
 	expect(router.state.location.pathname).toBe('/content/page')
 	expect(screen.queryByRole('dialog', { name: 'Duplicate' })).not.toBeInTheDocument()
+})
+
+test('keeps the dialog open while the content types are read again after a failed read', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {})
+	server.use(http.get('/api/types', () => HttpResponse.json({}, { status: 500 })))
+	const client = renderAt('/content/post')
+	await screen.findByRole('link', { name: PUBLISHED.title })
+	const release = holdReads('/api/types', { items: [POST_TYPE] })
+
+	const dialog = await openDuplicate()
+
+	expect(client.isFetching({ queryKey: typesQueryKey })).toBe(1)
+	expect(dialog).toBeInTheDocument()
+	release()
+	await waitFor(() => expect(client.isFetching()).toBe(0))
+	expect(dialog).toBeInTheDocument()
 })
 
 test('offers no duplicate on an item in the trash', async () => {

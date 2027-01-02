@@ -14,6 +14,7 @@ import { plugins } from '../plugins'
 import { createAppRouter } from '../router'
 import { adminCanvas, findAdminMenu, findScreenList, screenHeadingTexts } from './adminFrame'
 import { gate } from './gate'
+import { DETAILS } from './groupFieldsFixtures'
 import { renderAt, renderWithRouterAt } from './render'
 import { warmPostsScreen } from './warm'
 
@@ -37,6 +38,25 @@ const builtInType = {
 
 /** A second type a test may make the default. */
 const pageType = { ...builtInType, key: 'page', singular_label: 'Page', plural_label: 'Pages', route_word: 'pages' }
+
+/**
+ * Records every title the browser tab takes until the test ends.
+ * @returns The titles, in the order the tab took them.
+ */
+function recordTabTitles(): string[] {
+	const titles: string[] = []
+	const observer = new MutationObserver(() => titles.push(document.title))
+	observer.observe(document.head, { childList: true, characterData: true, subtree: true })
+	onTestFinished(() => observer.disconnect())
+	return titles
+}
+
+/** Waits for three animation frames. */
+async function waitThreeFrames() {
+	for (let frame = 0; frame < 3; frame += 1) {
+		await new Promise((resolve) => requestAnimationFrame(resolve))
+	}
+}
 
 beforeEach(() => {
 	server.use(http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })))
@@ -188,6 +208,44 @@ test('keeps the focus on the menu row picked at an address no route serves under
 	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await waitFor(() => expect(router.state.status).toBe('idle'))
 	expect(row).toHaveFocus()
+})
+
+test('names the tab after the group once it loads, never after the kind of record', async () => {
+	const answer = gate()
+	server.use(
+		http.get('/api/groups', async () => {
+			await answer.held
+			return HttpResponse.json({ items: [DETAILS] })
+		}),
+	)
+	const tabTitles = recordTabTitles()
+	renderAt('/field-groups/3')
+	await screen.findByText('Loading field groups.')
+	await waitThreeFrames()
+
+	answer.release()
+
+	await waitFor(() => expect(document.title).toBe('Article details ‹ Gophenberg'))
+	expect(tabTitles).not.toContain('Field Group ‹ Gophenberg')
+})
+
+test('names the tab after the content type once the types load, never Content', async () => {
+	const answer = gate()
+	server.use(
+		http.get('/api/types', async () => {
+			await answer.held
+			return HttpResponse.json({ items: [builtInType, pageType] })
+		}),
+	)
+	const tabTitles = recordTabTitles()
+	renderAt('/content/page')
+	await screen.findByText('Loading the screen.')
+	await waitThreeFrames()
+
+	answer.release()
+
+	await waitFor(() => expect(document.title).toBe('Pages ‹ Gophenberg'))
+	expect(tabTitles).not.toContain('Content ‹ Gophenberg')
 })
 
 test('speaks the title of the screen a menu row opens', async () => {

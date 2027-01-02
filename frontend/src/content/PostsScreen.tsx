@@ -9,6 +9,7 @@ import {
 	ErrorNotice,
 	ListEmpty,
 	ListNoResults,
+	LoadingScreen,
 	Page,
 	offeredSize,
 	offeredView,
@@ -104,14 +105,14 @@ function usePostPage(typeKey: string, status: string, listingRequest: PostQuery)
 	const postsQuery = useQuery({
 		queryKey: ['posts', typeKey, status, postsRequest],
 		queryFn: () => listPosts(postsRequest),
-		enabled: !typesQuery.isPending,
+		enabled: typesQuery.isFetched,
 		placeholderData: (previousData, previousQuery) => (
 			readsList(previousQuery?.queryKey, typeKey, status) ? previousData : undefined
 		),
 	})
 	return {
 		postsQuery,
-		isRegistryPending: typesQuery.isPending,
+		isRegistryPending: !typesQuery.isFetched,
 		isTypeRegistered: typesQuery.data?.some((registeredType) => registeredType.key === typeKey) === true,
 	}
 }
@@ -257,16 +258,14 @@ function PostsEmpty({ view, status, addButton }: { view: OfferedView<View>, stat
 
 /**
  * Renders the rows of a type's list, or the failure of their read.
- * @param props - The type and status shown, the page query, whether the list waits for the type registry, the add
- *   button of an empty list, the list view, the view the columns draw, the columns, the settings, the row actions and
- *   whether a write reloads the list.
+ * @param props - The type and status shown, the page query, the add button of an empty list, the list view, the view
+ *   the columns draw, the columns, the settings, the row actions and whether a write reloads the list.
  * @returns The list, or the failure notice.
  */
 function PostsTable(props: {
 	contentType: ContentType
 	status: string
 	postsQuery: UseQueryResult<PostPage>
-	isRegistryPending: boolean
 	addButton: ReactNode
 	list: ListView<View>
 	view: OfferedView<View>
@@ -297,7 +296,7 @@ function PostsTable(props: {
 			renderItemLink={({ item, ...link }) => (
 				<Link to="/content/$typeKey/$postId/edit" params={{ typeKey: item.type, postId: item.id }} {...link} />
 			)}
-			isLoading={postsQuery.isPending || postsQuery.isPlaceholderData || props.isRegistryPending || props.isRefreshing}
+			isLoading={postsQuery.isPending || postsQuery.isPlaceholderData || props.isRefreshing}
 			getItemId={(post) => post.id}
 			searchLabel={sprintf(__('Search %(type)s…', 'gophenberg'), { type: pluralOf(contentType).toLowerCase() })}
 		/>
@@ -408,29 +407,34 @@ export function PostsScreen() {
 			listLabel={pluralOf(contentType)}
 			listRef={listRef}
 		>
-			<PostsTable
-				contentType={contentType}
-				status={status}
-				postsQuery={postsQuery}
-				isRegistryPending={isRegistryPending}
-				addButton={isTypeRegistered ? (
-					<AddNewButton contentType={contentType} createAutoDraftMutation={createAutoDraftMutation} size="default" />
-				) : null}
-				list={list}
-				view={view}
-				columns={columns}
-				settings={settings}
-				actions={actions}
-				isRefreshing={isRefreshing}
-			/>
-			<OpenPostDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
-			{trashEmptying.isConfirmOpen ? (
-				<EmptyTrashConfirm
-					count={trashTotal}
-					onConfirm={trashEmptying.emptyTrash}
-					onClose={trashEmptying.closeConfirm}
-				/>
-			) : null}
+			{isRegistryPending ? (
+				<LoadingScreen label={__('Loading the screen.', 'gophenberg')} />
+			) : (
+				<>
+					<PostsTable
+						contentType={contentType}
+						status={status}
+						postsQuery={postsQuery}
+						addButton={isTypeRegistered ? (
+							<AddNewButton contentType={contentType} createAutoDraftMutation={createAutoDraftMutation} size="default" />
+						) : null}
+						list={list}
+						view={view}
+						columns={columns}
+						settings={settings}
+						actions={actions}
+						isRefreshing={isRefreshing}
+					/>
+					<OpenPostDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
+					{trashEmptying.isConfirmOpen ? (
+						<EmptyTrashConfirm
+							count={trashTotal}
+							onConfirm={trashEmptying.emptyTrash}
+							onClose={trashEmptying.closeConfirm}
+						/>
+					) : null}
+				</>
+			)}
 		</Page>
 	)
 }
