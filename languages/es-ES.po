@@ -2228,8 +2228,8 @@ msgid "The check on %(date)s at %(time)s failed: %(error)s"
 msgstr "La comprobación del %(date)s a las %(time)s ha fallado: %(error)s"
 
 #, fuzzy
-msgid "The checksum of the downloaded update does not match the one the release names, so nothing was installed. Try again later."
-msgstr "La suma de verificación de la actualización descargada no coincide con la que indica la versión, así que no se ha instalado nada. Inténtalo de nuevo más tarde."
+msgid "The checksum of the downloaded update does not match the expected checksum, so nothing was installed. Try again later."
+msgstr "La suma de verificación de la actualización descargada no coincide con la esperada, así que no se ha instalado nada. Inténtalo de nuevo más tarde."
 
 #, fuzzy
 msgid "The next check runs in %(time)s."
@@ -2240,12 +2240,12 @@ msgid "The update failed before anything changed."
 msgstr "La actualización ha fallado antes de cambiar nada."
 
 #, fuzzy
-msgid "The update is larger than Gophenberg may download. Run update:status on the server to see the limit."
-msgstr "La actualización es más grande de lo que Gophenberg puede descargar. Ejecuta update:status en el servidor para ver el límite."
+msgid "The update is larger than the download limit of this site. Ask whoever looks after your site to raise GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB."
+msgstr "La actualización supera el límite de descarga de este sitio. Pide a quien gestione tu sitio que aumente GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB."
 
 #, fuzzy
-msgid "The update site refused the download. Try again later."
-msgstr "El sitio de actualizaciones ha rechazado la descarga. Inténtalo de nuevo más tarde."
+msgid "The update was not available for download. Try again later. If it keeps failing, run update:status on the server to see why."
+msgstr "La actualización no estaba disponible para su descarga. Inténtalo de nuevo más tarde. Si sigue fallando, ejecuta update:status en el servidor para ver el motivo."
 
 #, fuzzy
 msgid "The update was stopped before it ended, so nothing was installed. Try again."
@@ -3001,12 +3001,12 @@ msgid "The disk of the server is full. Free some space and try again."
 msgstr "El disco del servidor está lleno. Libera espacio e inténtalo de nuevo."
 
 #, fuzzy
-msgid "The download of the update did not finish. Check that the server can reach the internet and try again."
-msgstr "La descarga de la actualización no ha terminado. Comprueba que el servidor puede acceder a internet e inténtalo de nuevo."
+msgid "The download of the update did not finish. Try again later. If it keeps failing, run update:status on the server to see why."
+msgstr "La descarga de la actualización no se ha completado. Inténtalo de nuevo más tarde. Si sigue fallando, ejecuta update:status en el servidor para ver el motivo."
 
 #, fuzzy
-msgid "The downloaded update is not a release Gophenberg can use, so nothing was installed. Try again later."
-msgstr "La actualización descargada no es una versión que Gophenberg pueda usar, así que no se ha instalado nada. Inténtalo de nuevo más tarde."
+msgid "The downloaded update is not a release Gophenberg can use, so nothing was installed. Run update:status on the server to see why."
+msgstr "La actualización descargada no es una versión que Gophenberg pueda usar, así que no se ha instalado nada. Ejecuta update:status en el servidor para ver el motivo."
 
 #, fuzzy
 msgid "The downloaded update is not signed with a key Gophenberg trusts, so nothing was installed. Try again later."
