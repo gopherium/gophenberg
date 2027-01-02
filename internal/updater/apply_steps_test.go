@@ -452,7 +452,7 @@ var stepCases = map[string]stepCase{
 	"an archive whose checksum differs": {
 		change: func(f *jobFixture, _ *updater.Job) { f.site.replace(f.artifact, []byte("another archive")) },
 		step:   updater.StepDownload,
-		code:   updater.FailureChecksumMismatch,
+		code:   "update_checksum_mismatch",
 		text:   "refused the archive, its checksum is",
 	},
 	"an archive the site does not serve": {
@@ -461,20 +461,16 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepDownload,
-		code: updater.FailureDownloadUnavailable,
+		code: "update_download_unavailable",
 		text: "the site answered 404 Not Found",
 	},
 	"a download that does not end in time": {
 		change: func(f *jobFixture, job *updater.Job) {
 			job.Settings.DownloadTimeout = 200 * time.Millisecond
-			f.site.onServe(func(path string) {
-				if strings.HasSuffix(path, ".tar.gz") {
-					time.Sleep(400 * time.Millisecond)
-				}
-			})
+			f.leaveArchiveUnanswered(func() {})
 		},
 		step: updater.StepDownload,
-		code: updater.FailureDownloadStopped,
+		code: "update_download_stopped",
 		text: "updater: fetch the archive: ",
 	},
 	"a download that breaks off": {
@@ -483,7 +479,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepDownload,
-		code: updater.FailureDownloadStopped,
+		code: "update_download_stopped",
 		text: "updater: fetch the archive: unexpected EOF",
 	},
 	"a download the site sends on to plain HTTP": {
@@ -492,13 +488,13 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepDownload,
-		code: updater.FailureDownloadUnavailable,
+		code: "update_download_unavailable",
 		text: "refused a redirect to http://example.com" + archivePath + ", which is not https",
 	},
 	"an archive larger than the cap": {
 		change: func(_ *jobFixture, job *updater.Job) { job.Settings.DownloadCap = 1 },
 		step:   updater.StepDownload,
-		code:   updater.FailureArchiveTooLarge,
+		code:   "update_archive_too_large",
 		text:   "rejected the archive, larger than 1 bytes",
 	},
 	"an archive that is not gzip": {
@@ -507,7 +503,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureArchiveRejected,
+		code: "update_archive_rejected",
 		text: "refused the archive, which is not gzip",
 	},
 	"an archive that cannot be read": {
@@ -516,7 +512,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureArchiveRejected,
+		code: "update_archive_rejected",
 		text: "refused the archive, which cannot be read",
 	},
 	"an archive that ends inside a file": {
@@ -525,7 +521,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureArchiveRejected,
+		code: "update_archive_rejected",
 		text: "updater: unpack gophenberg: unexpected EOF",
 	},
 	"an archive with a file outside the build folder": {
@@ -534,7 +530,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureArchiveRejected,
+		code: "update_archive_rejected",
 		text: `its entry "../gophenberg" is outside the build folder`,
 	},
 	"an archive with a link": {
@@ -544,7 +540,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureArchiveRejected,
+		code: "update_archive_rejected",
 		text: `its entry "gophenberg" is a link`,
 	},
 	"an archive with a file no release holds": {
@@ -553,7 +549,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureArchiveRejected,
+		code: "update_archive_rejected",
 		text: `its entry "notes.txt" is not a file a release holds`,
 	},
 	"an archive no listed key signed": {
@@ -563,7 +559,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepDownload,
-		code: updater.FailureUnsigned,
+		code: "update_unsigned",
 		text: "refused the archive, no release or standby key the key list names signed it",
 	},
 	"an archive that holds no binary": {
@@ -572,7 +568,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureArchiveRejected,
+		code: "update_archive_rejected",
 		text: "refused the archive, which holds no gophenberg binary",
 	},
 	"a build that names another version": {
@@ -582,7 +578,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: `rejected the build of Gophenberg 0.21.0, its about -json names version "0.21.1", build "0.21.1" and ` +
 			`stamp "official"`,
 	},
@@ -593,7 +589,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: `names version "0.21.0", build "0.21.0-plugins-3fa9c1d2e4b7" and stamp "official"`,
 	},
 	"a build that is not official": {
@@ -603,7 +599,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: `its about -json names version "0.21.0", build "0.21.0" and stamp ""`,
 	},
 	"a build that cannot run": {
@@ -613,7 +609,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: "rejected the build of Gophenberg 0.21.0, its about -json failed: exit status 3",
 	},
 	"a backup that fails": {
@@ -621,7 +617,7 @@ var stepCases = map[string]stepCase{
 			job.Settings.PgDump = newFakeDump(f.t, "pg_dump (PostgreSQL) 99.0", 2).bin
 		},
 		step: updater.StepBackup,
-		code: updater.FailureBackup,
+		code: "update_backup_failed",
 		text: "updater: back up the database with",
 	},
 	"a previous link it cannot replace": {
@@ -726,7 +722,7 @@ func TestApplyRecordsThatAJobWasStoppedInsteadOfBlamingItsStep(t *testing.T) {
 
 			wantRefused(t, err, tc.text)
 			f.wantStillRunning(committed)
-			f.wantFailureOn(tc.buildName, tc.step, updater.FailureStopped, tc.text)
+			f.wantFailureOn(tc.buildName, tc.step, "update_stopped", tc.text)
 		})
 	}
 }
@@ -744,7 +740,7 @@ func TestApplyRecordsOnlyTheLatestFailure(t *testing.T) {
 
 	wantRefused(t, err, "refused the archive, its checksum is")
 	f.wantPutBack(committed)
-	f.wantFailure(updater.StepDownload, updater.FailureChecksumMismatch, "refused the archive, its checksum is")
+	f.wantFailure(updater.StepDownload, "update_checksum_mismatch", "refused the archive, its checksum is")
 }
 
 func TestApplyClearsTheFailureAnEarlierJobRecorded(t *testing.T) {

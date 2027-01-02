@@ -216,7 +216,7 @@ func TestApplyStopsTheCheckOfABuildFolderThatDoesNotAnswerInTime(t *testing.T) {
 	want := "its about -json did not answer within 100ms, the time GOPHENBERG_UPDATE_VERIFY_TIMEOUT allows"
 	wantRefused(t, err, want)
 	f.wantStillRunning(updater.State{})
-	f.wantFailureOn(running, updater.StepStage, updater.FailureBuildRejected, want)
+	f.wantFailureOn(running, updater.StepStage, "update_build_rejected", want)
 }
 
 // siteBuildRejection is a job to a site build the plan rejects: the change that makes it and what its error holds.
@@ -461,28 +461,28 @@ var siteBuildStepFailures = map[string]siteBuildStepFailure{
 		change: func(_ *jobFixture, _ *updater.Job, writer *programWriter) {
 			writer.err = &fs.PathError{Op: "write", Path: "gophenberg", Err: syscall.ENOSPC}
 		},
-		step: updater.StepStage, code: updater.FailureDiskFull,
+		step: updater.StepStage, code: "update_disk_full",
 		text: ": write gophenberg: no space left on device",
 	},
 	"a program that names another version": {
 		change: changeToProgram(aboutScriptWithBuildName(offered, linkedBuild, "linked")), step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: "updater: rejected the build of Gophenberg " + linkedBuild + `, its about -json names version "0.21.0", ` +
 			`build "` + linkedBuild + `" and stamp "linked"`,
 	},
 	"a program that names other plugins": {
 		change: changeToProgram(linkedProgram(otherLinkedBuild)), step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: `names version "0.20.0", build "` + otherLinkedBuild + `" and stamp "linked"`,
 	},
 	"a program that names no build": {
 		change: changeToProgram(aboutScript(running, "linked", 0)), step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: `names version "0.20.0", build "0.20.0" and stamp "linked"`,
 	},
 	"a program with the stamp of official builds": {
 		change: changeToProgram(aboutScriptWithBuildName(running, linkedBuild, "official")), step: updater.StepStage,
-		code: updater.FailureBuildRejected,
+		code: "update_build_rejected",
 		text: `names version "0.20.0", build "` + linkedBuild + `" and stamp "official"`,
 	},
 	"a program that does not answer in time": {
@@ -490,13 +490,13 @@ var siteBuildStepFailures = map[string]siteBuildStepFailure{
 			f.env["GOPHENBERG_UPDATE_VERIFY_TIMEOUT"] = "100ms"
 			job.Settings, writer.program = settingsOf(f.t, f.env), silentProgram
 		},
-		step: updater.StepStage, code: updater.FailureBuildRejected,
+		step: updater.StepStage, code: "update_build_rejected",
 		text: "updater: rejected the build of Gophenberg " + linkedBuild + ", its about -json did not answer within 100ms, " +
 			"the time GOPHENBERG_UPDATE_VERIFY_TIMEOUT allows",
 	},
 	"a program whose child keeps its output open": {
 		change: changeToProgram(strings.Replace(linkedProgram(linkedBuild), "\n", "\nsleep 30 &\n", 1)),
-		step:   updater.StepStage, code: updater.FailureBuildRejected,
+		step:   updater.StepStage, code: "update_build_rejected",
 		text: "its about -json failed: exec: WaitDelay expired before I/O complete",
 	},
 	"a file that cannot be saved to disk": {
@@ -523,7 +523,7 @@ var siteBuildStepFailures = map[string]siteBuildStepFailure{
 		change: func(f *jobFixture, job *updater.Job, _ *programWriter) {
 			job.Settings.PgDump = newFakeDump(f.t, "pg_dump (PostgreSQL) 99.0", 2).bin
 		},
-		step: updater.StepBackup, code: updater.FailureBackup, text: "updater: back up the database with",
+		step: updater.StepBackup, code: "update_backup_failed", text: "updater: back up the database with",
 		isBuildKept: true,
 	},
 }
@@ -619,7 +619,7 @@ func TestApplyKeepsTheOfficialBuildWhenASwitchBackToItStops(t *testing.T) {
 			job.Settings.PgDump = newFakeDump(f.t, "pg_dump (PostgreSQL) 99.0", 2).bin
 			_, err := job.Apply(f.t.Context())
 			wantRefused(f.t, err, "updater: back up the database with")
-			f.wantFailureOn(running, updater.StepBackup, updater.FailureBackup, "updater: back up the database with")
+			f.wantFailureOn(running, updater.StepBackup, "update_backup_failed", "updater: back up the database with")
 		},
 		"a job after a switch back that stopped": func(f *jobFixture) {
 			writeState(f.t, f.layout, updater.State{Step: updater.StepBackup, From: otherLinkedBuild, To: running})
@@ -731,7 +731,7 @@ func TestApplyNamesTheFolderOfAnOfficialBuildThatIsGone(t *testing.T) {
 		"Gophenberg 0.20.0, its about -json failed: "
 	wantRefused(t, err, want)
 	f.wantStillRunning(updater.State{})
-	f.wantFailureOn(running, updater.StepStage, updater.FailureBuildRejected, want)
+	f.wantFailureOn(running, updater.StepStage, "update_build_rejected", want)
 }
 
 func TestApplyReportsAVersionsFolderItCannotWriteOnceItPlanned(t *testing.T) {

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"syscall"
 	"testing"
@@ -42,6 +44,18 @@ func TestCopyBlamesTheDownloadOnlyForWhatTheSiteDid(t *testing.T) {
 				t.Errorf("copy() = %v with the code %q, want an error with the code %q", err, got, test.code)
 			}
 		})
+	}
+}
+
+func TestFollowHTTPSSaysThatADownloadWithTooManyRedirectsIsUnavailable(t *testing.T) {
+	t.Parallel()
+
+	request := httptest.NewRequest(http.MethodGet, "https://example.com/gophenberg.tar.gz", nil)
+
+	err := followHTTPS(request, make([]*http.Request, maxRedirects))
+
+	if code := failureCodeOf(err); code != FailureDownloadUnavailable {
+		t.Errorf("followHTTPS() = %v with the code %q, want the code %q", err, code, FailureDownloadUnavailable)
 	}
 }
 

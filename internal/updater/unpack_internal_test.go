@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"io"
 	"io/fs"
 	"path/filepath"
@@ -51,8 +52,8 @@ func TestUnpackGivesAFailingDiskNoCode(t *testing.T) {
 			brokenArchive := io.MultiReader(bytes.NewReader(archive[:readableBytes]), iotest.ErrReader(diskError))
 			err := Unpack(brokenArchive, filepath.Join(t.TempDir(), "0.21.0"))
 
-			if got := failureCodeOf(err); err == nil || got != "" {
-				t.Errorf("Unpack() = %v with the code %q, want an error without a code", err, got)
+			if got := failureCodeOf(err); !errors.Is(err, syscall.EIO) || got != "" {
+				t.Errorf("Unpack() = %v with the code %q, want the error of the disk with no code", err, got)
 			}
 		})
 	}
