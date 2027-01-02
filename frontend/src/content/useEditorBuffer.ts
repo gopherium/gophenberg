@@ -87,14 +87,9 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const shownFields = useMemo(() => shownValues(declaredFields, fields), [declaredFields, fields])
 	const [openingBlocks] = useState(() => parse(post.content))
 	const [savedValues, setSavedValues] = useState(() => ({
-		title: post.title,
+		...savedValuesOf(post),
 		content: contentOfBlocks(openingBlocks),
-		slug: post.slug,
-		parentId: post.parentId,
-		excerpt: post.excerpt,
 		status: openingStatus,
-		fields: post.fields,
-		publishedAt: post.publishedAt,
 	}))
 	const slugToSave = typedSlug ?? savedValues.slug
 	const history = useStateWithHistory<Block[]>(openingBlocks)
@@ -126,16 +121,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	 * @param valuesAtStart - The panel values when the write started, with the saved value of every hidden field.
 	 */
 	function adoptSavedPost(savedPost: PostDetail, valuesAtStart: PanelValuesAtStart) {
-		setSavedValues({
-			title: savedPost.title,
-			content: savedPost.content,
-			slug: savedPost.slug,
-			parentId: savedPost.parentId,
-			excerpt: savedPost.excerpt,
-			status: savedPost.status,
-			fields: savedPost.fields,
-			publishedAt: savedPost.publishedAt,
-		})
+		setSavedValues(savedValuesOf(savedPost))
 		setStatus((currentStatus) => valueAfterSave(currentStatus, valuesAtStart.status, savedPost.status))
 		setTypedSlug((currentTypedSlug) => valueAfterSave(currentTypedSlug, valuesAtStart.typedSlug, null))
 		setParentId((currentParentId) => valueAfterSave(currentParentId, valuesAtStart.parentId, savedPost.parentId))
@@ -218,6 +204,16 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			setVersion(autosave.savedAt)
 		},
 	}
+}
+
+/**
+ * Returns the values of a stored post the buffer compares its own with.
+ * @param post - The post as the server last reported it.
+ * @returns The values.
+ */
+function savedValuesOf(post: PostDetail): PostValues & Pick<PostDetail, 'publishedAt'> {
+	const { title, content, slug, parentId, excerpt, status, fields, publishedAt } = post
+	return { title, content, slug, parentId, excerpt, status, fields, publishedAt }
 }
 
 /**
