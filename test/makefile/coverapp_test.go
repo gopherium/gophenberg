@@ -93,12 +93,12 @@ func uncoveredBlocks(profile string) []string {
 	return blocks
 }
 
-// binaryNames returns the names of the files in the folder under root.
-func binaryNames(t *testing.T, root string, folder ...string) []string {
+// fileNames returns the names of the files in the folder under root.
+func fileNames(t *testing.T, root string, folder ...string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(append([]string{root}, folder...)...))
 	if err != nil {
-		t.Fatalf("reading the folder of the binaries: %v", err)
+		t.Fatalf("listing the files: %v", err)
 	}
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
@@ -146,7 +146,7 @@ func TestMakeCoverAppMeasuresTheProgramThroughItsTestsAndItsBinary(t *testing.T)
 		t.Errorf("make cover-app left %v uncovered, want the program's own run counted beside the tests", blocks)
 	}
 	for _, coverPackage := range []string{
-		"example.com/site/sdk", "example.com/site/cmd/doclint",
+		"example.com/site/sdk", "example.com/site/cmd/doclint", "example.com/site/cmd/licensetool",
 		"example.com/site/cmd/pluginwire", "example.com/site/cmd/releasetool", "example.com/site/cmd/storetool",
 	} {
 		if strings.Contains(profile, coverPackage) || strings.Contains(out, coverPackage) {
@@ -213,13 +213,14 @@ func TestMakeCoverAndCoverAppBuildOnlyTheirOwnCoverageBinaries(t *testing.T) {
 
 	root := appRepo(t, true)
 	coverOut, coverErr := makeIn(t, root, false, "cover")
-	coverBinaries := binaryNames(t, root, ".covdata", "bin")
+	coverBinaries := fileNames(t, root, ".covdata", "bin")
 	coverAppOut, coverAppErr := makeIn(t, root, false, "cover-app")
-	coverAppBinaries := binaryNames(t, root, ".covdata", "app", "bin")
+	coverAppBinaries := fileNames(t, root, ".covdata", "app", "bin")
 
-	if coverErr != nil || !slices.Equal(coverBinaries, []string{"doclint", "pluginwire", "releasetool", "storetool"}) {
-		t.Errorf("make cover = %v and built %v with output %q, want the four tool binaries",
-			coverErr, coverBinaries, coverOut)
+	wantCoverBinaries := []string{"doclint", "licensetool", "pluginwire", "releasetool", "storetool"}
+	if coverErr != nil || !slices.Equal(coverBinaries, wantCoverBinaries) {
+		t.Errorf("make cover = %v and built %v with output %q, want the tool binaries %v",
+			coverErr, coverBinaries, coverOut, wantCoverBinaries)
 	}
 	if coverAppErr != nil || !slices.Equal(coverAppBinaries, []string{"gophenberg"}) {
 		t.Errorf("make cover-app = %v and built %v with output %q, want only the program's binary",
@@ -247,9 +248,9 @@ func TestMakeCoverAndCoverAppSplitEveryBackendPackageBetweenThem(t *testing.T) {
 	packagesOfCoverApp := testedPackages(t, root, "cover-app")
 
 	wantCoverPackages := []string{
-		"example.com/site", "example.com/site/cmd/doclint", "example.com/site/cmd/pluginwire",
-		"example.com/site/cmd/releasetool", "example.com/site/cmd/storetool", "example.com/site/internal/app/sub",
-		"example.com/site/internal/postgres", "example.com/site/internal/server",
+		"example.com/site", "example.com/site/cmd/doclint", "example.com/site/cmd/licensetool",
+		"example.com/site/cmd/pluginwire", "example.com/site/cmd/releasetool", "example.com/site/cmd/storetool",
+		"example.com/site/internal/app/sub", "example.com/site/internal/postgres", "example.com/site/internal/server",
 	}
 	wantCoverAppPackages := []string{
 		"example.com/site/cmd/gophenberg", "example.com/site/internal/app", "example.com/site/test/features",

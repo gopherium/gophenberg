@@ -6,8 +6,12 @@ Gophenberg is licensed under the Apache License 2.0, in LICENSE.
 Release archives, stores and images carry a built admin app that bundles
 @wordpress/* packages licensed under GPL-2.0-or-later. That bundle is conveyed
 under the terms of the GPLv3, in LICENSES/GPL-3.0.txt. Its source is the
-matching tag at https://github.com/gopherium/gophenberg.
+matching tag at https://github.com/gopherium/gophenberg, and the source of the
+@wordpress/* packages is at https://github.com/WordPress/gutenberg.
 
-A store also carries the compiler, the linker and the compiled standard library
-of Go. They are licensed under the terms in LICENSES/Go-LICENSE.txt, with the
-patent grant in LICENSES/Go-PATENTS.txt.
+They also carry the compiled standard library of Go, and a store carries the
+compiler and the linker of Go too. Go is licensed under the terms in
+LICENSES/Go-LICENSE.txt, with the patent grant in LICENSES/Go-PATENTS.txt.
+
+The license texts of the other Go libraries are in LICENSES/Go-libraries.txt,
+and those of the npm packages in the admin app in LICENSES/npm-packages.txt.

@@ -187,13 +187,15 @@ Every release also publishes the binary itself, packed for Linux on
 `amd64` and `arm64` and for macOS on Apple chips, such as
 `gophenberg_%VERSION%_linux_amd64.tar.gz`. An archive holds the
 `gophenberg` binary with the admin inside, `release.json`, which
-`gophenberg about -json` also prints, and the license files.
+`gophenberg about -json` also prints, and
+[the license texts](/legal/licensing/#the-license-texts-in-a-release)
+of the libraries in it.
 
 A release also publishes two stores,
 `gophenberg-store_%VERSION%_linux_amd64.tar.gz` and
 `gophenberg-store_%VERSION%_linux_arm64.tar.gz`. A store holds the
 compiled parts of that version, the compiler and the linker of Go, and
-the license files. A server uses it to
+the same license texts. A server uses it to
 [install a plugin](/self-hosting/commands/#plugininstall), and that
 command downloads the store by itself. A store holds no `gophenberg`
 program, so you do not need one to run Gophenberg.

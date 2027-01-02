@@ -131,11 +131,13 @@ release-archives:
 	$(MAKE) build-release RELEASE_PLATFORMS="$(sort $(RELEASE_TARGETS) $(RELEASE_HOST))"
 	about="$$("$(RELEASE_DIR)/$$(go env GOOS)_$$(go env GOARCH)/gophenberg" about -json)" && \
 	version="$$(printf '%s' "$$about" | jq -r .version)" && \
+	rm -f $(foreach target,$(RELEASE_TARGETS),"$(RELEASE_DIR)/gophenberg_$${version}_$(subst /,_,$(target)).tar.gz") && \
 	for platform in $(RELEASE_TARGETS); do \
 		folder="$(RELEASE_DIR)/$${platform%/*}_$${platform#*/}"; \
 		printf '%s' "$$about" | jq --arg platform "$$platform" --arg notes "$(RELEASE_NOTES_URL)/v$$version" \
 			'. + {platform: $$platform, notes: $$notes}' > "$$folder/release.json" && \
-		cp LICENSE NOTICE "$$folder/" && rm -rf "$$folder/LICENSES" && cp -R LICENSES "$$folder/LICENSES" && \
+		cp LICENSE NOTICE "$$folder/" && rm -rf "$$folder/LICENSES" && \
+		go run ./cmd/licensetool -program "$$folder/gophenberg" -out "$$folder/LICENSES" && \
 		$(RELEASE_TAR) -C "$$folder" \
 			-cf "$(RELEASE_DIR)/gophenberg_$${version}_$${platform%/*}_$${platform#*/}.tar.gz" \
 			LICENSE LICENSES NOTICE gophenberg release.json || exit 1; \
@@ -150,10 +152,8 @@ release-store: $(filter build-release release-archives,$(MAKECMDGOALS))
 	store="$(RELEASE_DIR)/gophenberg-store_$${version}_$$platform" && archive="$$store.tar.gz" && \
 	rm -rf "$$store" "$$archive" "$$archive.partial" && \
 	go run ./cmd/storetool -program "$$program" -out "$$store" && \
-	cp LICENSE NOTICE "$$store/" && cp -R LICENSES "$$store/LICENSES" && \
-	for name in LICENSE PATENTS; do \
-		install -m 644 "$$(go env GOROOT)/$$name" "$$store/LICENSES/Go-$$name.txt" || exit 1; \
-	done && \
+	go run ./cmd/licensetool -program "$$program" -out "$$store/LICENSES" && \
+	cp LICENSE NOTICE "$$store/" && \
 	{ $(RELEASE_TAR) -C "$$store" -cf "$$archive.partial" $$(ls "$$store") && mv "$$archive.partial" "$$archive" || \
 		{ rm -f "$$archive.partial"; exit 1; }; }
 
@@ -230,7 +230,7 @@ cover:
 	rm -rf $(COVERDATA)
 	mkdir -p $(COVERDATA)/bin $(COVERDATA)/counters
 	go build -cover -covermode=atomic -coverpkg=./cmd/... -o $(COVERDATA)/bin \
-		./cmd/doclint ./cmd/pluginwire ./cmd/releasetool ./cmd/storetool
+		./cmd/doclint ./cmd/licensetool ./cmd/pluginwire ./cmd/releasetool ./cmd/storetool
 	GOPHENBERG_COVER_BINDIR=$(CURDIR)/$(COVERDATA)/bin \
 	GOPHENBERG_COVER_GOCOVERDIR=$(CURDIR)/$(COVERDATA)/counters \
 	go test -cover -covermode=atomic $(GOTESTFLAGS) $(COVERPKGS) -args -test.gocoverdir=$(CURDIR)/$(COVERDATA)/counters

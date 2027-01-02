@@ -8,6 +8,7 @@ import { defaultExclude } from 'vitest/config'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+import { licenseTexts } from './scripts/licenseTexts.ts'
 import { adminBasepath } from './src/basepath.js'
 
 const backend = process.env.GOPHENBERG_API || 'http://localhost:8081'
@@ -46,9 +47,18 @@ const packageStore = realpathSync(fileURLToPath(new URL('../node_modules', impor
 /** The frontend SDK sources beside this config. */
 const sdkSources = fileURLToPath(new URL('../sdk/frontend', import.meta.url))
 
+/** The license texts of packages that ship none, in files called after the package. */
+const licenseTextsFolder = fileURLToPath(new URL('./licenses', import.meta.url))
+
 export default defineConfig({
 	base: adminBasepath + '/',
-	plugins: [react(), dsTokenFallbacks(), godminSingleCopy(), godminStylesheetFirst()],
+	plugins: [
+		react(),
+		dsTokenFallbacks(),
+		godminSingleCopy(),
+		godminStylesheetFirst(),
+		licenseTexts(licenseTextsFolder),
+	],
 	resolve: {
 		alias: mediaWorkerStubs,
 		dedupe: [

@@ -743,7 +743,7 @@ store brings the compiler and the linker of Go. The command downloads
 the parts and links them, which means it joins them into one program:
 
 ```text
-downloading the store of Gophenberg 1.4.1, 78 MB at most
+downloading the store of Gophenberg 1.4.1, 73 MB at most
 downloading the plugin events 1.0.0, 1 MB at most
 linking Gophenberg 1.4.1 with events 1.0.0
 installed the plugin events 1.0.0

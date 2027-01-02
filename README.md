@@ -84,3 +84,7 @@ Gophenberg is free and open-source software under the
 Built frontend artifacts bundle `@wordpress/*` packages licensed under
 GPL-2.0-or-later. Those combined bundles are conveyed under the terms of the
 GPLv3, while all original source files in this repository remain Apache-2.0.
+
+Every release carries
+[the license texts](https://docs.gophenberg.org/legal/licensing/#the-license-texts-in-a-release)
+of the Go libraries and npm packages in it.

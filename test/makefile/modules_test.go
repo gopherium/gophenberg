@@ -45,6 +45,7 @@ func moduleRepo(t *testing.T, doesSDKPass, hasWorkspaceFile bool) string {
 		"site_test.go":                 "package site\n\nimport \"testing\"\n\nfunc TestSite(t *testing.T) {}\n",
 		"cmd/gophenberg/main.go":       "package main\n\nfunc main() {}\n",
 		"cmd/doclint/main.go":          "package main\n\nfunc main() {}\n",
+		"cmd/licensetool/main.go":      "package main\n\nfunc main() {}\n",
 		"cmd/pluginwire/main.go":       "package main\n\nfunc main() {}\n",
 		"cmd/releasetool/main.go":      "package main\n\nfunc main() {}\n",
 		"cmd/storetool/main.go":        "package main\n\nfunc main() {}\n",

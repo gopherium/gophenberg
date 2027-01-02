@@ -30,6 +30,31 @@ GPL-3.0, and Apache-2.0 is compatible with GPL-3.0. The practical
 consequence: **built bundles are conveyed under GPLv3 terms**,
 while every original source file stays Apache-2.0.
 
+## The license texts in a release
+
+A release holds code of other projects too: Go itself, the Go
+libraries the server uses and the npm packages in the admin. Most of
+their licenses ask the same of everyone who passes the code on, which
+is to pass the license text on with it.
+
+So each release archive and each store has a folder `LICENSES` with
+the texts. In the container image the folder is
+`/usr/share/doc/gophenberg/LICENSES`.
+
+| File | What it holds |
+| --- | --- |
+| `GPL-3.0.txt` | The GNU General Public License, for the built admin |
+| `Go-LICENSE.txt`, `Go-PATENTS.txt` | The license of Go and its patent grant |
+| `Go-libraries.txt` | The license text of each Go library in the program |
+| `npm-packages.txt` | The license text of each npm package in the admin, and the copyright notices in its files |
+
+Every site also serves the last one at `/admin/licenses.txt`, because a
+browser downloads the admin.
+
+If you build Gophenberg yourself and pass it on, the texts go with it.
+`make release-archives` and `docker build` add them for you. Both stop
+at a library without a license text and name it.
+
 ## What this means for your code
 
 - **A plugin's Go code** is written against the Apache-2.0 SDK
