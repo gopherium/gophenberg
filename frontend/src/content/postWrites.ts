@@ -50,11 +50,22 @@ export function heldWrites(client: QueryClient, itemId: string): Promise<unknown
 }
 
 /**
- * Returns a promise settling once every write held for an item has answered.
+ * Returns a promise settling once every write held for an item has answered, or once a time limit passes.
  * @param client - The query client the writes belong to.
  * @param itemId - The item to wait for.
+ * @param limit - The time limit in milliseconds, Infinity for none.
  * @returns The promise.
  */
-export function writesSettled(client: QueryClient, itemId: string): Promise<unknown> {
-	return heldWrites(client, itemId) ?? Promise.resolve()
+export function writesSettled(client: QueryClient, itemId: string, limit = Infinity): Promise<unknown> {
+	const writes = heldWrites(client, itemId) ?? Promise.resolve()
+	if (!Number.isFinite(limit)) {
+		return writes
+	}
+	return new Promise<void>((resolve) => {
+		const timer = setTimeout(resolve, limit)
+		void writes.then(() => {
+			clearTimeout(timer)
+			resolve()
+		})
+	})
 }

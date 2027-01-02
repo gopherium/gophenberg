@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
 import { gate } from './gate'
 import { storedPost } from './postFixture'
-import { renderAt } from './render'
+import { adminUser, renderAt } from './render'
+import { writeLimitIntoPage } from './siteSettings'
 import { restoreRealTimers } from './timers'
 
 const EDITOR_PATH = `/content/post/${storedPost.id}/edit`
@@ -17,6 +18,8 @@ const AUTOSAVE_INTERVAL = 60000
 const AUTOSAVED_AT = '2026-07-28T10:00:00Z'
 
 const SAVED_AT = '2026-07-28T11:00:00Z'
+
+const WRITE_LIMIT = 30000
 
 const CONFLICT_MESSAGE = 'This post changed elsewhere. Reload before saving again.'
 
@@ -50,14 +53,14 @@ interface ServerState {
 }
 
 /**
- * Serves a post that takes saves and autosaves only over its newest version, as the server does.
+ * Serves a draft of the signed-in author that takes saves and autosaves only over its newest version.
  * @param autosaveAnswerGate - What the server waits for between storing an autosave and answering it.
  * @param autosaveStatus - The status code an autosave is answered with.
  * @returns The state of the fake server, which a test may change.
  */
 function servePost(autosaveAnswerGate: Promise<void>, autosaveStatus = 200): ServerState {
 	const state: ServerState = {
-		post: { ...storedPost, fields: { color: 'red' } },
+		post: { ...storedPost, author_id: adminUser.id, fields: { color: 'red' } },
 		savedChanges: [],
 		conflictCount: 0,
 		autosaveCount: 0,
@@ -67,7 +70,8 @@ function servePost(autosaveAnswerGate: Promise<void>, autosaveStatus = 200): Ser
 		http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(state.post)),
 		http.post(`/api/content/${storedPost.id}/autosave`, async ({ request }) => {
 			const { updated_at: version, ...autosavedValues } = (await request.json()) as Record<string, unknown>
-			const target = version === state.post.updated_at ? 'post' : 'autosave'
+			const isOwnDraft = state.post.status === 'draft' && state.post.author_id === adminUser.id
+			const target = isOwnDraft && version === state.post.updated_at ? 'post' : 'autosave'
 			if (target === 'post') {
 				state.post = { ...state.post, ...autosavedValues, updated_at: AUTOSAVED_AT }
 			}
@@ -195,4 +199,37 @@ test.each([
 	expect(await screen.findByText(CONFLICT_MESSAGE)).toBeInTheDocument()
 	expect(state.conflictCount).toBe(1)
 	expect(state.savedChanges).toEqual([])
+})
+
+test.each([
+	{ postName: 'a published post', postValues: { status: 'published' }, buttonName: 'Update' },
+	{ postName: 'a draft of somebody else', postValues: { author_id: storedPost.author_id }, buttonName: 'Save draft' },
+])('says at once that $postName changed elsewhere during an autosave', async ({ postValues, buttonName }) => {
+	const answerGate = gate()
+	const state = servePost(answerGate.held)
+	state.post = { ...state.post, ...postValues }
+	await autosaveTitle(state)
+	state.post = { ...state.post, ...RIVAL_CHANGES }
+
+	await pressSaveOverOldVersion(state, buttonName)
+
+	expect(await screen.findByText(CONFLICT_MESSAGE)).toBeInTheDocument()
+	answerGate.release()
+	cleanup()
+	await waitFor(() => expect(state.autosaveCount).toBe(2))
+})
+
+test('waits for its own autosave until the time limit of a write and still takes a later answer', async () => {
+	writeLimitIntoPage(String(WRITE_LIMIT))
+	const answerGate = gate()
+	const state = servePost(answerGate.held)
+	await autosaveTitle(state)
+	await pressSaveOverOldVersion(state, 'Save draft')
+	expect(screen.queryByText(CONFLICT_MESSAGE)).not.toBeInTheDocument()
+
+	await advanceClock(WRITE_LIMIT)
+	expect(await screen.findByText(CONFLICT_MESSAGE)).toBeInTheDocument()
+
+	answerGate.release()
+	expect(await screen.findByText('Saved')).toBeInTheDocument()
 })
