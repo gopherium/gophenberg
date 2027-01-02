@@ -56,8 +56,10 @@ why: *Invalid email or password.*, *Too many attempts. Please wait
 a minute and try again.*, or *Login failed, please try again.* for
 anything else, including the server being unreachable.
 
-Once signed in, the navigation shows your name with a log out
-control. The running version shows on
+Once signed in, the **Account** button at the end of the bar across the
+top shows your initials. Press it and pick **Log out** to sign out. The
+**Menu** button at the start of the bar hides the admin menu and shows
+it again. On a phone it opens the menu. The running version shows on
 [the Updates screen](/self-hosting/updates-and-backups/#the-updates-screen),
 which opens for a role carrying `update_core`.
 
@@ -181,11 +183,11 @@ new link with **Resend invitation**. An account whose role nothing
 declares any more needs a new role from **Change role** before
 Enable shows.
 
-**Adding a user** starts from **Add User** at the top of the list.
-The page says *Create a brand new user and add them to this site.*
-and asks for an email, a name and a role. Email and Name are marked
-*(Required)*. There is no password field. Add User sends the person
-an invitation, and they choose their own password from the
+**Adding a user** starts from **Add** at the top of the list. The
+**Add User** page says *Create a brand new user and add them to this
+site.* and asks for an email, a name and a role. Email and Name are
+marked *(Required)*. There is no password field. Add User sends the
+person an invitation, and they choose their own password from the
 activation link in it, as
 [accepting an invitation](#accepting-an-invitation) shows. Until
 then the account reads Invited.
