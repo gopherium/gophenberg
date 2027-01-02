@@ -231,7 +231,8 @@ sudo gophenberg server:install
 ```
 
 It needs no flag and asks nothing. It writes the units, the site's
-`.env` and Caddy's site again, then restarts the site.
+`.env`, the `gophenberg` command and Caddy's site again, then restarts
+the site.
 [The server.env file](/self-hosting/configuration/#the-serverenv-file)
 shows the file, and
 [the site's .env on a server install](/self-hosting/configuration/#the-sites-env-on-a-server-install)
@@ -292,6 +293,58 @@ gophenberg: restarted the site to start the new build
 Before it restarts, it clears the site's failed state, so restarts you
 made earlier never count against [the start limit](#the-start-limit).
 
+### A lost connection
+
+Your SSH connection can end while `update:apply` or a plugin command
+runs. What happens next depends on the `sudo` of the server:
+
+- On Ubuntu 24.04, Ubuntu 26.04 and Debian 12, the command goes on
+  without you. It finishes its work and restarts the site.
+- On Debian 13, `sudo` stops the command about a second later. If it
+  had not switched builds yet, the site stays as it was.
+
+Sign in again and look for your change. After a plugin command, ask
+for the plugins. After `update:apply`, ask for the last update:
+
+```sh
+sudo gophenberg plugin:list
+sudo gophenberg update:status
+```
+
+Read the line `last update` first. `plugin:list` shows it only when
+the last change of the plugins was not kept. After `update:apply`, it
+is about your update only when it names the new version:
+
+- **It says `got as far as`.** The command still runs or stopped
+  there, so run it again. While the first one still runs, the second
+  one stops with `another update runs` and changes nothing.
+- **It says `waits for the new build to start`.** See since when the
+  site runs, with `sudo systemctl status gophenberg`. When it runs
+  since before your command, nobody restarted it, so run
+  `sudo systemctl restart gophenberg`. Otherwise the new build is
+  still starting. Wait then, since each restart uses up one of the
+  tries [the boot guard](/self-hosting/updates-and-backups/#the-boot-guard)
+  counts.
+- **It says `raised the minimum version`.** The new build failed its
+  start check and the site does not go back on its own, so it can be
+  down. `update:status` says how to bring it back, see
+  [an update that raised the minimum version](/self-hosting/updates-and-backups/#an-update-that-raised-the-minimum-version).
+- **It says that `current` names the build before it again.** The new
+  build failed its start check or was taken back, and the site runs as
+  before your command. Find out why in [the logs](#the-logs) first.
+  The same change then needs `-retry`, see
+  [a version that fails its check](/self-hosting/updates-and-backups/#a-version-that-fails-its-check).
+- **There is no such line, it says `none yet` or `kept`, or it is
+  about another update.** Compare the plugins and their versions, or
+  the line `current build`, with what you asked for. When they match,
+  all is done. Otherwise the command still runs or stopped early, so
+  run it again.
+
+An update does not change the `gophenberg` command itself. A server
+set up with an older release may still need the install line once more
+for this, see
+[fixes to the units and to Caddy](#fixes-to-the-units-and-to-caddy).
+
 ## The logs
 
 This section says where to read what happened. The site, its rollback
@@ -338,6 +391,7 @@ RestartForceExitStatus=75
 RestartPreventExitStatus=76
 TimeoutStopSec=30s
 KillMode=control-group
+OOMPolicy=continue
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/opt/gophenberg
@@ -389,6 +443,14 @@ WantedBy=multi-user.target
   read from the site's `.env`, plus `GOPHENBERG_SERVICE_STOP_MARGIN`.
 - `KillMode=control-group` also stops a theme's Node.js process when a
   stop runs out of time.
+- `OOMPolicy=continue` keeps the site running when the server has no
+  memory left and the kernel ends a process the site started, such as
+  a theme's Node.js process or the `pg_dump` of an update from the
+  admin. Such an update fails. The site starts the theme again, and
+  stops trying after five starts that never served, see
+  [how the theme process runs](/themes/how-theming-works/#how-the-theme-process-runs).
+  A restart of the site then tries again. Without this line, systemd
+  would stop the whole site and start it again.
 - `NoNewPrivileges`, `ProtectSystem=strict` and `ReadWritePaths` let
   the site write under the install root alone, and nothing it runs
   gains rights.
@@ -493,19 +555,21 @@ change Caddy's settings.
 ## Fixes to the units and to Caddy
 
 This section says how fixes reach what the install set up.
-`update:apply` updates the build but never the units or Caddy's site,
-since it runs as `gophenberg`. `sudo gophenberg server:install` writes
-them again, but with the installer's own copy, which an update leaves
-as it is. So a newer release's fixes to them reach the server only when
-you run the install line again:
+`update:apply` updates the build but never the units, the `gophenberg`
+command on the path or Caddy's site, since it runs as `gophenberg`.
+`sudo gophenberg server:install` writes them again, but with the
+installer's own copy, which an update leaves as it is. So a newer
+release's fixes to them reach the server only when you run the install
+line again:
 
 ```sh
 sudo sh -c 'curl -fsSL https://updates.gophenberg.org/install.sh | sh'
 ```
 
 It needs no flag, since `server.env` keeps the settings. It writes the
-units and Caddy's site again, replaces the installer's own copy, and
-keeps the build `current` names.
+units, the site's `.env`, the `gophenberg` command and Caddy's site
+again and replaces the installer's own copy. It keeps the build
+`current` names and restarts the site.
 
 Caddy and PostgreSQL get their updates from apt, see
 [keeping the server up to date](#keeping-the-server-up-to-date).

@@ -750,8 +750,11 @@ index again, then works in these steps, writing each one to
    on the command line. It keeps `GOPHENBERG_UPDATE_BACKUPS_KEEP`
    backups: always the one it just took and the one the last update
    names in `state/update.json`, then the newest others. With a setting
-   of 1 it can keep those two. `-skip-backup` skips this step, except
-   for a release that raised the minimum version.
+   of 1 it can keep those two. The backups of plugin changes, such as
+   `1.4.1-plugins-20261020T120000Z.dump`, count on their own with the
+   same limit, so they never push out the backup of an update.
+   `-skip-backup` skips this step, except for a release that raised the
+   minimum version.
 5. **Switch.** It points `previous` at the build that runs and
    `current` at the new one.
 
@@ -763,7 +766,9 @@ gophenberg: restart Gophenberg to start 1.4.1
 
 The server still runs the old build until it restarts. On a server
 that `install.sh` set up, the `gophenberg` command restarts it for
-you. Otherwise restart it yourself, such as with
+you, see also
+[a lost connection](/self-hosting/server-install/#a-lost-connection).
+Otherwise restart it yourself, such as with
 `systemctl restart gophenberg`. When a step fails, `update:apply`
 deletes what it wrote, leaves `current` as it was and exits with code
 1, so nothing changed for the site. It writes which update failed,
@@ -838,8 +843,9 @@ From top to bottom, the screen shows:
   neither, as it cannot know yet. There is no button to install the
   same version again, since the server refuses a version that is not
   newer than the one that runs.
-- How many database backups the install root keeps, and when the
-  newest was taken.
+- How many database backups of updates the install root keeps, and when
+  the newest was taken. The backups of plugin changes are not in this
+  count.
 - On a SQLite site, how many update and scheduled backups its backups
   folder keeps out of `GOPHENBERG_SQLITE_BACKUPS_KEEP`, and when the
   newest was taken, then how many backups `database:backup` took, which

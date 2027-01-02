@@ -11,6 +11,7 @@ server:install | server:uninstall)
 	;;
 esac
 cd {{.Root}} || exit 1
+trap '' HUP
 {{.Runuser}} --pty -u gophenberg -- {{.Root}}/current/gophenberg "$@"
 code=$?
 if [ "$code" -ne 75 ]; then

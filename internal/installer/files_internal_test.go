@@ -3,12 +3,17 @@
 package installer
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
+	"io"
 	"net/netip"
+	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -38,6 +43,7 @@ RestartForceExitStatus=75
 RestartPreventExitStatus=76
 TimeoutStopSec=30s
 KillMode=control-group
+OOMPolicy=continue
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/opt/gophenberg
@@ -166,6 +172,7 @@ server:install | server:uninstall)
 	;;
 esac
 cd /opt/gophenberg || exit 1
+trap '' HUP
 /usr/sbin/runuser --pty -u gophenberg -- /opt/gophenberg/current/gophenberg "$@"
 code=$?
 if [ "$code" -ne 75 ]; then
@@ -473,6 +480,38 @@ func TestTheCommandOnThePathFollowsTheInstallRootRunuserAndSystemctl(t *testing.
 	want := strings.NewReplacer("/opt/gophenberg", "/srv/gophenberg", "/usr/sbin/runuser", "/sbin/runuser",
 		"/usr/bin/systemctl", "/bin/systemctl").Replace(wantedCommand)
 	wantFiles(t, []file{got}, []file{{"/usr/local/bin/gophenberg", "root", 0o755, want}})
+}
+
+func TestTheCommandOnThePathRestartsTheSiteAfterItsTerminalClosed(t *testing.T) {
+	t.Parallel()
+
+	testSite := firstSite(t, "example.com", 255)
+	testSite.settings.Root, testSite.systemctl = t.TempDir(), "echo systemctl"
+	testSite.runuser = `sh -c 'trap "" HUP; echo switching; read -r _; exit 75' runuser`
+	script := strings.Replace(testSite.commandFile().text, "$(id -u)", "0", 1)
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", script, "gophenberg", "plugin:install", "events")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, stdinErr := cmd.StdinPipe()
+	stdout, stdoutErr := cmd.StdoutPipe()
+	if err := errors.Join(stdinErr, stdoutErr, cmd.Start()); err != nil {
+		t.Fatalf("starting the command on the path: %v", err)
+	}
+	output := bufio.NewReader(stdout)
+	if line, err := output.ReadString('\n'); line != "switching\n" {
+		t.Fatalf("the command on the path printed %q, %v, want the line of the command it runs as the site", line, err)
+	}
+
+	killErr := syscall.Kill(-cmd.Process.Pid, syscall.SIGHUP)
+	closeErr := stdin.Close()
+	outputAfterHangup, readErr := io.ReadAll(output)
+	err := errors.Join(killErr, closeErr, readErr, cmd.Wait())
+
+	want := "systemctl reset-failed gophenberg.service\nsystemctl restart gophenberg.service\n" +
+		"gophenberg: restarted the site to start the new build\n"
+	if err != nil || string(outputAfterHangup) != want {
+		t.Errorf("the command on the path printed %q after its terminal closed, %v, want the site restarted %q",
+			outputAfterHangup, err, want)
+	}
 }
 
 // aptFilesOf returns the apt files that bring Caddy from its own repository, the unattended-upgrades line last.

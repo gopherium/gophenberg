@@ -279,7 +279,7 @@ rolled_back() {
 # starts_before_limit prints how many times the journal file shows the site's unit started before its start limit hit.
 starts_before_limit() {
 	awk '/Start request repeated too quickly/ { exit }
-		/^Started (gophenberg\.service|Gophenberg\.$)/ { starts++ }
+		/^Starting (gophenberg\.service|Gophenberg\.\.\.$)/ { starts++ }
 		END { print starts + 0 }' "$1"
 }
 
@@ -1090,7 +1090,7 @@ scenario_broken_plugin() {
 	finish
 }
 
-# scenario_plugin_removal removes the test plugin, then installs it again and finds its visits kept.
+# scenario_plugin_removal removes the test plugin, whose address then answers 404.
 scenario_plugin_removal() {
 	begin "a removal of a plugin"
 	change_plugins "removed the plugin counter 0.2.0, and its tables, settings and content stay in the database" \
@@ -1098,9 +1098,29 @@ scenario_plugin_removal() {
 	[ "$(as_site about -json | jq -r .stamp)" = official ] || fail "the site runs no official build without the plugin"
 	[ "$(count_visit -o /dev/null -w '%{http_code}' || true)" = 404 ] ||
 		fail "the address of the removed plugin does not answer 404"
-	offer_plugins 0.2.0 0.1.0
-	change_plugins "installed the plugin counter 0.2.0" plugin:install counter
-	check_plugin 0.2.0 4
+	finish
+}
+
+# scenario_closed_terminal links a plugin from a terminal that closes meanwhile, and the site restarts with the plugin.
+scenario_closed_terminal() {
+	local fifo="$work/closed-terminal" terminal_pid
+	begin "a terminal that closes while a plugin command runs"
+	offer_plugins 0.1.0
+	rm -f "$fifo"
+	mkfifo "$fifo"
+	script -q -f -c "sudo gophenberg plugin:install counter" "$out/closed-terminal.out" < /dev/null > "$fifo" \
+		2> "$out/closed-terminal.err" &
+	terminal_pid=$!
+	background+=("$terminal_pid")
+	timeout "$wait_limit" grep -qF -m 1 "linking Gophenberg" "$fifo" ||
+		fail "sudo gophenberg plugin:install counter on a terminal never said that it links"
+	kill -KILL "$terminal_pid" 2> /dev/null || true
+	wait "$terminal_pid" 2> /dev/null || true
+	unset 'background[-1]'
+	rm -f "$fifo"
+	wait_until settled committed "$d"
+	rolled_back 0
+	check_plugin 0.1.0 4
 	finish
 }
 
@@ -1174,6 +1194,7 @@ run() {
 	scenario_plugin_update
 	scenario_broken_plugin
 	scenario_plugin_removal
+	scenario_closed_terminal
 	scenario_uninstall
 	scenario_reinstall
 	echo "=== every scenario passed, and the run took ${SECONDS}s"

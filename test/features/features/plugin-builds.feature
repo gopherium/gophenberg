@@ -15,6 +15,8 @@ Feature: A server install switches between builds of one version
   retries it. The official build of the version that runs needs no retry.
   A build the site still holds is not linked again. The official build of
   the version that runs is always kept and always a way back.
+  The backups taken before these switches have a count of their own, so
+  they never push out the backups of updates.
   An official archive never replaces a linked build, and a linked build
   never replaces a custom one. The Updates screen names the version that
   runs and leaves out a switch between two builds of it.
@@ -32,6 +34,16 @@ Feature: A server install switches between builds of one version
     And the previous build is this version
     And the install root keeps a database backup named after this version and the word plugins
     And the update status says the switch to the build linked with "events" waits for its first start
+
+  Scenario: A switch to a linked build never pushes out the backups of updates
+    Given an install root running this version as an official build
+    And the settings keep 3 backups
+    And the install root keeps 3 database backups, the newest taken at "2026-10-21T14:02:00Z"
+    And the install root keeps 3 database backups of plugin changes, the newest taken at "2026-11-05T09:30:00Z"
+    When the site switches to the build linked with "events"
+    Then the command exits with code 75
+    And the install root keeps 3 database backups of updates
+    And the install root keeps 3 database backups of plugin changes
 
   Scenario: A healthy first start keeps a linked build
     Given an install root where the site switched from this version to the build linked with "events"

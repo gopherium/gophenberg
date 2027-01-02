@@ -454,6 +454,7 @@ Feature: Install Gophenberg on a Linux server
       RestartPreventExitStatus=76
       TimeoutStopSec=30s
       KillMode=control-group
+      OOMPolicy=continue
       NoNewPrivileges=true
       ProtectSystem=strict
       ReadWritePaths=/opt/gophenberg
@@ -507,6 +508,7 @@ Feature: Install Gophenberg on a Linux server
       	;;
       esac
       cd /opt/gophenberg || exit 1
+      trap '' HUP
       /usr/sbin/runuser --pty -u gophenberg -- /opt/gophenberg/current/gophenberg "$@"
       code=$?
       if [ "$code" -ne 75 ]; then
