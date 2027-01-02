@@ -24,8 +24,6 @@ const (
 	corePath = "github.com/gopherium/gophenberg"
 	// starterFolder is the folder of the starter plugin, named after its Go package.
 	starterFolder = "noticeboard"
-	// licenseLine is what the first line of the starter's Go and SQL files ends with, with the blank line below it.
-	licenseLine = "SPDX-License-Identifier: Apache-2.0\n\n"
 )
 
 // markdownPattern matches what Markdown reads as more than text in a name.
@@ -33,8 +31,8 @@ var markdownPattern = regexp.MustCompile("[\\\\`*_#\\[<~]|&#?[0-9A-Za-z]+;")
 
 // starterFiles holds the files of the starter plugin that a new plugin gets.
 //
-//go:embed noticeboard/.gitignore noticeboard/README.md noticeboard/go.mod.tmpl noticeboard/migrations
-//go:embed noticeboard/plugin.go noticeboard/plugin.json noticeboard/plugin_test.go
+//go:embed noticeboard/.gitignore noticeboard/LICENSE noticeboard/README.md noticeboard/go.mod.tmpl
+//go:embed noticeboard/migrations noticeboard/plugin.go noticeboard/plugin.json noticeboard/plugin_test.go
 var starterFiles embed.FS
 
 // Request is the plugin an author asks for. An empty ModulePath or Name is made from ID.
@@ -108,11 +106,8 @@ func (r Request) fileTexts() map[string]string {
 	return texts
 }
 
-// pluginText returns text, the starter's file called name, with the names of the plugin and without the license line.
+// pluginText returns text, the starter's file called name, with the names of the plugin.
 func (r Request) pluginText(name, text string) string {
-	if _, afterLicense, hasLicense := strings.Cut(text, licenseLine); hasLicense {
-		text = afterLicense
-	}
 	displayName := r.Name
 	switch filepath.Ext(name) {
 	case ".json":
