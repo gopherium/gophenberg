@@ -313,7 +313,7 @@ sudo gophenberg update:status
 
 Read the line `last update` first. `plugin:list` shows it only when
 the last change of the plugins was not kept. After `update:apply`, it
-is about your update only when it names the version you asked for:
+is about your update only when it names the new version:
 
 - **It says `got as far as`.** The command still runs or stopped
   there, so run it again. While the first one still runs, the second
@@ -335,7 +335,8 @@ is about your update only when it names the version you asked for:
   The same change then needs `-retry`, see
   [a version that fails its check](/self-hosting/updates-and-backups/#a-version-that-fails-its-check).
 - **There is no such line, it says `none yet` or `kept`, or it is
-  about another update.** When your plugin or your version is there,
+  about another update.** Compare the plugins and their versions, or
+  the line `current build`, with what you asked for. When they match,
   all is done. Otherwise the command still runs or stopped early, so
   run it again.
 
