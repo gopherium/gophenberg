@@ -162,17 +162,17 @@ func (d FileDownload) copy(file io.Writer, body io.Reader) error {
 
 // check refuses the archive file holds unless its checksum is the one the record names and a listed key signed it.
 func (d Download) check(file io.ReadSeeker) error {
-	sum, _ := signature.Checksum(file)
-	if sum != d.Artifact.Checksum {
-		return failedWith(FailureChecksumMismatch, fmt.Errorf("updater: refused the archive, its checksum is %s, not %s, "+
-			"the one the release record names", sum, d.Artifact.Checksum))
+	checksum, err := signature.Checksum(file)
+	if checksum != d.Artifact.Checksum {
+		return cmp.Or(err, failedWith(FailureChecksumMismatch, fmt.Errorf("updater: refused the archive, its checksum is "+
+			"%s, not %s, the one the release record names", checksum, d.Artifact.Checksum)))
 	}
 	_, _ = file.Seek(0, io.SeekStart)
-	digest, _ := signature.Digest(file)
+	digest, err := signature.Digest(file)
 	for _, key := range d.Signers {
 		if signature.Verify(key, digest, d.Artifact.Signature) == nil {
 			return nil
 		}
 	}
-	return errUnsigned
+	return cmp.Or(err, errUnsigned)
 }
