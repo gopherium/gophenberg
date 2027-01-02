@@ -53,19 +53,21 @@ type updateBody struct {
 	Failure *failureBody `json:"failure"`
 }
 
-// failureBody is how an update failed: when, from and to which versions, at which step and why.
+// failureBody is how an update failed: when, from and to which versions, at which step, with which code and why.
 type failureBody struct {
 	At    time.Time `json:"at"`
 	From  string    `json:"from"`
 	To    string    `json:"to"`
 	Step  string    `json:"step"`
+	Code  string    `json:"code"`
 	Error string    `json:"error"`
 }
 
-// wantedFailure is the failure a scenario expects: the version the update went to, the step and a part of the error.
+// wantedFailure is the failure a scenario expects: the version updated to, the step, the code and a part of the error.
 type wantedFailure struct {
 	to   string
 	step string
+	code string
 	text string
 }
 
@@ -90,7 +92,7 @@ func initializeSiteUpdates(scenarioContext *godog.ScenarioContext, scenario *ope
 	scenarioContext.Given(`^the settings turn the checks for a newer version off$`, scenario.turnChecksOff)
 	scenarioContext.When(`^an administrator asks the site for its updates$`, scenario.askForUpdates)
 	scenarioContext.Then(`^the update status names when the update from this version to "([^"]*)" failed, `+
-		`at the step "([^"]*)", and why: "([^"]*)"$`, scenario.statusNamesFailure)
+		`at the step "([^"]*)", with the code "([^"]*)", and why: "([^"]*)"$`, scenario.statusNamesFailure)
 	scenarioContext.Then(`^the update status names no failure$`, scenario.statusNamesNoFailure)
 	scenarioContext.Then(`^the site names this version as the one that runs$`, scenario.namesRunning)
 	scenarioContext.Then(`^the site says this install can update itself$`, scenario.saysItCanUpdate)
@@ -102,7 +104,7 @@ func initializeSiteUpdates(scenarioContext *godog.ScenarioContext, scenario *ope
 	scenarioContext.Then(`^the site names the update from this version to "([^"]*)" at the step "([^"]*)"$`,
 		scenario.namesUpdate)
 	scenarioContext.Then(`^the site names when the update from this version to "([^"]*)" failed, `+
-		`at the step "([^"]*)", and why: "([^"]*)"$`, scenario.namesFailure)
+		`at the step "([^"]*)", with the code "([^"]*)", and why: "([^"]*)"$`, scenario.namesFailure)
 	scenarioContext.Then(`^the site counts (\d+) backups kept out of (\d+)(?:, the newest taken at "([^"]*)")?$`,
 		scenario.countsBackups)
 	scenarioContext.Then(`^the site says the next check is due now$`, scenario.nextCheckDueNow)
@@ -244,10 +246,10 @@ func matchesRecentFailure(failure *failureBody, want wantedFailure) error {
 	if failure == nil {
 		return fmt.Errorf("names no failure, want one at the step %s", want.step)
 	}
-	wantFailureBody := failureBody{From: version.Version(), To: want.to, Step: want.step}
-	if !isSameUpdateAndStep(*failure, wantFailureBody) || !strings.Contains(failure.Error, want.text) {
-		return fmt.Errorf("names the failure %+v, want the update from %s to %s at the step %s saying %q", failure,
-			wantFailureBody.From, want.to, want.step, want.text)
+	wantFailureBody := failureBody{From: version.Version(), To: want.to, Step: want.step, Code: want.code}
+	if !isSameUpdateStepAndCode(*failure, wantFailureBody) || !strings.Contains(failure.Error, want.text) {
+		return fmt.Errorf("names the failure %+v, want the update from %s to %s at the step %s with the code %q saying %q",
+			failure, wantFailureBody.From, want.to, want.step, want.code, want.text)
 	}
 	if age := time.Since(failure.At); age < 0 || age > siteStartLimit {
 		return fmt.Errorf("names a failure at %v, want one within the last minute", failure.At)
@@ -255,26 +257,27 @@ func matchesRecentFailure(failure *failureBody, want wantedFailure) error {
 	return nil
 }
 
-// isSameUpdateAndStep reports whether a and b name the same versions and the same step, whatever their time and error.
-func isSameUpdateAndStep(a, b failureBody) bool {
+// isSameUpdateStepAndCode reports whether a and b name the same versions, step and code, whatever their time and error.
+func isSameUpdateStepAndCode(a, b failureBody) bool {
 	a.At, a.Error, b.At, b.Error = time.Time{}, "", time.Time{}, ""
 	return a == b
 }
 
 // statusNamesFailure fails unless update:status names, as one document and for people, which update failed and how.
-func (s *operatorScenario) statusNamesFailure(release, step, text string) error {
+func (s *operatorScenario) statusNamesFailure(release, step, code, text string) error {
 	failure, err := s.statusFailure()
 	if err != nil {
 		return err
 	}
-	if err := matchesRecentFailure(failure, wantedFailure{to: release, step: step, text: text}); err != nil {
+	want := wantedFailure{to: release, step: step, code: code, text: text}
+	if err := matchesRecentFailure(failure, want); err != nil {
 		return fmt.Errorf("update:status -json %w", err)
 	}
 	statusOutput := s.answer("", "update:status").Stdout
-	want := "last failure: from " + version.Version() + " to " + release + ", at the step " + step + " on " +
+	wantLine := "last failure: from " + version.Version() + " to " + release + ", at the step " + step + " on " +
 		failure.At.UTC().Format(time.RFC3339) + ": "
-	if !strings.Contains(statusOutput, want) || !strings.Contains(statusOutput, text) {
-		return fmt.Errorf("update:status printed %q, want it to carry %q and %q", statusOutput, want, text)
+	if !strings.Contains(statusOutput, wantLine) || !strings.Contains(statusOutput, text) {
+		return fmt.Errorf("update:status printed %q, want it to carry %q and %q", statusOutput, wantLine, text)
 	}
 	return nil
 }
@@ -359,13 +362,13 @@ func (s *operatorScenario) namesUpdate(release, step string) error {
 	})
 }
 
-// namesFailure fails unless the site names the update to release that failed last, at step and saying text.
-func (s *operatorScenario) namesFailure(release, step, text string) error {
+// namesFailure fails unless the site names the update to release that failed last, at step with code and saying text.
+func (s *operatorScenario) namesFailure(release, step, code, text string) error {
 	return s.pollUpdatesUntil(func() error {
 		if s.updates.Job == nil {
 			return fmt.Errorf("the site answered %s, want a job that failed", s.updates.body)
 		}
-		want := wantedFailure{to: release, step: step, text: text}
+		want := wantedFailure{to: release, step: step, code: code, text: text}
 		if err := matchesRecentFailure(s.updates.Job.Failure, want); err != nil {
 			return fmt.Errorf("the site %w", err)
 		}

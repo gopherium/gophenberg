@@ -4,6 +4,7 @@
 package updater
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -22,7 +23,8 @@ import (
 const maxRedirects = 10
 
 // errUnsigned refuses an archive no release or standby key of the key list signed.
-var errUnsigned = errors.New("updater: refused the archive, no release or standby key the key list names signed it")
+var errUnsigned = withFailureCode(FailureUnsigned,
+	errors.New("updater: refused the archive, no release or standby key the key list names signed it"))
 
 // Download is one archive to fetch: its record entry, the keys that may sign it, its partial file, cap and client.
 type Download struct {
@@ -74,10 +76,11 @@ func (d FileDownload) Fetch(ctx context.Context) (*os.File, error) {
 // followHTTPS lets the client follow a redirect only to an https address, and only up to maxRedirects of them.
 func followHTTPS(request *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
-		return fmt.Errorf("updater: stopped after %d redirects", maxRedirects)
+		return withFailureCode(FailureDownloadUnavailable, fmt.Errorf("updater: stopped after %d redirects", maxRedirects))
 	}
 	if request.URL.Scheme != "https" {
-		return fmt.Errorf("updater: refused a redirect to %s, which is not https", request.URL.Redacted())
+		return withFailureCode(FailureDownloadUnavailable,
+			fmt.Errorf("updater: refused a redirect to %s, which is not https", request.URL.Redacted()))
 	}
 	return nil
 }
@@ -133,40 +136,43 @@ func (d FileDownload) get(ctx context.Context) (*http.Response, error) {
 	request.Header = http.Header{"User-Agent": {"Gophenberg/" + version.Version()}}
 	response, err := d.Client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("updater: fetch the archive: %w", err)
+		return nil, withFailureCode(cmp.Or(failureCodeOf(err), FailureDownloadStopped),
+			fmt.Errorf("updater: fetch the archive: %w", err))
 	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
-		return nil, fmt.Errorf("updater: fetch %s: the site answered %s", address.Redacted(), response.Status)
+		return nil, withFailureCode(FailureDownloadUnavailable,
+			fmt.Errorf("updater: fetch %s: the site answered %s", address.Redacted(), response.Status))
 	}
 	return response, nil
 }
 
 // copy writes body into file and rejects an archive larger than the cap.
 func (d FileDownload) copy(file io.Writer, body io.Reader) error {
-	written, err := io.Copy(file, io.LimitReader(body, d.Cap+1))
+	written, err := io.Copy(file, io.LimitReader(failureCodeReader{source: body, code: FailureDownloadStopped}, d.Cap+1))
 	if err != nil {
 		return fmt.Errorf("updater: fetch the archive: %w", err)
 	}
 	if written > d.Cap {
-		return fmt.Errorf("updater: rejected the archive, larger than %d bytes", d.Cap)
+		return withFailureCode(FailureArchiveTooLarge,
+			fmt.Errorf("updater: rejected the archive, larger than %d bytes", d.Cap))
 	}
 	return nil
 }
 
 // check refuses the archive file holds unless its checksum is the one the record names and a listed key signed it.
 func (d Download) check(file io.ReadSeeker) error {
-	sum, _ := signature.Checksum(file)
-	if sum != d.Artifact.Checksum {
-		return fmt.Errorf("updater: refused the archive, its checksum is %s, not %s, the one the release record names",
-			sum, d.Artifact.Checksum)
+	checksum, err := signature.Checksum(file)
+	if checksum != d.Artifact.Checksum {
+		return cmp.Or(err, withFailureCode(FailureChecksumMismatch, fmt.Errorf("updater: refused the archive, its "+
+			"checksum is %s, not %s, the one the release record names", checksum, d.Artifact.Checksum)))
 	}
 	_, _ = file.Seek(0, io.SeekStart)
-	digest, _ := signature.Digest(file)
+	digest, err := signature.Digest(file)
 	for _, key := range d.Signers {
 		if signature.Verify(key, digest, d.Artifact.Signature) == nil {
 			return nil
 		}
 	}
-	return errUnsigned
+	return cmp.Or(err, errUnsigned)
 }

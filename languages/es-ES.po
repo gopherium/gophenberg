@@ -815,6 +815,10 @@ msgstr "Obligatorio"
 msgid "The new order has to name every field of this content type exactly once. Reload the page and move the fields again."
 msgstr "El nuevo orden tiene que nombrar cada campo de este tipo de contenido exactamente una vez. Recarga la página y mueve los campos de nuevo."
 
+#, fuzzy
+msgid "The new version did not pass its check on this server. Run update:status on the server to see why."
+msgstr "La nueva versión no ha superado su comprobación en este servidor. Ejecuta update:status en el servidor para ver el motivo."
+
 msgid "This request carried %(attribute)s, which fields do not take. Reload the page so the admin and the server agree again."
 msgstr "Esta petición llevaba %(attribute)s, que los campos no aceptan. Recarga la página para que la administración y el servidor vuelvan a coincidir."
 
@@ -2096,6 +2100,10 @@ msgid "The backup leaves the server for good. A copy you downloaded stays where 
 msgstr "La copia de seguridad se borrará del servidor permanentemente. La copia que hayas descargado se queda donde la guardaste."
 
 #, fuzzy
+msgid "The backup of the database failed, and the update does not go on without it. Run update:status on the server to see why."
+msgstr "La copia de seguridad de la base de datos ha fallado, y la actualización no sigue sin ella. Ejecuta update:status en el servidor para ver el motivo."
+
+#, fuzzy
 msgid "Backup permanently deleted."
 msgstr "Copia de seguridad borrada permanentemente."
 
@@ -2220,12 +2228,28 @@ msgid "The check on %(date)s at %(time)s failed: %(error)s"
 msgstr "La comprobación del %(date)s a las %(time)s ha fallado: %(error)s"
 
 #, fuzzy
+msgid "The checksum of the downloaded update does not match the expected checksum, so nothing was installed. Try again later."
+msgstr "La suma de verificación de la actualización descargada no coincide con la esperada, así que no se ha instalado nada. Inténtalo de nuevo más tarde."
+
+#, fuzzy
 msgid "The next check runs in %(time)s."
 msgstr "La próxima comprobación será dentro de %(time)s."
 
 #, fuzzy
 msgid "The update failed before anything changed."
 msgstr "La actualización ha fallado antes de cambiar nada."
+
+#, fuzzy
+msgid "The update is larger than the download limit of this site. Ask whoever looks after your site to raise GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB."
+msgstr "La actualización supera el límite de descarga de este sitio. Pide a quien gestione tu sitio que aumente GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB."
+
+#, fuzzy
+msgid "The update was not available for download. Try again later. If it keeps failing, run update:status on the server to see why."
+msgstr "La actualización no estaba disponible para su descarga. Inténtalo de nuevo más tarde. Si sigue fallando, ejecuta update:status en el servidor para ver el motivo."
+
+#, fuzzy
+msgid "The update was stopped before it ended, so nothing was installed. Try again."
+msgstr "La actualización se detuvo antes de terminar, así que no se ha instalado nada. Inténtalo de nuevo."
 
 #, fuzzy
 msgid "The update to %(to)s failed its start check, and Gophenberg cannot go back to %(from)s on its own."
@@ -2971,6 +2995,22 @@ msgstr "Validación"
 #, fuzzy
 msgid "The definitions could not be reached."
 msgstr "No se ha podido acceder a las definiciones."
+
+#, fuzzy
+msgid "The disk of the server is full. Free some space and try again."
+msgstr "El disco del servidor está lleno. Libera espacio e inténtalo de nuevo."
+
+#, fuzzy
+msgid "The download of the update did not finish. Try again later. If it keeps failing, run update:status on the server to see why."
+msgstr "La descarga de la actualización no se ha completado. Inténtalo de nuevo más tarde. Si sigue fallando, ejecuta update:status en el servidor para ver el motivo."
+
+#, fuzzy
+msgid "The downloaded update is not a release Gophenberg can use, so nothing was installed. Run update:status on the server to see why."
+msgstr "La actualización descargada no es una versión que Gophenberg pueda usar, así que no se ha instalado nada. Ejecuta update:status en el servidor para ver el motivo."
+
+#, fuzzy
+msgid "The downloaded update is not signed with a key Gophenberg trusts, so nothing was installed. Try again later."
+msgstr "La actualización descargada no está firmada con una clave en la que Gophenberg confíe, así que no se ha instalado nada. Inténtalo de nuevo más tarde."
 
 #, fuzzy
 msgid "This site keeps its data in a SQLite file, so it updates by hand."

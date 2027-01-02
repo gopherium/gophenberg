@@ -466,6 +466,64 @@ test('says the update failed before anything changed, with the reason the server
 	noBackupWarningOrLead()
 })
 
+test.each([
+	[
+		'update_archive_rejected',
+		'The downloaded update is not a release Gophenberg can use, so nothing was installed. ' +
+			'Run update:status on the server to see why.',
+	],
+	[
+		'update_archive_too_large',
+		'The update is larger than the download limit of this site. ' +
+			'Ask whoever looks after your site to raise GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB.',
+	],
+	[
+		'update_backup_failed',
+		'The backup of the database failed, and the update does not go on without it. ' +
+			'Run update:status on the server to see why.',
+	],
+	[
+		'update_build_rejected',
+		'The new version did not pass its check on this server. Run update:status on the server to see why.',
+	],
+	[
+		'update_checksum_mismatch',
+		'The checksum of the downloaded update does not match the expected checksum, so nothing was installed. ' +
+			'Try again later.',
+	],
+	['update_disk_full', 'The disk of the server is full. Free some space and try again.'],
+	[
+		'update_download_stopped',
+		'The download of the update did not finish. Try again later. ' +
+			'If it keeps failing, run update:status on the server to see why.',
+	],
+	[
+		'update_download_unavailable',
+		'The update was not available for download. Try again later. ' +
+			'If it keeps failing, run update:status on the server to see why.',
+	],
+	['update_stopped', 'The update was stopped before it ended, so nothing was installed. Try again.'],
+	[
+		'update_unsigned',
+		'The downloaded update is not signed with a key Gophenberg trusts, so nothing was installed. Try again later.',
+	],
+])('says why the update failed in the words of the admin for the code %s', async (code, sentence) => {
+	const failure = { ...patchFailed.job.failure, code }
+	siteAnswering({ ...patchFailed, job: { ...patchFailed.job, failure } })
+	renderAt('/update-core')
+
+	expect(await screen.findByText(sentence)).toBeInTheDocument()
+	expect(screen.queryByText(failure.error)).toBeNull()
+})
+
+test('keeps the reason the server gave for a code the admin does not know', async () => {
+	const failure = { ...patchFailed.job.failure, code: 'update_of_a_later_release' }
+	siteAnswering({ ...patchFailed, job: { ...patchFailed.job, failure } })
+	renderAt('/update-core')
+
+	expect(await screen.findByText(failure.error)).toBeInTheDocument()
+})
+
 test('shows the line of the step that failed until the server says the update ended', async () => {
 	const site = await updateToPatch()
 	const overviewWithBackupFailure = {

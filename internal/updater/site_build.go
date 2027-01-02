@@ -167,8 +167,9 @@ func (r *run) checkSiteBuild(ctx context.Context, binary string) error {
 	defer cancel()
 	err := checkBuild(checkCtx, binary, r.targetBuild())
 	if err != nil && errors.Is(checkCtx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json did not answer within %v, the "+
-			"time %s allows", r.targetBuild(), settings.VerifyTimeout, settings.names.Key("UPDATE_VERIFY_TIMEOUT"))
+		return withFailureCode(FailureBuildRejected, fmt.Errorf("updater: rejected the build of Gophenberg %s, its about "+
+			"-json did not answer within %v, the time %s allows", r.targetBuild(), settings.VerifyTimeout,
+			settings.names.Key("UPDATE_VERIFY_TIMEOUT")))
 	}
 	return err
 }

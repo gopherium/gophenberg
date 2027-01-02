@@ -1690,6 +1690,12 @@ last failure: from 1.4.1 to 1.4.2, at the step download on 2026-10-22T09:12:00Z:
 With `-json` it answers one document holding `root`, `current`,
 `previous`, `update`, `restore` and `backups`. `update` holds the same
 fields as the `-json` answer of `update:apply`, and `failure` after an
-update that failed at a step, holding `at`, `from`, `to`, `step` and
-`error`. On an install with no install root it says that the install
-updates by hand. It never opens the database.
+update that failed at a step, holding `at`, `from`, `to`, `step`,
+`error` and, for a reason the updater knows, `code`. The codes are
+`update_archive_rejected`, `update_archive_too_large`,
+`update_backup_failed`, `update_build_rejected`,
+`update_checksum_mismatch`, `update_disk_full`,
+`update_download_stopped`, `update_download_unavailable`,
+`update_stopped` and `update_unsigned`. On an install with no install
+root it says that the install updates by hand. It never opens the
+database.

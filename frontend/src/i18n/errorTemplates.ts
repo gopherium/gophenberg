@@ -614,7 +614,7 @@ export function typeTemplates(): Record<string, string> {
 }
 
 /**
- * Returns the message each code the update checks answer with stands for, read fresh like the others.
+ * Returns the message each code of an update stands for, read fresh like the others.
  * @returns The messages, keyed by code.
  */
 export function updateTemplates(): Record<string, string> {
@@ -627,8 +627,45 @@ export function updateTemplates(): Record<string, string> {
 		),
 		no_install_root: __('This install of Gophenberg has no install root, so it updates by hand.', DOMAIN),
 		sqlite_site: __('This site keeps its data in a SQLite file, so it updates by hand.', DOMAIN),
+		update_archive_rejected: __(
+			'The downloaded update is not a release Gophenberg can use, so nothing was installed. Run update:status on the server to see why.',
+			DOMAIN,
+		),
+		update_archive_too_large: __(
+			'The update is larger than the download limit of this site. Ask whoever looks after your site to raise GOPHENBERG_UPDATE_DOWNLOAD_CAP_MB.',
+			DOMAIN,
+		),
+		update_backup_failed: __(
+			'The backup of the database failed, and the update does not go on without it. Run update:status on the server to see why.',
+			DOMAIN,
+		),
+		update_build_rejected: __(
+			'The new version did not pass its check on this server. Run update:status on the server to see why.',
+			DOMAIN,
+		),
+		update_checksum_mismatch: __(
+			'The checksum of the downloaded update does not match the expected checksum, so nothing was installed. Try again later.',
+			DOMAIN,
+		),
+		update_disk_full: __('The disk of the server is full. Free some space and try again.', DOMAIN),
+		update_download_stopped: __(
+			'The download of the update did not finish. Try again later. If it keeps failing, run update:status on the server to see why.',
+			DOMAIN,
+		),
+		update_download_unavailable: __(
+			'The update was not available for download. Try again later. If it keeps failing, run update:status on the server to see why.',
+			DOMAIN,
+		),
 		update_refused: __('Gophenberg cannot start this update: %(reason)s', DOMAIN),
 		update_runs: __('Another update is currently in progress.', DOMAIN),
+		update_stopped: __(
+			'The update was stopped before it ended, so nothing was installed. Try again.',
+			DOMAIN,
+		),
+		update_unsigned: __(
+			'The downloaded update is not signed with a key Gophenberg trusts, so nothing was installed. Try again later.',
+			DOMAIN,
+		),
 		version_required: __('Choose the version to update to.', DOMAIN),
 	}
 }

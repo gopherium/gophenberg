@@ -245,7 +245,7 @@ Feature: Operators and administrators update the core and see where it stands
     And the archive changed after it was released
     When the operator runs "update:apply"
     Then the command exits with code 1
-    And the update status names when the update from this version to "99.0.0" failed, at the step "download", and why: "the one the release record names"
+    And the update status names when the update from this version to "99.0.0" failed, at the step "download", with the code "update_checksum_mismatch", and why: "the one the release record names"
 
   Scenario: The next update that switches clears the failure
     Given an install root running this version as an official build
@@ -299,7 +299,7 @@ Feature: Operators and administrators update the core and see where it stands
     And the archive changed after it was released
     And the operator ran "update:apply" and it failed
     When an administrator asks the site for its updates
-    Then the site names when the update from this version to "99.0.0" failed, at the step "download", and why: "the one the release record names"
+    Then the site names when the update from this version to "99.0.0" failed, at the step "download", with the code "update_checksum_mismatch", and why: "the one the release record names"
 
   Scenario: The site counts the backups kept against their limit
     Given an install root running this version as an official build
@@ -386,7 +386,7 @@ Feature: Operators and administrators update the core and see where it stands
     And the archive changed after it was released
     When an administrator starts the update to "99.0.0" from the admin
     Then the site answers that the update started
-    And the site names when the update from this version to "99.0.0" failed, at the step "download", and why: "the one the release record names"
+    And the site names when the update from this version to "99.0.0" failed, at the step "download", with the code "update_checksum_mismatch", and why: "the one the release record names"
     And the site keeps serving the build that runs
     And the current build is still this version
 
