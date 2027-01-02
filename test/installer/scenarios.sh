@@ -279,7 +279,7 @@ rolled_back() {
 # starts_before_limit prints how many times the journal file shows the site's unit started before its start limit hit.
 starts_before_limit() {
 	awk '/Start request repeated too quickly/ { exit }
-		/^Started (gophenberg\.service|Gophenberg\.$)/ { starts++ }
+		/^Starting (gophenberg\.service|Gophenberg\.\.\.$)/ { starts++ }
 		END { print starts + 0 }' "$1"
 }
 
