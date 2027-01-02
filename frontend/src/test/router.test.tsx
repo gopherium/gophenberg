@@ -265,7 +265,7 @@ test('moves the focus to the canvas once the Add button leaves with the users li
 	server.use(http.get('/api/users', () => HttpResponse.json([])))
 	const { router } = renderWithRouterAt('/users')
 
-	await userEvent.click(await screen.findByRole('button', { name: 'Add user' }))
+	await userEvent.click(await within(await screen.findByRole('banner')).findByRole('button', { name: 'Add user' }))
 
 	await waitFor(() => expect(router.state.location.pathname).toBe('/users/new'))
 	await waitFor(() => expect(adminCanvas()).toHaveFocus())
