@@ -445,8 +445,11 @@ WantedBy=multi-user.target
 - `OOMPolicy=continue` keeps the site running when the server has no
   memory left and the kernel ends a process the site started, such as
   a theme's Node.js process or the `pg_dump` of an update from the
-  admin. The site starts the theme again, and such an update fails.
-  Without this line, systemd would stop the site and start it again.
+  admin. Such an update fails. The site starts the theme again, and
+  stops trying after five starts that never served, see
+  [how the theme process runs](/themes/how-theming-works/#how-the-theme-process-runs).
+  A restart of the site then tries again. Without this line, systemd
+  would stop the whole site and start it again.
 - `NoNewPrivileges`, `ProtectSystem=strict` and `ReadWritePaths` let
   the site write under the install root alone, and nothing it runs
   gains rights.
