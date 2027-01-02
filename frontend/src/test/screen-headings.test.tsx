@@ -153,14 +153,14 @@ test('says nothing under the posts title until the type registry answers', async
 	expect(await screen.findByText('Manage the posts on this site.')).toHaveClass('godmin-page__subtitle')
 })
 
-test('titles the menu with the site name', async () => {
+test('heads the menu with the name of the app, which is no heading', async () => {
 	servePosts()
 
 	renderAt('/')
 
-	await screen.findByRole('heading', { name: 'Posts' })
-	const menuHeadings = within(await findAdminMenu()).getAllByRole('heading')
-	expect(menuHeadings.map((heading) => heading.textContent)).toEqual(['Gophenberg'])
+	const menu = within(await findAdminMenu())
+	expect(menu.getByText('Gophenberg')).toBeInTheDocument()
+	expect(menu.queryByRole('heading')).toBeNull()
 })
 
 test('announces a posts listing it could not load in place of the list', async () => {

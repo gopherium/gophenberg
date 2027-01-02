@@ -99,7 +99,7 @@ test('names the Updates row and its count in the words of WordPress es_ES for a 
 	serveUpdates(patchWaiting)
 	renderAt('/content/post')
 
-	const nav = await menu('Navegación')
+	const nav = await menu('Administración')
 
 	expect(
 		await within(nav).findByRole('link', { name: 'Actualizaciones 1 actualización disponible' }),

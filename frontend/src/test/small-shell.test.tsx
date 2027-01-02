@@ -7,10 +7,10 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
 import { findAdminMenu, queryAdminMenu } from './adminFrame'
-import { renderAt, renderWithRouterAt } from './render'
+import { openAccountMenu, renderAt, renderWithRouterAt } from './render'
 
-/** The name godmin gives the button that opens the sidebar on a phone, as WordPress's new admin names it. */
-const MENU_BUTTON = 'Open navigation panel'
+/** The name godmin gives the button that opens and hides the menu. */
+const MENU_BUTTON = 'Menu'
 
 beforeEach(() => {
 	server.use(
@@ -28,15 +28,16 @@ test('holds the navigation behind a menu button on a narrow viewport', async () 
 	expect(queryAdminMenu()).toBeNull()
 })
 
-test('opens the navigation in a drawer named for it, holding no region of its own', async () => {
+test('opens the navigation in a drawer headed by the app name, holding no second menu landmark', async () => {
 	setViewport({ matches: true })
-	renderAt('/')
+	renderAt('/content/post')
 
 	await userEvent.click(await screen.findByRole('button', { name: MENU_BUTTON }))
 
-	const drawer = await screen.findByRole('dialog', { name: 'Navigation' })
+	const drawer = await screen.findByRole('dialog', { name: 'Admin' })
 	expect(await within(drawer).findByRole('link', { name: 'Posts' })).toBeInTheDocument()
-	expect(within(drawer).queryByRole('region')).toBeNull()
+	expect(within(drawer).getByText('Gophenberg')).toBeInTheDocument()
+	expect(within(drawer).queryByRole('navigation', { name: 'Admin' })).toBeNull()
 })
 
 test('puts the navigation away once it takes the reader somewhere', async () => {
@@ -81,11 +82,25 @@ test('keeps the navigation open when its row names the list the root already ope
 	expect(screen.getByRole('dialog')).toBe(drawer)
 })
 
-test('keeps the sidebar beside the canvas when there is room', async () => {
-	setViewport({ matches: false })
-
+test('offers Log out in the Account menu on a narrow viewport', async () => {
+	setViewport({ matches: true })
 	renderAt('/')
 
-	expect(await findAdminMenu()).toBeInTheDocument()
-	expect(screen.queryByRole('button', { name: MENU_BUTTON })).toBeNull()
+	await openAccountMenu()
+
+	expect(await screen.findByRole('menuitem', { name: 'Log out' })).toBeInTheDocument()
+})
+
+test('keeps the menu beside the canvas when there is room, until the menu button hides it', async () => {
+	setViewport({ matches: false })
+	renderAt('/')
+	const menu = await findAdminMenu()
+	const menuButton = screen.getByRole('button', { name: MENU_BUTTON })
+	expect(menu).not.toHaveAttribute('inert')
+	expect(menuButton).toHaveAttribute('aria-expanded', 'true')
+
+	await userEvent.click(menuButton)
+
+	expect(menu).toHaveAttribute('inert')
+	expect(menuButton).toHaveAttribute('aria-expanded', 'false')
 })

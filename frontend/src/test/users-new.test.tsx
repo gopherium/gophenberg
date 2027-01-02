@@ -330,14 +330,14 @@ test('leaves Send invitation on before anything is typed', async () => {
 	expect(button).not.toHaveAttribute('aria-disabled', 'true')
 })
 
-test('puts Send invitation in the page header, naming the invitation form', async () => {
+test('puts Send invitation in the title box of the bar, naming the invitation form', async () => {
 	renderAt('/users/new')
 
 	const button = (await screen.findByRole('button', { name: 'Send invitation' })) as HTMLButtonElement
 	const title = screen.getByRole('heading', { name: 'Add User' })
 	const form = screen.getByLabelText('Email (Required)').closest('form') as HTMLFormElement
 
-	expect(title.closest('header')).toContainElement(button)
+	expect(title.closest('.godmin-bar__box')).toContainElement(button)
 	expect(button).toHaveAttribute('type', 'submit')
 	expect(button).toHaveAttribute('form', form.id)
 	expect(button.form).toBe(form)

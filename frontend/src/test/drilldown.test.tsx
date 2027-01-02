@@ -140,7 +140,7 @@ test('sends Back to the root after the types fail, which reports the failure', a
 test('keeps the drawer open on a phone going into the section and coming back', async () => {
 	setViewport({ matches: true })
 	const { router } = renderWithRouterAt('/content/post')
-	await userEvent.click(await screen.findByRole('button', { name: 'Open navigation panel' }))
+	await userEvent.click(await screen.findByRole('button', { name: 'Menu' }))
 	const drawer = await screen.findByRole('dialog')
 
 	await openSection(drawer)

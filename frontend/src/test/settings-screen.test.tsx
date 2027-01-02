@@ -195,14 +195,14 @@ test('stacks the cards in a column capped at the WPDS surface-width-xl that brea
 	})
 })
 
-test('puts Save changes in the page header, naming the settings form', async () => {
+test('puts Save changes in the title box of the bar, naming the settings form', async () => {
 	renderAt(PATH, adminUser)
 
 	const button = (await screen.findByRole('button', { name: 'Save changes' })) as HTMLButtonElement
 	const title = screen.getByRole('heading', { name: 'Settings' })
 	const form = screen.getByLabelText(SIZE_BOX).closest('form') as HTMLFormElement
 
-	expect(title.closest('header')).toContainElement(button)
+	expect(title.closest('.godmin-bar__box')).toContainElement(button)
 	expect(button).toHaveAttribute('type', 'submit')
 	expect(button).toHaveAttribute('form', form.id)
 	expect(button.form).toBe(form)

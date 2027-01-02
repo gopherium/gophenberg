@@ -2,6 +2,7 @@
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { DEFAULT_TEXT_DOMAIN, defaultDomainCatalogFor } from '@gopherium/godmin'
+import { getAnnouncement } from '@gopherium/godmin/testing'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
@@ -119,14 +120,6 @@ test('opens the default list from the types it holds even when their last refres
 	expect(router.state.location.pathname).toBe('/content/post')
 })
 
-test('names the site in plain text at the head of the sidebar, as the Site Editor titles its own', async () => {
-	renderAt('/')
-
-	const nav = await findAdminMenu()
-	expect(within(nav).getByRole('heading', { name: 'Gophenberg' })).toBeInTheDocument()
-	expect(screen.queryByRole('link', { name: 'Gophenberg' })).toBeNull()
-})
-
 test('renders a navigation entry for every active type, core and plugin section', async () => {
 	renderAt('/')
 
@@ -149,12 +142,13 @@ test('offers the field groups a way in from the menu', async () => {
 	)
 })
 
-test('frames the active route inside the main content region', async () => {
+test('frames the active route in the canvas, named after its screen, beside the menu', async () => {
 	renderAt('/')
 
-	const main = await screen.findByRole('main')
-	expect(await within(main).findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
-	expect(within(main).queryByRole('region', { name: 'Navigation' })).toBeNull()
+	const canvas = await screen.findByRole('region', { name: 'Posts' })
+	expect(canvas).toBe(adminCanvas())
+	expect(await within(canvas).findByRole('searchbox')).toBeInTheDocument()
+	expect(within(canvas).queryByRole('navigation', { name: 'Admin' })).toBeNull()
 })
 
 test('shows an address no route serves inside the admin frame, under the menu', async () => {
@@ -173,7 +167,7 @@ test('shows an address no route serves in the words of WordPress es_ES for a Spa
 
 	expect(await screen.findByRole('heading', { name: 'Ruta no encontrada' })).toBeInTheDocument()
 	expect(adminCanvas()).toContainElement(screen.getByText('La página que estás buscando no existe'))
-	expect(await findAdminMenu('Navegación')).toBeInTheDocument()
+	expect(await findAdminMenu('Administración')).toBeInTheDocument()
 })
 
 test('shows an address no route serves under the editor inside the admin frame', async () => {
@@ -194,6 +188,16 @@ test('keeps the focus on the menu row picked at an address no route serves under
 	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
 	await waitFor(() => expect(router.state.status).toBe('idle'))
 	expect(row).toHaveFocus()
+})
+
+test('speaks the title of the screen a menu row opens', async () => {
+	server.use(http.get('/api/media', () => HttpResponse.json({ items: [], total: 0, per_page: 20 })))
+	renderAt('/settings')
+	await screen.findByRole('heading', { level: 1, name: 'Settings' })
+
+	await userEvent.click(await within(await findAdminMenu()).findByRole('link', { name: 'Media' }))
+
+	await waitFor(() => expect(getAnnouncement('assertive')).toBe('Media'))
 })
 
 test('sets the router to preload a screen on intent, as the new WordPress admin does', () => {

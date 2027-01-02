@@ -80,7 +80,7 @@ test('names the built-in types in the words of WordPress es_ES for a Spanish rea
 	await readSpanish()
 	renderAt('/')
 
-	const menu = await findAdminMenu('Navegación')
+	const menu = await findAdminMenu('Administración')
 
 	expect(await within(menu).findByRole('link', { name: 'Entradas' })).toBeInTheDocument()
 	expect(within(menu).getByRole('link', { name: 'Páginas' })).toBeInTheDocument()
@@ -95,7 +95,7 @@ test('names a built-in type a person renamed as they typed it for a Spanish read
 	)
 	renderAt('/')
 
-	const menu = await findAdminMenu('Navegación')
+	const menu = await findAdminMenu('Administración')
 
 	expect(await within(menu).findByRole('link', { name: 'Articles' })).toBeInTheDocument()
 	expect(within(menu).queryByRole('link', { name: 'Entradas' })).not.toBeInTheDocument()
