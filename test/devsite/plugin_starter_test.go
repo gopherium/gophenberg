@@ -3,6 +3,7 @@
 package devsite_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,8 +27,8 @@ const pluginStarterFeature = "../features/features/plugin-starter.feature"
 
 // starterFiles are the files of a new plugin, go.sum written by go mod tidy among them.
 var starterFiles = []string{
-	".gitignore", "README.md", "go.mod", "go.sum", "migrations/shared/00001_create_notices.sql", "plugin.go",
-	"plugin.json", "plugin_test.go",
+	".gitignore", "LICENSE", "README.md", "go.mod", "go.sum", "migrations/shared/00001_create_notices.sql",
+	"plugin.go", "plugin.json", "plugin_test.go",
 }
 
 // starterScenario is the state of a scenario about a new plugin: the folder the author is in and what they ran last.
@@ -51,6 +52,7 @@ func bindPluginStarter(t *testing.T, program string, sc *godog.ScenarioContext) 
 	sc.Step(`^the author ran gophenberg plugin:create "([^"]*)"$`, s.createPlugin)
 	sc.Step(`^the author runs gophenberg dev in the folder "([^"]*)"$`, s.runDevIn)
 	sc.Step(`^the folder "([^"]*)" holds the files of a plugin$`, s.holdsPluginFiles)
+	sc.Step(`^the folder "([^"]*)" holds the text of Gophenberg's license$`, s.holdsLicense)
 	sc.Step(`^the folder "([^"]*)" holds only the file "([^"]*)"$`, s.holdsOnlyFile)
 	sc.Step(`^the folder the author is in holds nothing$`, s.holdsNothing)
 	sc.Step(`^the tests of the plugin "([^"]*)" pass$`, s.pluginTestsPass)
@@ -121,6 +123,20 @@ func (s *starterScenario) holdsFiles(name string, want []string) error {
 // holdsPluginFiles fails unless the folder of the plugin id holds the files of a new plugin.
 func (s *starterScenario) holdsPluginFiles(id string) error {
 	return s.holdsFiles(id, starterFiles)
+}
+
+// holdsLicense fails unless the folder of the plugin id holds the text of Gophenberg's license.
+func (s *starterScenario) holdsLicense(id string) error {
+	want, err := os.ReadFile("../../LICENSE")
+	if err != nil {
+		return err
+	}
+	got, err := os.ReadFile(filepath.Join(s.authorFolder, id, "LICENSE"))
+	if err != nil || !bytes.Equal(got, want) {
+		return fmt.Errorf("the license of %s is %q (%v), want the text of Gophenberg's. The command printed\n%s", id, got,
+			err, s.createOutput)
+	}
+	return nil
 }
 
 // holdsOnlyFile fails unless the author's folder name holds file alone.
