@@ -311,24 +311,33 @@ sudo gophenberg plugin:list
 sudo gophenberg update:status
 ```
 
-- **Your change is not there.** The plugins are as they were, or the
-  line `last update` does not name the version you wanted. An earlier
-  update can still say `kept` there. The command still runs or stopped
-  early, so run it again. While the first one still runs, the second
+Read the line `last update` first. `plugin:list` shows it only when
+the last change of the plugins was not kept. After `update:apply`, it
+is about your update only when it names the version you asked for:
+
+- **It says `got as far as`.** The command still runs or stopped
+  there, so run it again. While the first one still runs, the second
   one stops with `another update runs` and changes nothing.
-- **Your change `got as far as` a step.** The command still runs or
-  stopped there. Run it again in the same way.
-- **Your change `waits for the new build to start`.** See since when
-  the site runs, with `sudo systemctl status gophenberg`. When it runs
+- **It says `waits for the new build to start`.** See since when the
+  site runs, with `sudo systemctl status gophenberg`. When it runs
   since before your command, nobody restarted it, so run
   `sudo systemctl restart gophenberg`. Otherwise the new build is
   still starting. Wait then, since each restart uses up one of the
   tries [the boot guard](/self-hosting/updates-and-backups/#the-boot-guard)
   counts.
-- **Your change was `taken back` or `failed its start check`.** The
-  site runs the build before it again, see
+- **It says `raised the minimum version`.** The new build failed its
+  start check and the site does not go back on its own, so it can be
+  down. `update:status` says how to bring it back, see
+  [an update that raised the minimum version](/self-hosting/updates-and-backups/#an-update-that-raised-the-minimum-version).
+- **It says that `current` names the build before it again.** The new
+  build failed its start check or was taken back, and the site runs as
+  before your command. Find out why in [the logs](#the-logs) first.
+  The same change then needs `-retry`, see
   [a version that fails its check](/self-hosting/updates-and-backups/#a-version-that-fails-its-check).
-- **Your change is there, with none of these words.** It is done.
+- **There is no such line, it says `none yet` or `kept`, or it is
+  about another update.** When your plugin or your version is there,
+  all is done. Otherwise the command still runs or stopped early, so
+  run it again.
 
 An update does not change the `gophenberg` command itself. A server
 set up with an older release may still need the install line once more
