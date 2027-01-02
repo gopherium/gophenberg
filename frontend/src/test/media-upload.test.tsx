@@ -402,13 +402,13 @@ test('keeps the refusal of a drop made while an earlier upload still runs, namin
 		}),
 	)
 	renderAt('/media')
-	await choose(file('harbor.jpg'))
+	await choose(file('harbor.jpg'), file('market.jpg'))
 
 	drop(file('notes.txt'))
 	await waitFor(() => expect(rejectedUploadCount).toBe(1))
 	answer.release()
 
-	await screen.findByText('"harbor.jpg" uploaded.', { selector: '.godmin-toast' })
+	await screen.findByText('Uploaded 2 files.', { selector: '.godmin-toast' })
 	const notice = await within(screenList('Media')).findByRole('alert')
 	expect(notice).toHaveTextContent(`notes.txt: ${REFUSAL}`)
 })

@@ -10,4 +10,5 @@ export const settingsMenuItem: MenuItem = {
 	},
 	to: '/settings',
 	icon: settings,
+	group: 'manage',
 }

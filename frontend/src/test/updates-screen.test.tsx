@@ -73,6 +73,7 @@ test('keeps the Updates title and shows a spinner under it while the updates are
 	const status = await screen.findByRole('status')
 	expect(status).toHaveTextContent('Loading the updates.')
 	expect(status.closest('.godmin-loading-screen')).not.toBeNull()
+	expect(screen.queryByText(/Current version/)).not.toBeInTheDocument()
 })
 
 test('names the version that runs under the title, as WordPress does', async () => {

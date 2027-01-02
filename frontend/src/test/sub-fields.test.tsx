@@ -204,7 +204,7 @@ test('heads the sub fields of an open container and its add form, each title nam
 	const part = await openField(main, 'Author')
 
 	const titles = within(part).getAllByRole('heading')
-	expect(titles.map((title) => title.tagName)).toEqual(['H3', 'H4'])
+	expect(titles.map((title) => title.tagName)).toEqual(['H2', 'H3'])
 	expect(titles[0]).toHaveAccessibleName('Sub fields of Author')
 	expect(within(titles[0]).getByText('Sub fields', { exact: true })).toHaveAttribute('aria-hidden', 'true')
 	expect(titles[1]).toHaveAccessibleName('Add field to Author')
@@ -644,9 +644,9 @@ test('heads the layouts of an open flexible content field and, under them, the f
 	const part = await openField(main, 'Features')
 
 	const titles = within(part).getAllByRole('heading')
-	const add = within(part).getByRole('button', { name: 'Add layout to Features' })
+	const addButton = within(part).getByRole('button', { name: 'Add layout to Features' })
 
-	expect(titles.map((title) => title.tagName)).toEqual(['H3', 'H4'])
+	expect(titles.map((title) => title.tagName)).toEqual(['H2', 'H3'])
 	expect(titles[0]).toHaveAccessibleName('Layouts of Features')
 	expect(within(titles[0]).getByText('Layouts', { exact: true })).toHaveAttribute('aria-hidden', 'true')
 	expect(titles[1]).toHaveAccessibleName('Add layout to Features')
@@ -654,7 +654,7 @@ test('heads the layouts of an open flexible content field and, under them, the f
 	expect(titles[0].parentElement).toContainElement(layoutsOf(part, 'Features'))
 	expect(titles[1].parentElement).toContainElement(addFormOf(part, 'Features', 'Add layout'))
 	expect(within(part).queryByRole('group', { name: 'Sub fields of Features' })).toBeNull()
-	expect(add.textContent).toBe('Add layout')
+	expect(addButton.textContent).toBe('Add layout')
 })
 
 test('opens a layout to its own row limits, then its own sub fields and the form adding a field to it', async () => {

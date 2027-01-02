@@ -49,15 +49,14 @@ function updatesBody(state: UpdatesScreenState) {
  */
 export function UpdatesScreen() {
 	const state = useUpdatesScreen()
-	const running = state.overview?.running
+	const runningVersion = state.overview?.running
 	return (
 		<Page
-			headingLevel={2}
 			title={__('Gophenberg Updates', 'gophenberg')}
 			subtitle={
-				running === undefined
+				runningVersion === undefined
 					? undefined
-					: sprintf(__('Current version: %(version)s', 'gophenberg'), { version: running })
+					: sprintf(__('Current version: %(version)s', 'gophenberg'), { version: runningVersion })
 			}
 		>
 			{updatesBody(state)}

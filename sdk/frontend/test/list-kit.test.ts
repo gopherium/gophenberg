@@ -8,6 +8,10 @@ import {
 	FormDialog,
 	ListEmpty,
 	ListNoResults,
+	LoadingScreen,
+	Page,
+	PageBreadcrumb,
+	PageBreadcrumbs,
 	RenameDialog,
 	focusInDialog,
 	focusedTrigger,
@@ -60,6 +64,13 @@ test('hands plugins the dialogs the admin asks in, the very ones godmin ships', 
 	expectGodmins(
 		[ConfirmDialog, FormDialog, RenameDialog],
 		[godmin.ConfirmDialog, godmin.FormDialog, godmin.RenameDialog],
+	)
+})
+
+test('hands plugins the page the admin draws a screen in, the very parts godmin ships', () => {
+	expectGodmins(
+		[Page, PageBreadcrumb, PageBreadcrumbs, LoadingScreen],
+		[godmin.Page, godmin.PageBreadcrumb, godmin.PageBreadcrumbs, godmin.LoadingScreen],
 	)
 })
 

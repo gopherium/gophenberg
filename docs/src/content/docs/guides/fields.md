@@ -25,14 +25,14 @@ untouched. **Activate** brings it back.
 ## Where a group appears
 
 Press a group's title to open its page. Beside its fields, or under
-them on a phone, sit the group's **Title**, an **Active** box and its
-**Location rules**, which say which content it appears on. Press
-**Save changes** at the top of the page to keep what you changed. It
-stays off until you change something. With the title empty, pressing
-it saves nothing and shows *Please enter a title.* under the
-**Title** box. Leaving the page with changes not saved asks first.
-Leaving while a save runs waits for the save to end, then asks only
-if something is still not saved.
+them in a window with no room for both, such as on a phone, sit the
+group's **Title**, an **Active** box and its **Location rules**, which
+say which content it appears on. Press **Save changes** at the top of
+the page to keep what you changed. It stays off until you change
+something. With the title empty, pressing it saves nothing and shows
+*Please enter a title.* under the **Title** box. Leaving the page with
+changes not saved asks first. Leaving while a save runs waits for the
+save to end, then asks only if something is still not saved.
 
 When someone else saved the group after you opened it, the save stops
 and says so. **Load saved version** brings in their version and keeps
@@ -201,7 +201,7 @@ It says so and offers **Load saved version**, which works as it does
 for [the group](#where-a-group-appears).
 
 **Move**, the arrows and the trash in a field's row save on their
-own, without the header **Save changes**. **Move** is off while the
+own, without **Save changes** at the top. **Move** is off while the
 field, or a field inside it, holds edits not saved. Save or discard
 the edits first.
 
@@ -226,7 +226,7 @@ A choice field lists its answers under **Choices**. Each answer has
 a **Value**, which is what gets stored, and a **Label**, which is
 what the editor reads. **Add choice** adds an empty answer at the
 end. The arrows beside an answer move it up or down, and its trash
-removes it. These changes wait for the header **Save changes**. When you
+removes it. These changes wait for **Save changes** at the top. When you
 save, an answer missing its Value or its Label is dropped. A field
 listing no answers takes whatever is typed, so add them first.
 **Many values** lets an item hold several answers, in a box you add
@@ -257,8 +257,8 @@ included.
 **Show in the list** puts the field in the content list as a column
 of its own. Only a text, number, switch, date or choice field at the
 top of a group offers it. The list opens with these columns at every
-width. A table too wide for its space scrolls sideways, and above 782
-pixels its checkbox and title stay in place. A switch or a choice
+width. A table too wide for its space scrolls sideways, and on a wide
+screen its checkbox and title stay in place. A switch or a choice
 field can also be picked under **Add filter**, so you can narrow the
 list to the items holding one value. See
 [the content list](/guides/posts/).
@@ -300,8 +300,8 @@ To declare a field inside, use the container's own **Add a field**
 form, under its sub fields. Type a **Label**, pick a **Kind** and
 press **Add field**, or press Enter in the Label box. The Kind list
 offers only the kinds that may stand inside. The field is stored at
-once, without the header **Save changes**, and edits you have not saved stay
-as they are. Its row stays closed and the form clears. After Enter
+once, without **Save changes** at the top, and edits you have not saved
+stay as they are. Its row stays closed and the form clears. After Enter
 the focus stays in the Label box, so you can type the next label
 straight away. After a click it stays on the button.
 
@@ -435,7 +435,7 @@ name, and a screen reader reads it as **Active**. It shows as soon as
 you add the rule, before you save. A field with no rule always shows,
 and the tab says so.
 
-Rules wait for the header **Save changes**, like every other setting.
+Rules wait for **Save changes** at the top, like every other setting.
 Changing them shows **Unsaved changes** on the field's row, and
 **Discard changes** puts the saved rules back. Saving sends the rules
 with the field's other edits, and they save or fail together.

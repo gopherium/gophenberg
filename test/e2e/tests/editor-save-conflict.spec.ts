@@ -36,7 +36,7 @@ async function openPostWithSlowAutosaves(page: Page, saveStatuses: number[]): Pr
 	})
 	await page.clock.install()
 	await page.goto('/admin/content/post')
-	await page.getByRole('main').getByRole('button', { name: 'Add Post', exact: true }).click()
+	await page.getByRole('button', { name: 'Add Post', exact: true }).click()
 	await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
 	createdPostId = page.url().match(/content\/[a-z-]+\/([0-9a-f-]+)\/edit/)?.[1]
 	return openAnswerGate

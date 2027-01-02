@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Text, can } from '@gophenberg/frontend-sdk'
+import { can } from '@gophenberg/frontend-sdk'
 import { Frame } from '@gopherium/godmin'
-import { Navigation, useCanvas, useFrameLocation } from '@gopherium/godmin/router'
+import { Navigation, useCanvas, useFrameLocation, useShownPath } from '@gopherium/godmin/router'
 import { useSession } from '@gopherium/react-auth'
-import { AccountPanel } from '@gopherium/react-auth/wpds'
+import { AccountMenuItems } from '@gopherium/react-auth/wpds/account'
 import { Link, Outlet } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
@@ -31,14 +31,11 @@ function useHome() {
 export function Layout({ children }: { children?: ReactNode }) {
 	const session = useSession().data
 	return (
-		<Frame.Root location={useFrameLocation()}>
-			<Frame.Sidebar
-				brand={<Text variant="heading-lg">{'Gophenberg'}</Text>}
-				footer={<AccountPanel />}
-			>
+		<Frame.Root location={useFrameLocation()} shownPath={useShownPath()} appName="Gophenberg">
+			<Frame.Bar account={session ? { name: session.name, menu: <AccountMenuItems /> } : undefined} />
+			<Frame.Sidebar>
 				<Navigation
-					title={'Gophenberg'}
-					items={[...useContentNav(), ...coreNav, useUpdatesMenuItem(), ...plugins.flatMap((plugin) => plugin.nav)]}
+					items={[useUpdatesMenuItem(), ...useContentNav(), ...coreNav, ...plugins.flatMap((plugin) => plugin.nav)]}
 					home={useHome()}
 					can={(capability) => can(session, capability)}
 				/>

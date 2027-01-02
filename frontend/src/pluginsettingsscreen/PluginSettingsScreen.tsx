@@ -124,7 +124,6 @@ function PluginSettingsPage({ pluginName, actions, children }: PluginSettingsPag
 	return (
 		<Page
 			title={pluginName ?? __('Plugin settings', 'gophenberg')}
-			headingLevel={2}
 			subtitle={
 				pluginName === undefined
 					? undefined

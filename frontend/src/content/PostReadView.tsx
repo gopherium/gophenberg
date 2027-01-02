@@ -35,13 +35,12 @@ const NO_BLOCKS: Block[] = []
  * @param props - The post to read and whether the session could otherwise change it.
  * @returns The reading view element.
  */
-export function PostReadView({ stored, mayChangePost }: { stored: PostDetail, mayChangePost: boolean }) {
-	const contentType = useContentType(stored.type)
-	const title = stored.title === '' ? __('(no title)', 'gophenberg') : stored.title
+export function PostReadView({ storedPost, mayChangePost }: { storedPost: PostDetail, mayChangePost: boolean }) {
+	const contentType = useContentType(storedPost.type)
+	const title = storedPost.title === '' ? __('(no title)', 'gophenberg') : storedPost.title
 	return (
 		<Page
 			title={title}
-			headingLevel={2}
 			breadcrumbs={
 				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
 					<PageBreadcrumb
@@ -55,7 +54,7 @@ export function PostReadView({ stored, mayChangePost }: { stored: PostDetail, ma
 			}
 		>
 			{mayChangePost ? (
-				<TrashedNotice postId={stored.id} title={title} />
+				<TrashedNotice postId={storedPost.id} title={title} />
 			) : (
 				<Notice.Root intent="info">
 					<Notice.Description>
@@ -63,10 +62,10 @@ export function PostReadView({ stored, mayChangePost }: { stored: PostDetail, ma
 					</Notice.Description>
 				</Notice.Root>
 			)}
-			{stored.excerpt !== '' && <Text>{stored.excerpt}</Text>}
+			{storedPost.excerpt !== '' && <Text>{storedPost.excerpt}</Text>}
 			<div style={PREVIEW_COLUMN}>
 				<BlockEditorProvider value={NO_BLOCKS} settings={PREVIEW_SETTINGS}>
-					<BlockPreview blocks={parse(stored.content)} viewportWidth={AT_CONTAINER_WIDTH} />
+					<BlockPreview blocks={parse(storedPost.content)} viewportWidth={AT_CONTAINER_WIDTH} />
 				</BlockEditorProvider>
 			</div>
 		</Page>

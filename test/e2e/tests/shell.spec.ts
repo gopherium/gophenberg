@@ -2,13 +2,15 @@
 
 import { expect, test } from '@playwright/test'
 
+import { adminMenu } from '../adminFrame'
+
 const PHONE = { width: 390, height: 844 }
 
 test('pads the canvas and keeps the sidebar beside it on a desktop', async ({ page }) => {
 	await page.goto('/admin/')
 
-	await expect(page.getByRole('region', { name: 'Navigation' })).toBeVisible()
-	await expect(page.getByRole('button', { name: 'Open navigation panel' })).toBeHidden()
+	await expect(adminMenu(page)).toBeVisible()
+	await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
 	const padding = await page
 		.locator('.godmin-layout__canvas')
 		.evaluate((canvas) => getComputedStyle(canvas).padding)
@@ -17,11 +19,11 @@ test('pads the canvas and keeps the sidebar beside it on a desktop', async ({ pa
 
 test('reads every sidebar row clearly against the chrome', async ({ page }) => {
 	await page.goto('/admin/content/post')
-	const sidebar = page.getByRole('region', { name: 'Navigation' })
+	const sidebar = adminMenu(page)
 	await expect(sidebar.getByRole('link', { name: 'Users' })).toBeVisible()
 
-	const rows = await sidebar.getByRole('listitem').getByRole('link').evaluateAll((found) =>
-		found.map((row) => {
+	const rows = await sidebar.getByRole('listitem').getByRole('link').evaluateAll((links) =>
+		links.map((row) => {
 			const luminance = (colour: string) => {
 				const [r = 0, g = 0, b = 0] = (colour.match(/\d+/g) ?? []).map((raw) => {
 					const value = Number(raw) / 255
@@ -29,13 +31,16 @@ test('reads every sidebar row clearly against the chrome', async ({ page }) => {
 				})
 				return 0.2126 * r + 0.7152 * g + 0.0722 * b
 			}
-			let behind: Element | null = row
-			while (behind !== null && getComputedStyle(behind).backgroundColor === 'rgba(0, 0, 0, 0)') {
-				behind = behind.parentElement
+			let surface: Element | null = row
+			while (surface !== null && getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') {
+				surface = surface.parentElement
 			}
-			const fill = behind === null ? 'rgb(255, 255, 255)' : getComputedStyle(behind).backgroundColor
-			const [light = 0, dark = 0] = [luminance(getComputedStyle(row).color), luminance(fill)].sort((a, b) => b - a)
-			return { text: row.textContent, contrast: (light + 0.05) / (dark + 0.05) }
+			const fill = surface === null ? 'rgb(255, 255, 255)' : getComputedStyle(surface).backgroundColor
+			const [lighterLuminance = 0, darkerLuminance = 0] = [
+				luminance(getComputedStyle(row).color),
+				luminance(fill),
+			].sort((a, b) => b - a)
+			return { text: row.textContent, contrast: (lighterLuminance + 0.05) / (darkerLuminance + 0.05) }
 		}),
 	)
 
@@ -47,59 +52,51 @@ test('reads every sidebar row clearly against the chrome', async ({ page }) => {
 
 test('spans the posts listing across the canvas', async ({ page }) => {
 	await page.goto('/admin/content/post')
-	await expect(page.getByRole('heading', { level: 2, name: 'Posts' })).toBeVisible()
+	await expect(page.getByRole('heading', { level: 1, name: 'Posts' })).toBeVisible()
 	await expect(page.locator('.dataviews-view-table')).toBeVisible()
 
 	const fit = await page.evaluate(() => {
 		const canvas = document.querySelector('.godmin-layout__canvas') as HTMLElement
 		const list = document.querySelector('.godmin-page__list') as HTMLElement
 		const table = document.querySelector('.dataviews-view-table') as HTMLElement
-		const inside = canvas.getBoundingClientRect().left + canvas.clientLeft
+		const canvasLeft = canvas.getBoundingClientRect().left + canvas.clientLeft
 		const edges = list.getBoundingClientRect()
 		return {
-			styled: getComputedStyle(table).borderCollapse,
-			start: edges.left - inside,
-			end: inside + canvas.clientWidth - edges.right,
-			filled: table.getBoundingClientRect().width / edges.width,
+			borderCollapse: getComputedStyle(table).borderCollapse,
+			start: edges.left - canvasLeft,
+			end: canvasLeft + canvas.clientWidth - edges.right,
+			widthRatio: table.getBoundingClientRect().width / edges.width,
 		}
 	})
 
-	expect(fit.styled).toBe('collapse')
+	expect(fit.borderCollapse).toBe('collapse')
 	expect(fit.start).toBeCloseTo(0, 0)
 	expect(fit.end).toBeCloseTo(0, 0)
-	expect(fit.filled).toBeGreaterThan(0.99)
+	expect(fit.widthRatio).toBeGreaterThan(0.99)
 })
 
 test('folds the sidebar into a drawer on a phone', async ({ page }) => {
 	await page.setViewportSize(PHONE)
 
-	await page.goto('/admin/')
+	await page.goto('/admin/content/post')
 
 	await expect(page.locator('.godmin-layout__sidebar')).toHaveCount(0)
-	await page.getByRole('button', { name: 'Open navigation panel' }).click()
+	await page.getByRole('button', { name: 'Menu', exact: true }).click()
 	const drawer = page.getByRole('dialog')
 	await expect(drawer.getByRole('link', { name: 'Posts' })).toBeVisible()
 })
 
-test('marks the current row apart from the drawer surface on a phone', async ({ page }) => {
+test('marks the current row apart from the other rows of the drawer on a phone', async ({ page }) => {
 	await page.setViewportSize(PHONE)
 
 	await page.goto('/admin/content/post')
-	await page.getByRole('button', { name: 'Open navigation panel' }).click()
+	await page.getByRole('button', { name: 'Menu', exact: true }).click()
 
-	const current = page.getByRole('dialog').getByRole('link', { name: 'Posts', exact: true })
-	await expect(current).toHaveAttribute('data-status', 'active')
-	const fills = await current.evaluate((row) => {
-		let surface = row.parentElement
-		while (surface !== null && getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') {
-			surface = surface.parentElement
-		}
-		return {
-			row: getComputedStyle(row).backgroundColor,
-			drawer: surface === null ? 'none' : getComputedStyle(surface).backgroundColor,
-		}
-	})
-	expect(fills.row).not.toBe(fills.drawer)
+	const drawer = page.getByRole('dialog')
+	const currentRow = drawer.getByRole('link', { name: 'Posts', exact: true })
+	await expect(currentRow).toHaveAttribute('data-status', 'active')
+	const currentWeight = await currentRow.evaluate((row) => getComputedStyle(row).fontWeight)
+	await expect(drawer.getByRole('link', { name: 'Media', exact: true })).not.toHaveCSS('font-weight', currentWeight)
 })
 
 test.describe('on a phone with a touch screen', () => {
@@ -107,19 +104,19 @@ test.describe('on a phone with a touch screen', () => {
 
 	test('closes the drawer on a tap beside it and on Escape', async ({ page }) => {
 		await page.goto('/admin/content/post')
-		await expect(page.getByRole('heading', { level: 2, name: 'Posts' })).toBeVisible()
+		await expect(page.getByRole('heading', { level: 1, name: 'Posts' })).toBeVisible()
 		const address = page.url()
-		const menu = page.getByRole('button', { name: 'Open navigation panel' })
+		const menuButton = page.getByRole('button', { name: 'Menu', exact: true })
 		const drawer = page.getByRole('dialog')
 
-		await menu.tap()
+		await menuButton.tap()
 		await expect(drawer).toBeVisible()
 		await page.touchscreen.tap(PHONE.width - 16, PHONE.height / 2)
 
 		await expect(drawer).toBeHidden()
 		await expect(page).toHaveURL(address)
 
-		await menu.tap()
+		await menuButton.tap()
 		await expect(drawer).toBeVisible()
 		await page.keyboard.press('Escape')
 
@@ -127,12 +124,13 @@ test.describe('on a phone with a touch screen', () => {
 	})
 })
 
-test('names the site beside the menu button on a phone', async ({ page }) => {
+test('names the app at the head of the drawer on a phone', async ({ page }) => {
 	await page.setViewportSize(PHONE)
+	await page.goto('/admin/content/post')
 
-	await page.goto('/admin/')
+	await page.getByRole('button', { name: 'Menu', exact: true }).click()
 
-	await expect(page.locator('.godmin-layout__topbar').getByText('Gophenberg', { exact: true })).toBeVisible()
+	await expect(page.getByRole('dialog', { name: 'Admin' }).getByText('Gophenberg', { exact: true })).toBeVisible()
 })
 
 test('meets the screen edges on a phone without spilling it', async ({ page }) => {

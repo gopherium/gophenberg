@@ -938,7 +938,9 @@ An avatar is the small round picture beside a person's name. The
 three avatar settings copy the Avatars part of WordPress's Discussion
 settings. The server reads them when it starts. The author column of
 the admin's content and media lists follows them, and so do the Users
-list and every plugin that shows who wrote something.
+list and every plugin that shows who wrote something. The **Account**
+button in the bar of the admin does not. It always shows your
+initials.
 
 - **`initials`**, the default, draws the first letter of the name in
   a coloured circle. The site draws it, so nothing is sent to another

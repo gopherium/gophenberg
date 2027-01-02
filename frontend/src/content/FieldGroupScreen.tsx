@@ -70,12 +70,11 @@ function GroupScreen(props: { groupId: string }) {
 	}
 	return (
 		<GroupPage title={titleOf(group?.title)}>
-			<GroupState
-				group={group}
-				origin={origin}
-				areGroupsLoaded={groupsQuery.data !== undefined}
-				hasGroupsReadFailed={groupsQuery.isError}
-			/>
+			{groupsQuery.isPending ? (
+				<LoadingScreen label={__('Loading field groups.', 'gophenberg')} />
+			) : (
+				<GroupNotice group={group} origin={origin} areGroupsLoaded={groupsQuery.data !== undefined} />
+			)}
 		</GroupPage>
 	)
 }
@@ -98,7 +97,6 @@ function GroupPage(props: GroupPageProps) {
 	return (
 		<Page
 			title={props.title}
-			headingLevel={2}
 			breadcrumbs={
 				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
 					<PageBreadcrumb render={<Link to="/field-groups" activeOptions={{ exact: true }} />}>
@@ -350,26 +348,20 @@ function TypesFailure(props: { hasCachedTypes: boolean }) {
 }
 
 /** What the page of a group with nothing to edit reads. */
-interface GroupStateProps {
+interface GroupNoticeProps {
 	group?: FieldGroup
 	origin: string
 	areGroupsLoaded: boolean
-	hasGroupsReadFailed: boolean
 }
 
 /**
- * Renders the main work of a page with nothing to edit in whichever state the read of the groups is in.
- * @param props - The group the address names, the plugin that declared it, whether the groups were read, and whether
- * the read failed.
- * @returns The loading screen, the notice of a failed read or of a missing group, or the notice of a plugin group.
+ * Renders the main work of a page with nothing to edit, once the read of the groups ended.
+ * @param props - The group the address names, the plugin that declared it, and whether the groups were read.
+ * @returns The notice of a failed read, of a missing group or of a plugin group.
  */
-function GroupState(props: GroupStateProps) {
+function GroupNotice(props: GroupNoticeProps) {
 	if (!props.areGroupsLoaded) {
-		return props.hasGroupsReadFailed ? (
-			<ReadFailure />
-		) : (
-			<LoadingScreen label={__('Loading field groups.', 'gophenberg')} />
-		)
+		return <ReadFailure />
 	}
 	if (props.group === undefined) {
 		return (

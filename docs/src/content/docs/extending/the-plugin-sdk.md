@@ -781,18 +781,24 @@ A plugin can add screens to the admin. Name the package in the
 manifest's `frontend` field and export an object called `plugin`:
 
 ```ts
-export const plugin = {
+import type { FrontendPlugin } from '@gophenberg/frontend-sdk'
+
+export const plugin: FrontendPlugin = {
 	id: 'hello',
 	routes: (parent) => [/* routes, as children of parent */],
-	nav: [{ label: 'Hello', to: '/hello', icon: someIcon, capability: 'hello.manage' }],
+	nav: [{ label: 'Hello', to: '/hello', icon: someIcon, group: 'manage', capability: 'hello.manage' }],
 }
 ```
 
 `make generate` wires it in: routes mount inside the admin layout
-and the rows of `nav` appear in the sidebar after the built-in ones.
-Each row is a `MenuItem`: the `label` it shows, the address `to`, and
-an optional `icon`, `capability` and `count`. No built-in plugin uses
-this path yet, so expect to be the first through it.
+and the rows of `nav` appear in the menu. Each row is a `MenuItem`:
+the `label` it shows, the address `to`, and an optional `icon`,
+`group`, `capability` and `count`. No built-in plugin uses this path
+yet, so expect to be the first through it.
+
+A `group` puts the row at the end of a section of the menu:
+`'content'` for **Content**, `'design'` for **Design** and `'manage'`
+for **Manage**. A row with no `group` stands below the sections.
 
 A `count` is `{ value, label }`: the number drawn after the label,
 hidden at zero, and the translated sentence a screen reader reads for
@@ -831,8 +837,8 @@ reader moves between the screens under it:
 
 ```tsx
 import { NavigationItem, NavigationList, NavigationScreen } from '@gophenberg/frontend-sdk'
+import type { FrontendPlugin } from '@gophenberg/frontend-sdk'
 import { createRoute } from '@tanstack/react-router'
-import type { AnyRoute } from '@tanstack/react-router'
 
 function HelloSidebar() {
 	return (
@@ -845,16 +851,16 @@ function HelloSidebar() {
 	)
 }
 
-export const plugin = {
+export const plugin: FrontendPlugin = {
 	id: 'hello',
-	routes: (parent: AnyRoute) => [
+	routes: (parent) => [
 		createRoute({
 			getParentRoute: () => parent,
 			path: '/hello',
 			staticData: { Sidebar: HelloSidebar },
 		}),
 	],
-	nav: [{ label: 'Hello', to: '/hello' }],
+	nav: [{ label: 'Hello', to: '/hello', group: 'manage' }],
 }
 ```
 
@@ -867,44 +873,95 @@ sub menu, with a chevron, and `MenuCount` draws a number at the end of
 a row, such as the updates waiting.
 
 `renderPluginAt` from `@gophenberg/frontend-sdk/testing` mounts your
-plugin inside the admin's real sidebar, with Back, the focus moves and
-the phone drawer. Pass `session` to seed the account a test reads, or
-`null` for none. A row that names a `capability` shows only when that
-account carries it. Leave `session` out and the test asks the server
-for the account at `/api/auth/session`, so serve that address with
-`http` and `server` from the same entry.
+plugin inside the admin's real bar and menu, with Back, the focus
+moves and the phone drawer. That bar has no **Account** button. Pass
+`session` to seed the account a test reads, or `null` for none. A row
+that names a `capability` shows only when that account carries it.
+Leave `session` out and the test asks the server for the account at
+`/api/auth/session`, so serve that address with `http` and `server`
+from the same entry.
 
 Your plugin keeps its styles in one stylesheet at the root of its
 `frontend` folder, such as `plugins/hello/frontend/hello.css`. Never
 edit the admin's own stylesheets under `frontend/src` for your plugin.
 
-Import the stylesheet from each screen that draws its classes:
+Draw each screen as a `Page`, and import the stylesheet from each
+screen that draws its classes:
 
 ```tsx
+import { Page } from '@gophenberg/frontend-sdk'
+
 import './hello.css'
 
 export function HelloScreen() {
-	return <p className="gophenberg-plugin-hello-greeting">Hello</p>
+	return (
+		<Page title="Hello">
+			<p className="gophenberg-plugin-hello-greeting">Good morning</p>
+		</Page>
+	)
 }
 ```
 
-Load that screen with `lazyRouteComponent`, as the admin loads its own
+The `title` is the `h1` of your screen and names the browser's tab.
+In a window 782 pixels wide or wider, the bar across the top of the
+admin shows the title and the buttons you pass as `actions`. Give a
+`Button` there `size="compact"`, so it fits the bar. Start the
+headings of your own at `h2`.
+
+A screen that shows one record often has to load it first. While it
+loads, give the `Page` one `LoadingScreen` as its only child. The
+browser's tab and a screen reader then wait up to one second for the
+name of the record:
+
+```tsx
+import { LoadingScreen, Page } from '@gophenberg/frontend-sdk'
+
+<Page title={note?.title ?? 'Note'}>
+	{note === undefined ? <LoadingScreen label="Loading the note." /> : <p>{note.text}</p>}
+</Page>
+```
+
+For a trail of links to the screens above yours, pass `breadcrumbs` a
+`PageBreadcrumbs` with one `PageBreadcrumb` for each link:
+
+```tsx
+import { Page, PageBreadcrumb, PageBreadcrumbs } from '@gophenberg/frontend-sdk'
+import { Link } from '@tanstack/react-router'
+
+<Page
+	title="Drafts"
+	breadcrumbs={
+		<PageBreadcrumbs label="Breadcrumbs">
+			<PageBreadcrumb render={<Link to="/hello" activeOptions={{ exact: true }} />}>Hello</PageBreadcrumb>
+		</PageBreadcrumbs>
+	}
+>
+	<DraftList />
+</Page>
+```
+
+The `label` is the name a screen reader gives the trail. Take `Link`
+from `@tanstack/react-router`, which opens the screen inside the
+admin. Without `activeOptions`, a screen reader says that link is the
+page on screen.
+
+Load `HelloScreen` with `lazyRouteComponent`, as the admin loads its own
 screens:
 
 ```ts
+import type { FrontendPlugin } from '@gophenberg/frontend-sdk'
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router'
-import type { AnyRoute } from '@tanstack/react-router'
 
-export const plugin = {
+export const plugin: FrontendPlugin = {
 	id: 'hello',
-	routes: (parent: AnyRoute) => [
+	routes: (parent) => [
 		createRoute({
 			getParentRoute: () => parent,
 			path: '/hello',
 			component: lazyRouteComponent(() => import('./HelloScreen'), 'HelloScreen'),
 		}),
 	],
-	nav: [{ label: 'Hello', to: '/hello' }],
+	nav: [{ label: 'Hello', to: '/hello', group: 'manage' }],
 }
 ```
 
@@ -985,7 +1042,7 @@ the admin's own. A stylesheet in a folder below is not read.
    such as with `waitFor`.
 6. If your plugin imports `@gopherium/godmin`, `@gopherium/react-auth`
    or a `@wordpress` package itself, take the version the SDK pins, such
-   as godmin 0.36.0, react-auth 0.23.0 and `@wordpress/dataviews`
+   as godmin 0.37.0, react-auth 0.24.0 and `@wordpress/dataviews`
    22.3.1.
 7. A dialog now hands `onConfirm` and `onSubmit` a signal as their
    last argument, which fires at the site's time limit. Pass it to every
@@ -1005,13 +1062,13 @@ the admin's own. A stylesheet in a folder below is not read.
 
 1. If your plugin imports `@gopherium/godmin`, `@gopherium/react-auth`
    or a `@wordpress` package itself, take the version the SDK pins, such
-   as godmin 0.36.0, react-auth 0.23.0, `@wordpress/dataviews` 22.3.1,
+   as godmin 0.37.0, react-auth 0.24.0, `@wordpress/dataviews` 22.3.1,
    `@wordpress/icons` 21.2.1 and `@wordpress/ui` 0.29.1. An older
-   react-auth does not take godmin 0.36.0.
+   react-auth does not take godmin 0.37.0.
 2. If your plugin imports `@gopherium/godmin` itself, list
-   `@wordpress/compose` 9.4.1 and `@wordpress/is-shallow-equal` 6.4.1
-   beside it in your plugin's `package.json`, the versions the SDK
-   pins. godmin 0.36.0 asks for both.
+   `@wordpress/compose` 9.4.1, `@wordpress/is-shallow-equal` 6.4.1 and
+   `react-dom` 19.2.8 or later beside it in your plugin's
+   `package.json`, as the SDK does. godmin asks for all three.
 3. If it imports `@gopherium/godmin/dates`, list `moment` 2.31.0
    beside `@wordpress/date`.
 4. `startListDates` is now `startDates`. `listChromeCatalogFor`,
@@ -1039,9 +1096,53 @@ the admin's own. A stylesheet in a folder below is not read.
     field that was left empty from the start.
 12. In a style rule, `dataviews-view-table__actions-column--sticky` is
     now `dataviews-view-table__actions-column`. The
-    [godmin upgrade notes](https://github.com/gopherium/godmin/blob/v0.36.0/docs/build-and-versioning.md#upgrading-from-godmin-0350)
+    [godmin upgrade notes](https://github.com/gopherium/godmin/blob/v0.37.0/docs/build-and-versioning.md#upgrading-from-godmin-0350)
     list what else a style rule or a test may meet, such as the new
     look of a toast and a tooltip.
+13. Draw each screen as a `Page`, which `@gophenberg/frontend-sdk` now
+    passes on. In a window 782 pixels wide or wider, its title, its
+    breadcrumbs and its `actions` show in the bar across the top of
+    the admin. The title is the `h1` of the page and names the
+    browser's tab. So drop `headingLevel` from a `Page` and `level`
+    from a `PageTitle`, and start the headings of your own at `h2`.
+14. `actions` sits outside the form of your page. Give a button there
+    that sends the form a `form`, the `id` of that form. Give each
+    `Button` there `size="compact"`, so it fits the bar. Keep one main
+    button there and put every other action in a **More options** menu
+    after it, as `Menu` below shows. The bar has little room, and a
+    second button can push the title out of it. Move a control that is
+    no action, such as a day picker, into the page.
+15. `useListRun` hands out `listRef` and `isRefreshing` in place of
+    `region` and `refreshing`. A `Page` takes `isList` in place of
+    `list`, and a `FileButton` takes `loading` in place of `busy`. A
+    `FileButton` is now an outline button, so give it
+    `variant="solid"` and `tone="brand"` when it is the main button of
+    your screen.
+16. Give each row of `nav` a `group`, or it stands below the sections
+    of the menu. Type your `plugin` as a `FrontendPlugin`, or
+    TypeScript rejects the word.
+17. `SIDEBAR_BREAKPOINT` is gone. The menu turns into a drawer below
+    782 pixels, the width of `EDGE_BREAKPOINT`. Between 782 and 1023
+    pixels it was a drawer and now stands beside your screen, so your
+    screen has less room there. Look at each screen in a window 782
+    and 820 pixels wide. A style rule that followed the menu at 1024
+    pixels now changes at 782.
+18. In a test, find the menu by the role `navigation` and the name
+    `Admin`. Find your screen by the role `region` and its title, in
+    place of the role `main`, and a list you named with `listLabel` by
+    the role `group`. The title of your screen and its `actions` are
+    in the bar, outside that region, so look for them on the whole
+    page, such as `screen.getByRole('button', { name: 'Add note' })`.
+    On a phone, the button `Menu` opens the menu as the dialog
+    `Admin`.
+19. In a browser test, wait after a move for the new screen, such as
+    for its title, then until the `html` element no longer matches
+    `:active-view-transition`. The admin fades from one screen to the
+    next, and a press during the fade reaches no button.
+20. The [notes of godmin 0.37.0](https://github.com/gopherium/godmin/blob/v0.37.0/docs/build-and-versioning.md#upgrading-from-godmin-0360)
+    list what else a style rule or a test may meet, such as the new
+    look of a table. Read them too if a screen of yours draws a
+    `godmin-table`, or a `PageTitle` with no `Page` around it.
 
 The frontend SDK, `@gophenberg/frontend-sdk`, passes on a few icons
 from `@wordpress/icons`, each under the name `@wordpress/icons` gives
@@ -1064,7 +1165,7 @@ file type as WordPress picks them.
 `drawerLeft` its mirror for a language written right to left.
 `cloudUpload` is the one Save draft shows on a phone, and `closeSmall`
 the one a panel's close button carries.
-The sidebar rows carry the icons WordPress draws for the same rows:
+The menu rows carry the icons WordPress draws for the same rows:
 `post` for Posts and every type a site adds, `page` for
 Pages, `category` for Categories, `media` for Media,
 `brush` for Themes, `plugins` for Plugins,
@@ -1244,7 +1345,7 @@ hidden. `reportValidity()` shows it and moves the focus to the field.
 Set `customValidity` back to `undefined` once the reader changes the
 field, since the browser holds back a form while one of its fields
 is invalid. A failure about no one field still goes to a toast. A
-page that saves from a **Save changes** button in its header, as
+page that saves from a **Save changes** button at its top, as
 Settings does, shows that failure in a `Notice` at the top of the
 page instead, with a **Try again** button that sends the save once
 more.
@@ -1259,14 +1360,16 @@ actions menu and from the bulk bar.
 their actions with:
 
 ```tsx
-const { run, refreshing } = useListRun('notes', setSelection)
+const { run, listRef, isRefreshing } = useListRun('notes', setSelection)
 const bulk = useBulkRun<Note>(run, refresh)
 const write = useDialogRun<Note>(run, refresh)
 ```
 
 `useListRun` takes the name of the list on show and the setter of its
 ticked rows. It holds the ticked rows and the focus after a run. Pass
-its `refreshing` to the `isLoading` of your DataViews beside your own
+its `listRef` to the `Page` that holds the list, beside `isList` and
+a `listLabel`, the name a screen reader gives the list. Pass its
+`isRefreshing` to the `isLoading` of your DataViews beside your own
 loading state, so the old rows stay on screen, dimmed, while the list
 reloads. `bulk` and `write` take its `run` and the function that
 reloads your list.
@@ -1291,13 +1394,13 @@ callback: (notes) =>
 	})
 ```
 
-As the list starts to reload, its region takes the focus from the
-table, the bulk bar or the footer, and after a run started from the
-keyboard it draws the focus ring. Once the new rows land, the focus
-goes back to the control the reader pressed, or to the first control
-of the row in its place. It stays on the region when that control is
-a primary action, so a one click action of your plugin never takes a
-second Enter meant for another row.
+As the list starts to reload, the list itself takes the focus from
+the table, the bulk bar or the footer, and after a run started from
+the keyboard it draws the focus ring. Once the new rows land, the
+focus goes back to the control the reader pressed, or to the first
+control of the row in its place. It stays on the list when that
+control is a primary action, so a one click action of your plugin
+never takes a second Enter meant for another row.
 
 For a write that is no run, show its toast as the call ends, then
 mark the list around your reload:
@@ -1459,6 +1562,15 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
 - New: the frontend SDK hands out `Menu` and the `moreHorizontal`
   icon, for a **More options** menu at the top of a screen. See
   [admin screens for plugins](#admin-screens-for-plugins).
+- New: the frontend SDK hands out `Page`, `PageBreadcrumbs` and
+  `PageBreadcrumb`, which put the title, the trail and the buttons of
+  a screen in the bar across the top of the admin. `LoadingScreen` is
+  new too, for a `Page` whose record still loads.
+- New: a row of `nav` can name the `group` of the menu it stands in.
+- `useListRun` hands out `listRef` and `isRefreshing` in place of
+  `region` and `refreshing`, a breaking change.
+- `renderPluginAt` draws the bar too, so a test finds the title and
+  the `actions` of a `Page` there.
 
 **To move:**
 
@@ -1526,6 +1638,8 @@ a commit of the SDK, such as `github.com/gopherium/gophenberg/sdk@main`.
    [the database](#the-database) shows.
 10. If a test has a fake of its own for the content reader or the type
     registrar, take `sdktest.NewContent` or `sdktest.NewTypes` instead.
+11. Read `listRef` and `isRefreshing` from `useListRun` where you read
+    `region` and `refreshing`.
 
 ### v0.6.0
 

@@ -58,7 +58,15 @@ const createdPostIds: string[] = []
  */
 async function openNewPost(page: Page) {
 	await page.goto('/admin/content/post')
-	await page.getByRole('main').getByRole('button', { name: 'Add Post', exact: true }).click()
+	await addPostFromList(page)
+}
+
+/**
+ * Adds a post from the list on screen and remembers it for cleanup.
+ * @param page - The page showing the list.
+ */
+async function addPostFromList(page: Page) {
+	await page.getByRole('button', { name: 'Add Post', exact: true }).click()
 	await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
 	const id = page.url().match(/content\/[a-z-]+\/([0-9a-f-]+)\/edit/)?.[1]
 	if (id !== undefined) {
@@ -158,7 +166,7 @@ test('keeps a new post out of the posts list until the author writes in it', asy
 	await page.getByRole('textbox', { name: 'Title' }).fill(title)
 	await page.getByRole('link', { name: 'Back to posts' }).click()
 
-	await expect(page.getByRole('main').getByRole('link', { name: title, exact: true })).toBeVisible()
+	await expect(page.getByRole('region', { name: 'Posts' }).getByRole('link', { name: title, exact: true })).toBeVisible()
 })
 
 test('keeps the words of a draft the author left for the posts list', async ({ page }) => {
@@ -167,13 +175,27 @@ test('keeps the words of a draft the author left for the posts list', async ({ p
 	await page.getByRole('textbox', { name: 'Title' }).fill(title)
 
 	await page.getByRole('link', { name: 'Back to posts' }).click()
-	await expect(page.getByRole('main').getByRole('button', { name: 'Add Post', exact: true })).toBeVisible()
+	await expect(page.getByRole('button', { name: 'Add Post', exact: true })).toBeVisible()
 	await page.goBack()
 
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(title)
 	await page.getByRole('textbox', { name: 'Title' }).fill(`${title} again`)
 	await page.getByRole('button', { name: 'Save draft' }).click()
 	await expect(shown(page, 'Draft saved.')).toBeVisible()
+})
+
+test('leads back to a list that keeps the menu hidden, says its title and takes the focus', async ({ page }) => {
+	await page.goto('/admin/content/post')
+	const menuButton = page.getByRole('button', { name: 'Menu', exact: true })
+	await menuButton.click()
+	await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
+	await addPostFromList(page)
+
+	await page.getByRole('link', { name: 'Back to posts' }).click()
+
+	await expect(page.locator('#a11y-speak-assertive')).toHaveText('Posts')
+	await expect(page.locator('.godmin-layout__canvas')).toBeFocused()
+	await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('publishes what was written without a draft save first', async ({ page }) => {
@@ -309,7 +331,7 @@ test('takes a post trashed from the editor back out of the trash from the list',
 
 	await page.getByRole('button', { name: 'Move to trash' }).click()
 
-	await expect(page.getByRole('main').getByRole('button', { name: 'Add Post', exact: true })).toBeVisible()
+	await expect(page.getByRole('button', { name: 'Add Post', exact: true })).toBeVisible()
 	await expect(shown(page, `"${TRASH_TITLE}" moved to the trash.`)).toBeVisible()
 
 	await statusTab(page, 'Trash').click()

@@ -260,7 +260,7 @@ interface SettingsPageProps {
 }
 
 /**
- * Renders the Settings title, subtitle and level around what it is given, with optional actions.
+ * Renders the Settings title and subtitle around what it is given, with optional actions.
  * @param props - The header actions, absent while the page edits nothing, and the content.
  * @returns The page element.
  */
@@ -268,7 +268,6 @@ function SettingsPage(props: SettingsPageProps) {
 	return (
 		<Page
 			title={__('Settings', 'gophenberg')}
-			headingLevel={2}
 			subtitle={__('Choose how the site serves its content.', 'gophenberg')}
 			actions={props.actions}
 		>

@@ -113,7 +113,8 @@ test('titles the page with the name of the plugin, a link back to Plugins before
 
 	const title = await screen.findByRole('heading', { name: 'Notes' })
 
-	const breadcrumbs = within(title.closest('header') as HTMLElement).getByRole('navigation', { name: 'Breadcrumbs' })
+	const titleBox = title.closest('.godmin-bar__box') as HTMLElement
+	const breadcrumbs = within(titleBox).getByRole('navigation', { name: 'Breadcrumbs' })
 	const pluginsLink = within(breadcrumbs).getByRole('link', { name: 'Plugins' })
 	expect(pluginsLink).toHaveAttribute('href', '/admin/plugins')
 	expect(pluginsLink).not.toHaveAttribute('aria-current')
@@ -125,9 +126,8 @@ test('shows no link back to Plugins to a reader who may not open Plugins', async
 
 	const title = await screen.findByRole('heading', { name: 'Notes' })
 
-	const header = within(title.closest('header') as HTMLElement)
-	expect(header.queryByRole('navigation', { name: 'Breadcrumbs' })).not.toBeInTheDocument()
-	expect(header.queryByRole('link', { name: 'Plugins' })).not.toBeInTheDocument()
+	const breadcrumbs = title.closest('nav') as HTMLElement
+	expect(within(breadcrumbs).queryByRole('link', { name: 'Plugins' })).not.toBeInTheDocument()
 	expect(await findTitleBox()).toBeEnabled()
 })
 

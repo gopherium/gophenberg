@@ -30,16 +30,14 @@ async function menu(name?: string): Promise<HTMLElement> {
 	return nav
 }
 
-test('puts Updates after Settings, opening the Updates screen', async () => {
+test('puts Updates before every other row, opening the Updates screen', async () => {
 	renderAt('/content/post')
 
 	const nav = await menu()
-	const targets = within(nav)
-		.getAllByRole('link')
-		.map((link) => link.getAttribute('href'))
 
-	expect(within(nav).getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/admin/update-core')
-	expect(targets.indexOf('/admin/update-core')).toBe(targets.indexOf('/admin/settings') + 1)
+	const updatesRow = within(nav).getByRole('link', { name: 'Updates' })
+	expect(updatesRow).toHaveAttribute('href', '/admin/update-core')
+	expect(within(nav).getAllByRole('link')[0]).toBe(updatesRow)
 })
 
 test('counts the update that waits beside the Updates label, as WordPress does', async () => {
@@ -99,7 +97,7 @@ test('names the Updates row and its count in the words of WordPress es_ES for a 
 	serveUpdates(patchWaiting)
 	renderAt('/content/post')
 
-	const nav = await menu('Navegación')
+	const nav = await menu('Administración')
 
 	expect(
 		await within(nav).findByRole('link', { name: 'Actualizaciones 1 actualización disponible' }),

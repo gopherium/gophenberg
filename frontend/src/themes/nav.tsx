@@ -10,4 +10,5 @@ export const themesMenuItem: MenuItem = {
 	},
 	to: '/themes',
 	icon: brush,
+	group: 'design',
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
+import { getAnnouncement, setViewport } from '@gopherium/godmin/testing'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeAll, beforeEach, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 
+import { AdminHost } from '../AdminHost'
 import { adminCanvas, findAdminMenu, queryAdminMenu, screenHeadingTexts } from './adminFrame'
 import { adminUser, renderAt, renderWithRouterAt } from './render'
 import { storedPost, storedPostWithId } from './postFixture'
@@ -21,7 +23,10 @@ beforeAll(async () => {
 }, 120000)
 
 beforeEach(() => {
-	server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(storedPost)))
+	server.use(
+		http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json(storedPost)),
+		http.get('/api/content', () => HttpResponse.json({ items: [], total: 0 })),
+	)
 })
 
 test('the editor route carries none of the admin chrome', async () => {
@@ -30,7 +35,6 @@ test('the editor route carries none of the admin chrome', async () => {
 	await screen.findByTitle('Editor canvas')
 
 	expect(queryAdminMenu()).not.toBeInTheDocument()
-	expect(screen.queryByRole('heading', { name: 'Gophenberg' })).not.toBeInTheDocument()
 	expect(document.querySelector('.godmin-layout')).toBeNull()
 	expect(document.querySelector('.godmin-layout__canvas')).toBeNull()
 })
@@ -88,6 +92,16 @@ test('reports a post that could not load in the admin frame', async () => {
 	expect(adminCanvas()).toContainElement(words)
 })
 
+test('titles the screen Content when the post could not load', async () => {
+	server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json({}, { status: 404 })))
+	renderAt(EDITOR_PATH)
+
+	await screen.findByText('Could not load that post.')
+
+	expect(screenHeadingTexts()).toEqual(['Content'])
+	expect(screen.getByRole('region', { name: 'Content' })).toBe(adminCanvas())
+})
+
 /**
  * Returns the Title field of the editor on screen.
  * @returns The Title textbox.
@@ -105,6 +119,30 @@ test('keeps the editor and its unsaved words when the post cannot be read again'
 
 	await expect(screen.findByText('Could not load that post.', {}, { timeout: 100 })).rejects.toThrow()
 	expect(titleField()).toHaveValue(`${storedPost.title} and more`)
+})
+
+test('speaks the title of the list the editor leads back to, and moves the focus to the canvas', async () => {
+	Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: true } })
+	onTestFinished(() => void Reflect.deleteProperty(navigator, 'userActivation'))
+	renderAt(EDITOR_PATH)
+
+	await userEvent.click(await screen.findByRole('link', { name: 'Back to posts' }))
+
+	await waitFor(() => expect(getAnnouncement('assertive')).toBe('Posts'))
+	expect(adminCanvas()).toHaveFocus()
+})
+
+test('keeps the menu hidden on the way back from the editor', async () => {
+	setViewport({ width: 1280 })
+	const { router } = renderWithRouterAt('/content/post', adminUser, AdminHost)
+	await userEvent.click(await screen.findByRole('button', { name: 'Menu' }))
+	await act(() =>
+		router.navigate({ to: '/content/$typeKey/$postId/edit', params: { typeKey: 'post', postId: storedPost.id } }),
+	)
+
+	await userEvent.click(await screen.findByRole('link', { name: 'Back to posts' }))
+
+	expect(await screen.findByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('going back to a post shows that post and not the one just left', async () => {

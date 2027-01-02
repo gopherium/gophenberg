@@ -16,6 +16,7 @@ export const typesMenuItem = {
 	},
 	to: '/content-types',
 	icon: customPostType,
+	group: 'manage',
 } satisfies MenuItem
 
 /** The key the registry is cached under. */
@@ -28,6 +29,7 @@ export const groupsMenuItem: MenuItem = {
 	},
 	to: '/field-groups',
 	icon: list,
+	group: 'manage',
 }
 
 /** The glyphs of the built-in types WordPress draws apart from posts, by type key. */
@@ -48,14 +50,15 @@ function glyphOf(contentType: ContentType): MenuItem['icon'] {
 
 /**
  * Returns the menu row a content type is reached through.
- * @param registered - The type the row stands for.
+ * @param contentType - The type the row stands for.
  * @returns The menu row for that type.
  */
-function typeMenuItem(registered: ContentType): MenuItem {
+function typeMenuItem(contentType: ContentType): MenuItem {
 	return {
-		label: pluralOf(registered),
-		to: `/content/${registered.key}`,
-		icon: glyphOf(registered),
+		label: pluralOf(contentType),
+		to: `/content/${contentType.key}`,
+		icon: glyphOf(contentType),
+		group: 'content',
 	}
 }
 
@@ -64,9 +67,9 @@ function typeMenuItem(registered: ContentType): MenuItem {
  * @returns The rows, empty until the registry answers.
  */
 export function useContentNav(): MenuItem[] {
-	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
-	return (types.data ?? [])
-		.filter((registered) => registered.active)
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	return (typesQuery.data ?? [])
+		.filter((contentType) => contentType.active)
 		.sort((left, right) => Number(right.isDefault) - Number(left.isDefault))
 		.map(typeMenuItem)
 }
@@ -76,17 +79,17 @@ interface DefaultType {
 	/** The key of the default type, undefined until the registry answers or when it could not be read. */
 	key: string | undefined
 	/** Whether the registry could not be read. */
-	failed: boolean
+	hasReadFailed: boolean
 }
 
 /**
  * Returns the type the root opens, read from the same registry the menu rows come from.
- * @returns The default type's key once the registry answers, and whether it failed.
+ * @returns The default type's key once the registry answers, and whether the read failed.
  */
 export function useDefaultType(): DefaultType {
-	const types = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
+	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
 	return {
-		key: types.data?.find((registered) => registered.isDefault)?.key,
-		failed: types.isError,
+		key: typesQuery.data?.find((contentType) => contentType.isDefault)?.key,
+		hasReadFailed: typesQuery.isError,
 	}
 }

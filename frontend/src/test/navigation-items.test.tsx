@@ -61,25 +61,32 @@ test('dresses a content type row like every other sidebar row', async () => {
 	expect(within(sidebar).getByRole('link', { name: 'Media' })).toHaveClass(ROW)
 })
 
-test('lists every sidebar row as an item of one list, the types first', async () => {
+/**
+ * Returns the words of the rows in a part of the menu, in the order it lists them.
+ * @param menuPart - The menu or one of its sections.
+ * @returns The words of each row.
+ */
+function rowLabelsOf(menuPart: HTMLElement): string[] {
+	return within(menuPart).getAllByRole('listitem').map((row) => row.textContent)
+}
+
+/** The rows of each section of the menu, by the name of the section, in the order the menu shows them. */
+const SECTION_ROWS = {
+	Content: ['Posts', 'Media'],
+	Design: ['Themes'],
+	Manage: ['Plugins', 'Content Types', 'Field Groups', 'Users', 'Language', 'Settings'],
+}
+
+test('lists Updates first, then the rows of the sections Content, Design and Manage', async () => {
 	renderAt('/content/post')
 
 	const sidebar = await findAdminMenu()
 	await within(sidebar).findByRole('link', { name: 'Posts' })
 
-	const rows = within(within(sidebar).getByRole('list')).getAllByRole('listitem')
-	expect(rows.map((row) => row.textContent)).toEqual([
-		'Posts',
-		'Media',
-		'Themes',
-		'Plugins',
-		'Content Types',
-		'Field Groups',
-		'Users',
-		'Language',
-		'Settings',
-		'Updates',
-	])
+	expect(rowLabelsOf(sidebar)).toEqual(['Updates', ...Object.values(SECTION_ROWS).flat()])
+	for (const [name, rowLabels] of Object.entries(SECTION_ROWS)) {
+		expect(rowLabelsOf(within(sidebar).getByRole('group', { name }))).toEqual(rowLabels)
+	}
 })
 
 test('draws each sidebar row with the glyph WordPress draws for it, other types with the Posts glyph', async () => {

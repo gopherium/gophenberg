@@ -48,66 +48,66 @@ const PREVIEW_SIZE = 230
 /** The items the library holds before its first page arrives. */
 const NO_ITEMS: MediaItem[] = []
 
-/** The uploads running at once, how many files they were given and the files they could not store between them. */
+/** How many uploads run at once, how many files they were given and the files they could not store between them. */
 interface UploadBatch {
-	runs: number
-	asked: number
+	uploadCount: number
+	fileCount: number
 	failures: BulkFailure<File>[]
 }
 
 /**
- * Returns the batch once another upload joins it, a fresh one when no upload was running.
- * @param held - The batch before the upload starts.
+ * Returns the batch once another upload joins it, a new one when no upload was running.
+ * @param batch - The batch before the upload starts.
  * @param files - The files the upload was given.
  * @returns The batch counting the upload and its files.
  */
-function joined(held: UploadBatch, files: File[]): UploadBatch {
-	if (held.runs === 0) {
-		return { runs: 1, asked: files.length, failures: [] }
+function batchWithUpload(batch: UploadBatch, files: File[]): UploadBatch {
+	if (batch.uploadCount === 0) {
+		return { uploadCount: 1, fileCount: files.length, failures: [] }
 	}
-	return { ...held, runs: held.runs + 1, asked: held.asked + files.length }
+	return { ...batch, uploadCount: batch.uploadCount + 1, fileCount: batch.fileCount + files.length }
 }
 
 /**
  * Returns the batch once one of its uploads ended.
- * @param held - The batch before the upload ended.
+ * @param batch - The batch before the upload ended.
  * @param failures - The files the upload could not store.
  * @returns The batch holding one upload less and every failure so far.
  */
-function ended(held: UploadBatch, failures: BulkFailure<File>[]): UploadBatch {
-	return { ...held, runs: held.runs - 1, failures: [...held.failures, ...failures] }
+function batchAfterUpload(batch: UploadBatch, failures: BulkFailure<File>[]): UploadBatch {
+	return { ...batch, uploadCount: batch.uploadCount - 1, failures: [...batch.failures, ...failures] }
 }
 
 /**
  * Returns the notice a finished batch reads as.
- * @param held - The batch whose last upload ended.
- * @returns The notice naming the refused files, none when every file was stored.
+ * @param batch - The batch whose last upload ended.
+ * @returns The notice naming the files not stored, none when every file was stored.
  */
-function batchNotice(held: UploadBatch): string | undefined {
-	return held.failures.length === 0 ? undefined : refusedLines(held.failures, held.asked)
+function batchNotice(batch: UploadBatch): string | undefined {
+	return batch.failures.length === 0 ? undefined : refusedLines(batch.failures, batch.fileCount)
 }
 
 /**
  * Holds the uploads to the library: a request per file, a toast per upload, one notice per batch running together.
  * @param list - What the list does around a reload.
- * @param region - The list region focused once a file landed.
+ * @param listRef - The list focused once a file landed.
  * @returns Whether an upload runs, the notice of the last uploads, and the handler taking the files.
  */
-function useUpload(list: ListRun, region: RefObject<HTMLDivElement | null>) {
+function useUpload(list: ListRun, listRef: RefObject<HTMLDivElement | null>) {
 	const toaster = useToaster()
 	const refresh = useRefreshMedia()
-	const batch = useRef<UploadBatch>({ runs: 0, asked: 0, failures: [] })
+	const batchRef = useRef<UploadBatch>({ uploadCount: 0, fileCount: 0, failures: [] })
 	const [isUploading, setIsUploading] = useState(false)
 	const [notice, setNotice] = useState<string>()
 	const finish = (failures: BulkFailure<File>[]) => {
-		batch.current = ended(batch.current, failures)
-		if (batch.current.runs === 0) {
+		batchRef.current = batchAfterUpload(batchRef.current, failures)
+		if (batchRef.current.uploadCount === 0) {
 			setIsUploading(false)
-			setNotice(batchNotice(batch.current))
+			setNotice(batchNotice(batchRef.current))
 		}
 	}
 	const upload = async (files: File[]) => {
-		batch.current = joined(batch.current, files)
+		batchRef.current = batchWithUpload(batchRef.current, files)
 		setIsUploading(true)
 		setNotice(undefined)
 		const outcome = await runEach(files, uploadMedia)
@@ -120,7 +120,7 @@ function useUpload(list: ListRun, region: RefObject<HTMLDivElement | null>) {
 			return
 		}
 		if (!focusInDialog()) {
-			region.current?.focus()
+			listRef.current?.focus()
 		}
 		const endReload = list.onRefresh()
 		await refresh().then(endReload, endReload)
@@ -154,7 +154,16 @@ function MediaEmpty({ isListNarrowed, isUploading, upload }: {
 			icon={mediaIcon}
 			title={__('No media items yet', 'gophenberg')}
 			actions={
-				<FileButton multiple size="default" icon={uploadIcon} busy={isUploading} inputLabel={addLabel()} onChoose={upload}>
+				<FileButton
+					multiple
+					variant="solid"
+					tone="brand"
+					size="default"
+					icon={uploadIcon}
+					loading={isUploading}
+					inputLabel={addLabel()}
+					onChoose={upload}
+				>
 					{addLabel()}
 				</FileButton>
 			}
@@ -297,27 +306,34 @@ function MediaList(props: {
  */
 export function MediaScreen() {
 	const { list, fields, view, settings, libraryQuery } = useMediaList()
-	const { run, region, refreshing } = useListRun('media', list.onChangeSelection)
+	const { run, listRef, isRefreshing } = useListRun('media', list.onChangeSelection)
 	const tools = useMediaTools(run)
 	const mayChange = useMayChange()
 	const [dialog, setDialog] = useState<MediaDialogState>()
-	const focusBack = useFocusBack(libraryQuery.isFetching, region)
-	const { isUploading, notice, upload } = useUpload(run, region)
+	const focusBack = useFocusBack(libraryQuery.isFetching, listRef)
+	const { isUploading, notice, upload } = useUpload(run, listRef)
 	const title = _x('Media', 'admin section', 'gophenberg')
 	const uploadLabel = addLabel()
 	return (
 		<Page
 			title={title}
-			headingLevel={2}
 			subtitle={__('Manage the images and files this site holds.', 'gophenberg')}
 			actions={
-				<FileButton multiple icon={uploadIcon} busy={isUploading} inputLabel={uploadLabel} onChoose={upload}>
+				<FileButton
+					multiple
+					variant="solid"
+					tone="brand"
+					icon={uploadIcon}
+					loading={isUploading}
+					inputLabel={uploadLabel}
+					onChoose={upload}
+				>
 					{uploadLabel}
 				</FileButton>
 			}
-			list
+			isList
 			listLabel={title}
-			listRef={region}
+			listRef={listRef}
 		>
 			{notice === undefined ? null : (
 				<div className="gophenberg-media__notice">
@@ -334,7 +350,7 @@ export function MediaScreen() {
 				openDialog={setDialog}
 				isUploading={isUploading}
 				upload={upload}
-				isRefreshing={refreshing}
+				isRefreshing={isRefreshing}
 			/>
 			<DropZone className="godmin-list-overlay" label={__('Drop files to upload', 'gophenberg')} onFilesDrop={upload} />
 			<OpenMediaDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />

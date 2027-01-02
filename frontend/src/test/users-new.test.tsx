@@ -200,7 +200,7 @@ async function fillInAnyLanguage() {
 	return router
 }
 
-/** Presses Send invitation in the page header. */
+/** Presses Send invitation in the bar. */
 async function send() {
 	await userEvent.click(screen.getByRole('button', { name: 'Send invitation' }))
 }
@@ -330,14 +330,14 @@ test('leaves Send invitation on before anything is typed', async () => {
 	expect(button).not.toHaveAttribute('aria-disabled', 'true')
 })
 
-test('puts Send invitation in the page header, naming the invitation form', async () => {
+test('puts Send invitation in the title box of the bar, naming the invitation form', async () => {
 	renderAt('/users/new')
 
 	const button = (await screen.findByRole('button', { name: 'Send invitation' })) as HTMLButtonElement
 	const title = screen.getByRole('heading', { name: 'Add User' })
 	const form = screen.getByLabelText('Email (Required)').closest('form') as HTMLFormElement
 
-	expect(title.closest('header')).toContainElement(button)
+	expect(title.closest('.godmin-bar__box')).toContainElement(button)
 	expect(button).toHaveAttribute('type', 'submit')
 	expect(button).toHaveAttribute('form', form.id)
 	expect(button.form).toBe(form)
@@ -416,7 +416,7 @@ test('reads the list again once the invitation went out and goes back to it', as
 	recordInvites()
 	renderAt('/users')
 	await rowOf(SIGNED_IN.name)
-	await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Add User' }))
+	await userEvent.click(screen.getByRole('button', { name: 'Add user' }))
 	await userEvent.type(await screen.findByLabelText('Email (Required)'), INVITED.email)
 	await userEvent.type(screen.getByLabelText('Name (Required)'), INVITED.name)
 	serveAccounts(SIGNED_IN, INVITED)
@@ -538,7 +538,7 @@ test('goes back to the list with Done, the invited account listed and no toast',
 	server.use(inviteUndelivered(ACTIVATION_LINK))
 	renderAt('/users')
 	await rowOf(SIGNED_IN.name)
-	await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Add User' }))
+	await userEvent.click(screen.getByRole('button', { name: 'Add user' }))
 	await userEvent.type(await screen.findByLabelText('Email (Required)'), INVITED.email)
 	await userEvent.type(screen.getByLabelText('Name (Required)'), INVITED.name)
 	serveAccounts(SIGNED_IN, INVITED)

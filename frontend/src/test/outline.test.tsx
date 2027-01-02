@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
-import { screen, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
 import { createAppRouter } from '../router'
+import { adminCanvas, queryAdminMenu } from './adminFrame'
 import { DETAILS, listing } from './groupFieldsFixtures'
 import { serveNotesSettings } from './pluginSettingsFixtures'
 import { renderAt } from './render'
@@ -27,16 +28,21 @@ const TITLES: Record<string, string> = {
 	'/language': 'Language',
 	'/settings': 'Settings',
 	'/update-core': 'Gophenberg Updates',
+	'/$unknownPath': 'Route not found',
 }
 
 const FRAMED = Object.keys(TITLES)
 
 const SCREENS = [
 	...Object.entries(TITLES).map(([path, title]) => [
-		path.replace('$typeKey', 'post').replace('$groupId', '3').replace('$pluginId', 'notes'),
+		path
+			.replace('$typeKey', 'post')
+			.replace('$groupId', '3')
+			.replace('$pluginId', 'notes')
+			.replace('$unknownPath', 'nowhere'),
 		title,
 	]),
-	['/nowhere', 'Route not found'],
+	['/nowhere/deeper', 'Route not found'],
 ]
 
 /** The sections of the screens, each by the address of its screen and its title. */
@@ -56,6 +62,18 @@ const SECTIONS = [
 const EDITOR_ROUTES = ['/content/$typeKey/$postId/edit']
 
 const EDITOR_URL = `/content/post/${storedPost.id}/edit`
+
+/**
+ * Returns the words of every first level heading but the menu's own.
+ * @returns The words, in page order.
+ */
+function screenTitles(): string[] {
+	const menu = queryAdminMenu()
+	return screen
+		.getAllByRole('heading', { level: 1 })
+		.filter((heading) => menu === null || !menu.contains(heading))
+		.map((heading) => heading.textContent)
+}
 
 beforeAll(async () => {
 	await import('../content/EditorScreen')
@@ -88,14 +106,13 @@ test('covers every route the application serves', () => {
 	expect([...served].sort()).toEqual([...FRAMED, ...EDITOR_ROUTES].sort())
 })
 
-test.each(SCREENS)('titles %s as %s at the second level, under the sidebar title', async (path, title) => {
+test.each(SCREENS)('titles %s as %s once at the first level and names the canvas after it', async (path, title) => {
 	renderAt(path)
 
-	const main = await screen.findByRole('main')
+	await screen.findByRole('heading', { level: 1, name: title })
 
-	await within(main).findByRole('heading', { level: 2, name: title })
-	expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1)
-	expect(within(main).queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+	expect(screenTitles()).toEqual([title])
+	expect(await screen.findByRole('region', { name: title })).toBe(adminCanvas())
 })
 
 test.each(SECTIONS)('titles a section of %s as %s one level under the page title', async (path, sectionTitle) => {
@@ -104,32 +121,17 @@ test.each(SECTIONS)('titles a section of %s as %s one level under the page title
 	serveBackupFiles([])
 	renderAt(path)
 
-	const main = await screen.findByRole('main')
-
-	await within(main).findByRole('heading', { level: 3, name: sectionTitle })
-	expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1)
+	expect(await screen.findByRole('heading', { level: 2, name: sectionTitle })).toBeInTheDocument()
+	expect(screenTitles()).toHaveLength(1)
 })
 
-test.each(SCREENS)('leaves %s the sidebar title as its only first level heading', async (path, title) => {
-	renderAt(path)
-
-	await within(await screen.findByRole('main')).findByRole('heading', { level: 2, name: title })
-
-	const sidebar = screen.getByRole('region', { name: 'Navigation' })
-	expect(screen.getAllByRole('heading', { level: 1 })).toEqual([
-		within(sidebar).getByRole('heading', { level: 1, name: 'Gophenberg' }),
-	])
-})
-
-test('titles a type registry the root could not read at the second level, under the sidebar title', async () => {
+test('titles a type registry the root could not read as the only first level heading', async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {})
 	server.use(http.get('/api/types', () => HttpResponse.json({}, { status: 500 })))
 	renderAt('/')
 
-	const main = await screen.findByRole('main')
-
-	await within(main).findByRole('heading', { level: 2, name: 'Content' })
-	expect(within(main).queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+	expect(await screen.findByRole('heading', { level: 1, name: 'Content' })).toBeInTheDocument()
+	expect(screenTitles()).toEqual(['Content'])
 })
 
 test('leaves the design canvas without a page heading', async () => {
@@ -140,16 +142,12 @@ test('leaves the design canvas without a page heading', async () => {
 	expect(screen.queryAllByRole('heading', { level: 1 })).toHaveLength(0)
 })
 
-test('titles a trashed post at the second level, leaving the sidebar title the only first level heading', async () => {
+test('titles a trashed post once at the first level', async () => {
 	server.use(
 		http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json({ ...storedPost, status: 'trash' })),
 	)
 	renderAt(EDITOR_URL)
 
-	await within(await screen.findByRole('main')).findByRole('heading', { level: 2, name: storedPost.title })
-
-	const sidebar = screen.getByRole('region', { name: 'Navigation' })
-	expect(screen.getAllByRole('heading', { level: 1 })).toEqual([
-		within(sidebar).getByRole('heading', { level: 1, name: 'Gophenberg' }),
-	])
+	expect(await screen.findByRole('heading', { level: 1, name: storedPost.title })).toBeInTheDocument()
+	expect(screenTitles()).toEqual([storedPost.title])
 })

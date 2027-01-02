@@ -107,15 +107,14 @@ export function PluginsScreen() {
 		<PluginsPage
 			list={{ ...listView, view }}
 			plugins={plugins}
-			loading={isLoading}
-			failed={hasReadFailed}
+			isLoading={isLoading}
+			hasReadFailed={hasReadFailed}
 			status={status}
 			tabs={<PluginsTabs current={status} />}
 			pageSizes={pageSizes}
 			actions={actions}
 			words={words}
 			icon={pluginsIcon}
-			headingLevel={2}
 		/>
 	)
 }

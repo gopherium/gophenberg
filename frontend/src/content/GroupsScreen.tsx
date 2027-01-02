@@ -274,7 +274,6 @@ export function GroupsScreen() {
 	return (
 		<Page
 			title={__('Field Groups', 'gophenberg')}
-			headingLevel={2}
 			subtitle={__('Bundles of fields, shown where their rules place them.', 'gophenberg')}
 			actions={
 				<>
@@ -375,7 +374,7 @@ function GroupsBody(
 							group={group}
 							types={props.types}
 							isShadowed={props.shadowedGroupIds.has(group.id)}
-							order={groupIds}
+							groupIds={groupIds}
 							index={index}
 							onDone={props.onDone}
 							onRefused={props.onRefused}
@@ -389,7 +388,7 @@ function GroupsBody(
 
 /**
  * Renders one field group and what may be done to it.
- * @param props - The group, the types, the order it sits in, and the reporter.
+ * @param props - The group, the types, the ids of the groups in order, and the reporter.
  * @returns The row element.
  */
 function GroupRow(
@@ -397,7 +396,7 @@ function GroupRow(
 		group: FieldGroup
 		types: ContentType[]
 		isShadowed: boolean
-		order: number[]
+		groupIds: number[]
 		index: number
 	},
 ) {
@@ -435,15 +434,15 @@ function GroupRow(
 			</td>
 			<td>
 				<div className="godmin-table__cell">
-					<GroupStatus active={group.active} shadowed={props.isShadowed} origin={origin} />
+					<GroupStatus isActive={group.active} isShadowed={props.isShadowed} origin={origin} />
 				</div>
 			</td>
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
-					<Stack direction="row" gap="xs" className="gophenberg-groups__actions">
+					<Stack direction="row" gap="xs" justify="flex-end" className="gophenberg-groups__actions">
 						<MoveGroup
 							group={group}
-							order={props.order}
+							groupIds={props.groupIds}
 							index={props.index}
 							isPending={moveMutation.isPending}
 							onMove={moveMutation.mutate}
@@ -467,17 +466,17 @@ function GroupRow(
  * @param props - Whether the group is active, whether another group shadows it, and the plugin declaring it.
  * @returns The badges, or nothing.
  */
-function GroupStatus(props: { active: boolean; shadowed: boolean; origin: string }) {
-	const declared = props.origin !== ''
-	const needsNoStatusBadge = props.active && !props.shadowed && !declared
+function GroupStatus(props: { isActive: boolean; isShadowed: boolean; origin: string }) {
+	const isDeclaredByPlugin = props.origin !== ''
+	const needsNoStatusBadge = props.isActive && !props.isShadowed && !isDeclaredByPlugin
 	if (needsNoStatusBadge) {
 		return null
 	}
 	return (
 		<Stack direction="row" gap="xs">
-			{!props.active && <Badge intent="none">{__('Inactive', 'gophenberg')}</Badge>}
-			{props.shadowed && <Badge intent="high">{__('Shadowed', 'gophenberg')}</Badge>}
-			{declared && <Badge>{sprintf(__('From %(plugin)s', 'gophenberg'), { plugin: props.origin })}</Badge>}
+			{!props.isActive && <Badge intent="none">{__('Inactive', 'gophenberg')}</Badge>}
+			{props.isShadowed && <Badge intent="high">{__('Shadowed', 'gophenberg')}</Badge>}
+			{isDeclaredByPlugin && <Badge>{sprintf(__('From %(plugin)s', 'gophenberg'), { plugin: props.origin })}</Badge>}
 		</Stack>
 	)
 }
@@ -505,12 +504,12 @@ function GroupTitle(props: { group: FieldGroup; isDeclaredByPlugin: boolean }) {
 
 /**
  * Renders the controls moving a group through the order.
- * @param props - The group, the order, its place in it, and what to do.
+ * @param props - The group, the ids of the groups in order, its place among them, and what to do.
  * @returns The move controls.
  */
 function MoveGroup(props: {
 	group: FieldGroup
-	order: number[]
+	groupIds: number[]
 	index: number
 	isPending: boolean
 	onMove: (ids: number[]) => void
@@ -521,7 +520,7 @@ function MoveGroup(props: {
 	 * @returns The order to store.
 	 */
 	function orderMovedBy(offset: number): number[] {
-		const nextOrder = [...props.order]
+		const nextOrder = [...props.groupIds]
 		const targetIndex = props.index + offset
 		;[nextOrder[props.index], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[props.index]]
 		return nextOrder
@@ -541,7 +540,7 @@ function MoveGroup(props: {
 				icon={chevronDown}
 				variant="outline"
 				size="compact"
-				disabled={props.isPending || props.index === props.order.length - 1}
+				disabled={props.isPending || props.index === props.groupIds.length - 1}
 				onClick={() => props.onMove(orderMovedBy(1))}
 			/>
 		</>

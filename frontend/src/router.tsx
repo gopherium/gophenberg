@@ -58,16 +58,16 @@ const framedRoute = createRoute({
 
 /**
  * Sends the root to the list of the default content type, replacing the root in the history.
- * @returns The redirect once a default type is held, else the registry failure under a title, or the loading spinner.
+ * @returns The redirect once the default type is known, else the read failure under a title, or the loading screen.
  */
 function DefaultList() {
-	const landing = useDefaultType()
-	if (landing.key !== undefined) {
-		return <Navigate to="/content/$typeKey" params={{ typeKey: landing.key }} replace />
+	const defaultType = useDefaultType()
+	if (defaultType.key !== undefined) {
+		return <Navigate to="/content/$typeKey" params={{ typeKey: defaultType.key }} replace />
 	}
-	if (landing.failed) {
+	if (defaultType.hasReadFailed) {
 		return (
-			<Page title={__('Content', 'gophenberg')} headingLevel={2}>
+			<Page title={__('Content', 'gophenberg')}>
 				<ErrorNotice>{__('The content types could not be loaded.', 'gophenberg')}</ErrorNotice>
 			</Page>
 		)
@@ -183,6 +183,12 @@ const updatesRoute = createRoute({
 	component: lazyRouteComponent(() => import('./updates/UpdatesScreen'), 'UpdatesScreen'),
 })
 
+const unknownAddressRoute = createRoute({
+	getParentRoute: () => framedRoute,
+	path: '/$unknownPath',
+	component: RouteNotFound,
+})
+
 const editorRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: '/content/$typeKey/$postId/edit',
@@ -208,6 +214,7 @@ const routeTree = rootRoute.addChildren([
 			updatesRoute,
 		]),
 		...plugins.flatMap((plugin) => plugin.routes(framedRoute)),
+		unknownAddressRoute,
 	]),
 	editorRoute,
 ])

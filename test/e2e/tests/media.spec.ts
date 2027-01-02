@@ -154,9 +154,9 @@ async function stored(page: Page, title: string): Promise<number> {
  * Opens a new post in the editor, keeping its id for the clean up.
  * @param page - The page to drive.
  */
-async function newPost(page: Page) {
+async function openNewPost(page: Page) {
 	await page.goto('/admin/content/post')
-	await page.getByRole('main').getByRole('button', { name: 'Add Post', exact: true }).click()
+	await page.getByRole('button', { name: 'Add Post', exact: true }).click()
 	await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
 	const postId = page.url().match(/content\/[a-z-]+\/([0-9a-f-]+)\/edit/)?.[1]
 	if (postId !== undefined) {
@@ -181,7 +181,7 @@ async function addImageBlock(page: Page) {
  * @returns The picker dialog.
  */
 async function openPicker(page: Page, size?: { width: number, height: number }): Promise<Locator> {
-	await newPost(page)
+	await openNewPost(page)
 	await addImageBlock(page)
 	if (size !== undefined) {
 		await page.setViewportSize(size)
@@ -540,17 +540,17 @@ test('uploads two pictures chosen at once, counts them in a toast and serves the
 	await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible()
 
 	const chooser = page.waitForEvent('filechooser')
-	await page.getByRole('main').getByRole('button', { name: 'Add Media File' }).first().click()
+	await page.getByRole('button', { name: 'Add Media File' }).first().click()
 	await (await chooser).setFiles([photo(`${PICTURE}.jpg`), photo(`${PICTURE}-second.jpg`)])
 
 	await expect(page.locator('#root').getByText('Uploaded 2 files.')).toBeVisible()
-	const listed = await page.request.get(`/api/media?search=${PICTURE}`)
-	const body = (await listed.json()) as { items: { file: string }[] }
+	const listResponse = await page.request.get(`/api/media?search=${PICTURE}`)
+	const body = (await listResponse.json()) as { items: { file: string }[] }
 	expect(body.items).toHaveLength(2)
 
-	const served = await page.request.get(`/media/${body.items[0].file}`)
-	expect(served.status()).toBe(200)
-	expect(served.headers()['content-type']).toContain('image/jpeg')
+	const pictureResponse = await page.request.get(`/media/${body.items[0].file}`)
+	expect(pictureResponse.status()).toBe(200)
+	expect(pictureResponse.headers()['content-type']).toContain('image/jpeg')
 })
 
 test('uploads a picture dropped on the library, over a zone reading Drop files to upload', async ({ page }) => {
@@ -559,7 +559,7 @@ test('uploads a picture dropped on the library, over a zone reading Drop files t
 	await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible()
 	const transfer = await dragCarrying(page, photo(name))
 
-	await page.dispatchEvent('main', 'dragenter', { dataTransfer: transfer })
+	await page.dispatchEvent('.godmin-layout__canvas', 'dragenter', { dataTransfer: transfer })
 	const zone = page.locator('.godmin-list-overlay')
 	await zone.dispatchEvent('dragenter', { dataTransfer: transfer })
 	await expect(zone).toHaveClass(/is-dragging-over-element/)
@@ -588,7 +588,7 @@ test('places a picture already in the library through the media library picker',
 test('places a picture with one click from the media tab of the inserter', async ({ page }) => {
 	const title = `${PICTURE}-tab`
 	await stored(page, title)
-	await newPost(page)
+	await openNewPost(page)
 
 	const mediaTab = await openMediaTab(page)
 	await mediaTab.getByRole('searchbox', { name: 'Search images' }).fill(title)
@@ -600,7 +600,7 @@ test('places a picture with one click from the media tab of the inserter', async
 test('places a picture picked in the library the media tab opens', async ({ page }) => {
 	const title = `${PICTURE}-tab-library`
 	await stored(page, title)
-	await newPost(page)
+	await openNewPost(page)
 
 	const mediaTab = await openMediaTab(page)
 	await mediaTab.getByRole('button', { name: 'Open Media Library' }).click()
@@ -641,7 +641,7 @@ test('places the pictures picked for a Gallery block and raises no error', async
 })
 
 test('places an uploaded picture in a post and publishes it', async ({ page }) => {
-	await newPost(page)
+	await openNewPost(page)
 	const postId = createdPosts.at(-1)
 	await page.getByRole('textbox', { name: 'Title' }).fill(POST_TITLE)
 
@@ -655,23 +655,23 @@ test('places an uploaded picture in a post and publishes it', async ({ page }) =
 	await page.getByRole('button', { name: 'Save draft' }).click()
 	await expect(page.locator('#root').getByText('Draft saved.')).toBeVisible()
 	await page.reload()
-	const placed = canvas(page).locator('img[src^="/media/"]')
-	await expect(placed).toBeVisible()
+	const editorPicture = canvas(page).locator('img[src^="/media/"]')
+	await expect(editorPicture).toBeVisible()
 
-	await placed.click()
-	await expect(placed).toBeVisible()
+	await editorPicture.click()
+	await expect(editorPicture).toBeVisible()
 
 	await page.getByRole('button', { name: 'Publish', exact: true }).click()
 	await expect(page.locator('#root').getByText('Post published.')).toBeVisible()
 
-	const addressed = await page.request.get(`/api/content/${postId}`)
-	const post = (await addressed.json()) as { path: string }
+	const postResponse = await page.request.get(`/api/content/${postId}`)
+	const post = (await postResponse.json()) as { path: string }
 	await page.goto(`/${post.path}`)
-	const published = page.locator(`img[src^="/media/"]`)
-	await expect(published).toBeVisible()
-	const src = await published.getAttribute('src')
-	const served = await page.request.get(src as string)
-	expect(served.status()).toBe(200)
+	const publicPicture = page.locator(`img[src^="/media/"]`)
+	await expect(publicPicture).toBeVisible()
+	const src = await publicPicture.getAttribute('src')
+	const pictureResponse = await page.request.get(src as string)
+	expect(pictureResponse.status()).toBe(200)
 })
 
 test('lists the library as a grid of cards, each title bold above the name of who uploaded it', async ({ page }) => {
@@ -836,27 +836,27 @@ test('deletes a file behind a 560 pixel confirm titled by the question, Cancel f
 test('keeps a Rename opened on the last card of a row, with what was typed, once an upload lands a file before it', async ({
 	page,
 }) => {
-	for (const at of ['a', 'b', 'c', 'd', 'e', 'f']) {
-		await stored(page, `${LIBRARY}-row-${at}`)
+	for (const letter of ['a', 'b', 'c', 'd', 'e', 'f']) {
+		await stored(page, `${LIBRARY}-row-${letter}`)
 	}
 	await page.setViewportSize(LAPTOP)
 	await page.goto(`/admin/media?search=${LIBRARY}`)
-	const last = page.locator('.dataviews-view-grid__row').first().locator('.dataviews-view-grid__card').last()
-	const title = (await last.locator('.dataviews-title-field').textContent()) as string
+	const lastCard = page.locator('.dataviews-view-grid__row').first().locator('.dataviews-view-grid__card').last()
+	const title = (await lastCard.locator('.dataviews-title-field').textContent()) as string
 	let release = () => {}
-	const held = new Promise<void>((resolve) => {
+	const releasePromise = new Promise<void>((resolve) => {
 		release = resolve
 	})
 	await page.route('**/api/media', async (route) => {
 		if (route.request().method() === 'POST') {
-			await held
+			await releasePromise
 		}
 		await route.continue()
 	})
 	const chooser = page.waitForEvent('filechooser')
-	await page.getByRole('main').getByRole('button', { name: 'Add Media File' }).click()
+	await page.getByRole('button', { name: 'Add Media File' }).click()
 	await (await chooser).setFiles(photo(`${LIBRARY}-row-landed.jpg`))
-	await last.getByRole('button', { name: 'Actions' }).click()
+	await lastCard.getByRole('button', { name: 'Actions' }).click()
 	await page.getByRole('menuitem', { name: 'Rename' }).click()
 	const name = page.getByRole('dialog', { name: 'Rename' }).getByRole('textbox', { name: 'Name' })
 	await expect(name).toBeFocused()
@@ -994,7 +994,7 @@ test('says in a toast why the server refused a file an Image block sent, the blo
 	const name = `unknown-e2e-${RUN}.zzz`
 	const path = testInfo.outputPath(name)
 	writeFileSync(path, 'Notes on the harbor.')
-	await newPost(page)
+	await openNewPost(page)
 	await addImageBlock(page)
 
 	const chooser = page.waitForEvent('filechooser')

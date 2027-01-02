@@ -332,7 +332,7 @@ test('seeds a hostile post and fits every screen to a phone', async ({ page }) =
 	]
 	for (const path of screens) {
 		await page.goto(path)
-		await expect(page.getByRole('main')).toBeVisible()
+		await expect(page.locator('.godmin-page')).toBeVisible()
 
 		const overflow = await pageOverflow(page)
 		expect(overflow.document, `${path} spills the document`).toBeLessThanOrEqual(0)
@@ -398,7 +398,7 @@ test('scrolls the field groups table sideways in its box at 1024 beside the side
 }) => {
 	await groupOfItsOwn(page)
 	const createResponse = await page.request.post('/api/groups', {
-		data: { title: `Apprenticeshipcoordination ${RUN}`, location: [[{ source: 'content_type', operator: '==', value: 'post' }]] },
+		data: { title: `${UNBREAKABLE} ${RUN}`, location: [[{ source: 'content_type', operator: '==', value: 'post' }]] },
 	})
 	expect(createResponse.status()).toBe(201)
 	const group = (await createResponse.json()) as { id: number; updated_at: string }
@@ -777,7 +777,7 @@ test('lays Add User out in one column on a phone, fields as wide as the form, Se
 		expect(Math.abs(leftGap), `${label} starts at the left of the form`).toBeLessThanOrEqual(1)
 		expect(Math.abs(rightGap), `${label} ends at the right of the form`).toBeLessThanOrEqual(1)
 	}
-	const header = page.getByRole('main').locator('header', {
+	const header = page.locator('.godmin-page__header', {
 		has: page.getByRole('heading', { name: 'Add User', exact: true }),
 	})
 	const sendButton = header.getByRole('button', { name: 'Send invitation', exact: true })

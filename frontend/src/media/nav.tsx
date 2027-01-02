@@ -10,4 +10,5 @@ export const mediaMenuItem: MenuItem = {
 	},
 	to: '/media',
 	icon: media,
+	group: 'content',
 }

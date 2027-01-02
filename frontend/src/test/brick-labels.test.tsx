@@ -40,9 +40,7 @@ test('names the menu button in the language the reader loaded, from the words go
 
 	renderAt('/')
 
-	expect(
-		await screen.findByRole('button', { name: 'Abrir el panel de navegación' }),
-	).toBeInTheDocument()
+	expect(await screen.findByRole('button', { name: 'Menú' })).toBeInTheDocument()
 })
 
 test('describes how to dismiss a toast in the language the reader loaded', async () => {

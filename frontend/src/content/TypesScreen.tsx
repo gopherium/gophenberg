@@ -125,20 +125,19 @@ export function TypesScreen() {
 	const typesQuery = useQuery({ queryKey: typesQueryKey, queryFn: listTypes })
 	const fields = useTypeFields(typesQuery.data)
 	const { list, view, settings } = useTypesView(fields)
-	const { run, region, refreshing } = useListRun('content-types', list.onChangeSelection)
-	const focusBack = useFocusBack(typesQuery.isFetching, region)
+	const { run, listRef, isRefreshing } = useListRun('content-types', list.onChangeSelection)
+	const focusBack = useFocusBack(typesQuery.isFetching, listRef)
 	const tools = useTypeTools(run)
 	const [dialog, setDialog] = useState<TypeDialogState>()
 	const actions = useTypeActions(tools, setDialog)
 	return (
 		<Page
 			title={__('Content Types', 'gophenberg')}
-			headingLevel={2}
 			subtitle={__('Every kind of content this site holds.', 'gophenberg')}
 			actions={<AddType list={run} />}
-			list
+			isList
 			listLabel={__('Content Types', 'gophenberg')}
-			listRef={region}
+			listRef={listRef}
 		>
 			<TypesTable
 				typesQuery={typesQuery}
@@ -147,7 +146,7 @@ export function TypesScreen() {
 				fields={fields}
 				settings={settings}
 				actions={actions}
-				isRefreshing={refreshing}
+				isRefreshing={isRefreshing}
 			/>
 			<OpenTypeDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
 		</Page>

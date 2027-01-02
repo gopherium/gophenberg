@@ -79,27 +79,26 @@ const ARCHIVE: InstalledPlugin = {
 }
 
 /** What a case renders the page with beside the view, and the address it opens at. */
-interface Rendered extends Partial<Omit<PluginsPageProps, 'list'>> {
+interface RenderPluginsOptions extends Partial<Omit<PluginsPageProps, 'list'>> {
 	/** The address the list opens at. */
-	at?: string
+	path?: string
 }
 
 /**
  * Renders the page over the view the address holds, opened on the page's own defaults.
  * @param options - The address and what the app hands the page beside the view.
  */
-function renderPlugins({ at = '/plugins', ...props }: Rendered = {}) {
+function renderPlugins({ path = '/plugins', ...props }: RenderPluginsOptions = {}) {
 	function Mount() {
 		const list = useListView<View>(pluginsListDefaults({ perPage: 20 }))
 		return (
 			<PluginsPage
 				list={list}
 				plugins={[FEED, NOTES, ARCHIVE]}
-				loading={false}
-				failed={false}
+				isLoading={false}
+				hasReadFailed={false}
 				words={WORDS}
 				icon={pluginsGlyph}
-				headingLevel={2}
 				{...props}
 			/>
 		)
@@ -113,7 +112,7 @@ function renderPlugins({ at = '/plugins', ...props }: Rendered = {}) {
 	})
 	const router = createRouter({
 		routeTree: root.addChildren([route]),
-		history: createMemoryHistory({ initialEntries: [at] }),
+		history: createMemoryHistory({ initialEntries: [path] }),
 	})
 	renderAdmin(<RouterProvider router={router} />)
 }
@@ -183,12 +182,12 @@ function glyphPath(): string | null {
 	return path
 }
 
-test('titles the page with the words the app hands in, the sentence under it and a list region named so', async () => {
+test('titles the page with the words the app hands in, the sentence under it and a list group named so', async () => {
 	renderPlugins()
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Plugins' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { level: 1, name: 'Plugins' })).toBeInTheDocument()
 	expect(screen.getByText('Every plugin this site holds, and whether it runs.')).toHaveClass('godmin-page__subtitle')
-	expect(screen.getByRole('region', { name: 'Plugins' })).toHaveClass('godmin-page__list')
+	expect(screen.getByRole('group', { name: 'Plugins' })).toHaveClass('godmin-page__list')
 })
 
 test('draws the tabs the app hands in under the header', async () => {
@@ -215,7 +214,7 @@ test('opens sorted by name from A, whatever order the rows come in', async () =>
 })
 
 test('sorts by name from Z when the address asks it', async () => {
-	renderPlugins({ at: '/plugins?order=desc' })
+	renderPlugins({ path: '/plugins?order=desc' })
 
 	expect(await shownNames()).toEqual(['Notes', 'Feed', 'Archive'])
 })
@@ -285,11 +284,11 @@ test('shows why a plugin paused under its name on the Paused tab', async () => {
 test('says the site holds no plugin, with the glyph the app hands in and no button', async () => {
 	renderPlugins({ plugins: [] })
 
-	const heading = await screen.findByRole('heading', { level: 3, name: 'No plugins yet' })
-	const empty = heading.closest('.godmin-empty') as HTMLElement
-	expect(empty.querySelector('path')?.getAttribute('d')).toBe(glyphPath())
-	expect(within(empty).queryByRole('button')).not.toBeInTheDocument()
-	expect(within(empty).queryByRole('link')).not.toBeInTheDocument()
+	const heading = await screen.findByRole('heading', { level: 2, name: 'No plugins yet' })
+	const emptyStateElement = heading.closest('.godmin-empty') as HTMLElement
+	expect(emptyStateElement.querySelector('path')?.getAttribute('d')).toBe(glyphPath())
+	expect(within(emptyStateElement).queryByRole('button')).not.toBeInTheDocument()
+	expect(within(emptyStateElement).queryByRole('link')).not.toBeInTheDocument()
 })
 
 test.each([
@@ -298,13 +297,13 @@ test.each([
 ] as const)('says the %s tab holds nothing in its own words', async (status, words, plugins) => {
 	renderPlugins({ status, plugins: [...plugins] })
 
-	const heading = await screen.findByRole('heading', { level: 3, name: words })
+	const heading = await screen.findByRole('heading', { level: 2, name: words })
 	expect(heading.closest('.godmin-empty')?.querySelector('path')?.getAttribute('d')).toBe(glyphPath())
 	expect(screen.getByRole('searchbox', { name: 'Search plugins…' })).toBeInTheDocument()
 })
 
 test.each([undefined, 'paused'] as const)('says nothing matched a search on the tab %s', async (status) => {
-	renderPlugins({ at: '/plugins?search=nothing', status })
+	renderPlugins({ path: '/plugins?search=nothing', status })
 
 	expect(await screen.findByText('No results found')).toBeInTheDocument()
 	expect(screen.queryByText('No plugins yet')).not.toBeInTheDocument()
@@ -323,20 +322,20 @@ test('searches the name and the description', async () => {
 })
 
 test.each(['banana', '0.0.2', 'paused'])('never finds a plugin by its error, version or state: %j', async (words) => {
-	renderPlugins({ at: `/plugins?search=${words}` })
+	renderPlugins({ path: `/plugins?search=${words}` })
 
 	expect(await screen.findByText('No results found')).toBeInTheDocument()
 })
 
 test('says the plugins could not be loaded in place of the list', async () => {
-	renderPlugins({ failed: true })
+	renderPlugins({ hasReadFailed: true })
 
 	expect(await screen.findByRole('alert')).toHaveTextContent('The plugins could not be loaded.')
 	expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
 })
 
 test('keeps the search box and says nothing is empty while the plugins are read', async () => {
-	renderPlugins({ plugins: [], loading: true })
+	renderPlugins({ plugins: [], isLoading: true })
 
 	expect(await screen.findByRole('searchbox', { name: 'Search plugins…' })).toBeInTheDocument()
 	expect(screen.queryByText('No plugins yet')).not.toBeInTheDocument()
@@ -359,13 +358,13 @@ test('shows the name, the reason under it, the description and the badge on a ph
 
 test('drops a filter the fields do not offer, so every plugin still shows', async () => {
 	const filters = encodeURIComponent(JSON.stringify([{ field: 'name', operator: 'is', value: 'Feed' }]))
-	renderPlugins({ at: `/plugins?filters=${filters}` })
+	renderPlugins({ path: `/plugins?filters=${filters}` })
 
 	expect(await shownNames()).toEqual(['Archive', 'Feed', 'Notes'])
 })
 
 test('puts a sort the fields do not offer back to the order by name', async () => {
-	renderPlugins({ at: '/plugins?sort=description&order=desc' })
+	renderPlugins({ path: '/plugins?sort=description&order=desc' })
 
 	expect(await shownNames()).toEqual(['Archive', 'Feed', 'Notes'])
 })

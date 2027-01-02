@@ -813,7 +813,7 @@ what failed.
 
 ### The Updates screen
 
-**Updates** is the last item of the admin menu. It shows to every role
+**Updates** is the first item of the admin menu. It shows to every role
 carrying `update_core`, which `admin` carries. While a newer version
 waits, a small number sits beside **Updates**, and a line above every
 other admin screen names the version and links to the screen. After an

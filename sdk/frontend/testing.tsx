@@ -2,7 +2,7 @@
 
 import '@testing-library/jest-dom/vitest'
 import { Frame } from '@gopherium/godmin'
-import { Navigation, useFrameLocation } from '@gopherium/godmin/router'
+import { Navigation, useFrameLocation, useShownPath } from '@gopherium/godmin/router'
 import { installTestEnvironment as installGodminTestEnvironment } from '@gopherium/godmin/testing'
 import { can, sessionQueryKey, useSession } from '@gopherium/react-auth'
 import { installTestEnvironment as installAuthTestEnvironment, seedSession } from '@gopherium/react-auth/testing'
@@ -31,17 +31,17 @@ export function installTestEnvironment() {
 }
 
 /**
- * Renders the frame the admin draws around a plugin's screens: the sidebar holding the plugin's rows, and the canvas.
+ * Renders the frame the admin draws around a plugin's screens: the bar, the menu of the plugin's rows, and the canvas.
  * @param props - The rows the plugin adds to the menu.
  * @returns The frame element.
  */
 function TestHost({ nav }: { nav: readonly MenuItem[] }) {
 	const session = useSession().data
 	return (
-		<Frame.Root location={useFrameLocation()}>
+		<Frame.Root location={useFrameLocation()} shownPath={useShownPath()} appName="Test host">
+			<Frame.Bar />
 			<Frame.Sidebar>
 				<Navigation
-					title="Test host"
 					items={nav}
 					home={<Link to="/" />}
 					can={(capability) => can(session, capability)}

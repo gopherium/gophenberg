@@ -11,7 +11,7 @@ import { chooseLocale, chooseSiteLocale, fetchLocale, fetchSiteLocale } from './
 import { DEFAULT_LOCALE } from './catalog'
 
 /** What the site default select offers when the site follows the reader's browser. */
-const followBrowser = { label: __('Follow the browser', 'gophenberg'), value: '' }
+const followBrowserOption = { label: __('Follow the browser', 'gophenberg'), value: '' }
 
 /** The query naming the language the admin reads in. */
 const localeQueryKey = ['locale']
@@ -21,11 +21,11 @@ const siteLocaleQueryKey = ['site-locale']
 
 /**
  * Returns the options a language select offers.
- * @param supported - The languages the site answers in.
+ * @param supportedLocales - The languages the site answers in.
  * @returns The options to render.
  */
-function optionsOf(supported: string[]): { label: string, value: string }[] {
-	return supported.map((locale) => ({ label: locale, value: locale }))
+function optionsOf(supportedLocales: string[]): { label: string, value: string }[] {
+	return supportedLocales.map((locale) => ({ label: locale, value: locale }))
 }
 
 /**
@@ -37,37 +37,38 @@ export function LanguageScreen() {
 	const client = useQueryClient()
 	const session = useSession().data
 	const toaster = useToaster()
-	const answered = useQuery({ queryKey: localeQueryKey, queryFn: fetchLocale })
-	const site = useQuery({ queryKey: siteLocaleQueryKey, queryFn: fetchSiteLocale })
-	const supported = answered.data?.supported ?? [DEFAULT_LOCALE]
-	const mine = useMutation({
+	const localeQuery = useQuery({ queryKey: localeQueryKey, queryFn: fetchLocale })
+	const siteLocaleQuery = useQuery({ queryKey: siteLocaleQueryKey, queryFn: fetchSiteLocale })
+	const supportedLocales = localeQuery.data?.supported ?? [DEFAULT_LOCALE]
+	const readerLocaleMutation = useMutation({
 		mutationFn: chooseLocale,
 		onSuccess: () => client.invalidateQueries({ queryKey: localeQueryKey }),
 		onError: (err: Error) =>
 			toaster.show(sprintf(__('Could not save your language. %s', 'gophenberg'), err.message)),
 	})
-	const theirs = useMutation({
+	const siteLocaleMutation = useMutation({
 		mutationFn: chooseSiteLocale,
 		onSuccess: () => client.invalidateQueries({ queryKey: siteLocaleQueryKey }),
 		onError: (err: Error) =>
 			toaster.show(sprintf(__('Could not save the site default. %s', 'gophenberg'), err.message)),
 	})
-	const options = optionsOf(supported)
-	const chosen = options.find((held) => held.value === answered.data?.locale) ?? options[0]
-	const siteOptions = [followBrowser, ...options]
-	const siteChosen = siteOptions.find((held) => held.value === site.data) ?? followBrowser
+	const options = optionsOf(supportedLocales)
+	const readerLanguageOption =
+		options.find((option) => option.value === localeQuery.data?.locale) ?? options[0]
+	const siteOptions = [followBrowserOption, ...options]
+	const siteLanguageOption =
+		siteOptions.find((option) => option.value === siteLocaleQuery.data) ?? followBrowserOption
 	return (
 		<Page
 			title={__('Language', 'gophenberg')}
-			headingLevel={2}
 			subtitle={__('Choose the language the admin reads in.', 'gophenberg')}
 		>
 			<Stack direction="column" gap="md">
 				<SelectControl
 					label={__('Your language', 'gophenberg')}
 					items={options}
-					value={chosen}
-					onValueChange={(item) => item?.value != null && mine.mutate(item.value)}
+					value={readerLanguageOption}
+					onValueChange={(item) => item?.value != null && readerLocaleMutation.mutate(item.value)}
 				/>
 				<Text variant="body-sm">
 					{__('A reload shows the admin in the language you chose.', 'gophenberg')}
@@ -76,9 +77,9 @@ export function LanguageScreen() {
 					<SelectControl
 						label={__('The site default', 'gophenberg')}
 						items={siteOptions}
-						value={siteChosen}
-						placeholder={followBrowser.label}
-						onValueChange={(item) => item?.value != null && theirs.mutate(item.value)}
+						value={siteLanguageOption}
+						placeholder={followBrowserOption.label}
+						onValueChange={(item) => item?.value != null && siteLocaleMutation.mutate(item.value)}
 					/>
 				)}
 			</Stack>

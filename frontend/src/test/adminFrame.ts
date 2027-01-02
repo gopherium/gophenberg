@@ -3,7 +3,7 @@
 import { screen } from '@testing-library/react'
 
 /** What a screen reader calls the menu of the admin in English. */
-const MENU_NAME = 'Navigation'
+const MENU_NAME = 'Admin'
 
 /**
  * Returns the menu of the admin, once it shows.
@@ -11,7 +11,7 @@ const MENU_NAME = 'Navigation'
  * @returns The menu element.
  */
 export function findAdminMenu(name = MENU_NAME): Promise<HTMLElement> {
-	return screen.findByRole('region', { name })
+	return screen.findByRole('navigation', { name })
 }
 
 /**
@@ -20,7 +20,7 @@ export function findAdminMenu(name = MENU_NAME): Promise<HTMLElement> {
  * @returns The menu element, or null while the page shows none.
  */
 export function queryAdminMenu(name = MENU_NAME): HTMLElement | null {
-	return screen.queryByRole('region', { name })
+	return screen.queryByRole('navigation', { name })
 }
 
 /**
@@ -37,7 +37,7 @@ export function adminCanvas(): HTMLElement {
  * @returns The box element.
  */
 export function findScreenList(name: string): Promise<HTMLElement> {
-	return screen.findByRole('region', { name })
+	return screen.findByRole('group', { name })
 }
 
 /**
@@ -46,7 +46,7 @@ export function findScreenList(name: string): Promise<HTMLElement> {
  * @returns The box element.
  */
 export function screenList(name: string): HTMLElement {
-	return screen.getByRole('region', { name })
+	return screen.getByRole('group', { name })
 }
 
 /**

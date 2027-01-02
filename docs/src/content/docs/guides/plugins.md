@@ -13,8 +13,8 @@ some.
 
 ## The list of plugins
 
-Open **Plugins** in the admin menu, right after **Themes**. It shows
-to every role carrying `activate_plugins`, which `admin` carries,
+Open **Plugins** in the admin menu, the first one under **Manage**. It
+shows to every role carrying `activate_plugins`, which `admin` carries,
 see [roles](/guides/users/#roles). The screen lives at
 `/admin/plugins` and is a list like the [posts list](/guides/posts/).
 Under the title it says what the screen is for: *Every plugin this

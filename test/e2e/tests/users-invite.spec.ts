@@ -3,8 +3,9 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { accountButton, adminMenu } from '../adminFrame'
 import { baseURL, credentials } from '../env'
-import { ACTIVATE_PATH, DEAD_LINK_WORDS, accountFor, activate, freshContext } from '../invites'
+import { ACTIVATE_PATH, DEAD_LINK_WORDS, accountFor, activate, freshContext, signedInEmail } from '../invites'
 
 /** The link the no-mail server answers, a path on the site since that server names no public address. */
 const BARE_LINK = /^\/admin\/activate\?token=\S+$/
@@ -13,9 +14,8 @@ const BARE_LINK = /^\/admin\/activate\?token=\S+$/
 const NO_MAIL_WORDS = 'No mail server is configured. Deliver the activation link by hand.'
 
 /** An account invited under an address no other run uses, and its activation link. */
-interface Invited {
+interface InvitedAccount {
 	email: string
-	name: string
 	link: string
 }
 
@@ -26,7 +26,7 @@ interface Invited {
  * @param role - The role the account starts under.
  * @returns The account and its activation link.
  */
-async function invitedAs(page: Page, condition: string, role: string): Promise<Invited> {
+async function inviteAccount(page: Page, condition: string, role: string): Promise<InvitedAccount> {
 	const account = accountFor(condition)
 	const answer = await page.request.post('/api/users/invite', { data: { ...account, role } })
 	expect(answer.status()).toBe(200)
@@ -109,16 +109,6 @@ function recordActivation(page: Page): ActivationRecord {
 	return record
 }
 
-/**
- * Returns the address of the account a page is signed in as.
- * @param page - The page whose session is read.
- * @returns The address, none when the page is signed out.
- */
-async function signedInAs(page: Page): Promise<string | undefined> {
-	const answer = await page.request.get('/api/auth/session')
-	return answer.ok() ? ((await answer.json()) as { email: string }).email : undefined
-}
-
 test('invites from Add User with no mail server, shows the activation link with the focus on it and lists the account as Invited after Done', async ({
 	page,
 }) => {
@@ -133,7 +123,7 @@ test('invites from Add User with no mail server, shows the activation link with 
 	const link = page.getByRole('textbox', { name: 'Activation link' })
 	await expect(link).toHaveValue(BARE_LINK)
 	await expect(link).toBeFocused()
-	await expect(page.getByRole('heading', { name: 'Add User', level: 2 })).toBeVisible()
+	await expect(page.getByRole('heading', { name: 'Add User', level: 1 })).toBeVisible()
 	await page.getByRole('button', { name: 'Done', exact: true }).click()
 
 	await expect(page).toHaveURL(/\/admin\/users$/)
@@ -146,27 +136,27 @@ test('sets the password from the link in a fresh browser and lands an editor in 
 	page,
 	browser,
 }) => {
-	const invited = await invitedAs(page, 'activated', 'editor')
+	const invitedAccount = await inviteAccount(page, 'activated', 'editor')
 	const context = await freshContext(browser, baseURL)
 	const activation = await context.newPage()
 	const record = recordActivation(activation)
 
-	await activate(activation, invited.link)
+	await activate(activation, invitedAccount.link)
 
-	await expect(activation.getByRole('heading', { name: 'Posts', level: 2 })).toBeVisible()
-	await expect(activation.locator('.godmin-sidebar__footer').getByText(invited.name)).toBeVisible()
-	expect(await signedInAs(activation)).toBe(invited.email)
+	await expect(activation.getByRole('heading', { name: 'Posts', level: 1 })).toBeVisible()
+	await expect(accountButton(activation)).toBeVisible()
+	expect(await signedInEmail(activation)).toBe(invitedAccount.email)
 	expect(record.answered).toContain('200 POST /api/auth/activate')
 	expect(record.problems).toEqual([])
 	await context.close()
 })
 
 test('keeps the activation page out of the way back once the password is set', async ({ page, browser }) => {
-	const invited = await invitedAs(page, 'gone-back', 'editor')
+	const invitedAccount = await inviteAccount(page, 'gone-back', 'editor')
 	const context = await freshContext(browser, baseURL)
 	const activation = await context.newPage()
-	await activate(activation, invited.link)
-	await expect(activation.getByRole('heading', { name: 'Posts', level: 2 })).toBeVisible()
+	await activate(activation, invitedAccount.link)
+	await expect(activation.getByRole('heading', { name: 'Posts', level: 1 })).toBeVisible()
 
 	await activation.goBack()
 
@@ -175,40 +165,40 @@ test('keeps the activation page out of the way back once the password is set', a
 })
 
 test('lands an invited member on the public site, signed in', async ({ page, browser }) => {
-	const invited = await invitedAs(page, 'public-landing', 'member')
+	const invitedAccount = await inviteAccount(page, 'public-landing', 'member')
 	const context = await freshContext(browser, baseURL)
 	const activation = await context.newPage()
 
-	await activate(activation, invited.link)
+	await activate(activation, invitedAccount.link)
 
 	await expect(activation).toHaveURL(new URL('/', baseURL).href)
 	await expect(activation.getByRole('banner').getByRole('link', { name: 'Gophenberg Starter' })).toBeVisible()
-	expect(await signedInAs(activation)).toBe(invited.email)
+	expect(await signedInEmail(activation)).toBe(invitedAccount.email)
 	await context.close()
 })
 
 test('shows the activation page to a reader already signed in who opens a link, leaving that reader signed in', async ({
 	page,
 }) => {
-	const invited = await invitedAs(page, 'opened-signed-in', 'editor')
+	const invitedAccount = await inviteAccount(page, 'opened-signed-in', 'editor')
 
-	await page.goto(invited.link)
+	await page.goto(invitedAccount.link)
 
 	await expect(page.getByRole('heading', { name: 'Gophenberg', level: 1 })).toBeVisible()
 	await expect(page.getByLabel('Password')).toBeVisible()
 	await expect(page.getByRole('button', { name: 'Set password' })).toBeVisible()
-	await expect(page.getByRole('region', { name: 'Navigation' })).toHaveCount(0)
-	expect(await signedInAs(page)).toBe(credentials.email)
+	await expect(adminMenu(page)).toHaveCount(0)
+	expect(await signedInEmail(page)).toBe(credentials.email)
 })
 
 test('says a spent link is no longer valid', async ({ page, browser }) => {
-	const invited = await invitedAs(page, 'spent', 'editor')
+	const invitedAccount = await inviteAccount(page, 'spent', 'editor')
 	const context = await freshContext(browser, baseURL)
 	const activation = await context.newPage()
-	await activate(activation, invited.link)
-	await expect(activation.getByRole('heading', { name: 'Posts', level: 2 })).toBeVisible()
+	await activate(activation, invitedAccount.link)
+	await expect(activation.getByRole('heading', { name: 'Posts', level: 1 })).toBeVisible()
 
-	await activate(activation, invited.link)
+	await activate(activation, invitedAccount.link)
 
 	await expect(activation.getByRole('alert')).toHaveText(DEAD_LINK_WORDS)
 	await expect(activation).toHaveURL(new RegExp(`${ACTIVATE_PATH}\\?token=`))
@@ -216,9 +206,9 @@ test('says a spent link is no longer valid', async ({ page, browser }) => {
 })
 
 test('shows a new activation link in Resend invitation with the focus on it and closes on Done', async ({ page }) => {
-	const invited = await invitedAs(page, 'resent', 'editor')
-	await page.goto(`/admin/users?search=${encodeURIComponent(invited.email)}`)
-	const row = page.getByRole('row').filter({ hasText: invited.email })
+	const invitedAccount = await inviteAccount(page, 'resent', 'editor')
+	await page.goto(`/admin/users?search=${encodeURIComponent(invitedAccount.email)}`)
+	const row = page.getByRole('row').filter({ hasText: invitedAccount.email })
 
 	await row.getByRole('button', { name: 'Actions' }).click()
 	await page.getByRole('menuitem', { name: 'Resend invitation', exact: true }).click()
@@ -228,7 +218,7 @@ test('shows a new activation link in Resend invitation with the focus on it and 
 	await expect(dialog.getByText(NO_MAIL_WORDS)).toBeVisible()
 	const link = dialog.getByRole('textbox', { name: 'Activation link' })
 	await expect(link).toHaveValue(BARE_LINK)
-	await expect(link).not.toHaveValue(invited.link)
+	await expect(link).not.toHaveValue(invitedAccount.link)
 	await expect(link).toBeFocused()
 	await dialog.getByRole('button', { name: 'Done', exact: true }).click()
 	await expect(dialog).toBeHidden()

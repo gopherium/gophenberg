@@ -2,13 +2,14 @@
 
 import { expect, test } from '@playwright/test'
 
+import { adminMenu } from '../adminFrame'
 import { proofLocale } from '../env'
 
 test.describe('the admin read in the proof locale', () => {
 	test('names the main menu in the reader language', async ({ page }) => {
 		await page.goto('/admin/')
 
-		const nav = page.getByRole('region', { name: 'Navegación' })
+		const nav = adminMenu(page, 'Administración')
 		await expect(nav.getByRole('link', { name: 'Entradas' })).toBeVisible()
 		await expect(nav.getByRole('link', { name: 'Medios' })).toBeVisible()
 		await expect(nav.getByRole('link', { name: 'Temas' })).toBeVisible()
@@ -20,16 +21,16 @@ test.describe('the admin read in the proof locale', () => {
 	test('opens the default list from the root in the reader language', async ({ page }) => {
 		await page.goto('/admin/')
 
-		await expect(page.getByRole('main').getByRole('button', { name: 'Añadir entrada', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Añadir entrada', exact: true })).toBeVisible()
 		await expect(page).toHaveURL(/\/admin\/content\/post$/)
 	})
 
 	test('names the content list and its controls in the reader language', async ({ page }) => {
 		await page.goto('/admin/content/post')
 
-		await expect(page.getByRole('heading', { level: 2, name: 'Entradas' })).toBeVisible()
+		await expect(page.getByRole('heading', { level: 1, name: 'Entradas' })).toBeVisible()
 		await expect(page.getByText('Gestiona las entradas de este sitio.')).toBeVisible()
-		await expect(page.getByRole('main').getByRole('button', { name: 'Añadir entrada', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Añadir entrada', exact: true })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Ver opciones' })).toBeVisible()
 		await expect(page.getByRole('searchbox', { name: 'Buscar entradas…', exact: true })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Añadir filtro' })).toBeVisible()
@@ -77,7 +78,7 @@ test.describe('the admin read in the proof locale', () => {
 		await page.goto('/admin/themes')
 
 		await expect(page.getByRole('heading', { name: 'Temas' })).toBeVisible()
-		await expect(page.getByRole('main').getByRole('button', { name: 'Subir tema' })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Subir tema' })).toBeVisible()
 	})
 
 	test('names the users screen and its list in the reader language', async ({ page }) => {
@@ -85,7 +86,7 @@ test.describe('the admin read in the proof locale', () => {
 
 		await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible()
 		await expect(page.getByText('Gestiona quién puede entrar y qué puede hacer.')).toBeVisible()
-		await expect(page.getByRole('main').getByRole('link', { name: 'Añadir usuario' })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Añadir usuario' })).toBeVisible()
 		await expect(page.getByRole('searchbox', { name: 'Buscar usuarios…', exact: true })).toBeVisible()
 		for (const column of ['Nombre', 'Estado', 'Rol', 'Entradas']) {
 			await expect(page.getByRole('columnheader', { name: column, exact: true })).toBeVisible()
@@ -116,8 +117,8 @@ test.describe('the admin read in the proof locale', () => {
 
 		await expect(page.getByRole('heading', { name: 'Añadir usuario' })).toBeVisible()
 		await expect(page.getByText('Crea un nuevo usuario y añádelo a este sitio.')).toBeVisible()
-		await expect(page.getByRole('textbox', { name: 'Correo electrónico (Obligatorio)' })).toBeVisible()
-		await expect(page.getByRole('textbox', { name: 'Nombre (Obligatorio)' })).toBeVisible()
+		await expect(page.getByRole('textbox', { name: 'Correo electrónico (obligatorio)' })).toBeVisible()
+		await expect(page.getByRole('textbox', { name: 'Nombre (obligatorio)' })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Enviar invitación', exact: true })).toBeVisible()
 	})
 
@@ -130,7 +131,7 @@ test.describe('the admin read in the proof locale', () => {
 
 	test('names the editor chrome in the reader language', async ({ page }) => {
 		await page.goto('/admin/content/post')
-		await page.getByRole('main').getByRole('button', { name: 'Añadir entrada', exact: true }).click()
+		await page.getByRole('button', { name: 'Añadir entrada', exact: true }).click()
 
 		await expect(page.getByRole('button', { name: 'Guardar el borrador' })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Publicar' })).toBeVisible()
@@ -138,12 +139,12 @@ test.describe('the admin read in the proof locale', () => {
 	})
 
 	test('leaves the English account reading English', async ({ browser }) => {
-		const english = await browser.newContext({ storageState: proofLocale.englishState })
-		const page = await english.newPage()
+		const context = await browser.newContext({ storageState: proofLocale.englishState })
+		const page = await context.newPage()
 
 		await page.goto('/admin/')
 
-		await expect(page.getByRole('main').getByRole('button', { name: 'Add Post', exact: true })).toBeVisible()
-		await english.close()
+		await expect(page.getByRole('button', { name: 'Add Post', exact: true })).toBeVisible()
+		await context.close()
 	})
 })

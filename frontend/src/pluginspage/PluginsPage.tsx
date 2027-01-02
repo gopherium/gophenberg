@@ -16,7 +16,7 @@ type PluginTab = Extract<PluginStatus, 'active' | 'paused'>
 
 /** Every word the page shows, each one in the reader's language. */
 export interface PluginsWords extends FieldWords {
-	/** The page title, which names the list region too. */
+	/** The page title, which names the list too. */
 	title: string
 	/** The sentence under the title. */
 	subtitle: string
@@ -37,9 +37,9 @@ export interface PluginsPageProps {
 	/** Every installed plugin, its name and description already in the reader's language. */
 	plugins: InstalledPlugin[]
 	/** Whether the plugins are still being read. */
-	loading: boolean
+	isLoading: boolean
 	/** Whether the plugins could not be read. */
-	failed: boolean
+	hasReadFailed: boolean
 	/** The state the tab on screen narrows the list to, none for All. */
 	status?: PluginTab
 	/** The tabs drawn under the header. */
@@ -52,8 +52,6 @@ export interface PluginsPageProps {
 	words: PluginsWords
 	/** The glyph the empty list shows. */
 	icon: ListEmptyProps['icon']
-	/** The level of the page title, 2 on a screen beside the sidebar. */
-	headingLevel?: 1 | 2
 }
 
 /** The page sizes of a list whose app offers none yet. */
@@ -104,11 +102,11 @@ function PluginsEmpty({ view, status, words, icon }: {
 function PluginsList({ list, words, status, ...props }: PluginsPageProps) {
 	const fields = useMemo(() => fieldsOn(pluginFields(words), status), [words, status])
 	const view = offeredView(list.view, fields, PLUGINS_VIEW_GUARD)
-	const shown = filterSortAndPaginate(pluginsOn(props.plugins, status), view, fields)
+	const shownPage = filterSortAndPaginate(pluginsOn(props.plugins, status), view, fields)
 	return (
 		<DataViews<InstalledPlugin>
-			data={shown.data}
-			paginationInfo={shown.paginationInfo}
+			data={shownPage.data}
+			paginationInfo={shownPage.paginationInfo}
 			config={{ perPageSizes: props.pageSizes ?? NO_SIZES }}
 			empty={<PluginsEmpty view={view} status={status} words={words} icon={props.icon} />}
 			fields={fields}
@@ -118,7 +116,7 @@ function PluginsList({ list, words, status, ...props }: PluginsPageProps) {
 			defaultLayouts={list.defaultLayouts}
 			selection={list.selection}
 			onChangeSelection={list.onChangeSelection}
-			isLoading={props.loading}
+			isLoading={props.isLoading}
 			searchLabel={words.searchLabel}
 		/>
 	)
@@ -134,13 +132,12 @@ export function PluginsPage(props: PluginsPageProps) {
 	return (
 		<Page
 			title={words.title}
-			headingLevel={props.headingLevel}
 			subtitle={words.subtitle}
 			tabs={props.tabs}
-			list
+			isList
 			listLabel={words.title}
 		>
-			{props.failed ? <ErrorNotice>{words.loadFailed}</ErrorNotice> : <PluginsList {...props} />}
+			{props.hasReadFailed ? <ErrorNotice>{words.loadFailed}</ErrorNotice> : <PluginsList {...props} />}
 		</Page>
 	)
 }

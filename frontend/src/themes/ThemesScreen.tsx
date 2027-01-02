@@ -136,7 +136,6 @@ export function ThemesScreen() {
 	return (
 		<Page
 			title={__('Themes', 'gophenberg')}
-			headingLevel={2}
 			subtitle={servingLine(themesQuery.data)}
 			actions={<UploadTheme reporter={reporter} />}
 		>
@@ -353,8 +352,10 @@ function UploadTheme(props: { reporter: Reporter }) {
 	return (
 		<FileButton
 			accept=".zip"
+			variant="solid"
+			tone="brand"
 			icon={upload}
-			busy={uploadMutation.isPending}
+			loading={uploadMutation.isPending}
 			inputLabel={label}
 			onChoose={([archive]) => uploadMutation.mutate(archive)}
 		>
