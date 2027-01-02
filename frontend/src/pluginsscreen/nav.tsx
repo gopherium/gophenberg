@@ -19,6 +19,7 @@ export const pluginsMenuItem: MenuItem = {
 	},
 	to: '/plugins',
 	icon: plugins,
+	group: 'manage',
 }
 
 /**

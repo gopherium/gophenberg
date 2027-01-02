@@ -35,7 +35,7 @@ export function Layout({ children }: { children?: ReactNode }) {
 			<Frame.Bar account={session ? { name: session.name, menu: <AccountMenuItems /> } : undefined} />
 			<Frame.Sidebar>
 				<Navigation
-					items={[...useContentNav(), ...coreNav, useUpdatesMenuItem(), ...plugins.flatMap((plugin) => plugin.nav)]}
+					items={[useUpdatesMenuItem(), ...useContentNav(), ...coreNav, ...plugins.flatMap((plugin) => plugin.nav)]}
 					home={useHome()}
 					can={(capability) => can(session, capability)}
 				/>

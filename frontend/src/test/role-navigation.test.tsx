@@ -3,10 +3,11 @@
 import { ACTIVATE_PLUGINS, CHANGE_OTHERS_WORK, MANAGE_THEMES, UPDATE_CORE } from '@gophenberg/frontend-sdk'
 import { http, HttpResponse, server } from '@gophenberg/frontend-sdk/testing'
 import { defaultUser, seedSession } from '@gopherium/react-auth/testing'
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 
+import { findAdminMenu } from './adminFrame'
 import { adminCapabilities, renderAt } from './render'
 import { siteSettings } from './siteSettings'
 import { warmPostsScreen } from './warm'
@@ -49,6 +50,17 @@ test('hides the screens an author cannot reach', async () => {
 	for (const label of OPEN) {
 		expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
 	}
+})
+
+test('shows an author the sections Content and Manage, and no Design, none of whose rows they reach', async () => {
+	renderAt('/', holding('author', []))
+
+	const menu = await findAdminMenu()
+	await within(menu).findByRole('link', { name: 'Media' })
+
+	expect(within(menu).getByRole('group', { name: 'Content' })).toBeInTheDocument()
+	expect(within(menu).getByRole('group', { name: 'Manage' })).toBeInTheDocument()
+	expect(within(menu).queryByRole('group', { name: 'Design' })).toBeNull()
 })
 
 test('hides the screens an editor cannot reach', async () => {

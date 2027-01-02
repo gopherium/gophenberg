@@ -16,6 +16,7 @@ export const typesMenuItem = {
 	},
 	to: '/content-types',
 	icon: customPostType,
+	group: 'manage',
 } satisfies MenuItem
 
 /** The key the registry is cached under. */
@@ -28,6 +29,7 @@ export const groupsMenuItem: MenuItem = {
 	},
 	to: '/field-groups',
 	icon: list,
+	group: 'manage',
 }
 
 /** The glyphs of the built-in types WordPress draws apart from posts, by type key. */
@@ -56,6 +58,7 @@ function typeMenuItem(registered: ContentType): MenuItem {
 		label: pluralOf(registered),
 		to: `/content/${registered.key}`,
 		icon: glyphOf(registered),
+		group: 'content',
 	}
 }
 

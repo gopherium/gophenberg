@@ -10,4 +10,5 @@ export const languageMenuItem: MenuItem = {
 	},
 	to: '/language',
 	icon: language,
+	group: 'manage',
 }
