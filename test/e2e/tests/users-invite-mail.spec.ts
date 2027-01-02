@@ -3,8 +3,9 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { accountButton } from '../adminFrame'
 import { mailURL } from '../env'
-import { ACTIVATE_PATH, DEAD_LINK_WORDS, accountFor, activate, freshContext } from '../invites'
+import { ACTIVATE_PATH, DEAD_LINK_WORDS, accountFor, activate, freshContext, signedInEmail } from '../invites'
 import { linkFrom, startMailSink } from '../mail'
 import type { MailSink } from '../mail'
 
@@ -52,17 +53,18 @@ test('mails the invitation from Add User to a name with accents, says so on the 
 	const context = await freshContext(browser, mailURL)
 	const activation = await context.newPage()
 	await activate(activation, linkFrom(body, ACTIVATE_PATH))
-	await expect(activation.getByRole('heading', { name: 'Posts', level: 2 })).toBeVisible()
-	await expect(activation.locator('.godmin-sidebar__footer').getByText(account.name)).toBeVisible()
+	await expect(activation.getByRole('heading', { name: 'Posts', level: 1 })).toBeVisible()
+	await expect(accountButton(activation)).toBeVisible()
+	expect(await signedInEmail(activation)).toBe(account.email)
 	await context.close()
 })
 
 test('mails a new link from Resend invitation, the link mailed before no longer valid', async ({ page, browser }) => {
 	const account = accountFor('remailed')
-	const invited = await page.request.post('/api/users/invite', { data: { ...account, role: 'editor' } })
-	expect(invited.status()).toBe(200)
-	expect(((await invited.json()) as { delivered: boolean }).delivered).toBe(true)
-	const first = linkFrom(await sink.waitFor(account.email), ACTIVATE_PATH)
+	const answer = await page.request.post('/api/users/invite', { data: { ...account, role: 'editor' } })
+	expect(answer.status()).toBe(200)
+	expect(((await answer.json()) as { delivered: boolean }).delivered).toBe(true)
+	const firstLink = linkFrom(await sink.waitFor(account.email), ACTIVATE_PATH)
 	sink.clear()
 	await page.goto(`/admin/users?search=${encodeURIComponent(account.email)}`)
 	const row = page.getByRole('row').filter({ hasText: account.email })
@@ -75,13 +77,13 @@ test('mails a new link from Resend invitation, the link mailed before no longer 
 
 	await expect(toastOf(page, `Invitation sent to "${account.name}".`)).toBeVisible()
 	await expect(dialog).toBeHidden()
-	const second = linkFrom(await sink.waitFor(account.email), ACTIVATE_PATH)
-	expect(second).not.toBe(first)
+	const secondLink = linkFrom(await sink.waitFor(account.email), ACTIVATE_PATH)
+	expect(secondLink).not.toBe(firstLink)
 	const context = await freshContext(browser, mailURL)
 	const activation = await context.newPage()
-	await activate(activation, first)
+	await activate(activation, firstLink)
 	await expect(activation.getByRole('alert')).toHaveText(DEAD_LINK_WORDS)
-	await activate(activation, second)
-	await expect(activation.getByRole('heading', { name: 'Posts', level: 2 })).toBeVisible()
+	await activate(activation, secondLink)
+	await expect(activation.getByRole('heading', { name: 'Posts', level: 1 })).toBeVisible()
 	await context.close()
 })

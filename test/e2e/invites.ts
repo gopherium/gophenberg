@@ -45,3 +45,13 @@ export async function activate(page: Page, link: string) {
 	await page.getByLabel('Password').fill(credentials.password)
 	await page.getByRole('button', { name: 'Set password' }).click()
 }
+
+/**
+ * Returns the address of the account a page is signed in as.
+ * @param page - The page whose session is read.
+ * @returns The address, none when the page is signed out.
+ */
+export async function signedInEmail(page: Page): Promise<string | undefined> {
+	const answer = await page.request.get('/api/auth/session')
+	return answer.ok() ? ((await answer.json()) as { email: string }).email : undefined
+}

@@ -46,7 +46,6 @@ export const credentials = {
 export const proofCredentials = {
 	email: process.env.GOPHENBERG_E2E_PROOF_EMAIL ?? 'proof@example.com',
 	password: process.env.GOPHENBERG_E2E_PASSWORD ?? 'correct horse battery',
-	name: process.env.GOPHENBERG_E2E_PROOF_NAME ?? 'Ada Lovelace',
 }
 
 export const editorAuthFile = fileURLToPath(new URL('.auth/editor.json', import.meta.url))

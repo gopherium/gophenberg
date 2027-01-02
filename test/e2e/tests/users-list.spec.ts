@@ -220,7 +220,7 @@ test('changes the role of two ticked accounts from the bulk bar and gives the fo
 		await expect(rowOf(page, account.email).getByRole('cell', { name: 'Author', exact: true })).toBeVisible()
 		expect((await listedAs(request, account.email))?.role).toBe('author')
 	}
-	await expect(page.getByRole('region', { name: 'Users' })).toBeFocused()
+	await expect(page.getByRole('group', { name: 'Users' })).toBeFocused()
 })
 
 test('disables two ticked accounts at once, counts them in a toast and gives the focus back to the list', async ({
@@ -241,36 +241,36 @@ test('disables two ticked accounts at once, counts them in a toast and gives the
 		await expect(rowOf(page, account.email).getByText('Disabled', { exact: true })).toBeVisible()
 		expect((await listedAs(request, account.email))?.disabled).toBe(true)
 	}
-	await expect(page.getByRole('region', { name: 'Users' })).toBeFocused()
+	await expect(page.getByRole('group', { name: 'Users' })).toBeFocused()
 })
 
 test('says inside the open Change role that the reader may no longer edit users once it lost that right', async ({
 	browser,
 	request,
 }) => {
-	const lowered = await madeAccount(request, 'lowered', 'admin')
-	const kept = await madeAccount(request, 'kept', 'author')
+	const loweredAccount = await madeAccount(request, 'lowered', 'admin')
+	const keptAccount = await madeAccount(request, 'kept', 'author')
 	const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })
 	const page = await context.newPage()
 	await page.goto('/admin/')
-	await page.getByLabel('Email').fill(lowered.email)
+	await page.getByLabel('Email').fill(loweredAccount.email)
 	await page.getByLabel('Password').fill(credentials.password)
 	await page.getByRole('button', { name: 'Log in' }).click()
-	await expect(page.getByRole('heading', { name: 'Posts', level: 2 })).toBeVisible()
-	await openSearched(page, kept.email)
+	await expect(page.getByRole('heading', { name: 'Posts', level: 1 })).toBeVisible()
+	await openSearched(page, keptAccount.email)
 
-	await rowOf(page, kept.email).getByRole('button', { name: 'Actions' }).click()
+	await rowOf(page, keptAccount.email).getByRole('button', { name: 'Actions' }).click()
 	await page.getByRole('menuitem', { name: 'Change role', exact: true }).click()
 	await pickRole(page, 'Editor')
-	const demoted = await request.put(`/api/users/${lowered.id}/role`, { data: { role: 'editor' } })
-	expect(demoted.ok()).toBe(true)
+	const answer = await request.put(`/api/users/${loweredAccount.id}/role`, { data: { role: 'editor' } })
+	expect(answer.ok()).toBe(true)
 	const dialog = page.getByRole('dialog', { name: 'Change role' })
 	await dialog.getByRole('button', { name: 'Change role', exact: true }).click()
 
 	await expect(dialog.getByText('Sorry, you are not allowed to edit users.')).toBeVisible()
 	await expect(toastOf(page, 'Sorry, you are not allowed to edit users.')).toHaveCount(0)
 	await expect(page.getByText('Users could not be loaded.')).toBeVisible({ timeout: 15_000 })
-	expect((await listedAs(request, kept.email))?.role).toBe('author')
+	expect((await listedAs(request, keptAccount.email))?.role).toBe('author')
 	await context.close()
 })
 
@@ -318,7 +318,7 @@ test('invites a user from Add User, starting on the default role the settings na
 	const email = `${markOf()}-added@example.com`
 	await page.goto('/admin/users')
 
-	await page.getByRole('main').getByRole('link', { name: 'Add User', exact: true }).click()
+	await page.getByRole('button', { name: 'Add user', exact: true }).click()
 	await expect(page).toHaveURL(/\/admin\/users\/new$/)
 	await expect(page.getByRole('combobox', { name: 'Role' })).toHaveText(ROLE_LABELS[defaultRole])
 	await page.getByRole('textbox', { name: /^Email/ }).fill(email)

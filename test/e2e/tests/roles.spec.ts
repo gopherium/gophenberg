@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 
+import { adminMenu } from '../adminFrame'
 import { authorAuthFile, editorAuthFile, memberAuthFile, seededRoles } from '../env'
 
 /** A content row as the admin API lists it. */
@@ -41,7 +42,7 @@ test.describe('an author', () => {
 
 	test('sees only the screens its role reaches', async ({ page }) => {
 		await page.goto('/admin/')
-		const menu = page.getByRole('region', { name: 'Navigation' })
+		const menu = adminMenu(page)
 
 		await expect(menu.getByRole('link', { name: 'Media' })).toBeVisible()
 		await expect(menu.getByRole('link', { name: 'Language' })).toBeVisible()
@@ -54,7 +55,7 @@ test.describe('an author', () => {
 	test('is returned to the default list from a pasted admin link', async ({ page }) => {
 		await page.goto('/admin/users')
 
-		await expect(page.getByRole('heading', { name: 'Posts', level: 2 })).toBeVisible()
+		await expect(page.getByRole('heading', { name: 'Posts', level: 1 })).toBeVisible()
 		await expect(page).toHaveURL(/\/admin\/content\/post$/)
 		await expect(page.getByRole('heading', { name: 'Users' })).toHaveCount(0)
 	})
@@ -99,7 +100,7 @@ test.describe('an editor', () => {
 
 	test('sees the content screens and not the keys to the site', async ({ page }) => {
 		await page.goto('/admin/')
-		const menu = page.getByRole('region', { name: 'Navigation' })
+		const menu = adminMenu(page)
 
 		await expect(menu.getByRole('link', { name: 'Media' })).toBeVisible()
 		await expect(menu.getByRole('link', { name: 'Users' })).toHaveCount(0)
@@ -133,7 +134,7 @@ test.describe('a member', () => {
 
 		await expect(page.getByText('Sorry, you are not allowed to access this page.')).toBeVisible()
 		await expect(page.getByRole('link', { name: 'Visit Site' })).toHaveAttribute('href', '/')
-		await expect(page.getByRole('region', { name: 'Navigation' })).toHaveCount(0)
+		await expect(adminMenu(page)).toHaveCount(0)
 	})
 
 	test('is refused the content list by the API for the admin capability', async ({ request }) => {

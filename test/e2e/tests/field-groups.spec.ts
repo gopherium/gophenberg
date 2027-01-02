@@ -151,9 +151,9 @@ async function containerIn(page: Page, group: CreatedGroup, label: string, kind:
  * @returns The text and the count of lines of each.
  */
 async function labelCellLines(page: Page) {
-	return page.getByRole('main').evaluate((main) => {
+	return page.locator('.godmin-layout__canvas').evaluate((canvas) => {
 		const badgeTexts = ['Required', 'Unsaved changes', 'Shadowed']
-		const cells = [...main.querySelectorAll('table.godmin-table > tbody > tr:first-child > td:first-child')]
+		const cells = [...canvas.querySelectorAll('table.godmin-table > tbody > tr:first-child > td:first-child')]
 		const buttonAndBadgeNodes = cells.flatMap((cell) =>
 			[...cell.querySelectorAll('*')].filter(
 				(node) =>
@@ -234,11 +234,11 @@ async function openField(page: Page, label: string): Promise<Locator> {
 
 /**
  * Returns the link back to the Field Groups list in the breadcrumbs of a group page.
- * @param main - The main work of the page.
+ * @param page - The group page.
  * @returns The breadcrumb link.
  */
-function groupsListLink(main: Locator): Locator {
-	return main.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Field Groups' })
+function groupsListLink(page: Page): Locator {
+	return page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Field Groups' })
 }
 
 test('draws Export definitions in More options like Import definitions below it', async ({ page }) => {
@@ -286,15 +286,14 @@ test('walks from the list to a group page by its title, adds a field there and c
 	await list.getByRole('link', { name: group.title, exact: true }).click()
 
 	await expect(page).toHaveURL(new RegExp(`/admin/field-groups/${group.id}$`))
-	const main = page.getByRole('main')
-	await expect(main.getByRole('heading', { level: 2, name: group.title })).toBeVisible()
-	await expect(main.getByRole('heading', { name: 'No fields yet', exact: true })).toBeVisible()
-	await main.getByLabel('Label', { exact: true }).fill('Duration')
-	await main.getByRole('button', { name: 'Add field', exact: true }).click()
+	await expect(page.getByRole('heading', { level: 1, name: group.title })).toBeVisible()
+	await expect(page.getByRole('heading', { name: 'No fields yet', exact: true })).toBeVisible()
+	await page.getByLabel('Label', { exact: true }).fill('Duration')
+	await page.getByRole('button', { name: 'Add field', exact: true }).click()
 	await expect(page.locator('.godmin-toast', { hasText: 'Duration declared.' })).toBeVisible()
 	await expect(fieldRow(page, 'Duration')).toBeVisible()
 
-	await groupsListLink(main).click()
+	await groupsListLink(page).click()
 
 	await expect(page).toHaveURL(/\/admin\/field-groups$/)
 	const row = list.getByRole('row', { name: new RegExp(group.title) })
@@ -305,33 +304,31 @@ test('opens a group page from its typed address and names an address no group ho
 	const group = await createIsolatedGroup(page, 'Recipe')
 
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const main = page.getByRole('main')
-	await expect(main.getByRole('heading', { level: 2, name: group.title })).toBeVisible()
-	await expect(groupsListLink(main)).toHaveAttribute('href', '/admin/field-groups')
+	await expect(page.getByRole('heading', { level: 1, name: group.title })).toBeVisible()
+	await expect(groupsListLink(page)).toHaveAttribute('href', '/admin/field-groups')
 
 	await page.goto('/admin/field-groups/2147483647')
-	await expect(main.getByRole('heading', { level: 2, name: 'Field Group', exact: true })).toBeVisible()
-	await expect(main.getByRole('alert')).toHaveText(
+	await expect(page.getByRole('heading', { level: 1, name: 'Field Group', exact: true })).toBeVisible()
+	await expect(page.getByRole('alert')).toHaveText(
 		'This field group does not exist, and it may have been deleted. Go back to the list to see what is there.',
 	)
 })
 
-test('renames a group in its details, saves it from the header and reads the new title after a reload', async ({
+test('renames a group in its details, saves it from the bar and reads the new title after a reload', async ({
 	page,
 }) => {
 	const group = await createIsolatedGroup(page, 'Course')
 	const newTitle = `Course outline ${RUN}`
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const main = page.getByRole('main')
-	const details = main.getByRole('region', { name: 'Field group settings' })
+	const details = page.getByRole('region', { name: 'Field group settings' })
 
 	await details.getByRole('textbox', { name: 'Title' }).fill(newTitle)
-	await expect(main.getByRole('heading', { level: 2, name: newTitle })).toBeVisible()
-	await main.getByRole('button', { name: 'Save changes', exact: true }).click()
+	await expect(page.getByRole('heading', { level: 1, name: newTitle })).toBeVisible()
+	await page.getByRole('button', { name: 'Save changes', exact: true }).click()
 	await expect(page.locator('.godmin-toast', { hasText: `${newTitle} updated.` })).toBeVisible()
 	await page.reload()
 
-	await expect(main.getByRole('heading', { level: 2, name: newTitle })).toBeVisible()
+	await expect(page.getByRole('heading', { level: 1, name: newTitle })).toBeVisible()
 	await expect(details.getByRole('textbox', { name: 'Title' })).toHaveValue(newTitle)
 })
 
@@ -341,18 +338,17 @@ test('asks before a draft leaves by the breadcrumb, stays on Keep editing and le
 	const group = await createIsolatedGroup(page, 'Workshop')
 	const draftTitle = `Workshop draft ${RUN}`
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const main = page.getByRole('main')
-	const titleInput = main.getByRole('region', { name: 'Field group settings' }).getByRole('textbox', { name: 'Title' })
+	const titleInput = page.getByRole('region', { name: 'Field group settings' }).getByRole('textbox', { name: 'Title' })
 	await titleInput.fill(draftTitle)
 
-	await groupsListLink(main).click()
+	await groupsListLink(page).click()
 	const discardDialog = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
 	await discardDialog.getByRole('button', { name: 'Keep editing', exact: true }).click()
 	await expect(discardDialog).toBeHidden()
 	await expect(page).toHaveURL(new RegExp(`/admin/field-groups/${group.id}$`))
 	await expect(titleInput).toHaveValue(draftTitle)
 
-	await groupsListLink(main).click()
+	await groupsListLink(page).click()
 	await discardDialog.getByRole('button', { name: 'Discard changes', exact: true }).click()
 
 	await expect(page).toHaveURL(/\/admin\/field-groups$/)
@@ -400,14 +396,13 @@ test('moves a field at once and stores the newest order once the order on its wa
 	await expect(deleteButtons.first()).toHaveAccessibleName('Delete Duration')
 })
 
-test('opens a field in place, saves it from Enter and from the header, and reads its badge after a reload', async ({
+test('opens a field in place, saves it from Enter and from the bar, and reads its badge after a reload', async ({
 	page,
 }) => {
 	const group = await createIsolatedGroup(page, 'Contact')
 	await textFieldIn(page, group, 'Phone')
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const main = page.getByRole('main')
-	const saveButton = main.getByRole('button', { name: 'Save changes', exact: true })
+	const saveButton = page.getByRole('button', { name: 'Save changes', exact: true })
 
 	const detailRow = await openField(page, 'Phone')
 	await expect(fieldRow(page, 'Phone').getByRole('button', { name: 'Phone', exact: true })).toBeFocused()
@@ -439,17 +434,16 @@ test('keeps a field whose save was rejected open, the server words under the set
 	const group = await createIsolatedGroup(page, 'Library')
 	await textFieldIn(page, group, 'Phone')
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const main = page.getByRole('main')
 
 	const detailRow = await openField(page, 'Phone')
 	await detailRow.getByRole('textbox', { name: 'Default' }).fill('Maria Perez')
 	await detailRow.getByRole('tab', { name: 'Validation' }).click()
 	await detailRow.getByRole('spinbutton', { name: 'Longest' }).fill('5')
-	await main.getByRole('button', { name: 'Save changes', exact: true }).click()
+	await page.getByRole('button', { name: 'Save changes', exact: true }).click()
 
 	const rejectionMessage =
 		'The setting default falls outside the others. Keep min below max and the default inside the bounds.'
-	const noticeList = main.locator('[data-wp-ui-notice-list]')
+	const noticeList = page.locator('[data-wp-ui-notice-list]')
 	await expect(noticeList.getByText(`Could not save Phone. ${rejectionMessage}`, { exact: true })).toBeVisible()
 	await expect(noticeList.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
 	await expect(page.locator('.godmin-toast')).toHaveCount(0)
@@ -596,7 +590,7 @@ test('wraps a long one word label and API name inside their columns when the fie
 	const group = await createIsolatedGroup(page, 'Relay')
 	const longWord = 'Telecommunicationsinfrastructure'
 	await textFieldIn(page, group, longWord)
-	await page.setViewportSize({ width: 1500, height: 900 })
+	await page.setViewportSize({ width: 1360, height: 900 })
 	await page.goto(`/admin/field-groups/${group.id}`)
 	const fields = page.getByRole('group', { name: 'Fields', exact: true })
 	await expect(fields.getByRole('columnheader', { name: 'Kind' })).toBeVisible()
@@ -686,8 +680,7 @@ test('wraps a location rule and a field condition on a phone, every control insi
 	await page.setViewportSize(PHONE)
 
 	await page.goto(`/admin/field-groups/${group.id}`)
-	const main = page.getByRole('main')
-	const details = main.getByRole('region', { name: 'Field group settings' })
+	const details = page.getByRole('region', { name: 'Field group settings' })
 	const rule = ruleOf(details.getByRole('button', { name: 'Remove rule 1 of set 1' }))
 	await expect(rule).toHaveAccessibleName('Rule 1 of set 1')
 	await expect(rule.getByRole('combobox', { name: 'Value' })).toHaveText(`Apprenticeships ${RUN}`)

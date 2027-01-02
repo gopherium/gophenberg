@@ -34,7 +34,7 @@ function feedSettingsButton(page: Page): Locator {
  * @returns The heading locator.
  */
 function feedHeading(page: Page): Locator {
-	return page.getByRole('main').getByRole('heading', { level: 2, name: 'Feed', exact: true })
+	return page.getByRole('heading', { level: 1, name: 'Feed', exact: true })
 }
 
 /**
@@ -43,16 +43,16 @@ function feedHeading(page: Page): Locator {
  * @returns The box locator.
  */
 function feedTitleBox(page: Page): Locator {
-	return page.getByRole('main').getByRole('textbox', { name: 'Feed title' })
+	return page.getByRole('textbox', { name: 'Feed title' })
 }
 
 /**
- * Returns the Save changes button in the header of the page.
+ * Returns the Save changes button.
  * @param page - The settings page of the feed.
  * @returns The button locator.
  */
 function saveChangesButton(page: Page): Locator {
-	return page.getByRole('main').getByRole('button', { name: 'Save changes', exact: true })
+	return page.getByRole('button', { name: 'Save changes', exact: true })
 }
 
 /**
@@ -113,7 +113,7 @@ test.describe('on a phone', () => {
 
 		await expect(page).toHaveURL(/\/admin\/plugins\/feed\/settings$/)
 		await expect(feedHeading(page)).toBeVisible()
-		const postCountBox = page.getByRole('main').getByRole('spinbutton', { name: 'Posts in the feed' })
+		const postCountBox = page.getByRole('spinbutton', { name: 'Posts in the feed' })
 		for (const control of [feedTitleBox(page), postCountBox, saveChangesButton(page)]) {
 			await expect(control).toBeInViewport({ ratio: 1 })
 		}

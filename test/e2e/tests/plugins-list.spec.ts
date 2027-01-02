@@ -3,6 +3,8 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { adminMenu } from '../adminFrame'
+
 const PHONE = { width: 390, height: 844 }
 
 /** The feed as its manifest describes it, the one plugin the release binary holds. */
@@ -38,9 +40,9 @@ function rowOf(page: Page, name: string): Locator {
  */
 async function openFromMenu(page: Page) {
 	await page.goto('/admin/')
-	await page.getByRole('region', { name: 'Navigation' }).getByRole('link', { name: 'Plugins', exact: true }).click()
+	await adminMenu(page).getByRole('link', { name: 'Plugins', exact: true }).click()
 	await expect(page).toHaveURL(/\/admin\/plugins$/)
-	await expect(page.getByRole('heading', { name: 'Plugins', level: 2 })).toBeVisible()
+	await expect(page.getByRole('heading', { name: 'Plugins', level: 1 })).toBeVisible()
 }
 
 test('opens Plugins from the menu and lists the feed as active, with its description and version', async ({
