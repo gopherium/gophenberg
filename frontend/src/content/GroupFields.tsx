@@ -314,7 +314,7 @@ function FieldTable(props: Reporter & FieldsWork & Level) {
 				<col />
 				<col style={{ width: '25%' }} />
 				<col style={{ width: '25%' }} />
-				<col style={{ width: '8.5rem' }} />
+				<col style={{ width: '10rem' }} />
 			</colgroup>
 			<thead>
 				<tr>

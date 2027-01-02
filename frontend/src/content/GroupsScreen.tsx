@@ -439,7 +439,7 @@ function GroupRow(
 			</td>
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
-					<Stack direction="row" gap="xs" className="gophenberg-groups__actions">
+					<Stack direction="row" gap="xs" justify="flex-end" className="gophenberg-groups__actions">
 						<MoveGroup
 							group={group}
 							order={props.order}

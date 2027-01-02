@@ -167,7 +167,7 @@ function SQLiteBackupRow({ file, onDeleteClick }: {
 			</td>
 			<td className="godmin-table__actions">
 				<div className="godmin-table__cell">
-					<Stack direction="row" gap="xs">
+					<Stack direction="row" gap="xs" justify="flex-end">
 						<ButtonLink
 							variant="outline"
 							size="compact"
