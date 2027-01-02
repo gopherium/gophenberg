@@ -699,7 +699,9 @@ gophenberg plugin:create guest-book
 ```
 
 The plugin works before you change a line, and [`dev`](#dev) runs it.
-[Run a plugin](/extending/run-a-plugin/) explains both steps.
+[Run a plugin](/extending/run-a-plugin/) explains both steps. The files
+are under Apache-2.0, the license of Gophenberg itself, and `LICENSE` in
+the folder holds its text.
 
 An id is lowercase letters and digits, in words joined by one hyphen. It
 starts with a letter and has at most 38 characters. The command rejects

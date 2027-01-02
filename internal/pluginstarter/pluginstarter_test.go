@@ -26,8 +26,8 @@ const longestID = "a-plugin-with-a-name-of-many-words-123"
 
 // createdFiles are the files of a new plugin before go mod tidy adds go.sum.
 var createdFiles = []string{
-	".gitignore", "README.md", "go.mod", "migrations/shared/00001_create_notices.sql", "plugin.go", "plugin.json",
-	"plugin_test.go",
+	".gitignore", "LICENSE", "README.md", "go.mod", "migrations/shared/00001_create_notices.sql", "plugin.go",
+	"plugin.json", "plugin_test.go",
 }
 
 // createdTexts returns the text of each file Create writes for request, by its slash path.
@@ -141,13 +141,13 @@ func TestANewPluginHoldsNoNameOfTheStarterAndIsFormatted(t *testing.T) {
 	for _, id := range []string{"hello", "events-pro", longestID} {
 		for file, text := range createdTexts(t, pluginstarter.Request{ID: id}) {
 			for _, starterName := range []string{
-				"notice-board", "notice_board", "NOTICE_BOARD", "noticeboard", "Notice board", "pluginstarter", "SPDX",
+				"notice-board", "notice_board", "NOTICE_BOARD", "noticeboard", "Notice board", "pluginstarter",
 			} {
 				if strings.Contains(text, starterName) {
 					t.Errorf("%s of the plugin %s still holds %q", file, id, starterName)
 				}
 			}
-			if strings.TrimSpace(text) != strings.TrimSuffix(text, "\n") {
+			if file != "LICENSE" && strings.TrimSpace(text) != strings.TrimSuffix(text, "\n") {
 				t.Errorf("%s of the plugin %s starts with a blank line or ends without one line break", file, id)
 			}
 			if !strings.HasSuffix(file, ".go") {
@@ -158,6 +158,31 @@ func TestANewPluginHoldsNoNameOfTheStarterAndIsFormatted(t *testing.T) {
 				t.Errorf("%s of the plugin %s is not formatted (%v):\n%s", file, id, err, text)
 			}
 		}
+	}
+}
+
+func TestANewPluginHasTheLicenseOfGophenberg(t *testing.T) {
+	t.Parallel()
+
+	licenseText, err := os.ReadFile(filepath.Join("..", "..", "LICENSE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	commentMarks := map[string]string{".go": "//", ".sql": "--"}
+
+	texts := createdTexts(t, pluginstarter.Request{ID: "hello"})
+
+	if texts["LICENSE"] != string(licenseText) {
+		t.Errorf("LICENSE of the plugin is not the LICENSE of Gophenberg, but\n%s", texts["LICENSE"])
+	}
+	for file, text := range texts {
+		commentMark, isCode := commentMarks[filepath.Ext(file)]
+		if isCode && !strings.HasPrefix(text, commentMark+" SPDX-License-Identifier: Apache-2.0\n\n") {
+			t.Errorf("%s starts with %.60q, want its license", file, text)
+		}
+	}
+	if want := "\n\n## License\n\n[Apache-2.0](LICENSE)\n"; !strings.HasSuffix(texts["README.md"], want) {
+		t.Errorf("README.md does not end with %q:\n%s", want, texts["README.md"])
 	}
 }
 

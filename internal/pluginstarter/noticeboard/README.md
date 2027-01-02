@@ -47,6 +47,7 @@ read. No page of the site shows them.
 | `plugin_test.go` | The tests |
 | `migrations/shared` | The SQL that creates the table, on PostgreSQL and on SQLite |
 | `go.mod` | The path of the Go module and what it needs |
+| `LICENSE` | The text of Apache-2.0, the license of these files |
 
 A site runs each SQL file once. While you try things out, change the
 file and start with a new site: `gophenberg dev -reset`. After you
@@ -83,5 +84,8 @@ write SQL that both know.
    It must be the address of your repository without `https://` and, on
    GitHub, without `.git` at the end. If it is not, change it in
    `go.mod` and in `plugin.json`.
-2. Choose a license and add its text as `LICENSE`.
-3. Say on this page what your plugin does.
+2. Say on this page what your plugin does.
+
+## License
+
+[Apache-2.0](LICENSE)
