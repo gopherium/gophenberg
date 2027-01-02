@@ -245,13 +245,13 @@ function OfferDetails(props: OfferProps & { offer: UpdateOffer }) {
 }
 
 /**
- * Renders the last update that failed before anything changed, with the reason its code stands for, or nothing.
- * @param props - The last update the install names, and whether it is the ending of the update followed.
+ * Renders the last update that failed before anything changed, with why it failed, or nothing.
+ * @param props - The last update the install names, and whether it is the update the screen followed.
  * @returns The notice element, or null.
  */
-function FailedBefore({ job, live }: { job: UpdateJob | null, live: boolean }) {
+function FailedBeforeSwitchNotice({ job, isFollowedUpdate }: { job: UpdateJob | null, isFollowedUpdate: boolean }) {
 	const title = __('The update failed before anything changed.', 'gophenberg')
-	useSpoken(live ? title : undefined, 'assertive')
+	useSpoken(isFollowedUpdate ? title : undefined, 'assertive')
 	const failure = job?.failure
 	if (!failure) {
 		return null
@@ -318,7 +318,9 @@ export function CoreOffer(props: OfferProps) {
 		<Stack direction="column" gap="md" className="gophenberg-updates__offer">
 			{heading === undefined ? null : <SectionTitle>{heading}</SectionTitle>}
 			{view === undefined ? null : <RunEnding view={view} onDismiss={props.onDismiss} />}
-			{phaseKind === 'steps' ? null : <FailedBefore job={overview.job} live={phaseKind === 'over'} />}
+			{phaseKind === 'steps' ? null : (
+				<FailedBeforeSwitchNotice job={overview.job} isFollowedUpdate={phaseKind === 'over'} />
+			)}
 			{offer === null ? null : <OfferDetails {...props} offer={offer} />}
 			<RunSteps view={view} />
 		</Stack>
