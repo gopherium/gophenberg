@@ -766,7 +766,9 @@ gophenberg: restart Gophenberg to start 1.4.1
 
 The server still runs the old build until it restarts. On a server
 that `install.sh` set up, the `gophenberg` command restarts it for
-you. Otherwise restart it yourself, such as with
+you, see also
+[a lost connection](/self-hosting/server-install/#a-lost-connection).
+Otherwise restart it yourself, such as with
 `systemctl restart gophenberg`. When a step fails, `update:apply`
 deletes what it wrote, leaves `current` as it was and exits with code
 1, so nothing changed for the site. It writes which update failed,

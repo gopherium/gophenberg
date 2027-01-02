@@ -800,9 +800,11 @@ A plugin you have already changes nothing and ends with exit code 0,
 even when the repository has a newer version of it.
 [`plugin:update`](#pluginupdate) takes that one.
 
-You can stop the command with Ctrl+C. When you do, or when your
-connection to the server ends, before the switch, the site stays as it
-was, and the same command can run again.
+You can stop the command with Ctrl+C. When you do before the switch,
+the site stays as it was, and the same command can run again. A lost
+connection to the server does the same on an install root you set up
+by hand. On a server that `install.sh` set up, see
+[a lost connection](/self-hosting/server-install/#a-lost-connection).
 
 ### plugin:list
 

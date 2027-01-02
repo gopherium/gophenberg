@@ -231,7 +231,8 @@ sudo gophenberg server:install
 ```
 
 It needs no flag and asks nothing. It writes the units, the site's
-`.env` and Caddy's site again, then restarts the site.
+`.env`, the `gophenberg` command and Caddy's site again, then restarts
+the site.
 [The server.env file](/self-hosting/configuration/#the-serverenv-file)
 shows the file, and
 [the site's .env on a server install](/self-hosting/configuration/#the-sites-env-on-a-server-install)
@@ -291,6 +292,39 @@ gophenberg: restarted the site to start the new build
 
 Before it restarts, it clears the site's failed state, so restarts you
 made earlier never count against [the start limit](#the-start-limit).
+
+### A lost connection
+
+Your SSH connection can end while `update:apply` or a plugin command
+runs. What happens next depends on the `sudo` of the server:
+
+- On Ubuntu 24.04, Ubuntu 26.04 and Debian 12, the command goes on
+  without you. It finishes its work and restarts the site.
+- On Debian 13, `sudo` stops the command about a second later. If it
+  had not switched builds yet, the site stays as it was.
+
+Sign in again and ask where the update or the plugin change stands:
+
+```sh
+sudo gophenberg update:status
+```
+
+Look for one of these answers:
+
+- `kept` means that the change is done.
+- `waits for the new build to start` is normal for a minute or two. If
+  it stays longer, run `sudo systemctl restart gophenberg`.
+- `got as far as` means that the command still runs, or that it
+  stopped there. Run the same command again. While the first one still
+  runs, the second one stops with `another update runs` and changes
+  nothing.
+- `last failure`, or no word of your change, means that it stopped
+  before the switch. Run the same command again.
+
+An update does not change the `gophenberg` command itself. A server
+set up with an older release may still need the install line once more
+for this, see
+[fixes to the units and to Caddy](#fixes-to-the-units-and-to-caddy).
 
 ## The logs
 
@@ -493,19 +527,21 @@ change Caddy's settings.
 ## Fixes to the units and to Caddy
 
 This section says how fixes reach what the install set up.
-`update:apply` updates the build but never the units or Caddy's site,
-since it runs as `gophenberg`. `sudo gophenberg server:install` writes
-them again, but with the installer's own copy, which an update leaves
-as it is. So a newer release's fixes to them reach the server only when
-you run the install line again:
+`update:apply` updates the build but never the units, the `gophenberg`
+command on the path or Caddy's site, since it runs as `gophenberg`.
+`sudo gophenberg server:install` writes them again, but with the
+installer's own copy, which an update leaves as it is. So a newer
+release's fixes to them reach the server only when you run the install
+line again:
 
 ```sh
 sudo sh -c 'curl -fsSL https://updates.gophenberg.org/install.sh | sh'
 ```
 
 It needs no flag, since `server.env` keeps the settings. It writes the
-units and Caddy's site again, replaces the installer's own copy, and
-keeps the build `current` names.
+units, the site's `.env`, the `gophenberg` command and Caddy's site
+again and replaces the installer's own copy. It keeps the build
+`current` names and restarts the site.
 
 Caddy and PostgreSQL get their updates from apt, see
 [keeping the server up to date](#keeping-the-server-up-to-date).
