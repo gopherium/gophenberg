@@ -20,6 +20,8 @@ const SAVED_AT = '2026-07-28T11:00:00Z'
 
 const CONFLICT_MESSAGE = 'This post changed elsewhere. Reload before saving again.'
 
+const RIVAL_CHANGES = { title: 'Their title', updated_at: '2026-07-28T10:30:00Z' }
+
 const TYPE_WITH_FIELDS = {
 	key: 'post',
 	singular_label: 'Post',
@@ -111,6 +113,26 @@ async function startAutosave(state: ServerState) {
 	await waitFor(() => expect(state.autosaveCount).toBe(1))
 }
 
+/**
+ * Opens the post, changes its title and lets the editor autosave it.
+ * @param state - The state of the fake server.
+ */
+async function autosaveTitle(state: ServerState) {
+	renderAt(EDITOR_PATH)
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
+	await startAutosave(state)
+}
+
+/**
+ * Presses a save button and waits until the server rejected the save for its old version.
+ * @param state - The state of the fake server.
+ * @param buttonName - The name of the button.
+ */
+async function pressSaveOverOldVersion(state: ServerState, buttonName: string) {
+	await userEvent.click(screen.getByRole('button', { name: buttonName }))
+	await waitFor(() => expect(state.conflictCount).toBe(1))
+}
+
 beforeAll(async () => {
 	await import('../content/EditorScreen')
 }, 120000)
@@ -127,13 +149,9 @@ test.each([
 ])('stores the words with $buttonName after its own autosave changed the post', async ({ buttonName, status }) => {
 	const answerGate = gate()
 	const state = servePost(answerGate.held)
-	renderAt(EDITOR_PATH)
-	const titleBox = await screen.findByRole('textbox', { name: 'Title' })
-	await userEvent.type(titleBox, '!')
-	await startAutosave(state)
-	await userEvent.type(titleBox, '?')
-	await userEvent.click(screen.getByRole('button', { name: buttonName }))
-	await waitFor(() => expect(state.conflictCount).toBe(1))
+	await autosaveTitle(state)
+	await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), '?')
+	await pressSaveOverOldVersion(state, buttonName)
 
 	answerGate.release()
 
@@ -154,8 +172,7 @@ test('stores a field value changed back after its own autosave took the change',
 	await userEvent.clear(colorBox)
 	await userEvent.type(colorBox, 'red')
 	await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), '!')
-	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
-	await waitFor(() => expect(state.conflictCount).toBe(1))
+	await pressSaveOverOldVersion(state, 'Save draft')
 
 	answerGate.release()
 
@@ -163,34 +180,19 @@ test('stores a field value changed back after its own autosave took the change',
 	expect(state.post.fields).toEqual({ color: 'red' })
 })
 
-test('says the post changed elsewhere when someone saved it after its own autosave', async () => {
+test.each([
+	{ cause: 'someone saved it after its own autosave', autosaveStatus: 200, rivalChanges: RIVAL_CHANGES },
+	{ cause: 'the answer of its own autosave is lost', autosaveStatus: 500, rivalChanges: {} },
+])('says the post changed elsewhere when $cause', async ({ autosaveStatus, rivalChanges }) => {
 	const answerGate = gate()
-	const state = servePost(answerGate.held)
-	renderAt(EDITOR_PATH)
-	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
-	await startAutosave(state)
-	state.post = { ...state.post, title: 'Their title', updated_at: '2026-07-28T10:30:00Z' }
-	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
-	await waitFor(() => expect(state.conflictCount).toBe(1))
+	const state = servePost(answerGate.held, autosaveStatus)
+	await autosaveTitle(state)
+	state.post = { ...state.post, ...rivalChanges }
+	await pressSaveOverOldVersion(state, 'Save draft')
 
 	answerGate.release()
 
 	expect(await screen.findByText(CONFLICT_MESSAGE)).toBeInTheDocument()
 	expect(state.conflictCount).toBe(1)
-	expect(state.savedChanges).toEqual([])
-})
-
-test('says the post changed elsewhere when the answer of its own autosave is lost', async () => {
-	const answerGate = gate()
-	const state = servePost(answerGate.held, 500)
-	renderAt(EDITOR_PATH)
-	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
-	await startAutosave(state)
-	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
-	await waitFor(() => expect(state.conflictCount).toBe(1))
-
-	answerGate.release()
-
-	expect(await screen.findByText(CONFLICT_MESSAGE)).toBeInTheDocument()
 	expect(state.savedChanges).toEqual([])
 })
