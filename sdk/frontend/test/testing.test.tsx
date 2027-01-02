@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { Page } from '@gopherium/godmin'
+import { getAnnouncement } from '@gopherium/godmin/testing'
 import { defaultUser, sessionOk } from '@gopherium/react-auth/testing'
 import { createRoute } from '@tanstack/react-router'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { delay } from 'msw'
 import { expect, test } from 'vitest'
 
-import { NavigationScreen, can, useSession } from '../index'
+import { Button, NavigationScreen, can, useSession } from '../index'
 import type { FrontendPlugin, MenuItem } from '../index'
 import { http, renderPluginAt, server } from '../testing'
 
@@ -72,24 +74,50 @@ const sectionPlugin: FrontendPlugin = {
 	],
 }
 
+/** A plugin with a titled page at /venues, and one at /tickets that has an action too. */
+const pagesPlugin: FrontendPlugin = {
+	id: 'pages',
+	nav: [{ label: 'Tickets', to: '/tickets' }],
+	routes: (parent) => [
+		createRoute({
+			getParentRoute: () => parent,
+			path: '/venues',
+			component: function VenuesScreen() {
+				return <Page title="Venues">{null}</Page>
+			},
+		}),
+		createRoute({
+			getParentRoute: () => parent,
+			path: '/tickets',
+			component: function TicketsScreen() {
+				return (
+					<Page title="Tickets" actions={<Button size="compact">Add ticket</Button>}>
+						<p>ticket list</p>
+					</Page>
+				)
+			},
+		}),
+	],
+}
+
 /** A signed in account carrying no capability. */
 const reader = { ...defaultUser, role: 'reader', capabilities: [] }
 
 /**
  * Returns the sidebar the test host draws.
- * @returns The region named Navigation.
+ * @returns The navigation named Admin.
  */
 function sidebar(): Promise<HTMLElement> {
-	return screen.findByRole('region', { name: 'Navigation' })
+	return screen.findByRole('navigation', { name: 'Admin' })
 }
 
-test('draws the plugin rows as a list in the real sidebar, under the host title', async () => {
+test('draws the plugin rows as a list in the menu, under the name of the host', async () => {
 	renderPluginAt(sectionPlugin, '/', { session: reader })
 
 	expect(await screen.findByText('Test host home')).toBeInTheDocument()
-	const shown = await sidebar()
-	expect(within(shown).getByRole('heading', { level: 1, name: 'Test host' })).toBeInTheDocument()
-	const rows = within(within(shown).getByRole('list')).getAllByRole('listitem')
+	const nav = await sidebar()
+	expect(within(nav).getByText('Test host')).toBeInTheDocument()
+	const rows = within(within(nav).getByRole('list')).getAllByRole('listitem')
 	expect(rows.map((row) => row.textContent)).toEqual(['Section'])
 	expect(document.querySelector('.godmin-layout__canvas')).toContainElement(screen.getByText('Test host home'))
 })
@@ -111,10 +139,29 @@ test('asks the server for the account when the test seeds none, showing the rows
 test('renders the section sidebar and canvas on a section route', async () => {
 	renderPluginAt(sectionPlugin, '/section', { session: reader })
 
-	const shown = await sidebar()
-	expect(await within(shown).findByText('section sidebar')).toBeInTheDocument()
-	expect(within(shown).getByRole('heading', { level: 1, name: 'Section' })).toBeInTheDocument()
+	const nav = await sidebar()
+	expect(await within(nav).findByText('section sidebar')).toBeInTheDocument()
+	expect(within(nav).getByRole('heading', { level: 1, name: 'Section' })).toBeInTheDocument()
 	expect(screen.getByText('section canvas')).toBeInTheDocument()
+})
+
+test('draws the title and the actions of a plugin page in the title box of the bar', async () => {
+	renderPluginAt(pagesPlugin, '/tickets', { session: reader })
+
+	const title = await screen.findByRole('heading', { level: 1, name: 'Tickets' })
+	const titleBox = title.closest('.godmin-bar__box') as HTMLElement
+	expect(within(titleBox).getByRole('button', { name: 'Add ticket' })).toBeInTheDocument()
+	expect(document.querySelector('.godmin-layout__canvas')).not.toContainElement(title)
+})
+
+test('names the tab after the plugin page a menu row opens and speaks its title', async () => {
+	renderPluginAt(pagesPlugin, '/venues', { session: reader })
+	await screen.findByRole('heading', { level: 1, name: 'Venues' })
+
+	fireEvent.click(await within(await sidebar()).findByRole('link', { name: 'Tickets' }))
+
+	await waitFor(() => expect(getAnnouncement('assertive')).toBe('Tickets'))
+	expect(document.title).toBe('Tickets ‹ Test host')
 })
 
 test('takes Back on a plugin sub menu to the host home', async () => {
