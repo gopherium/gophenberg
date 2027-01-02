@@ -197,18 +197,21 @@ test('shows an address no route serves under the editor inside the admin frame',
 	expect(await findAdminMenu()).toBeInTheDocument()
 })
 
-test('keeps the focus on the menu row picked at an address no route serves under a known screen', async () => {
-	const { router } = renderWithRouterAt('/content/post/1/nowhere')
-	expect(await screen.findByRole('heading', { name: 'Route not found' })).toBeInTheDocument()
-	const row = await within(await findAdminMenu()).findByRole('link', { name: 'Posts' })
+test.each(['/nowhere', '/nowhere/deeper', '/content/post/1/nowhere'])(
+	'keeps the focus on the menu row picked at %s, which no route serves',
+	async (path) => {
+		const { router } = renderWithRouterAt(path)
+		expect(await screen.findByRole('heading', { name: 'Route not found' })).toBeInTheDocument()
+		const row = await within(await findAdminMenu()).findByRole('link', { name: 'Posts' })
 
-	row.focus()
-	await userEvent.keyboard('{Enter}')
+		row.focus()
+		await userEvent.keyboard('{Enter}')
 
-	expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
-	await waitFor(() => expect(router.state.status).toBe('idle'))
-	expect(row).toHaveFocus()
-})
+		expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument()
+		await waitFor(() => expect(router.state.status).toBe('idle'))
+		expect(row).toHaveFocus()
+	},
+)
 
 test('names the tab after the group once it loads, never after the kind of record', async () => {
 	const answer = gate()

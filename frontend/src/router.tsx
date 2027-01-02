@@ -183,6 +183,12 @@ const updatesRoute = createRoute({
 	component: lazyRouteComponent(() => import('./updates/UpdatesScreen'), 'UpdatesScreen'),
 })
 
+const unknownAddressRoute = createRoute({
+	getParentRoute: () => framedRoute,
+	path: '/$unknownPath',
+	component: RouteNotFound,
+})
+
 const editorRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: '/content/$typeKey/$postId/edit',
@@ -208,6 +214,7 @@ const routeTree = rootRoute.addChildren([
 			updatesRoute,
 		]),
 		...plugins.flatMap((plugin) => plugin.routes(framedRoute)),
+		unknownAddressRoute,
 	]),
 	editorRoute,
 ])

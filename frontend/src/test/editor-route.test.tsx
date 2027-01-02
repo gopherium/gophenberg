@@ -92,6 +92,16 @@ test('reports a post that could not load in the admin frame', async () => {
 	expect(adminCanvas()).toContainElement(words)
 })
 
+test('titles the screen Content when the post could not load', async () => {
+	server.use(http.get(`/api/content/${storedPost.id}`, () => HttpResponse.json({}, { status: 404 })))
+	renderAt(EDITOR_PATH)
+
+	await screen.findByText('Could not load that post.')
+
+	expect(screenHeadingTexts()).toEqual(['Content'])
+	expect(screen.getByRole('region', { name: 'Content' })).toBe(adminCanvas())
+})
+
 /**
  * Returns the Title field of the editor on screen.
  * @returns The Title textbox.

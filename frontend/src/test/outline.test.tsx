@@ -28,16 +28,21 @@ const TITLES: Record<string, string> = {
 	'/language': 'Language',
 	'/settings': 'Settings',
 	'/update-core': 'Gophenberg Updates',
+	'/$unknownPath': 'Route not found',
 }
 
 const FRAMED = Object.keys(TITLES)
 
 const SCREENS = [
 	...Object.entries(TITLES).map(([path, title]) => [
-		path.replace('$typeKey', 'post').replace('$groupId', '3').replace('$pluginId', 'notes'),
+		path
+			.replace('$typeKey', 'post')
+			.replace('$groupId', '3')
+			.replace('$pluginId', 'notes')
+			.replace('$unknownPath', 'nowhere'),
 		title,
 	]),
-	['/nowhere', 'Route not found'],
+	['/nowhere/deeper', 'Route not found'],
 ]
 
 /** The sections of the screens, each by the address of its screen and its title. */
