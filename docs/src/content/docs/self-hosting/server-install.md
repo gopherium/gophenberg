@@ -303,23 +303,32 @@ runs. What happens next depends on the `sudo` of the server:
 - On Debian 13, `sudo` stops the command about a second later. If it
   had not switched builds yet, the site stays as it was.
 
-Sign in again and ask where the update or the plugin change stands:
+Sign in again and look for your change. After a plugin command, ask
+for the plugins. After `update:apply`, ask for the last update:
 
 ```sh
+sudo gophenberg plugin:list
 sudo gophenberg update:status
 ```
 
-Look for one of these answers:
-
-- `kept` means that the change is done.
-- `waits for the new build to start` is normal for a minute or two. If
-  it stays longer, run `sudo systemctl restart gophenberg`.
-- `got as far as` means that the command still runs, or that it
-  stopped there. Run the same command again. While the first one still
-  runs, the second one stops with `another update runs` and changes
-  nothing.
-- `last failure`, or no word of your change, means that it stopped
-  before the switch. Run the same command again.
+- **Your change is not there.** The plugins are as they were, or the
+  line `last update` does not name the version you wanted. An earlier
+  update can still say `kept` there. The command still runs or stopped
+  early, so run it again. While the first one still runs, the second
+  one stops with `another update runs` and changes nothing.
+- **Your change `got as far as` a step.** The command still runs or
+  stopped there. Run it again in the same way.
+- **Your change `waits for the new build to start`.** See since when
+  the site runs, with `sudo systemctl status gophenberg`. When it runs
+  since before your command, nobody restarted it, so run
+  `sudo systemctl restart gophenberg`. Otherwise the new build is
+  still starting. Wait then, since each restart uses up one of the
+  tries [the boot guard](/self-hosting/updates-and-backups/#the-boot-guard)
+  counts.
+- **Your change was `taken back` or `failed its start check`.** The
+  site runs the build before it again, see
+  [a version that fails its check](/self-hosting/updates-and-backups/#a-version-that-fails-its-check).
+- **Your change is there, with none of these words.** It is done.
 
 An update does not change the `gophenberg` command itself. A server
 set up with an older release may still need the install line once more
