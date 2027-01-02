@@ -517,7 +517,7 @@ var stepCases = map[string]stepCase{
 	},
 	"an archive that ends inside a file": {
 		change: func(f *jobFixture, _ *updater.Job) {
-			f.artifact = f.site.archive(gzipped(f.t, cutTar(f.t, binary())), f.site.release)
+			f.artifact = f.site.archive(gzipped(f.t, truncatedTar(f.t, binary())), f.site.release)
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepStage,
@@ -634,20 +634,20 @@ var stepCases = map[string]stepCase{
 func TestApplyPutsTheInstallRootBackWhenAStepFails(t *testing.T) {
 	t.Parallel()
 
-	for name, failing := range stepCases {
+	for name, tc := range stepCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			f := newJobFixture(t)
 			writeState(t, f.layout, committed)
 			job := f.job()
-			failing.change(f, &job)
+			tc.change(f, &job)
 
 			_, err := job.Apply(t.Context())
 
-			wantRefused(t, err, failing.text)
+			wantRefused(t, err, tc.text)
 			f.wantPutBack(committed)
-			f.wantFailure(failing.step, failing.code, failing.text)
+			f.wantFailure(tc.step, tc.code, tc.text)
 		})
 	}
 }
@@ -731,9 +731,11 @@ func TestApplyRecordsOnlyTheLatestFailure(t *testing.T) {
 	t.Parallel()
 
 	f := newJobFixture(t)
-	earlier := committed
-	earlier.Failure = &updater.JobFailure{At: f.now.Add(-time.Hour), Step: updater.StepStage, Error: "an earlier job"}
-	writeState(t, f.layout, earlier)
+	stateWithFailure := committed
+	stateWithFailure.Failure = &updater.JobFailure{
+		At: f.now.Add(-time.Hour), Step: updater.StepStage, Error: "an earlier job",
+	}
+	writeState(t, f.layout, stateWithFailure)
 	f.site.replace(f.artifact, []byte("another archive"))
 
 	_, err := f.job().Apply(t.Context())
@@ -747,14 +749,16 @@ func TestApplyClearsTheFailureAnEarlierJobRecorded(t *testing.T) {
 	t.Parallel()
 
 	f := newJobFixture(t)
-	earlier := committed
-	earlier.Failure = &updater.JobFailure{At: f.now.Add(-time.Hour), Step: updater.StepStage, Error: "an earlier job"}
-	writeState(t, f.layout, earlier)
+	stateWithFailure := committed
+	stateWithFailure.Failure = &updater.JobFailure{
+		At: f.now.Add(-time.Hour), Step: updater.StepStage, Error: "an earlier job",
+	}
+	writeState(t, f.layout, stateWithFailure)
 
 	state := applied(t, f.job())
 
-	if held := readState(t, f.layout); state.Failure != nil || held.Failure != nil {
-		t.Errorf("Apply() = %+v and the state file holds %+v, want no failure once a job switched", state, held)
+	if stateOnDisk := readState(t, f.layout); state.Failure != nil || stateOnDisk.Failure != nil {
+		t.Errorf("Apply() = %+v and the state file holds %+v, want no failure once a job switched", state, stateOnDisk)
 	}
 }
 

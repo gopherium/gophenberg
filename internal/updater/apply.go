@@ -362,15 +362,15 @@ type aboutFacts struct {
 func checkBuild(ctx context.Context, binary, name string) error {
 	out, err := aboutJSON(ctx, binary)
 	if err != nil {
-		return failedWith(FailureBuildRejected,
+		return withFailureCode(FailureBuildRejected,
 			fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json failed: %w", name, err))
 	}
 	var facts aboutFacts
 	_ = json.Unmarshal(out, &facts)
 	facts.BuildName = cmp.Or(facts.BuildName, facts.Version)
 	if facts != (aboutFacts{Version: version.CoreVersionOf(name), BuildName: name, Stamp: stampOf(name)}) {
-		return failedWith(FailureBuildRejected, fmt.Errorf("updater: rejected the build of Gophenberg %s, its about -json "+
-			"names version %q, build %q and stamp %q", name, facts.Version, facts.BuildName, facts.Stamp))
+		return withFailureCode(FailureBuildRejected, fmt.Errorf("updater: rejected the build of Gophenberg %s, its about "+
+			"-json names version %q, build %q and stamp %q", name, facts.Version, facts.BuildName, facts.Stamp))
 	}
 	return nil
 }
@@ -383,7 +383,7 @@ func (r *run) backUp(ctx context.Context, state *State) error {
 	}
 	name := backupName(label, r.job.Check.Now())
 	state.Backup = filepath.Join(backupsFolder, name)
-	return failedWith(FailureBackup, Backup{
+	return withFailureCode(FailureBackup, Backup{
 		PgDump: r.job.Settings.PgDump, DatabaseURL: r.job.DatabaseURL, Folder: r.layout.Backups(), Name: name,
 		SparedName: filepath.Base(r.foundState.Backup), Keep: r.job.Settings.BackupsKept,
 	}.Take(ctx))

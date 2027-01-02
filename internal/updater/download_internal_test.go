@@ -24,24 +24,24 @@ func (w failingWriter) Write([]byte) (int, error) {
 	return 0, w.err
 }
 
-func TestCopyBlamesTheDownloadOnlyForWhatTheSiteDid(t *testing.T) {
+func TestCopyGivesAFailedWriteNoDownloadCode(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
 		file io.Writer
 		code FailureCode
 	}{
-		"a full disk":                {file: failingWriter{err: syscall.ENOSPC}, code: FailureDiskFull},
-		"a write the server refuses": {file: failingWriter{err: syscall.EFBIG}, code: ""},
+		"a full disk":                            {file: failingWriter{err: syscall.ENOSPC}, code: FailureDiskFull},
+		"a file over the size limit of the disk": {file: failingWriter{err: syscall.EFBIG}, code: ""},
 	}
-	for name, test := range tests {
+	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := FileDownload{Cap: 100}.copy(test.file, strings.NewReader("an archive"))
+			err := FileDownload{Cap: 100}.copy(tc.file, strings.NewReader("an archive"))
 
-			if got := failureCodeOf(err); err == nil || got != test.code {
-				t.Errorf("copy() = %v with the code %q, want an error with the code %q", err, got, test.code)
+			if got := failureCodeOf(err); err == nil || got != tc.code {
+				t.Errorf("copy() = %v with the code %q, want an error with the code %q", err, got, tc.code)
 			}
 		})
 	}

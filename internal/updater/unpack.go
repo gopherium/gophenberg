@@ -70,12 +70,12 @@ func unpackInto(tree *os.Root, archive io.Reader, dir string) error {
 	if err := saveFolders(tree, filepath.Dir(dir)); err != nil {
 		return err
 	}
-	unzipped, err := gzip.NewReader(archive)
+	gzipReader, err := gzip.NewReader(archive)
 	if err != nil {
-		return readFailureOf(FailureArchiveRejected,
+		return withReadFailureCode(FailureArchiveRejected,
 			fmt.Errorf("updater: refused the archive, which is not gzip: %w", err))
 	}
-	if err := (unpacker{reader: tar.NewReader(unzipped), tree: tree, dir: dir}).entries(); err != nil {
+	if err := (unpacker{reader: tar.NewReader(gzipReader), tree: tree, dir: dir}).writeEntries(); err != nil {
 		return err
 	}
 	return saveFolders(tree, filepath.Join(dir, licensesFolder), dir)
@@ -113,8 +113,8 @@ func syncAndClose(file *os.File, err error) error {
 	return file.Sync()
 }
 
-// entries writes every entry of the archive, refusing an archive that holds no binary.
-func (u unpacker) entries() error {
+// writeEntries writes every entry of the archive, refusing an archive that holds no binary.
+func (u unpacker) writeEntries() error {
 	holdsBinary := false
 	for {
 		header, err := u.reader.Next()
@@ -122,36 +122,36 @@ func (u unpacker) entries() error {
 			break
 		}
 		if err != nil {
-			return readFailureOf(FailureArchiveRejected,
+			return withReadFailureCode(FailureArchiveRejected,
 				fmt.Errorf("updater: refused the archive, which cannot be read: %w", err))
 		}
-		if err := u.entry(header); err != nil {
+		if err := u.writeEntry(header); err != nil {
 			return err
 		}
 		holdsBinary = holdsBinary || path.Clean(header.Name) == binaryName
 	}
 	if !holdsBinary {
-		return failedWith(FailureArchiveRejected,
+		return withFailureCode(FailureArchiveRejected,
 			errors.New("updater: refused the archive, which holds no gophenberg binary"))
 	}
 	return nil
 }
 
-// entry writes the entry header names, refusing what a release archive does not hold.
-func (u unpacker) entry(header *tar.Header) error {
+// writeEntry writes the entry header names, refusing what a release archive does not hold.
+func (u unpacker) writeEntry(header *tar.Header) error {
 	switch {
 	case !filepath.IsLocal(filepath.FromSlash(header.Name)):
-		return failedWith(FailureArchiveRejected,
+		return withFailureCode(FailureArchiveRejected,
 			fmt.Errorf("updater: refused the archive, its entry %q is outside the build folder", header.Name))
 	case isLink(header):
-		return failedWith(FailureArchiveRejected,
+		return withFailureCode(FailureArchiveRejected,
 			fmt.Errorf("updater: refused the archive, its entry %q is a link", header.Name))
 	case isLicensesFolder(header):
 		return nil
 	}
-	mode, known := modeOf(header)
-	if !known || header.Typeflag != tar.TypeReg {
-		return failedWith(FailureArchiveRejected,
+	mode, isReleaseFile := modeOf(header)
+	if !isReleaseFile || header.Typeflag != tar.TypeReg {
+		return withFailureCode(FailureArchiveRejected,
 			fmt.Errorf("updater: refused the archive, its entry %q is not a file a release holds", header.Name))
 	}
 	return u.write(header, mode)
@@ -163,8 +163,8 @@ func modeOf(header *tar.Header) (fs.FileMode, bool) {
 	if path.Dir(name) == licensesFolder {
 		return licenseMode, true
 	}
-	mode, known := knownFiles[name]
-	return mode, known
+	mode, ok := knownFiles[name]
+	return mode, ok
 }
 
 // isLink reports whether the entry is a symbolic or a hard link.
@@ -186,7 +186,7 @@ func (u unpacker) write(header *tar.Header, mode fs.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("updater: unpack: %w", err)
 	}
-	_, err = io.Copy(out, sourceReader{source: u.reader, code: FailureArchiveRejected})
+	_, err = io.Copy(out, failureCodeReader{source: u.reader, code: FailureArchiveRejected})
 	if err == nil {
 		err = out.Sync()
 	}

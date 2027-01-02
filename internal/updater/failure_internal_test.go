@@ -11,7 +11,7 @@ import (
 func TestFailureCodeOfNamesAFullDiskBeforeTheCodeOfTheStep(t *testing.T) {
 	t.Parallel()
 
-	err := failedWith(FailureBackup, &fs.PathError{Op: "write", Path: "backups", Err: syscall.ENOSPC})
+	err := withFailureCode(FailureBackup, &fs.PathError{Op: "write", Path: "backups", Err: syscall.ENOSPC})
 
 	if code := failureCodeOf(err); code != FailureDiskFull {
 		t.Errorf("failureCodeOf(%v) = %q, want %q", err, code, FailureDiskFull)

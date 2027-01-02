@@ -15,8 +15,8 @@ import (
 	"testing/iotest"
 )
 
-// storedArchive returns a tar.gz of a gophenberg binary holding body, not compressed.
-func storedArchive(t *testing.T, body string) []byte {
+// uncompressedArchive returns a tar.gz of a gophenberg binary holding body, not compressed.
+func uncompressedArchive(t *testing.T, body string) []byte {
 	t.Helper()
 	var archiveBytes bytes.Buffer
 	gzipWriter, _ := gzip.NewWriterLevel(&archiveBytes, gzip.NoCompression)
@@ -40,11 +40,11 @@ func storedArchive(t *testing.T, body string) []byte {
 func TestUnpackGivesAFailingDiskNoCode(t *testing.T) {
 	t.Parallel()
 
-	archive := storedArchive(t, "the Gophenberg binary")
+	archive := uncompressedArchive(t, "the Gophenberg binary")
 	diskError := &fs.PathError{Op: "read", Path: "0.21.0.partial", Err: syscall.EIO}
-	binaryAt := bytes.Index(archive, []byte("the Gophenberg"))
+	binaryIndex := bytes.Index(archive, []byte("the Gophenberg"))
 	for name, readableBytes := range map[string]int{
-		"before the archive": 0, "in the header of a file": binaryAt - 100, "in the body of a file": binaryAt + 3,
+		"before the archive": 0, "in the header of a file": binaryIndex - 100, "in the body of a file": binaryIndex + 3,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

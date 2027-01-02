@@ -88,8 +88,8 @@ func packed(t *testing.T, entries ...entry) []byte {
 	return gzipped(t, held.Bytes())
 }
 
-// cutTar returns a tar of lastEntry that ends before the last byte of its body.
-func cutTar(t *testing.T, lastEntry entry) []byte {
+// truncatedTar returns a tar of lastEntry that ends before the last byte of its body.
+func truncatedTar(t *testing.T, lastEntry entry) []byte {
 	t.Helper()
 	var tarBytes bytes.Buffer
 	writeHeaders(t, tar.NewWriter(&tarBytes), []entry{lastEntry})

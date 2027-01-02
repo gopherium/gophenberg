@@ -36,28 +36,28 @@ const (
 	FailureStopped FailureCode = "update_stopped"
 )
 
-// failureError is an error of a job that carries the code of its reason and reads as err does.
-type failureError struct {
+// failureCodeError is an error of a job that carries the code of its reason and reads as err does.
+type failureCodeError struct {
 	code FailureCode
 	err  error
 }
 
 // Error says what err says.
-func (e failureError) Error() string {
+func (e failureCodeError) Error() string {
 	return e.err.Error()
 }
 
 // Unwrap returns the error the code was given to.
-func (e failureError) Unwrap() error {
+func (e failureCodeError) Unwrap() error {
 	return e.err
 }
 
-// failedWith returns err carrying code, nil for no error.
-func failedWith(code FailureCode, err error) error {
+// withFailureCode returns err carrying code, nil for no error.
+func withFailureCode(code FailureCode, err error) error {
 	if err == nil {
 		return nil
 	}
-	return failureError{code: code, err: err}
+	return failureCodeError{code: code, err: err}
 }
 
 // withStoppedJobCode returns err carrying the code of a stopped job once ctx is done, err as it is otherwise.
@@ -65,31 +65,31 @@ func withStoppedJobCode(ctx context.Context, err error) error {
 	if ctx.Err() == nil {
 		return err
 	}
-	return failedWith(FailureStopped, err)
+	return withFailureCode(FailureStopped, err)
 }
 
-// readFailureOf returns err, a failed read of a source, carrying code unless a file of this server gave the error.
-func readFailureOf(code FailureCode, err error) error {
+// withReadFailureCode returns err, a failed read of a source, carrying code unless a file of this server gave err.
+func withReadFailureCode(code FailureCode, err error) error {
 	var fileError *fs.PathError
 	if errors.As(err, &fileError) {
 		return err
 	}
-	return failedWith(code, err)
+	return withFailureCode(code, err)
 }
 
-// sourceReader reads from source and gives each error it returns, except the end of source, the failure code.
-type sourceReader struct {
+// failureCodeReader reads from source and gives each error it returns, except the end of source, the failure code.
+type failureCodeReader struct {
 	source io.Reader
 	code   FailureCode
 }
 
-// Read reads from the source and returns its end as it is and any other error as readFailureOf does.
-func (r sourceReader) Read(p []byte) (int, error) {
+// Read reads from the source and returns its end as it is and any other error as withReadFailureCode does.
+func (r failureCodeReader) Read(p []byte) (int, error) {
 	n, err := r.source.Read(p)
 	if errors.Is(err, io.EOF) {
 		return n, err
 	}
-	return n, readFailureOf(r.code, err)
+	return n, withReadFailureCode(r.code, err)
 }
 
 // failureCodeOf returns the code of the reason err names, a full disk before any other, empty for a reason without one.
@@ -97,9 +97,9 @@ func failureCodeOf(err error) FailureCode {
 	if errors.Is(err, syscall.ENOSPC) {
 		return FailureDiskFull
 	}
-	var failure failureError
-	if errors.As(err, &failure) {
-		return failure.code
+	var codeError failureCodeError
+	if errors.As(err, &codeError) {
+		return codeError.code
 	}
 	return ""
 }
