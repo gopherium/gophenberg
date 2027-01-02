@@ -85,8 +85,10 @@ func initializeSiteUpdates(scenarioContext *godog.ScenarioContext, scenario *ope
 		scenario.failUpdateToThis)
 	scenarioContext.Given(`^the last check ran on the build "([^"]*)" and found this version$`, scenario.checkedOnBuild)
 	scenarioContext.Given(`^the operator ran "([^"]*)" and it failed$`, scenario.ranLineFailing)
-	scenarioContext.Given(`^the install root keeps (\d+) database backups, the newest taken at "([^"]*)"$`,
-		scenario.keepBackups)
+	scenarioContext.Given(`^the install root keeps (\d+) database backups(?: of (plugin changes))?, `+
+		`the newest taken at "([^"]*)"$`, scenario.writeBackups)
+	scenarioContext.Then(`^the install root keeps (\d+) database backups of (updates|plugin changes)$`,
+		scenario.keepsBackupCount)
 	scenarioContext.Given(`^the settings keep (\d+) backups$`, scenario.keepBackupLimit)
 	scenarioContext.Given(`^the check for a newer version ran an hour ago$`, scenario.recordCheckAnHourAgo)
 	scenarioContext.Given(`^the settings turn the checks for a newer version off$`, scenario.turnChecksOff)
@@ -165,9 +167,27 @@ func (s *operatorScenario) ranLineFailing(line string) error {
 	return s.exitsWith(gonsole.ExitFailed)
 }
 
-// keepBackups writes count database backups into the install root, the newest taken at newest, each other a day older.
-func (s *operatorScenario) keepBackups(count int, newest string) error {
-	at, err := time.Parse(time.RFC3339, newest)
+// backupLabelOf returns what the name of a database backup of kind starts with, updates unless it is plugin changes.
+func backupLabelOf(kind string) string {
+	if kind == "plugin changes" {
+		return version.Version() + "-plugins"
+	}
+	return version.Version()
+}
+
+// keepsBackupCount fails unless the install root keeps count database backups of kind, updates or plugin changes.
+func (s *operatorScenario) keepsBackupCount(count int, kind string) error {
+	pattern := filepath.Join(s.env[installRootSetting], "backups", backupLabelOf(kind)+"-[0-9]*.dump")
+	backups, err := filepath.Glob(pattern)
+	if err != nil || len(backups) != count {
+		return fmt.Errorf("the install root keeps the backups %q of %s (%v), want %d", backups, kind, err, count)
+	}
+	return nil
+}
+
+// writeBackups writes count database backups of kind into the install root, the newest from newestTime, a day apart.
+func (s *operatorScenario) writeBackups(count int, kind, newestTime string) error {
+	newestTakenAt, err := time.Parse(time.RFC3339, newestTime)
 	if err != nil {
 		return err
 	}
@@ -176,7 +196,7 @@ func (s *operatorScenario) keepBackups(count int, newest string) error {
 		return err
 	}
 	for day := range count {
-		name := version.Version() + "-" + at.AddDate(0, 0, -day).Format("20060102T150405Z") + ".dump"
+		name := backupLabelOf(kind) + "-" + newestTakenAt.AddDate(0, 0, -day).Format("20060102T150405Z") + ".dump"
 		if err := os.WriteFile(filepath.Join(folder, name), []byte("a dump of the site database"), 0o600); err != nil {
 			return err
 		}

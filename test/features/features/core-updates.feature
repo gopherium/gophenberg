@@ -19,8 +19,8 @@ Feature: Operators and administrators update the core and see where it stands
   A step that fails leaves which update failed, when, at which step and
   why. An administrator asks the site for the same: the version that
   runs, whether this install updates itself, the refused versions, the
-  last update, the backups kept and when the next check runs. Once the
-  site runs the version a check offered, or the version an update
+  last update, the backups of updates and when the next check runs. Once
+  the site runs the version a check offered, or the version an update
   failed to reach, it names neither.
   An administrator also starts an update from the admin. The site runs
   the checks that need no download first and answers at once when one
@@ -301,9 +301,10 @@ Feature: Operators and administrators update the core and see where it stands
     When an administrator asks the site for its updates
     Then the site names when the update from this version to "99.0.0" failed, at the step "download", with the code "update_checksum_mismatch", and why: "the one the release record names"
 
-  Scenario: The site counts the backups kept against their limit
+  Scenario: The site counts the backups of updates against their limit
     Given an install root running this version as an official build
     And the install root keeps 2 database backups, the newest taken at "2026-10-21T14:02:00Z"
+    And the install root keeps 3 database backups of plugin changes, the newest taken at "2026-11-05T09:30:00Z"
     And the settings keep 5 backups
     When an administrator asks the site for its updates
     Then the site counts 2 backups kept out of 5, the newest taken at "2026-10-21T14:02:00Z"

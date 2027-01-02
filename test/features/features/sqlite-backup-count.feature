@@ -5,8 +5,8 @@ Feature: The updates overview counts the backups of a SQLite file
   against GOPHENBERG_SQLITE_BACKUPS_KEEP and names when the newest was
   taken. It counts the backups database:backup took apart, since no
   prune deletes them. The count of the PostgreSQL dumps stays apart, so
-  a PostgreSQL site counts only its dumps and names no SQLite backup
-  count.
+  a PostgreSQL site counts only its dumps of updates and names no SQLite
+  backup count.
 
   Background:
     Given the settings turn the checks for a newer version off

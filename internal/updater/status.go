@@ -26,7 +26,7 @@ const (
 	SQLiteSite Reason = "sqlite_site"
 )
 
-// Overview is what the admin shows of an install root: the builds it rejects, its last update and its dumps.
+// Overview is what the admin shows of an install root: the builds it rejects, its last update and its dumps of updates.
 type Overview struct {
 	Refused []string    `json:"refused"`
 	Job     *LastUpdate `json:"job"`
@@ -41,7 +41,7 @@ type LastUpdate struct {
 	Failure *JobFailure `json:"failure"`
 }
 
-// BackupCount is how many dumps the install root keeps, how many it may keep, and when the newest was taken.
+// BackupCount is how many dumps of updates the install root keeps, how many it may keep, and the time of the newest.
 type BackupCount struct {
 	Kept   int        `json:"kept"`
 	Limit  int        `json:"limit"`
@@ -94,13 +94,13 @@ func (s Status) lastUpdate() *LastUpdate {
 	return &lastUpdate
 }
 
-// backupCount returns how many dumps the backups folder keeps, the limit given and when the newest was taken.
+// backupCount returns how many dumps of updates the backups folder keeps, limit and when the newest was taken.
 func (l Layout) backupCount(limit int) BackupCount {
 	count := BackupCount{Limit: limit}
 	if l.Root == "" {
 		return count
 	}
-	dumps := datedBackups(l.Backups())
+	dumps := slices.DeleteFunc(datedBackups(l.Backups()), datedBackup.isForPluginSwitch)
 	count.Kept = len(dumps)
 	if len(dumps) > 0 {
 		count.Newest = &dumps[0].at

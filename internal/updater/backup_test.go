@@ -418,6 +418,41 @@ func TestTakeKeepsTheBackupTheStateNamesPastTheNumberItKeeps(t *testing.T) {
 	}
 }
 
+func TestTakeCountsTheBackupsOfUpdatesAndOfPluginChangesApart(t *testing.T) {
+	t.Parallel()
+
+	updateBackups := []string{"0.18.0-20261001T000000Z.dump", "0.19.0-20261002T000000Z.dump"}
+	pluginBackups := []string{"0.19.0-plugins-20261003T000000Z.dump", "0.19.0-plugins-20261004T000000Z.dump"}
+	for name, tc := range map[string]struct {
+		name       string
+		sparedName string
+		want       []string
+	}{
+		"an update": {
+			name: "0.20.0-20261020T120000Z.dump", sparedName: pluginBackups[0],
+			want: append([]string{updateBackups[1]}, pluginBackups...),
+		},
+		"a plugin change": {
+			name: "0.20.0-plugins-20261020T120000Z.dump", sparedName: updateBackups[0],
+			want: append(slices.Clone(updateBackups), pluginBackups[1]),
+		},
+	} {
+		backup := backupInto(t, pgDumpOf(t, 18), "postgres://db.example.com/site")
+		backup.Name, backup.SparedName, backup.Keep = tc.name, tc.sparedName, 2
+		placeBackups(t, backup, slices.Concat(updateBackups, pluginBackups)...)
+
+		if err := backup.Take(t.Context()); err != nil {
+			t.Fatalf("Take() before %s = %v, want nil", name, err)
+		}
+
+		want := append(tc.want, backup.Name)
+		if names := folderNames(t, backup.Folder); !slices.Equal(names, want) {
+			t.Errorf("the backups folder holds %v after the backup of %s, want the newest 2 of its kind and every backup of "+
+				"the other kind %v", names, name, want)
+		}
+	}
+}
+
 func TestTakeLeavesTheSQLiteBackupsWhenItPrunes(t *testing.T) {
 	t.Parallel()
 

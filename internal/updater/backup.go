@@ -35,7 +35,7 @@ var dumpVersion = regexp.MustCompile(`\(PostgreSQL\) (\d+)`)
 // errNotURL refuses a database address a backup cannot hand pg_dump without its password.
 var errNotURL = errors.New("updater: the backup reads the database address only as a postgres:// URL")
 
-// Backup is one pg_dump of the database into the backups folder, which keeps it, SparedName and the newest up to Keep.
+// Backup is one pg_dump into the backups folder, which keeps it, SparedName and the newest of its kind up to Keep.
 type Backup struct {
 	PgDump      string
 	DatabaseURL string
@@ -155,12 +155,15 @@ func postgresURL(parsed *url.URL) bool {
 	return parsed.Scheme == "postgres" || parsed.Scheme == "postgresql"
 }
 
-// prune keeps the spared dumps and the newest others up to Keep in all, leaving alone each file that is no dump.
+// prune keeps the spared dumps and the newest others of its kind up to Keep in all, leaving alone every other file.
 func (b Backup) prune() {
-	backups := datedBackups(b.Folder)
-	others := slices.DeleteFunc(slices.Clone(backups), b.isSpared)
-	othersToKeep := max(b.Keep-(len(backups)-len(others)), 0)
-	for _, backup := range others[min(othersToKeep, len(others)):] {
+	isForPluginSwitch := datedBackup{name: b.Name}.isForPluginSwitch()
+	backups := slices.DeleteFunc(datedBackups(b.Folder), func(backup datedBackup) bool {
+		return backup.isForPluginSwitch() != isForPluginSwitch
+	})
+	unsparedBackups := slices.DeleteFunc(slices.Clone(backups), b.isSpared)
+	unsparedLimit := max(b.Keep-(len(backups)-len(unsparedBackups)), 0)
+	for _, backup := range unsparedBackups[min(unsparedLimit, len(unsparedBackups)):] {
 		_ = os.Remove(filepath.Join(b.Folder, backup.name))
 	}
 }
@@ -168,6 +171,12 @@ func (b Backup) prune() {
 // isSpared reports whether backup is one pruning never deletes: the one just taken or the one SparedName names.
 func (b Backup) isSpared(backup datedBackup) bool {
 	return backup.name == b.Name || backup.name == b.SparedName
+}
+
+// isForPluginSwitch reports whether the backup is named as one taken before a switch between builds of one version.
+func (d datedBackup) isForPluginSwitch() bool {
+	label, _, _ := strings.CutLast(d.name, "-")
+	return strings.HasSuffix(label, pluginSwitchSuffix)
 }
 
 // datedBackups returns each dump folder holds with the time it was taken at, the newest first.

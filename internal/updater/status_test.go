@@ -223,19 +223,20 @@ func TestReadOverviewCountsTheDumpsAlone(t *testing.T) {
 	}
 }
 
-func TestReadOverviewCountsTheBackupOfASwitchWithinOneVersion(t *testing.T) {
+func TestReadOverviewLeavesOutTheBackupsOfPluginChanges(t *testing.T) {
 	t.Parallel()
 
 	f := newGuardFixture(t, switchedTo)
 	keepFile(t, f.layout, "backups/0.20.0-20261001T120000Z.dump", "a dump before an update")
-	keepFile(t, f.layout, "backups/0.21.0-plugins-20261005T120000Z.dump", "a dump before a switch of plugins")
+	keepFile(t, f.layout, "backups/0.21.0-plugins-20261005T120000Z.dump", "a dump before a plugin change")
 
 	overview, err := updater.ReadOverview(settingsOf(t, f.env), offered)
 
-	newestTakenAt := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
-	want := updater.BackupCount{Kept: 2, Limit: 3, Newest: &newestTakenAt}
+	updateDumpTakenAt := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	want := updater.BackupCount{Kept: 1, Limit: 3, Newest: &updateDumpTakenAt}
 	if err != nil || !reflect.DeepEqual(overview.Backups, want) {
-		t.Errorf("ReadOverview() counts the backups %+v, %v, want both dumps %+v", overview.Backups, err, want)
+		t.Errorf("ReadOverview() counts the backups %+v, %v, want the dump of the update alone %+v", overview.Backups, err,
+			want)
 	}
 }
 
