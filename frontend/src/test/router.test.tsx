@@ -200,6 +200,16 @@ test('speaks the title of the screen a menu row opens', async () => {
 	await waitFor(() => expect(getAnnouncement('assertive')).toBe('Media'))
 })
 
+test('moves the focus to the canvas once the Add button leaves with the users list', async () => {
+	server.use(http.get('/api/users', () => HttpResponse.json([])))
+	const { router } = renderWithRouterAt('/users')
+
+	await userEvent.click(await screen.findByRole('button', { name: 'Add user' }))
+
+	await waitFor(() => expect(router.state.location.pathname).toBe('/users/new'))
+	await waitFor(() => expect(adminCanvas()).toHaveFocus())
+})
+
 test('sets the router to preload a screen on intent, as the new WordPress admin does', () => {
 	expect(createAppRouter().options.defaultPreload).toBe('intent')
 })

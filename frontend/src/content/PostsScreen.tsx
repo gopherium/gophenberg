@@ -374,9 +374,9 @@ export function PostsScreen() {
 	const {
 		list, columns, view, settings, postsQuery, isRegistryPending, isTypeRegistered,
 	} = usePostList(contentType, status)
-	const { run, region, refreshing } = useListRun(`${contentType.key} ${status}`, list.onChangeSelection)
+	const { run, listRef, isRefreshing } = useListRun(`${contentType.key} ${status}`, list.onChangeSelection)
 	useShareListRun(run)
-	const focusBack = useFocusBack(postsQuery.isFetching, region)
+	const focusBack = useFocusBack(postsQuery.isFetching, listRef)
 	const tools = usePostTools(run, useDeselect(list))
 	const [dialog, setDialog] = useRowDialog(contentType.key)
 	const actions = usePostActions(status, contentType, tools, setDialog)
@@ -404,9 +404,9 @@ export function PostsScreen() {
 				</>
 			}
 			tabs={<StatusTabs current={tabStatus} />}
-			list
+			isList
 			listLabel={pluralOf(contentType)}
-			listRef={region}
+			listRef={listRef}
 		>
 			<PostsTable
 				contentType={contentType}
@@ -421,7 +421,7 @@ export function PostsScreen() {
 				columns={columns}
 				settings={settings}
 				actions={actions}
-				isRefreshing={refreshing}
+				isRefreshing={isRefreshing}
 			/>
 			<OpenPostDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />
 			{trashEmptying.isConfirmOpen ? (

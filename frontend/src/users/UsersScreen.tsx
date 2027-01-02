@@ -5,7 +5,7 @@ import type { View } from '@gophenberg/frontend-sdk/dataviews'
 import { offeredSize } from '@gopherium/godmin'
 import { useListView } from '@gopherium/godmin/router'
 import { UsersPage, usersListDefaults } from '@gopherium/react-auth/wpds/users'
-import { Link } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { useListSettings } from '../settings/useListSettings'
@@ -18,6 +18,7 @@ import { roleLabels } from './roles'
  * @returns The users screen element.
  */
 export function UsersScreen() {
+	const navigate = useNavigate()
 	const settings = useListSettings()
 	const sizes = settings.data?.list_page_sizes
 	const size = settings.data?.list_page_size
@@ -34,7 +35,7 @@ export function UsersScreen() {
 			showAvatars={settings.data?.show_avatars}
 			roleLabels={labels}
 			errorMessages={errorMessages}
-			addLink={<Link to="/users/new" />}
+			onAdd={() => void navigate({ to: '/users/new' })}
 			columns={columns}
 		/>
 	)

@@ -37,7 +37,7 @@ export function adminCanvas(): HTMLElement {
  * @returns The box element.
  */
 export function findScreenList(name: string): Promise<HTMLElement> {
-	return screen.findByRole('region', { name })
+	return screen.findByRole('group', { name })
 }
 
 /**
@@ -46,7 +46,7 @@ export function findScreenList(name: string): Promise<HTMLElement> {
  * @returns The box element.
  */
 export function screenList(name: string): HTMLElement {
-	return screen.getByRole('region', { name })
+	return screen.getByRole('group', { name })
 }
 
 /**

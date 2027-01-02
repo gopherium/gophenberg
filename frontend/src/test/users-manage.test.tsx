@@ -9,9 +9,8 @@ import userEvent from '@testing-library/user-event'
 import { resetLocaleData, setLocaleData } from '@wordpress/i18n'
 import { beforeEach, expect, onTestFinished, test } from 'vitest'
 
-import { adminBasepath } from '../basepath'
 import { enclosingBadge } from './enclosingBadge'
-import { renderAt } from './render'
+import { renderAt, renderWithRouterAt } from './render'
 import { siteSettings } from './siteSettings'
 import {
 	EDITOR,
@@ -68,22 +67,22 @@ async function offeredSizes() {
 	return within(await screen.findByRole('radiogroup', { name: 'Items per page' }))
 }
 
-test('draws Add User in the header as a link to the add user screen', async () => {
-	renderAt('/users')
+test('opens the add user screen from the Add button of the bar', async () => {
+	const { router } = renderWithRouterAt('/users')
 
-	const add = await within(await screen.findByRole('main')).findByRole('link', { name: 'Add User' })
+	const addButton = await screen.findByRole('button', { name: 'Add user' })
+	expect(addButton).toHaveTextContent(/^Add$/)
+	await userEvent.click(addButton)
 
-	expect(add).toHaveAttribute('href', `${adminBasepath}/users/new`)
+	await waitFor(() => expect(router.state.location.pathname).toBe('/users/new'))
 })
 
-test('names the header button of the users list as WordPress es_ES does for a Spanish reader', async () => {
+test('names the Add button of the users list as WordPress es_ES does for a Spanish reader', async () => {
 	setLocaleData(await authCatalogFor('es-ES'), AUTH_DOMAIN)
 	onTestFinished(() => resetLocaleData({}, AUTH_DOMAIN))
 	renderAt('/users')
 
-	const main = within(await screen.findByRole('main'))
-
-	expect(await main.findByRole('link', { name: 'Añadir usuario' })).toBeInTheDocument()
+	expect(await screen.findByRole('button', { name: 'Añadir usuario' })).toBeInTheDocument()
 })
 
 test('disables an account from its row menu and names it in a toast', async () => {

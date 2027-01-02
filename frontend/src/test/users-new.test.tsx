@@ -200,7 +200,7 @@ async function fillInAnyLanguage() {
 	return router
 }
 
-/** Presses Send invitation in the page header. */
+/** Presses Send invitation in the bar. */
 async function send() {
 	await userEvent.click(screen.getByRole('button', { name: 'Send invitation' }))
 }
@@ -416,7 +416,7 @@ test('reads the list again once the invitation went out and goes back to it', as
 	recordInvites()
 	renderAt('/users')
 	await rowOf(SIGNED_IN.name)
-	await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Add User' }))
+	await userEvent.click(screen.getByRole('button', { name: 'Add user' }))
 	await userEvent.type(await screen.findByLabelText('Email (Required)'), INVITED.email)
 	await userEvent.type(screen.getByLabelText('Name (Required)'), INVITED.name)
 	serveAccounts(SIGNED_IN, INVITED)
@@ -538,7 +538,7 @@ test('goes back to the list with Done, the invited account listed and no toast',
 	server.use(inviteUndelivered(ACTIVATION_LINK))
 	renderAt('/users')
 	await rowOf(SIGNED_IN.name)
-	await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Add User' }))
+	await userEvent.click(screen.getByRole('button', { name: 'Add user' }))
 	await userEvent.type(await screen.findByLabelText('Email (Required)'), INVITED.email)
 	await userEvent.type(screen.getByLabelText('Name (Required)'), INVITED.name)
 	serveAccounts(SIGNED_IN, INVITED)

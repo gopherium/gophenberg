@@ -352,8 +352,10 @@ function UploadTheme(props: { reporter: Reporter }) {
 	return (
 		<FileButton
 			accept=".zip"
+			variant="solid"
+			tone="brand"
 			icon={upload}
-			busy={uploadMutation.isPending}
+			loading={uploadMutation.isPending}
 			inputLabel={label}
 			onChoose={([archive]) => uploadMutation.mutate(archive)}
 		>

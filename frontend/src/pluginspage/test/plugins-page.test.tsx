@@ -182,12 +182,12 @@ function glyphPath(): string | null {
 	return path
 }
 
-test('titles the page with the words the app hands in, the sentence under it and a list region named so', async () => {
+test('titles the page with the words the app hands in, the sentence under it and a list group named so', async () => {
 	renderPlugins()
 
 	expect(await screen.findByRole('heading', { level: 1, name: 'Plugins' })).toBeInTheDocument()
 	expect(screen.getByText('Every plugin this site holds, and whether it runs.')).toHaveClass('godmin-page__subtitle')
-	expect(screen.getByRole('region', { name: 'Plugins' })).toHaveClass('godmin-page__list')
+	expect(screen.getByRole('group', { name: 'Plugins' })).toHaveClass('godmin-page__list')
 })
 
 test('draws the tabs the app hands in under the header', async () => {

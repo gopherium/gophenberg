@@ -90,10 +90,10 @@ function batchNotice(held: UploadBatch): string | undefined {
 /**
  * Holds the uploads to the library: a request per file, a toast per upload, one notice per batch running together.
  * @param list - What the list does around a reload.
- * @param region - The list region focused once a file landed.
+ * @param listRef - The list focused once a file landed.
  * @returns Whether an upload runs, the notice of the last uploads, and the handler taking the files.
  */
-function useUpload(list: ListRun, region: RefObject<HTMLDivElement | null>) {
+function useUpload(list: ListRun, listRef: RefObject<HTMLDivElement | null>) {
 	const toaster = useToaster()
 	const refresh = useRefreshMedia()
 	const batch = useRef<UploadBatch>({ runs: 0, asked: 0, failures: [] })
@@ -120,7 +120,7 @@ function useUpload(list: ListRun, region: RefObject<HTMLDivElement | null>) {
 			return
 		}
 		if (!focusInDialog()) {
-			region.current?.focus()
+			listRef.current?.focus()
 		}
 		const endReload = list.onRefresh()
 		await refresh().then(endReload, endReload)
@@ -154,7 +154,16 @@ function MediaEmpty({ isListNarrowed, isUploading, upload }: {
 			icon={mediaIcon}
 			title={__('No media items yet', 'gophenberg')}
 			actions={
-				<FileButton multiple size="default" icon={uploadIcon} busy={isUploading} inputLabel={addLabel()} onChoose={upload}>
+				<FileButton
+					multiple
+					variant="solid"
+					tone="brand"
+					size="default"
+					icon={uploadIcon}
+					loading={isUploading}
+					inputLabel={addLabel()}
+					onChoose={upload}
+				>
 					{addLabel()}
 				</FileButton>
 			}
@@ -297,12 +306,12 @@ function MediaList(props: {
  */
 export function MediaScreen() {
 	const { list, fields, view, settings, libraryQuery } = useMediaList()
-	const { run, region, refreshing } = useListRun('media', list.onChangeSelection)
+	const { run, listRef, isRefreshing } = useListRun('media', list.onChangeSelection)
 	const tools = useMediaTools(run)
 	const mayChange = useMayChange()
 	const [dialog, setDialog] = useState<MediaDialogState>()
-	const focusBack = useFocusBack(libraryQuery.isFetching, region)
-	const { isUploading, notice, upload } = useUpload(run, region)
+	const focusBack = useFocusBack(libraryQuery.isFetching, listRef)
+	const { isUploading, notice, upload } = useUpload(run, listRef)
 	const title = _x('Media', 'admin section', 'gophenberg')
 	const uploadLabel = addLabel()
 	return (
@@ -310,13 +319,21 @@ export function MediaScreen() {
 			title={title}
 			subtitle={__('Manage the images and files this site holds.', 'gophenberg')}
 			actions={
-				<FileButton multiple icon={uploadIcon} busy={isUploading} inputLabel={uploadLabel} onChoose={upload}>
+				<FileButton
+					multiple
+					variant="solid"
+					tone="brand"
+					icon={uploadIcon}
+					loading={isUploading}
+					inputLabel={uploadLabel}
+					onChoose={upload}
+				>
 					{uploadLabel}
 				</FileButton>
 			}
-			list
+			isList
 			listLabel={title}
-			listRef={region}
+			listRef={listRef}
 		>
 			{notice === undefined ? null : (
 				<div className="gophenberg-media__notice">
@@ -333,7 +350,7 @@ export function MediaScreen() {
 				openDialog={setDialog}
 				isUploading={isUploading}
 				upload={upload}
-				isRefreshing={refreshing}
+				isRefreshing={isRefreshing}
 			/>
 			<DropZone className="godmin-list-overlay" label={__('Drop files to upload', 'gophenberg')} onFilesDrop={upload} />
 			<OpenMediaDialog dialog={dialog} tools={tools} onClose={() => setDialog(undefined)} focusBack={focusBack} />

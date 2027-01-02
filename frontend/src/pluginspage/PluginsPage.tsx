@@ -16,7 +16,7 @@ type PluginTab = Extract<PluginStatus, 'active' | 'paused'>
 
 /** Every word the page shows, each one in the reader's language. */
 export interface PluginsWords extends FieldWords {
-	/** The page title, which names the list region too. */
+	/** The page title, which names the list too. */
 	title: string
 	/** The sentence under the title. */
 	subtitle: string
@@ -134,7 +134,7 @@ export function PluginsPage(props: PluginsPageProps) {
 			title={words.title}
 			subtitle={words.subtitle}
 			tabs={props.tabs}
-			list
+			isList
 			listLabel={words.title}
 		>
 			{props.failed ? <ErrorNotice>{words.loadFailed}</ErrorNotice> : <PluginsList {...props} />}
