@@ -33,10 +33,12 @@ while every original source file stays Apache-2.0.
 ## What this means for your code
 
 - **A plugin's Go code** is written against the Apache-2.0 SDK
-  and compiled with permissively licensed code. You choose its
-  license. If your plugin also ships an admin screen, that built
-  frontend bundles the same WordPress packages the admin does, so
-  the same GPL conveyance applies to that artifact.
+  and compiled with permissively licensed code. You choose the
+  license of the code you write. The files that
+  [`plugin:create`](/self-hosting/commands/#plugincreate) writes for
+  you are Apache-2.0. If your plugin also ships an admin screen,
+  that built frontend bundles the same WordPress packages the admin
+  does, so the same GPL conveyance applies to that artifact.
 - **A theme's source** is yours to license as you wish. Its built
   artifact bundles the GPL block parser, so distributing the
   artifact carries GPL obligations. Distributing the source does

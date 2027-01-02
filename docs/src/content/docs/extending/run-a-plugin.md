@@ -72,6 +72,7 @@ and authors write them. These are its files:
 | `migrations/shared` | The SQL that creates the table, see [keep data in a plugin's own tables](/extending/plugin-tables/) |
 | `README.md` | How to try the plugin, and what to change before you publish it |
 | `go.mod` and `go.sum` | What the Go module needs, which is [the SDK](/extending/the-plugin-sdk/) and [the test kit](/extending/test-a-plugin/#get-the-kit) |
+| `LICENSE` | The text of Apache-2.0, the license of these files |
 | `.gitignore` | What git leaves out of the repository, such as `.env` |
 
 Change them into the plugin you want.
@@ -124,7 +125,7 @@ prints Go's error with the file and the line:
 
 ```text
 # example.com/hello
-plugin.go:104:2: undefined: fmt
+plugin.go:106:2: undefined: fmt
 building the site: exit status 1
 The site still runs as it was. Save a file of the plugin to try again.
 ```
