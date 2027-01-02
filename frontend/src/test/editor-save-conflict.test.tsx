@@ -48,8 +48,9 @@ const TYPE_WITH_FIELDS = {
 interface ServerState {
 	post: Record<string, unknown>
 	savedChanges: Record<string, unknown>[]
+	saveAnswerGate: Promise<void>
 	conflictCount: number
-	autosaveCount: number
+	sentAutosaves: Record<string, unknown>[]
 }
 
 /**
@@ -62,8 +63,9 @@ function servePost(autosaveAnswerGate: Promise<void>, autosaveStatus = 200): Ser
 	const state: ServerState = {
 		post: { ...storedPost, author_id: adminUser.id, fields: { color: 'red' } },
 		savedChanges: [],
+		saveAnswerGate: Promise.resolve(),
 		conflictCount: 0,
-		autosaveCount: 0,
+		sentAutosaves: [],
 	}
 	server.use(
 		http.get('/api/types', () => HttpResponse.json({ items: [TYPE_WITH_FIELDS] })),
@@ -75,7 +77,7 @@ function servePost(autosaveAnswerGate: Promise<void>, autosaveStatus = 200): Ser
 			if (target === 'post') {
 				state.post = { ...state.post, ...autosavedValues, updated_at: AUTOSAVED_AT }
 			}
-			state.autosaveCount += 1
+			state.sentAutosaves.push(autosavedValues)
 			await autosaveAnswerGate
 			return HttpResponse.json({ ...autosavedValues, target, saved_at: AUTOSAVED_AT }, { status: autosaveStatus })
 		}),
@@ -92,6 +94,7 @@ function servePost(autosaveAnswerGate: Promise<void>, autosaveStatus = 200): Ser
 				fields: { ...(state.post.fields as object), ...(fields as object) },
 				updated_at: SAVED_AT,
 			}
+			await state.saveAnswerGate
 			return HttpResponse.json(state.post)
 		}),
 	)
@@ -114,7 +117,7 @@ async function advanceClock(milliseconds: number) {
  */
 async function startAutosave(state: ServerState) {
 	await advanceClock(AUTOSAVE_INTERVAL)
-	await waitFor(() => expect(state.autosaveCount).toBe(1))
+	await waitFor(() => expect(state.sentAutosaves).toHaveLength(1))
 }
 
 /**
@@ -216,7 +219,7 @@ test.each([
 	expect(await screen.findByText(CONFLICT_MESSAGE)).toBeInTheDocument()
 	answerGate.release()
 	cleanup()
-	await waitFor(() => expect(state.autosaveCount).toBe(2))
+	await waitFor(() => expect(state.sentAutosaves).toHaveLength(2))
 })
 
 test('waits for its own autosave until the time limit of a write and still takes a later answer', async () => {
@@ -232,4 +235,38 @@ test('waits for its own autosave until the time limit of a write and still takes
 
 	answerGate.release()
 	expect(await screen.findByText('Saved')).toBeInTheDocument()
+})
+
+test('sends no autosave while a save repeated after an earlier autosave is in flight', async () => {
+	const autosaveAnswerGate = gate()
+	const saveAnswerGate = gate()
+	const state = servePost(autosaveAnswerGate.held)
+	state.saveAnswerGate = saveAnswerGate.held
+	await autosaveTitle(state)
+	await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), '?')
+	await pressSaveOverOldVersion(state, 'Save draft')
+	autosaveAnswerGate.release()
+	await waitFor(() => expect(state.savedChanges).toHaveLength(1))
+
+	await advanceClock(AUTOSAVE_INTERVAL)
+	saveAnswerGate.release()
+
+	expect(await screen.findByText('Saved')).toBeInTheDocument()
+	expect(state.sentAutosaves).toHaveLength(1)
+})
+
+test('autosaves the newest words as the page closes while a save waits for an earlier autosave', async () => {
+	const answerGate = gate()
+	const state = servePost(answerGate.held)
+	await autosaveTitle(state)
+	await pressSaveOverOldVersion(state, 'Save draft')
+	await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), '?')
+
+	window.dispatchEvent(new Event('beforeunload'))
+
+	await waitFor(() => expect(state.sentAutosaves).toHaveLength(2))
+	expect(state.sentAutosaves[1]).toMatchObject({ title: 'Welcome to Gophenberg!?' })
+	answerGate.release()
+	expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+	expect(state.post).toMatchObject({ title: 'Welcome to Gophenberg!' })
 })

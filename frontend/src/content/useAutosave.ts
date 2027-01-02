@@ -18,7 +18,7 @@ type AutosaveableBuffer = AutosaveBuffer & {
 	isAutoDraft: boolean
 	shownFields: Record<string, unknown>
 	isDirty: boolean
-	isSaving: boolean
+	isSaveInFlight: boolean
 	version: string
 	adoptAutosave: (autosave: Autosave) => void
 }
@@ -45,12 +45,12 @@ export function useAutosave(postId: string, buffer: AutosaveableBuffer): () => P
 		isClosedRef.current = false
 		const commitWaiters = commitWaitersRef.current
 		/**
-		 * Autosaves the buffer when it holds unsaved words and no write is in flight.
+		 * Autosaves the buffer when it holds unsaved words and no save is in flight.
 		 * @param keepalive - Whether the request should outlive the page.
 		 */
 		function autosave(keepalive: boolean) {
 			const latestBuffer = bufferRef.current
-			if (latestBuffer.isDirty && !latestBuffer.isSaving) {
+			if (latestBuffer.isDirty && !latestBuffer.isSaveInFlight) {
 				const autosaveRequest = autosavePost(postId, wordsOf(latestBuffer), latestBuffer.version, keepalive)
 				applyAutosaveWhenAnswered(client, postId, latestBuffer, autosaveRequest)
 			}

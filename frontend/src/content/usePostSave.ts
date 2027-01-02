@@ -3,7 +3,7 @@
 import { sessionQueryKey } from '@gopherium/react-auth'
 import type { User } from '@gopherium/react-auth'
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
 import { useWriteTimeout } from '../settings/useListSettings'
 import { savePost } from './api'
@@ -27,7 +27,7 @@ function isDraftOf(post: PostDetail, userId: string | undefined): boolean {
  * @param version - The version of the post the editor holds.
  * @param savedFields - The field values of that version.
  * @param shownFields - The field values the editor shows.
- * @returns Both functions.
+ * @returns Both functions, and whether a save waits for the answer of an autosave.
  */
 export function usePostSave(
 	postId: string,
@@ -37,6 +37,7 @@ export function usePostSave(
 ) {
 	const client = useQueryClient()
 	const writeTimeout = useWriteTimeout()
+	const [isAwaitingAutosave, setIsAwaitingAutosave] = useState(false)
 	const lastAutosaveRef = useRef<Autosave | null>(null)
 	/**
 	 * Saves the changes, once more when the newest version is the last autosave the editor got an answer for.
@@ -50,7 +51,9 @@ export function usePostSave(
 		if (outcome.kind !== 'conflict' || !isDraftOf(outcome.current, userId)) {
 			return outcome
 		}
+		setIsAwaitingAutosave(true)
 		await earlierWrites
+		setIsAwaitingAutosave(false)
 		const autosave = lastAutosaveRef.current
 		if (autosave?.savedAt !== outcome.current.updatedAt) {
 			return outcome
@@ -60,6 +63,7 @@ export function usePostSave(
 		return savePost(postId, changesSinceAutosave, autosave.savedAt)
 	}
 	return {
+		isAwaitingAutosave,
 		saveChanges: (changes: PostChanges) => holdWrite(client, postId, storeChanges(changes)),
 		setLastAutosave: (autosave: Autosave) => {
 			lastAutosaveRef.current = autosave

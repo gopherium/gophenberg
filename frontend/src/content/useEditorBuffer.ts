@@ -31,6 +31,7 @@ export interface EditorBuffer {
 	shownFields: Record<string, unknown>
 	isDirty: boolean
 	isSaving: boolean
+	isSaveInFlight: boolean
 	version: string
 	hasUndo: boolean
 	hasRedo: boolean
@@ -95,9 +96,9 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const history = useStateWithHistory<Block[]>(openingBlocks)
 	const blocks = history.value as Block[]
 	const content = useMemo(() => contentOfBlocks(blocks), [blocks])
-	const { saveChanges, setLastAutosave } = usePostSave(postId, version, savedValues.fields, shownFields)
+	const postSave = usePostSave(postId, version, savedValues.fields, shownFields)
 	const saveMutation = useMutation({
-		mutationFn: saveChanges,
+		mutationFn: postSave.saveChanges,
 		onMutate: (): PanelValuesAtStart => ({
 			status,
 			typedSlug,
@@ -148,6 +149,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		isDirty: hasUnsavedChanges({ title, content, slug: slugToSave, parentId, excerpt, status, fields }, savedValues),
 		shownFields,
 		isSaving: saveMutation.isPending,
+		isSaveInFlight: saveMutation.isPending && !postSave.isAwaitingAutosave,
 		version,
 		hasUndo: history.hasUndo,
 		hasRedo: history.hasRedo,
@@ -193,7 +195,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 				fields: changedFieldValues(shownFields, savedValues.fields),
 			}),
 		adoptAutosave: (autosave: Autosave) => {
-			setLastAutosave(autosave)
+			postSave.setLastAutosave(autosave)
 			setSavedValues((currentSavedValues) => ({
 				...currentSavedValues,
 				title: autosave.title,
