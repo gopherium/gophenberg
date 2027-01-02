@@ -41,11 +41,25 @@ test('names the browser as the site default when the site chose none', async () 
 	await waitFor(() => expect(screen.getByLabelText('The site default')).toHaveTextContent('Follow the browser'))
 })
 
+test('shows the language the reader chose and the one the site answers in', async () => {
+	server.use(
+		http.get('/api/locale', () => HttpResponse.json({ locale: 'es-ES', supported: ['en-US', 'es-ES'] })),
+		http.get('/api/settings', () => HttpResponse.json({ ...siteSettings, locale_default: 'en-US' })),
+	)
+	renderAt(PATH)
+
+	const readerSelect = await screen.findByLabelText('Your language')
+	const siteSelect = await screen.findByLabelText('The site default')
+
+	await waitFor(() => expect(readerSelect).toHaveTextContent('es-ES'))
+	await waitFor(() => expect(siteSelect).toHaveTextContent('en-US'))
+})
+
 test('stores the language a reader chose', async () => {
-	const sent: string[] = []
+	const sentBodies: string[] = []
 	server.use(
 		http.patch('/api/locale', async ({ request }) => {
-			sent.push(JSON.stringify(await request.json()))
+			sentBodies.push(JSON.stringify(await request.json()))
 			return HttpResponse.json({ locale: 'es-ES', supported: ['en-US', 'es-ES'] })
 		}),
 	)
@@ -54,14 +68,14 @@ test('stores the language a reader chose', async () => {
 	await userEvent.click(await screen.findByLabelText('Your language'))
 	await userEvent.click(await screen.findByRole('option', { name: 'es-ES' }))
 
-	await waitFor(() => expect(sent[0]).toBe('{"locale":"es-ES"}'))
+	await waitFor(() => expect(sentBodies[0]).toBe('{"locale":"es-ES"}'))
 })
 
 test('stores the language the site answers in', async () => {
-	const sent: string[] = []
+	const sentBodies: string[] = []
 	server.use(
 		http.patch('/api/settings', async ({ request }) => {
-			sent.push(JSON.stringify(await request.json()))
+			sentBodies.push(JSON.stringify(await request.json()))
 			return HttpResponse.json({ locale_default: 'es-ES' })
 		}),
 	)
@@ -70,7 +84,24 @@ test('stores the language the site answers in', async () => {
 	await userEvent.click(await screen.findByLabelText('The site default'))
 	await userEvent.click(await screen.findByRole('option', { name: 'es-ES' }))
 
-	await waitFor(() => expect(sent[0]).toBe('{"locale_default":"es-ES"}'))
+	await waitFor(() => expect(sentBodies[0]).toBe('{"locale_default":"es-ES"}'))
+})
+
+test('stores an empty site default once an administrator picks Follow the browser', async () => {
+	const sentBodies: string[] = []
+	server.use(
+		http.get('/api/settings', () => HttpResponse.json({ ...siteSettings, locale_default: 'es-ES' })),
+		http.patch('/api/settings', async ({ request }) => {
+			sentBodies.push(JSON.stringify(await request.json()))
+			return HttpResponse.json({ locale_default: '' })
+		}),
+	)
+	renderAt(PATH)
+
+	await userEvent.click(await screen.findByLabelText('The site default'))
+	await userEvent.click(await screen.findByRole('option', { name: 'Follow the browser' }))
+
+	await waitFor(() => expect(sentBodies).toEqual(['{"locale_default":""}']))
 })
 
 test('reports a refused write in a toast rather than failing quietly', async () => {

@@ -19,9 +19,9 @@ import { roleLabels } from './roles'
  */
 export function UsersScreen() {
 	const navigate = useNavigate()
-	const settings = useListSettings()
-	const sizes = settings.data?.list_page_sizes
-	const size = settings.data?.list_page_size
+	const settingsQuery = useListSettings()
+	const sizes = settingsQuery.data?.list_page_sizes
+	const size = settingsQuery.data?.list_page_size
 	const columns = usePostsColumns()
 	const labels = useMemo(() => roleLabels(), [])
 	const errorMessages = useMemo(() => accountErrorMessages(), [])
@@ -31,8 +31,8 @@ export function UsersScreen() {
 		<UsersPage
 			list={{ ...list, view }}
 			pageSizes={sizes}
-			sizesFailed={settings.isError}
-			showAvatars={settings.data?.show_avatars}
+			sizesFailed={settingsQuery.isError}
+			showAvatars={settingsQuery.data?.show_avatars}
 			roleLabels={labels}
 			errorMessages={errorMessages}
 			onAdd={() => void navigate({ to: '/users/new' })}

@@ -83,7 +83,7 @@ export function EditorScreen() {
 	if (!mayChangePost || postQuery.data.status === 'trash') {
 		return (
 			<Layout>
-				<PostReadView key={postId} stored={postQuery.data} mayChangePost={mayChangePost} />
+				<PostReadView key={postId} storedPost={postQuery.data} mayChangePost={mayChangePost} />
 			</Layout>
 		)
 	}
