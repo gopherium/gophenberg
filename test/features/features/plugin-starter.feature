@@ -26,7 +26,7 @@ Feature: Start a new plugin with one command
     And a visitor reads the notice "The shop opens at nine"
 
   Scenario: A new plugin has the license of Gophenberg
-    When the author runs gophenberg plugin:create "events-pro"
+    Given the author ran gophenberg plugin:create "events-pro"
     Then the folder "events-pro" holds the text of Gophenberg's license
 
   Scenario: An id no site would run is rejected
