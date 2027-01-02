@@ -888,6 +888,7 @@ test('lets Move to trash go on when the editor closes before the render its park
 		shownFields: {},
 		isDirty: false,
 		isSaving: false,
+		isSaveInFlight: false,
 		version: storedPost.updated_at,
 		adoptAutosave: () => {},
 	}
@@ -918,6 +919,7 @@ test('sends no autosave as the editor closes on a trashed post after a later Mov
 		shownFields: {},
 		isDirty: true,
 		isSaving: false,
+		isSaveInFlight: false,
 		version: storedPost.updated_at,
 		adoptAutosave: () => {},
 	}

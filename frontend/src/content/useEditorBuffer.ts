@@ -7,14 +7,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { __ } from '@wordpress/i18n'
 import { useMemo, useState } from 'react'
 
-import { AUTO_DRAFT, savePost } from './api'
+import { AUTO_DRAFT } from './api'
 import type { Autosave, PostChanges, PostDetail, SaveOutcome } from './api'
 import { contentOfBlocks } from './blockContent'
-import { holdWrite } from './postWrites'
 import type { ContentField } from './types'
 import { shownValues } from './conditions'
 import { changedFieldValues, sameFieldValues } from './fieldValues'
 import { shownSlug } from './shownSlug'
+import { usePostSave } from './usePostSave'
 
 export interface EditorBuffer {
 	title: string
@@ -31,6 +31,7 @@ export interface EditorBuffer {
 	shownFields: Record<string, unknown>
 	isDirty: boolean
 	isSaving: boolean
+	isSaveInFlight: boolean
 	version: string
 	hasUndo: boolean
 	hasRedo: boolean
@@ -87,21 +88,17 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	const shownFields = useMemo(() => shownValues(declaredFields, fields), [declaredFields, fields])
 	const [openingBlocks] = useState(() => parse(post.content))
 	const [savedValues, setSavedValues] = useState(() => ({
-		title: post.title,
+		...savedValuesOf(post),
 		content: contentOfBlocks(openingBlocks),
-		slug: post.slug,
-		parentId: post.parentId,
-		excerpt: post.excerpt,
 		status: openingStatus,
-		fields: post.fields,
-		publishedAt: post.publishedAt,
 	}))
 	const slugToSave = typedSlug ?? savedValues.slug
 	const history = useStateWithHistory<Block[]>(openingBlocks)
 	const blocks = history.value as Block[]
 	const content = useMemo(() => contentOfBlocks(blocks), [blocks])
+	const postSave = usePostSave(postId, version, savedValues.fields, shownFields)
 	const saveMutation = useMutation({
-		mutationFn: (changes: PostChanges) => holdWrite(client, postId, savePost(postId, changes, version)),
+		mutationFn: postSave.saveChanges,
 		onMutate: (): PanelValuesAtStart => ({
 			status,
 			typedSlug,
@@ -125,16 +122,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 	 * @param valuesAtStart - The panel values when the write started, with the saved value of every hidden field.
 	 */
 	function adoptSavedPost(savedPost: PostDetail, valuesAtStart: PanelValuesAtStart) {
-		setSavedValues({
-			title: savedPost.title,
-			content: savedPost.content,
-			slug: savedPost.slug,
-			parentId: savedPost.parentId,
-			excerpt: savedPost.excerpt,
-			status: savedPost.status,
-			fields: savedPost.fields,
-			publishedAt: savedPost.publishedAt,
-		})
+		setSavedValues(savedValuesOf(savedPost))
 		setStatus((currentStatus) => valueAfterSave(currentStatus, valuesAtStart.status, savedPost.status))
 		setTypedSlug((currentTypedSlug) => valueAfterSave(currentTypedSlug, valuesAtStart.typedSlug, null))
 		setParentId((currentParentId) => valueAfterSave(currentParentId, valuesAtStart.parentId, savedPost.parentId))
@@ -161,6 +149,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 		isDirty: hasUnsavedChanges({ title, content, slug: slugToSave, parentId, excerpt, status, fields }, savedValues),
 		shownFields,
 		isSaving: saveMutation.isPending,
+		isSaveInFlight: saveMutation.isPending && !postSave.isAwaitingAutosave,
 		version,
 		hasUndo: history.hasUndo,
 		hasRedo: history.hasRedo,
@@ -206,6 +195,7 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 				fields: changedFieldValues(shownFields, savedValues.fields),
 			}),
 		adoptAutosave: (autosave: Autosave) => {
+			postSave.setLastAutosave(autosave)
 			setSavedValues((currentSavedValues) => ({
 				...currentSavedValues,
 				title: autosave.title,
@@ -216,6 +206,16 @@ export function useEditorBuffer(postId: string, post: PostDetail, declaredFields
 			setVersion(autosave.savedAt)
 		},
 	}
+}
+
+/**
+ * Returns the values of a stored post the buffer compares its own with.
+ * @param post - The post as the server last reported it.
+ * @returns The values.
+ */
+function savedValuesOf(post: PostDetail): PostValues & Pick<PostDetail, 'publishedAt'> {
+	const { title, content, slug, parentId, excerpt, status, fields, publishedAt } = post
+	return { title, content, slug, parentId, excerpt, status, fields, publishedAt }
 }
 
 /**

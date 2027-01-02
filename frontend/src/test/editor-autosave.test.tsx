@@ -5,6 +5,7 @@ import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
+import { gate } from './gate'
 import { collectParks } from './parks'
 import type { Park } from './parks'
 import { renderAt } from './render'
@@ -90,6 +91,26 @@ test('stops saving a post that was written by hand', async () => {
 
 	await tick(60000)
 
+	expect(parks).toEqual([])
+})
+
+test('sends no autosave while a save is in flight', async () => {
+	const answerGate = gate()
+	server.use(
+		http.patch(`/api/content/${storedPost.id}`, async () => {
+			await answerGate.held
+			return HttpResponse.json({ ...storedPost, title: 'Welcome to Gophenberg!' })
+		}),
+	)
+	renderAt(EDITOR_PATH)
+	await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
+	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+	await tick(60000)
+	window.dispatchEvent(new Event('beforeunload'))
+	answerGate.release()
+
+	expect(await screen.findByText('Saved')).toBeInTheDocument()
 	expect(parks).toEqual([])
 })
 

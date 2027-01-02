@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { QueryClient } from '@tanstack/react-query'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 
 import { heldWrites, holdWrite, writesSettled } from '../content/postWrites'
+
+const TIME_LIMIT = 1000
 
 /**
  * Returns a write that answers when the test says so.
@@ -23,6 +25,10 @@ function pendingWrite(): { write: Promise<void>, answer: () => void } {
 async function settle() {
 	await new Promise((resolve) => setTimeout(resolve, 0))
 }
+
+afterEach(() => {
+	vi.useRealTimers()
+})
 
 test('keeps waiting for a later write after an earlier one answers', async () => {
 	const client = new QueryClient()
@@ -71,4 +77,33 @@ test('keeps the writes of each query client apart', () => {
 	holdWrite(held, 'post', pendingWrite().write)
 
 	expect(heldWrites(new QueryClient(), 'post')).toBeUndefined()
+})
+
+test('waits for a write that never answers until the time limit passes', async () => {
+	vi.useFakeTimers()
+	const client = new QueryClient()
+	holdWrite(client, 'post', pendingWrite().write)
+	let hasSettled = false
+	void writesSettled(client, 'post', TIME_LIMIT).then(() => {
+		hasSettled = true
+	})
+
+	await vi.advanceTimersByTimeAsync(TIME_LIMIT - 1)
+	expect(hasSettled).toBe(false)
+
+	await vi.advanceTimersByTimeAsync(1)
+	expect(hasSettled).toBe(true)
+})
+
+test('leaves no timer running once the writes answer before the time limit', async () => {
+	vi.useFakeTimers()
+	const client = new QueryClient()
+	const { write, answer } = pendingWrite()
+	holdWrite(client, 'post', write)
+	const earlierWrites = writesSettled(client, 'post', TIME_LIMIT)
+
+	answer()
+	await earlierWrites
+
+	expect(vi.getTimerCount()).toBe(0)
 })
