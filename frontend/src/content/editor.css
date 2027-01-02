@@ -124,7 +124,7 @@
 	margin-left: auto;
 	margin-right: auto;
 	width: 100%;
-	padding: 32px var(--gophenberg-canvas-gutter) 0;
+	padding: 32px var(--gophenberg-canvas-gutter) calc(2 * var(--wpds-border-width-focus));
 	box-sizing: border-box;
 }
 

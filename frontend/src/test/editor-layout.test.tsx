@@ -162,7 +162,13 @@ test('pads the title by the gutter the canvas keeps, measured on the writing are
 
 	expect(styles).toMatch(/\.gophenberg-editor__content \{[^}]*container-type: inline-size/)
 	expect(styles).toMatch(/\.gophenberg-editor__content \{[^}]*--gophenberg-canvas-gutter: clamp\(30px,\s*5cqi,\s*50px\)/)
-	expect(styles).toMatch(/\.gophenberg-editor__title \{[^}]*padding: 32px var\(--gophenberg-canvas-gutter\) 0/)
+	expect(styles).toMatch(/\.gophenberg-editor__title \{[^}]*padding: 32px var\(--gophenberg-canvas-gutter\) /)
+})
+
+test('leaves room below the title for the focus outline, which the canvas would cover', () => {
+	expect(sheetText()).toMatch(
+		/\.gophenberg-editor__title \{[^}]*padding: [^;]* calc\(2 \* var\(--wpds-border-width-focus\)\);/,
+	)
 })
 
 test('pads the title by the same gutter as the canvas root padding, so title and blocks line up', () => {
