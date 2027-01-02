@@ -454,6 +454,7 @@ Feature: Install Gophenberg on a Linux server
       RestartPreventExitStatus=76
       TimeoutStopSec=30s
       KillMode=control-group
+      OOMPolicy=continue
       NoNewPrivileges=true
       ProtectSystem=strict
       ReadWritePaths=/opt/gophenberg

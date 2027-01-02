@@ -372,6 +372,7 @@ RestartForceExitStatus=75
 RestartPreventExitStatus=76
 TimeoutStopSec=30s
 KillMode=control-group
+OOMPolicy=continue
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/opt/gophenberg
@@ -423,6 +424,11 @@ WantedBy=multi-user.target
   read from the site's `.env`, plus `GOPHENBERG_SERVICE_STOP_MARGIN`.
 - `KillMode=control-group` also stops a theme's Node.js process when a
   stop runs out of time.
+- `OOMPolicy=continue` keeps the site running when the server has no
+  memory left and the kernel ends a process the site started, such as
+  a theme's Node.js process or the `pg_dump` of an update from the
+  admin. The site starts the theme again, and such an update fails.
+  Without this line, systemd would stop the site and start it again.
 - `NoNewPrivileges`, `ProtectSystem=strict` and `ReadWritePaths` let
   the site write under the install root alone, and nothing it runs
   gains rights.
