@@ -237,6 +237,21 @@ test('waits for its own autosave until the time limit of a write and still takes
 	expect(await screen.findByText('Saved')).toBeInTheDocument()
 })
 
+test('sends no other autosave after a minute while a save waits for an earlier one', async () => {
+	writeLimitIntoPage(String(2 * AUTOSAVE_INTERVAL))
+	const answerGate = gate()
+	const state = servePost(answerGate.held)
+	await autosaveTitle(state)
+	await pressSaveOverOldVersion(state, 'Publish')
+
+	await advanceClock(AUTOSAVE_INTERVAL)
+
+	expect(state.sentAutosaves).toHaveLength(1)
+	answerGate.release()
+	expect(await screen.findByText('Saved')).toBeInTheDocument()
+	expect(state.savedChanges).toHaveLength(1)
+})
+
 test('sends no autosave while a save repeated after an earlier autosave is in flight', async () => {
 	const autosaveAnswerGate = gate()
 	const saveAnswerGate = gate()
@@ -249,6 +264,7 @@ test('sends no autosave while a save repeated after an earlier autosave is in fl
 	await waitFor(() => expect(state.savedChanges).toHaveLength(1))
 
 	await advanceClock(AUTOSAVE_INTERVAL)
+	window.dispatchEvent(new Event('beforeunload'))
 	saveAnswerGate.release()
 
 	expect(await screen.findByText('Saved')).toBeInTheDocument()

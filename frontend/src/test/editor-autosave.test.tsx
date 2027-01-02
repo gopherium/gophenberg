@@ -107,6 +107,7 @@ test('sends no autosave while a save is in flight', async () => {
 	await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
 	await tick(60000)
+	window.dispatchEvent(new Event('beforeunload'))
 	answerGate.release()
 
 	expect(await screen.findByText('Saved')).toBeInTheDocument()

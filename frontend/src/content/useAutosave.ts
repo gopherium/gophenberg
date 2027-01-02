@@ -18,6 +18,7 @@ type AutosaveableBuffer = AutosaveBuffer & {
 	isAutoDraft: boolean
 	shownFields: Record<string, unknown>
 	isDirty: boolean
+	isSaving: boolean
 	isSaveInFlight: boolean
 	version: string
 	adoptAutosave: (autosave: Autosave) => void
@@ -45,12 +46,12 @@ export function useAutosave(postId: string, buffer: AutosaveableBuffer): () => P
 		isClosedRef.current = false
 		const commitWaiters = commitWaitersRef.current
 		/**
-		 * Autosaves the buffer when it holds unsaved words and no save is in flight.
+		 * Autosaves the buffer when it holds unsaved words and no save stops it.
 		 * @param keepalive - Whether the request should outlive the page.
 		 */
 		function autosave(keepalive: boolean) {
 			const latestBuffer = bufferRef.current
-			if (latestBuffer.isDirty && !latestBuffer.isSaveInFlight) {
+			if (isAutosaveDue(latestBuffer, keepalive)) {
 				const autosaveRequest = autosavePost(postId, wordsOf(latestBuffer), latestBuffer.version, keepalive)
 				applyAutosaveWhenAnswered(client, postId, latestBuffer, autosaveRequest)
 			}
@@ -90,6 +91,17 @@ export function useAutosave(postId: string, buffer: AutosaveableBuffer): () => P
 			isTrashedRef.current = true
 		}
 	}, [client, postId])
+}
+
+/**
+ * Reports whether an autosave of a buffer is due, one with unsaved words and no save that stops it.
+ * @param buffer - The buffer.
+ * @param isPageClosing - Whether the page closes, when a save stops it only while its request is in flight.
+ * @returns Whether it is.
+ */
+function isAutosaveDue(buffer: AutosaveableBuffer, isPageClosing: boolean): boolean {
+	const isStoppedBySave = isPageClosing ? buffer.isSaveInFlight : buffer.isSaving
+	return buffer.isDirty && !isStoppedBySave
 }
 
 /**
