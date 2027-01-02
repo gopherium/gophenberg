@@ -16,8 +16,8 @@ type FailureCode string
 const (
 	// FailureDiskFull is a disk with no room left for what a step writes.
 	FailureDiskFull FailureCode = "update_disk_full"
-	// FailureDownloadRefused is a site that answered the request for the archive with anything but the archive.
-	FailureDownloadRefused FailureCode = "update_download_refused"
+	// FailureDownloadUnavailable is a site that answered the request for the archive with anything but the archive.
+	FailureDownloadUnavailable FailureCode = "update_download_unavailable"
 	// FailureDownloadStopped is a download that did not start or did not end.
 	FailureDownloadStopped FailureCode = "update_download_stopped"
 	// FailureChecksumMismatch is an archive whose checksum is not the one the release record names.

@@ -76,10 +76,10 @@ func (d FileDownload) Fetch(ctx context.Context) (*os.File, error) {
 // followHTTPS lets the client follow a redirect only to an https address, and only up to maxRedirects of them.
 func followHTTPS(request *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
-		return failedWith(FailureDownloadRefused, fmt.Errorf("updater: stopped after %d redirects", maxRedirects))
+		return failedWith(FailureDownloadUnavailable, fmt.Errorf("updater: stopped after %d redirects", maxRedirects))
 	}
 	if request.URL.Scheme != "https" {
-		return failedWith(FailureDownloadRefused,
+		return failedWith(FailureDownloadUnavailable,
 			fmt.Errorf("updater: refused a redirect to %s, which is not https", request.URL.Redacted()))
 	}
 	return nil
@@ -141,7 +141,7 @@ func (d FileDownload) get(ctx context.Context) (*http.Response, error) {
 	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
-		return nil, failedWith(FailureDownloadRefused,
+		return nil, failedWith(FailureDownloadUnavailable,
 			fmt.Errorf("updater: fetch %s: the site answered %s", address.Redacted(), response.Status))
 	}
 	return response, nil

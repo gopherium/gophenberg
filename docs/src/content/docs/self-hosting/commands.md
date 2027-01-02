@@ -1695,7 +1695,7 @@ update that failed at a step, holding `at`, `from`, `to`, `step`,
 `update_archive_rejected`, `update_archive_too_large`,
 `update_backup_failed`, `update_build_rejected`,
 `update_checksum_mismatch`, `update_disk_full`,
-`update_download_refused`, `update_download_stopped`,
+`update_download_stopped`, `update_download_unavailable`,
 `update_stopped` and `update_unsigned`. On an install with no install
 root it says that the install updates by hand. It never opens the
 database.

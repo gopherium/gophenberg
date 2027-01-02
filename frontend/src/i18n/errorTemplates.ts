@@ -648,11 +648,11 @@ export function updateTemplates(): Record<string, string> {
 			DOMAIN,
 		),
 		update_disk_full: __('The disk of the server is full. Free some space and try again.', DOMAIN),
-		update_download_refused: __('The update site refused the download. Try again later.', DOMAIN),
 		update_download_stopped: __(
 			'The download of the update did not finish. Check that the server can reach the internet and try again.',
 			DOMAIN,
 		),
+		update_download_unavailable: __('The update site refused the download. Try again later.', DOMAIN),
 		update_refused: __('Gophenberg cannot start this update: %(reason)s', DOMAIN),
 		update_runs: __('Another update is currently in progress.', DOMAIN),
 		update_stopped: __(

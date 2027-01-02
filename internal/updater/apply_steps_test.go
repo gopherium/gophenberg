@@ -461,7 +461,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepDownload,
-		code: updater.FailureDownloadRefused,
+		code: updater.FailureDownloadUnavailable,
 		text: "the site answered 404 Not Found",
 	},
 	"a download that does not end in time": {
@@ -492,7 +492,7 @@ var stepCases = map[string]stepCase{
 			f.offer(running, keepOffer)
 		},
 		step: updater.StepDownload,
-		code: updater.FailureDownloadRefused,
+		code: updater.FailureDownloadUnavailable,
 		text: "refused a redirect to http://example.com" + archivePath + ", which is not https",
 	},
 	"an archive larger than the cap": {
