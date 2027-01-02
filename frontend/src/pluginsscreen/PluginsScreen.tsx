@@ -115,7 +115,6 @@ export function PluginsScreen() {
 			actions={actions}
 			words={words}
 			icon={pluginsIcon}
-			headingLevel={2}
 		/>
 	)
 }

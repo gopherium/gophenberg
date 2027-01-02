@@ -388,7 +388,6 @@ export function PostsScreen() {
 	return (
 		<Page
 			title={pluralOf(contentType)}
-			headingLevel={2}
 			subtitle={isRegistryPending ? undefined : subtitleOf(contentType)}
 			actions={
 				<>

@@ -105,7 +105,7 @@ test('sends Back to the list of the default type once the types answer', async (
 	await userEvent.click(await within(await findAdminMenu()).findByRole('link', { name: 'Back' }))
 
 	await waitFor(() => expect(router.state.location.pathname).toBe('/content/page'))
-	expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { level: 1, name: 'Pages' })).toBeInTheDocument()
 })
 
 test('sends Back to the root while the types load, which opens the default list once they answer', async () => {

@@ -308,7 +308,6 @@ export function MediaScreen() {
 	return (
 		<Page
 			title={title}
-			headingLevel={2}
 			subtitle={__('Manage the images and files this site holds.', 'gophenberg')}
 			actions={
 				<FileButton multiple icon={uploadIcon} busy={isUploading} inputLabel={uploadLabel} onChoose={upload}>

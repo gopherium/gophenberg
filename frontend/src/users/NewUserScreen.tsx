@@ -101,7 +101,6 @@ function AddUserPage({ actions, children }: AddUserPageProps) {
 		<Page
 			title={__('Add User', 'gophenberg')}
 			subtitle={__('Create a brand new user and add them to this site.', 'gophenberg')}
-			headingLevel={2}
 			breadcrumbs={
 				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
 					<PageBreadcrumb render={<Link to="/users" activeOptions={{ exact: true }} />}>

@@ -41,7 +41,6 @@ export function PostReadView({ stored, mayChangePost }: { stored: PostDetail, ma
 	return (
 		<Page
 			title={title}
-			headingLevel={2}
 			breadcrumbs={
 				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
 					<PageBreadcrumb

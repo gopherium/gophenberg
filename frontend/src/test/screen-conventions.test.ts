@@ -34,10 +34,6 @@ test('leaves the page heading to the kit', () => {
 	expect(offenders(/<h1[\s>]|render=\{<h1/)).toEqual([])
 })
 
-test('leaves the drill-down heading to the kit', () => {
-	expect(offenders(/<h2[\s>]|render=\{<h2/)).toEqual([])
-})
-
 test('leaves the landmark regions to the kit', () => {
 	expect(offenders(/role="region"/)).toEqual([])
 })

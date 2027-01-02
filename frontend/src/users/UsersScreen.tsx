@@ -35,7 +35,6 @@ export function UsersScreen() {
 			roleLabels={labels}
 			errorMessages={errorMessages}
 			addLink={<Link to="/users/new" />}
-			headingLevel={2}
 			columns={columns}
 		/>
 	)

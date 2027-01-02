@@ -52,7 +52,6 @@ export function UpdatesScreen() {
 	const running = state.overview?.running
 	return (
 		<Page
-			headingLevel={2}
 			title={__('Gophenberg Updates', 'gophenberg')}
 			subtitle={
 				running === undefined

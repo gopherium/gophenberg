@@ -98,7 +98,6 @@ function GroupPage(props: GroupPageProps) {
 	return (
 		<Page
 			title={props.title}
-			headingLevel={2}
 			breadcrumbs={
 				<PageBreadcrumbs label={__('Breadcrumbs', 'gophenberg')}>
 					<PageBreadcrumb render={<Link to="/field-groups" activeOptions={{ exact: true }} />}>

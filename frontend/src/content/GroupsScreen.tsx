@@ -274,7 +274,6 @@ export function GroupsScreen() {
 	return (
 		<Page
 			title={__('Field Groups', 'gophenberg')}
-			headingLevel={2}
 			subtitle={__('Bundles of fields, shown where their rules place them.', 'gophenberg')}
 			actions={
 				<>

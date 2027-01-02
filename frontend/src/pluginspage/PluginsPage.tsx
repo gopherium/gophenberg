@@ -52,8 +52,6 @@ export interface PluginsPageProps {
 	words: PluginsWords
 	/** The glyph the empty list shows. */
 	icon: ListEmptyProps['icon']
-	/** The level of the page title, 2 on a screen beside the sidebar. */
-	headingLevel?: 1 | 2
 }
 
 /** The page sizes of a list whose app offers none yet. */
@@ -134,7 +132,6 @@ export function PluginsPage(props: PluginsPageProps) {
 	return (
 		<Page
 			title={words.title}
-			headingLevel={props.headingLevel}
 			subtitle={words.subtitle}
 			tabs={props.tabs}
 			list

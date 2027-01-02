@@ -133,7 +133,6 @@ export function TypesScreen() {
 	return (
 		<Page
 			title={__('Content Types', 'gophenberg')}
-			headingLevel={2}
 			subtitle={__('Every kind of content this site holds.', 'gophenberg')}
 			actions={<AddType list={run} />}
 			list

@@ -67,7 +67,7 @@ function DefaultList() {
 	}
 	if (landing.failed) {
 		return (
-			<Page title={__('Content', 'gophenberg')} headingLevel={2}>
+			<Page title={__('Content', 'gophenberg')}>
 				<ErrorNotice>{__('The content types could not be loaded.', 'gophenberg')}</ErrorNotice>
 			</Page>
 		)

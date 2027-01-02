@@ -99,7 +99,6 @@ function renderPlugins({ at = '/plugins', ...props }: Rendered = {}) {
 				failed={false}
 				words={WORDS}
 				icon={pluginsGlyph}
-				headingLevel={2}
 				{...props}
 			/>
 		)
@@ -186,7 +185,7 @@ function glyphPath(): string | null {
 test('titles the page with the words the app hands in, the sentence under it and a list region named so', async () => {
 	renderPlugins()
 
-	expect(await screen.findByRole('heading', { level: 2, name: 'Plugins' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { level: 1, name: 'Plugins' })).toBeInTheDocument()
 	expect(screen.getByText('Every plugin this site holds, and whether it runs.')).toHaveClass('godmin-page__subtitle')
 	expect(screen.getByRole('region', { name: 'Plugins' })).toHaveClass('godmin-page__list')
 })
@@ -285,7 +284,7 @@ test('shows why a plugin paused under its name on the Paused tab', async () => {
 test('says the site holds no plugin, with the glyph the app hands in and no button', async () => {
 	renderPlugins({ plugins: [] })
 
-	const heading = await screen.findByRole('heading', { level: 3, name: 'No plugins yet' })
+	const heading = await screen.findByRole('heading', { level: 2, name: 'No plugins yet' })
 	const empty = heading.closest('.godmin-empty') as HTMLElement
 	expect(empty.querySelector('path')?.getAttribute('d')).toBe(glyphPath())
 	expect(within(empty).queryByRole('button')).not.toBeInTheDocument()
@@ -298,7 +297,7 @@ test.each([
 ] as const)('says the %s tab holds nothing in its own words', async (status, words, plugins) => {
 	renderPlugins({ status, plugins: [...plugins] })
 
-	const heading = await screen.findByRole('heading', { level: 3, name: words })
+	const heading = await screen.findByRole('heading', { level: 2, name: words })
 	expect(heading.closest('.godmin-empty')?.querySelector('path')?.getAttribute('d')).toBe(glyphPath())
 	expect(screen.getByRole('searchbox', { name: 'Search plugins…' })).toBeInTheDocument()
 })
