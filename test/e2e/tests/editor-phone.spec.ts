@@ -572,16 +572,21 @@ test.describe('across widths', () => {
 		expect([closing.widest, opening.widest]).toEqual([DESKTOP.width, DESKTOP.width])
 	})
 
-	test('centres the document name in the room the header groups leave at 1280', async ({ page }) => {
-		await page.setViewportSize(DESKTOP)
-		await openDraft(page)
+	for (const { length, title } of [
+		{ length: 'short', title: `A draft ${RUN}` },
+		{ length: 'long', title: `A draft with a title so long that the header has to cut it at the end ${RUN}` },
+	]) {
+		test(`centres a ${length} document name in the room the header groups leave at 1280`, async ({ page }) => {
+			await page.setViewportSize(DESKTOP)
+			await openDraft(page, title)
 
-		const documentBar = await edges(page.getByTestId('document-bar'))
-		const tools = await edges(page.locator('.gophenberg-editor__tools'))
-		const actions = await edges(page.locator('.gophenberg-editor__actions'))
+			const documentBar = await edges(page.getByTestId('document-bar'))
+			const tools = await edges(page.locator('.gophenberg-editor__tools'))
+			const actions = await edges(page.locator('.gophenberg-editor__actions'))
 
-		expect(Math.abs((documentBar.left + documentBar.right) / 2 - (tools.right + actions.left) / 2)).toBeLessThan(1)
-	})
+			expect(Math.abs((documentBar.left + documentBar.right) / 2 - (tools.right + actions.left) / 2)).toBeLessThan(1)
+		})
+	}
 
 	test('keeps the header words on one line at 1280 while changes wait to be saved', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 900 })

@@ -235,7 +235,8 @@ test('keeps the bar in the flow of its cell and lets its name shrink to fit', as
 
 	expect(getComputedStyle(bar).position).not.toBe('absolute')
 	expect(getComputedStyle(bar).minWidth).toBe('0px')
-	expect(getComputedStyle(name).maxWidth).toBe('min(100%, 320px)')
+	expect(getComputedStyle(bar).maxWidth).toBe('min(100%, 320px)')
+	expect(getComputedStyle(name).maxWidth).toBe('100%')
 	expect(getComputedStyle(name).boxSizing).toBe('border-box')
 })
 

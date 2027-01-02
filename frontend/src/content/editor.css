@@ -78,12 +78,12 @@
 .gophenberg-editor__document {
 	justify-self: center;
 	min-width: 0;
-	max-width: 100%;
+	max-width: min(100%, 320px);
 }
 
 .gophenberg-editor__document-name {
 	display: inline-block;
-	max-width: min(100%, 320px);
+	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
